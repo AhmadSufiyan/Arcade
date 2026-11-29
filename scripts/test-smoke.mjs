@@ -128,11 +128,39 @@ pl.update(
 if (firedShots.length === 0) {
   throw new Error('Expected shots to fire when aiming and fireHeld is true');
 }
+if (firedShots[0].kind !== 'bullet') {
+  throw new Error(`Expected default shot kind to be 'bullet', got ${firedShots[0].kind}`);
+}
 if (firedShots[0].vy >= 0) {
   throw new Error(`Expected bullet vy to be negative (firing UP), got ${firedShots[0].vy}`);
 }
 if (pl.vy <= 0) {
   throw new Error(`Expected ship vy to be positive (moving DOWN), got ${pl.vy}`);
+}
+
+// Verify Atom Bomb stores instead of exploding on touch, and detonates on demand
+pl.nukeCount = 0;
+const bombRes = pl.applyPowerUp('bomb');
+if (bombRes.triggerBomb !== false || pl.nukeCount !== 1) {
+  throw new Error(`Expected atomic bomb to store in inventory (nukeCount: 1, triggerBomb: false), got nukeCount=${pl.nukeCount}`);
+}
+pl.applyPowerUp('bomb');
+if (pl.nukeCount !== 2) {
+  throw new Error(`Expected nukeCount to be 2 after second atom pickup, got ${pl.nukeCount}`);
+}
+const detonated = game.detonateAtomicBomb();
+if (!detonated || pl.nukeCount !== 1 || !game.mushroomBlast) {
+  throw new Error('Expected detonateAtomicBomb() to trigger mushroom blast and decrement nukeCount to 1');
+}
+
+// Verify weapon switch between bullets and laser
+pl.weaponMode = 'bullet';
+if (pl._buildShotPattern()[0].kind !== 'bullet') {
+  throw new Error('Expected bullet shot pattern');
+}
+pl.toggleWeapon();
+if (pl.weaponMode !== 'laser' || pl._buildShotPattern()[0].kind !== 'laser') {
+  throw new Error('Expected laser shot pattern after toggle');
 }
 
 console.log('ALL SMOKE TESTS PASSED');

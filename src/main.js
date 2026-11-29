@@ -6,6 +6,10 @@ import { SoundEngine } from './audio/SoundEngine.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
+const btnWeaponToggle = document.getElementById('btnWeaponToggle');
+const btnToolbarNuke = document.getElementById('btnToolbarNuke');
+const btnTouchNuke = document.getElementById('btnTouchNuke');
+const nukeBadge = document.getElementById('nukeBadge');
 const btnTouch = document.getElementById('btnTouch');
 const btnPause = document.getElementById('btnPause');
 const btnMute = document.getElementById('btnMute');
@@ -75,6 +79,21 @@ function syncHudUI() {
 
   btnTouch.classList.toggle('active', touchVisible);
 
+  const nukeCount = game.player ? (game.player.nukeCount || 0) : 0;
+  if (btnTouchNuke) {
+    btnTouchNuke.style.display = nukeCount > 0 ? 'flex' : 'none';
+    if (nukeBadge) nukeBadge.textContent = String(nukeCount);
+  }
+  if (btnToolbarNuke) {
+    btnToolbarNuke.style.display = nukeCount > 0 ? 'inline-flex' : 'none';
+    btnToolbarNuke.textContent = `⚛ ATOM (${nukeCount})`;
+  }
+  if (btnWeaponToggle && game.player) {
+    const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
+    btnWeaponToggle.textContent = isLaser ? 'GUN: LASER' : 'GUN: BULLET';
+    btnWeaponToggle.classList.toggle('laser-mode', isLaser);
+  }
+
   if (game.state === 'PAUSED') {
     btnPause.textContent = 'RESUME';
     btnPause.classList.add('active');
@@ -98,6 +117,29 @@ game = new Game({
 });
 
 // Toolbar Listeners
+if (btnTouchNuke) {
+  btnTouchNuke.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sound.unlock();
+    input.triggerBombAction();
+  });
+}
+
+if (btnToolbarNuke) {
+  btnToolbarNuke.addEventListener('click', () => {
+    sound.unlock();
+    input.triggerBombAction();
+  });
+}
+
+if (btnWeaponToggle) {
+  btnWeaponToggle.addEventListener('click', () => {
+    sound.unlock();
+    input.triggerWeaponSwitchAction();
+    btnWeaponToggle.blur();
+  });
+}
+
 btnAutoFire.addEventListener('click', () => {
   sound.unlock();
   game.toggleAutoFire();

@@ -212,10 +212,85 @@ export class SoundEngine {
   }
 
   /**
-   * Primary weapon shot - uses the military-grade LMG machine gun acoustic synthesis.
+   * Futuristic Sci-Fi Laser Gun sound:
+   * - Ionized plasma energy discharge with resonant bandpass sweep (2,800 Hz down to 340 Hz)
+   * - High harmonic frequency chirped whistling overtone (sine wave)
+   * - Resonant metallic energy snap
+   * - Completely distinct from the ballistic machine gun gunpowder audio
    */
   playLaser(overdriveTier = 0) {
-    this.playMachineGun(overdriveTier);
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const dur = 0.13;
+      const baseFreq = 2600 + overdriveTier * 320;
+
+      // 1. Resonant Plasma Discharge Sweep
+      const osc1 = this.ctx.createOscillator();
+      const gain1 = this.ctx.createGain();
+      osc1.type = overdriveTier >= 2 ? 'sawtooth' : 'triangle';
+      osc1.frequency.setValueAtTime(baseFreq, t);
+      osc1.frequency.exponentialRampToValueAtTime(320, t + dur);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(baseFreq * 0.9, t);
+      filter.frequency.exponentialRampToValueAtTime(420, t + dur);
+      filter.Q.value = 4.8;
+
+      gain1.gain.setValueAtTime(0.24, t);
+      gain1.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      osc1.connect(filter);
+      filter.connect(gain1);
+      gain1.connect(this.masterGain);
+      osc1.start(t);
+      osc1.stop(t + dur + 0.01);
+
+      // 2. High harmonic ionization whistle (Sine chirp)
+      const osc2 = this.ctx.createOscillator();
+      const gain2 = this.ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(baseFreq * 1.5, t);
+      osc2.frequency.exponentialRampToValueAtTime(640, t + dur * 0.75);
+
+      gain2.gain.setValueAtTime(0.12, t);
+      gain2.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.75);
+
+      osc2.connect(gain2);
+      gain2.connect(this.masterGain);
+      osc2.start(t);
+      osc2.stop(t + dur * 0.75 + 0.01);
+    } catch (_) {}
+  }
+
+  /**
+   * Continuous Mega Laser beam sizzle & energy discharge tick.
+   */
+  playLaserBeam() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(380 + Math.random() * 80, t);
+      osc.frequency.linearRampToValueAtTime(1400, t + 0.08);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1800, t);
+      filter.Q.value = 3.5;
+
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    } catch (_) {}
   }
 
   /**

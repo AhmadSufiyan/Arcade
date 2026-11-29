@@ -96,6 +96,26 @@ export class ParticleSystem {
     }
   }
 
+  spawnMuzzleFlash(x, y, angle) {
+    for (let i = 0; i < 3; i++) {
+      const p = this.particles.acquire();
+      const spread = (Math.random() - 0.5) * 0.45;
+      const spd = 160 + Math.random() * 120;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle + spread) * spd;
+      p.vy = Math.sin(angle + spread) * spd;
+      p.size = 2.4 + Math.random() * 1.6;
+      p.maxLife = 0.08 + Math.random() * 0.06;
+      p.life = p.maxLife;
+      p.color = '#ffe650';
+      p.drag = 6.4;
+      p.kind = 'spark';
+      p.angle = angle;
+      p.spin = 0;
+    }
+  }
+
   spawnExplosion(x, y, color, scale = 1) {
     const sparkCount = Math.round(14 * scale);
     this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);

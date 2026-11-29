@@ -841,20 +841,79 @@ export class Renderer {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-2, -1.5, 6, 3);
         ctx.restore();
-      } else if (p.isPlayer) {
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(
-          p.x - Math.cos(p.angle) * 16,
-          p.y - Math.sin(p.angle) * 16
-        );
-        ctx.stroke();
+      } else if (p.isPlayer && p.kind === 'laser') {
+        // High-Energy Sci-Fi Laser Bolt
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 12;
 
+        // Glowing outer plasma envelope
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, -14, -3, 26, 6, 3);
+        ctx.fill();
+
+        // Incandescent inner beam core
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        this._drawRoundedRect(ctx, -11, -1.2, 22, 2.4, 1.2);
         ctx.fill();
+
+        // Forward ionization tip
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(12, 0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      } else if (p.isPlayer) {
+        // Kinetic High-Caliber Machine Gun Bullet with Tracer Wake
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+
+        // 1. Aerodynamic Luminous Tracer Trail (Hot gas/smoke wake behind bullet)
+        const tracerGrad = ctx.createLinearGradient(-26, 0, 0, 0);
+        tracerGrad.addColorStop(0, 'rgba(255, 90, 0, 0)');
+        tracerGrad.addColorStop(0.5, 'rgba(255, 170, 20, 0.45)');
+        tracerGrad.addColorStop(1, 'rgba(255, 230, 80, 0.95)');
+        ctx.fillStyle = tracerGrad;
+        ctx.beginPath();
+        ctx.moveTo(-26, 0);
+        ctx.lineTo(-4, -2.6);
+        ctx.lineTo(-4, 2.6);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. High-speed projectile glow
+        ctx.shadowColor = '#ff9f1c';
+        ctx.shadowBlur = 9;
+
+        // 3. Metallic Bullet Slug / Casing (Copper/Brass ogive head)
+        ctx.fillStyle = p.color || '#ffb703';
+        ctx.beginPath();
+        ctx.moveTo(-4, -2.6);
+        ctx.lineTo(4, -2.6);
+        ctx.quadraticCurveTo(11, -1.8, 13, 0); // Pointed ogive bullet nose
+        ctx.quadraticCurveTo(11, 1.8, 4, 2.6);
+        ctx.lineTo(-4, 2.6);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4. White-hot Incandescent Core Highlight
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-2, -0.9);
+        ctx.lineTo(6, -0.9);
+        ctx.quadraticCurveTo(10, -0.4, 11.5, 0);
+        ctx.quadraticCurveTo(10, 0.4, 6, 0.9);
+        ctx.lineTo(-2, 0.9);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
       } else {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
@@ -1011,6 +1070,18 @@ export class Renderer {
     let bonusY = hpY + 32;
     const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
 
+    // Stored Atomic Bomb Alert Indicator
+    if (player.nukeCount > 0) {
+      const nukePulse = (Math.sin(performance.now() * 0.009) + 1) * 0.5;
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
+      ctx.shadowColor = '#ff385c';
+      ctx.shadowBlur = 8 * nukePulse;
+      ctx.fillText(`⚛ ATOM: x${player.nukeCount} [SPACE / TAP ATOM]`, hpX, bonusY);
+      ctx.shadowBlur = 0;
+      bonusY += 18;
+    }
+
     if (player.doubleFireTimer > 0) {
       const warn = player.doubleFireTimer < 1.5;
       ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
@@ -1147,15 +1218,15 @@ export class Renderer {
     ctx.fillStyle = '#9bb8d8';
     ctx.fillText(
       isNarrow
-        ? 'TOUCH & DRAG TO FLY  •  AUTO-FIRE ACTIVE  •  DOUBLE-TAP: DASH'
-        : 'TOUCH / WASD: FLY SHIP  •  AUTO-FIRE ACTIVE  •  SHIFT / DOUBLE-TAP: DASH',
+        ? 'TOUCH & DRAG TO FLY  •  AUTO-FIRE BULLETS  •  SPACE / ⚛: ATOM'
+        : 'WASD / TOUCH: FLY  •  AUTO-FIRE BULLETS  •  SPACE: ATOM  •  Q: WEAPON',
       cx,
       cy - panelH / 2 + 92
     );
     ctx.fillText(
       isNarrow
-        ? 'AUTO-FIRE: ON  •  P: PAUSE  •  M: MUTE'
-        : 'AUTO-FIRE: ON   •   P / ESC: PAUSE   •   M: MUTE',
+        ? 'DOUBLE-TAP: DASH  •  Q: WEAPON  •  P: PAUSE'
+        : 'DOUBLE-TAP / SHIFT: DASH   •   P / ESC: PAUSE   •   M: MUTE',
       cx,
       cy - panelH / 2 + 110
     );

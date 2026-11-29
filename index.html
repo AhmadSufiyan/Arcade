@@ -34,6 +34,12 @@
     <a id="btnApk" class="hud-btn apk-btn hidden" href="downloads/aether-drift.apk" download="aether-drift.apk" title="Download Android APK">
       APK
     </a>
+    <button id="btnWeaponToggle" class="hud-btn weapon-btn" type="button" title="Switch Weapon: Bullets / Laser (Q)">
+      GUN: BULLET
+    </button>
+    <button id="btnToolbarNuke" class="hud-btn nuke-hud-btn" type="button" title="Detonate Stored Atomic Bomb (Space)" style="display:none;">
+      ⚛ ATOM (0)
+    </button>
     <button id="btnAutoFire" class="hud-btn active" type="button" title="Toggle Auto-Fire (F)">
       AUTO: ON
     </button>
@@ -61,8 +67,13 @@
     </div>
   </div>
 
-  <!-- Mobile HUD Controls: Touch & drag anywhere to steer, auto-fire active, quick Dash trigger -->
+  <!-- Mobile HUD Controls: Touch & drag anywhere to steer, auto-fire active, quick Dash trigger, Atom Detonate -->
   <div id="touchControls" class="touch-controls" aria-label="Mobile Controls">
+    <button id="btnTouchNuke" class="touch-action-btn nuke-btn" type="button" aria-label="Detonate Stored Atomic Bomb" style="display:none;">
+      <span class="nuke-icon">⚛</span>
+      <span class="nuke-text">ATOM</span>
+      <span id="nukeBadge" class="nuke-badge">0</span>
+    </button>
     <button id="btnTouchDash" class="touch-action-btn dash-btn" type="button" aria-label="Phase Dash">
       <span>DASH</span>
     </button>

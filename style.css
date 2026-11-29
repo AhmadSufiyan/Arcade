@@ -327,6 +327,93 @@ body {
   transform: scale(0.92);
 }
 
+.touch-action-btn.nuke-btn {
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left, 20px));
+  bottom: max(24px, env(safe-area-inset-bottom, 24px));
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: radial-gradient(circle, rgba(255, 56, 92, 0.45) 0%, rgba(30, 6, 12, 0.88) 100%);
+  border: 2px solid #ff385c;
+  box-shadow: 0 0 20px rgba(255, 56, 92, 0.65), inset 0 0 12px rgba(255, 56, 92, 0.35);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  pointer-events: auto;
+  transition: transform 0.08s ease, box-shadow 0.12s ease;
+  animation: nukePulse 1.4s infinite ease-in-out;
+}
+
+.touch-action-btn.nuke-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 56, 92, 0.6);
+}
+
+.touch-action-btn.nuke-btn .nuke-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.touch-action-btn.nuke-btn .nuke-text {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  font-weight: 900;
+  color: #ffea00;
+}
+
+.touch-action-btn.nuke-btn .nuke-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: #ffea00;
+  color: #000;
+  font-weight: 900;
+  font-size: 11px;
+  border-radius: 10px;
+  padding: 1px 6px;
+  box-shadow: 0 0 8px #ffea00;
+}
+
+@keyframes nukePulse {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(255, 56, 92, 0.6), inset 0 0 10px rgba(255, 56, 92, 0.3);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(255, 56, 92, 0.95), inset 0 0 16px rgba(255, 230, 56, 0.5);
+    transform: scale(1.05);
+  }
+}
+
+.hud-btn.nuke-hud-btn {
+  border-color: #ff385c;
+  color: #ff385c;
+  box-shadow: 0 0 10px rgba(255, 56, 92, 0.4);
+  animation: nukePulse 1.5s infinite ease-in-out;
+}
+
+.hud-btn.weapon-btn {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+}
+
+.hud-btn.weapon-btn.laser-mode {
+  border-color: #ff3df2;
+  color: #ff3df2;
+  box-shadow: 0 0 10px rgba(255, 61, 242, 0.45);
+}
+
 @media (max-width: 640px) {
   .touch-stick-zone {
     width: 116px;

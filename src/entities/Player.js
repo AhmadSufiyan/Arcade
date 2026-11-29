@@ -32,6 +32,8 @@ export class Player {
     this.missileCooldown = 0;
     this.laserTimer = 0; // Timed piercing mega laser beam bonus
     this.laserActive = false;
+    this.weaponMode = 'bullet'; // 'bullet' | 'laser'
+    this.nukeCount = 0; // Stored atomic bombs inventory
 
     this.dashTimer = 0;
     this.dashCooldown = 0;
@@ -229,14 +231,23 @@ export class Player {
     this.laserActive = Boolean(input.fireHeld && this.laserTimer > 0);
   }
 
+  toggleWeapon() {
+    this.weaponMode = this.weaponMode === 'bullet' ? 'laser' : 'bullet';
+    return this.weaponMode;
+  }
+
   _buildShotPattern() {
+    const isLaser = this.weaponMode === 'laser' || this.laserTimer > 0;
+    const kind = isLaser ? 'laser' : 'bullet';
     const baseCount = 1 + this.spreadTier; // 1..5
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
-    const boltSpeed = 820 + this.overdriveTier * 70;
-    const baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
+    const boltSpeed = isLaser ? 890 + this.overdriveTier * 80 : 820 + this.overdriveTier * 70;
+    const baseDamage = isLaser
+      ? 18 + Math.floor(this.overdriveTier * 2)
+      : 14 + Math.floor(this.overdriveTier * 1.5);
     const damage = Math.round(baseDamage * this.powerMultiplier);
-    const spreadStep = 0.115;
+    const spreadStep = isLaser ? 0.095 : 0.115;
     const noseOffset = 18;
     const shots = [];
 
@@ -252,6 +263,8 @@ export class Player {
           vy: Math.sin(this.angle) * boltSpeed,
           angle: this.angle,
           damage,
+          kind,
+          isLaser,
         });
       }
       return shots;
@@ -269,6 +282,8 @@ export class Player {
         vy: Math.sin(shotAngle) * boltSpeed,
         angle: shotAngle,
         damage,
+        kind,
+        isLaser,
       });
     }
     return shots;
@@ -358,7 +373,13 @@ export class Player {
       return { label: `MEGA LASER (${pwrTag})`, bonusScore: 180 };
     }
     if (type === 'bomb') {
-      return { label: `ATOMIC BOMB! (${pwrTag})`, bonusScore: 350, triggerBomb: true };
+      this.nukeCount = (this.nukeCount || 0) + 1;
+      return {
+        label: `⚛ ATOM BOMB STORED (x${this.nukeCount})`,
+        bonusScore: 350,
+        triggerBomb: false,
+        storedBomb: true,
+      };
     }
     return { label: `POWER UP (${pwrTag})`, bonusScore: 100 };
   }

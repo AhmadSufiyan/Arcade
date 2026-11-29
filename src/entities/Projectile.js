@@ -15,7 +15,7 @@ export function createProjectile() {
     maxLife: 1.5,
     isPlayer: true,
     color: '#38f2ff',
-    kind: 'laser', // 'laser' | 'missile' | 'plasma' | 'spiral'
+    kind: 'bullet', // 'bullet' | 'laser' | 'missile' | 'plasma' | 'spiral'
   };
 }
 
@@ -31,8 +31,8 @@ export function initProjectile(p, opts) {
   p.maxLife = opts.maxLife ?? 2.2;
   p.life = p.maxLife;
   p.isPlayer = Boolean(opts.isPlayer);
-  p.color = opts.color ?? (p.isPlayer ? '#38f2ff' : '#ff9a3d');
-  p.kind = opts.kind ?? (p.isPlayer ? 'laser' : 'plasma');
+  p.color = opts.color ?? (p.isPlayer ? '#ffb703' : '#ff9a3d');
+  p.kind = opts.kind ?? (p.isPlayer ? 'bullet' : 'plasma');
 }
 
 export function updateProjectile(p, dt, width, height, enemies = null, boss = null) {

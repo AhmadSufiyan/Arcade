@@ -24,6 +24,8 @@ export class InputManager {
     this.useMouseAim = false;
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
+    this.bombJustTriggered = false;
+    this.weaponSwitchJustTriggered = false;
 
     // Auto-fire enabled by default for fluid arcade combat
     this.autoFire = true;
@@ -495,6 +497,31 @@ export class InputManager {
     );
   }
 
+  triggerBombAction() {
+    this.bombJustTriggered = true;
+  }
+
+  wasBombPressed() {
+    return (
+      this.bombJustTriggered ||
+      this.keysJustPressed.has('Space') ||
+      this.keysJustPressed.has('KeyB') ||
+      this.keysJustPressed.has('KeyE')
+    );
+  }
+
+  triggerWeaponSwitchAction() {
+    this.weaponSwitchJustTriggered = true;
+  }
+
+  wasWeaponSwitchPressed() {
+    return (
+      this.weaponSwitchJustTriggered ||
+      this.keysJustPressed.has('KeyQ') ||
+      this.keysJustPressed.has('KeyX')
+    );
+  }
+
   /**
    * Clear edge-triggered flags at the end of a fixed simulation tick.
    */
@@ -502,5 +529,7 @@ export class InputManager {
     this.keysJustPressed.clear();
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
+    this.bombJustTriggered = false;
+    this.weaponSwitchJustTriggered = false;
   }
 }

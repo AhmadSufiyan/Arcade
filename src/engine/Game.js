@@ -440,6 +440,17 @@ export class Game {
     const move = this.input.getMoveVector();
     const aim = this.input.getAimState(this.player.x, this.player.y);
     const touch = this.input.getTouchTarget(this.player.x, this.player.y);
+
+    if (this.input.wasBombPressed()) {
+      this.detonateAtomicBomb();
+    }
+    if (this.input.wasWeaponSwitchPressed()) {
+      const mode = this.player.toggleWeapon();
+      const label = mode === 'laser' ? 'LASER CANNON' : 'BULLET VULCAN';
+      this.particles.spawnPopup(this.player.x, this.player.y - 28, label, '#38f2ff', 1.0);
+      if (this.onHudSync) this.onHudSync();
+    }
+
     this.player.update(
       playerDt,
       {
@@ -461,9 +472,27 @@ export class Game {
       h,
       {
         onShoot: (shots) => {
-          this.sound.playLaser(this.player.overdriveTier);
+          const isLaser = shots.length > 0 && shots[0].kind === 'laser';
+          if (isLaser) {
+            this.sound.playLaser(this.player.overdriveTier);
+          } else {
+            this.sound.playMachineGun(this.player.overdriveTier);
+          }
+
           for (const s of shots) {
             const p = this.projectiles.acquire();
+            let bulletColor;
+            if (s.kind === 'laser') {
+              bulletColor = this.player.overdriveTier >= 2 ? '#ff3df2' : '#00ffe5';
+            } else {
+              bulletColor =
+                this.player.doubleFireTimer > 0
+                  ? '#ffe638'
+                  : this.player.overdriveTier >= 2
+                    ? '#ff9f1c'
+                    : '#ffb703';
+            }
+
             initProjectile(p, {
               x: s.x,
               y: s.y,
@@ -472,13 +501,13 @@ export class Game {
               angle: s.angle,
               damage: s.damage,
               isPlayer: true,
-              color:
-                this.player.doubleFireTimer > 0
-                  ? '#ffe638'
-                  : this.player.overdriveTier >= 2
-                    ? '#ff3df2'
-                    : '#38f2ff',
+              kind: s.kind,
+              color: bulletColor,
             });
+
+            if (s.kind === 'bullet') {
+              this.particles.spawnMuzzleFlash(s.x, s.y, s.angle);
+            }
           }
         },
         onDash: () => {
@@ -787,6 +816,9 @@ export class Game {
         this.particles.spawnPopup(pu.x, pu.y - 16, res.label, cfg.color, 1.15);
         this.sound.playPowerUp(this.combo);
         this.powerUps.splice(i, 1);
+        if (res.storedBomb) {
+          if (this.onHudSync) this.onHudSync();
+        }
         if (res.triggerBomb) {
           this._triggerAtomicBomb();
         }
@@ -850,7 +882,10 @@ export class Game {
 
     this._laserSparkTimer -= dt;
     const emitSparks = this._laserSparkTimer <= 0;
-    if (emitSparks) this._laserSparkTimer = 0.06;
+    if (emitSparks) {
+      this._laserSparkTimer = 0.06;
+      this.sound.playLaserBeam();
+    }
 
     if (this.boss) {
       for (const node of this.boss.shieldNodes) {
@@ -875,6 +910,16 @@ export class Game {
         }
       }
     }
+  }
+
+  detonateAtomicBomb() {
+    if (this.state !== 'PLAYING' || this.player.nukeCount <= 0 || this.mushroomBlast) {
+      return false;
+    }
+    this.player.nukeCount -= 1;
+    this._triggerAtomicBomb();
+    if (this.onHudSync) this.onHudSync();
+    return true;
   }
 
   _triggerAtomicBomb() {
