@@ -163,4 +163,19 @@ if (pl.weaponMode !== 'laser' || pl._buildShotPattern()[0].kind !== 'laser') {
   throw new Error('Expected laser shot pattern after toggle');
 }
 
+// Verify easy Scout targets and progressive difficulty scaling
+const scout = new Enemy('scout', 100, 100, 1);
+if (scout.hp > 12 || scout.speed > 110) {
+  throw new Error(`Expected easy scout target (hp <= 12, speed <= 110), got hp=${scout.hp}, speed=${scout.speed}`);
+}
+const heavy = new Enemy('heavy', 100, 100, 6);
+if (heavy.hp < 150) {
+  throw new Error(`Expected armored heavy cruiser (hp >= 150), got hp=${heavy.hp}`);
+}
+
+game.waveManager.startWave(1);
+if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
+  throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
+}
+
 console.log('ALL SMOKE TESTS PASSED');

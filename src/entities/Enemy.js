@@ -1,12 +1,14 @@
 /**
  * Enemy archetypes:
- * 1. Swarmer: fast sine-wave formation drone
- * 2. Charger: locks onto player, telegraphs laser sight for 0.8s, then dashes
- * 3. Orbiter: circles player at medium distance and fires aimed plasma bolts
+ * 1. Scout: Easy introductory target (slow, gentle glide, 1-shot pop, no shooting)
+ * 2. Swarmer: Fast sine-wave formation drone
+ * 3. Charger: Locks onto player, telegraphs laser sight, then dashes
+ * 4. Orbiter: Circles player at medium distance and fires aimed plasma bolts
+ * 5. Heavy: Armored cruiser with dual plasma cannons (Wave 6+)
  */
 export class Enemy {
   /**
-   * @param {'swarmer'|'charger'|'orbiter'} type
+   * @param {'scout'|'swarmer'|'charger'|'orbiter'|'heavy'} type
    * @param {number} x
    * @param {number} y
    * @param {number} wave
@@ -22,42 +24,59 @@ export class Enemy {
     this.hitFlash = 0;
     this.age = 0;
 
-    const waveScale = 1 + (wave - 1) * 0.08;
-
-    if (type === 'swarmer') {
+    if (type === 'scout') {
+      // Easy Introductory Target: low HP, gentle predictable drift, no shooting
       this.radius = 13;
-      this.maxHp = Math.round(18 + wave * 2.2);
+      this.maxHp = Math.round(9 + wave * 1.4); // 10-12 HP (1-shot pop from 14-dmg player bullet)
+      this.hp = this.maxHp;
+      this.score = 75;
+      this.color = '#42ff9e';
+      this.speed = Math.min(160, 95 + wave * 8); // Gentle slow approach
+    } else if (type === 'swarmer') {
+      this.radius = 13;
+      this.maxHp = Math.round(14 + wave * 2.2);
       this.hp = this.maxHp;
       this.score = 100;
       this.color = '#ff4fd8';
-      this.speed = Math.min(275, 175 * waveScale);
+      this.speed = Math.min(275, 140 + wave * 14);
       this.wavePhase = opts.phase ?? Math.random() * Math.PI * 2;
-      this.waveFreq = 5.4;
-      this.waveAmp = 115;
+      this.waveFreq = Math.min(5.4, 3.8 + wave * 0.25);
+      this.waveAmp = Math.min(115, 50 + wave * 10);
     } else if (type === 'charger') {
       this.radius = 17;
-      this.maxHp = Math.round(46 + wave * 5);
+      this.maxHp = Math.round(42 + wave * 4.5);
       this.hp = this.maxHp;
       this.score = 220;
       this.color = '#ff385c';
-      this.speed = Math.min(220, 145 * waveScale);
+      this.speed = Math.min(230, 135 + wave * 11);
       this.state = 'approach'; // 'approach' | 'telegraph' | 'dash' | 'recover'
-      this.stateTimer = 0.6 + Math.random() * 0.6;
+      this.stateTimer = 0.7 + Math.random() * 0.6;
       this.chargeAngle = 0;
-      this.telegraphDuration = 0.8;
+      this.telegraphDuration = Math.max(0.62, 0.95 - Math.max(0, wave - 3) * 0.04);
+    } else if (type === 'heavy') {
+      // Advanced Armored Cruiser: heavy armor, slow, fires dual spread plasma bursts
+      this.radius = 23;
+      this.maxHp = Math.round(85 + wave * 12);
+      this.hp = this.maxHp;
+      this.score = 450;
+      this.color = '#c084fc';
+      this.speed = Math.min(145, 90 + wave * 5);
+      this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
+      this.fireTimer = 1.2 + Math.random() * 0.8;
+      this.boltSpeed = Math.min(340, 240 + wave * 8);
     } else {
       // orbiter
       this.radius = 16;
-      this.maxHp = Math.round(40 + wave * 4.5);
+      this.maxHp = Math.round(36 + wave * 4.0);
       this.hp = this.maxHp;
       this.score = 200;
       this.color = '#ffb838';
-      this.speed = Math.min(230, 155 * waveScale);
+      this.speed = Math.min(225, 140 + wave * 10);
       this.orbitRadius = 215 + Math.random() * 55;
       this.orbitDir = Math.random() < 0.5 ? 1 : -1;
-      this.fireCooldown = Math.max(0.95, 1.65 - wave * 0.04);
-      this.fireTimer = 0.8 + Math.random() * 0.7;
-      this.boltSpeed = Math.min(390, 260 + wave * 10);
+      this.fireCooldown = Math.max(0.95, 2.1 - wave * 0.07);
+      this.fireTimer = 1.0 + Math.random() * 0.7;
+      this.boltSpeed = Math.min(390, 240 + wave * 10);
     }
   }
 
@@ -84,6 +103,50 @@ export class Enemy {
     const dist = Math.max(0.001, Math.hypot(dx, dy));
     const dirX = dx / dist;
     const dirY = dy / dist;
+
+    if (this.type === 'scout') {
+      // Easy Introductory Target: steady, smooth, gentle drift towards player without abrupt turns
+      const osc = Math.sin(this.age * 2.4) * 18;
+      const perpX = -dirY;
+      const perpY = dirX;
+      this.vx = dirX * this.speed + perpX * osc;
+      this.vy = dirY * this.speed + perpY * osc;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(this.vy, this.vx);
+      return;
+    }
+
+    if (this.type === 'heavy') {
+      // Armored Cruiser: heavy steady advance, fires dual aimed plasma cannons
+      this.vx = dirX * this.speed;
+      this.vy = dirY * this.speed;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx);
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown;
+        for (const side of [-14, 14]) {
+          const perpX = -dirY * side;
+          const perpY = dirX * side;
+          onFire({
+            x: this.x + dirX * (this.radius + 4) + perpX,
+            y: this.y + dirY * (this.radius + 4) + perpY,
+            vx: dirX * this.boltSpeed,
+            vy: dirY * this.boltSpeed,
+            isPlayer: false,
+            damage: 22,
+            color: '#c084fc',
+            kind: 'plasma',
+            radius: 6,
+            maxLife: 3.5,
+          });
+        }
+      }
+      return;
+    }
 
     if (this.type === 'swarmer') {
       this.wavePhase += this.waveFreq * dt;

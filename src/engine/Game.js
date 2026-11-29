@@ -694,9 +694,21 @@ export class Game {
       return;
     }
 
+    if (entry.type === 'scout') {
+      const count = entry.count || 1;
+      const anchor = this._randomEdgePos(w, h, entry.topOnly);
+      for (let i = 0; i < count; i++) {
+        const ox = (i - (count - 1) / 2) * 44;
+        this.enemies.push(
+          new Enemy('scout', anchor.x + ox, anchor.y, this.waveManager.wave)
+        );
+      }
+      return;
+    }
+
     if (entry.type === 'swarmer') {
       const count = entry.count || 3;
-      const anchor = this._randomEdgePos(w, h);
+      const anchor = this._randomEdgePos(w, h, entry.topOnly);
       for (let i = 0; i < count; i++) {
         const ox = (i - (count - 1) / 2) * 30;
         const oy = (i % 2 === 0 ? -1 : 1) * 16;
@@ -709,11 +721,14 @@ export class Game {
       return;
     }
 
-    const pos = this._randomEdgePos(w, h);
+    const pos = this._randomEdgePos(w, h, entry.topOnly);
     this.enemies.push(new Enemy(entry.type, pos.x, pos.y, this.waveManager.wave));
   }
 
-  _randomEdgePos(w, h) {
+  _randomEdgePos(w, h, topOnly = false) {
+    if (topOnly) {
+      return { x: 45 + Math.random() * (w - 90), y: -28 };
+    }
     const edge = Math.floor(Math.random() * 4);
     const pad = 28;
     if (edge === 0) return { x: Math.random() * w, y: -pad };

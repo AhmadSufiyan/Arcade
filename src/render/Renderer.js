@@ -342,7 +342,31 @@ export class Renderer {
       ctx.shadowBlur = 12;
       ctx.lineWidth = 2;
 
-      if (e.type === 'swarmer') {
+      if (e.type === 'scout') {
+        // Easy Scout Target Drone: neon green chevron with central targeting optic
+        ctx.fillStyle = 'rgba(66, 255, 158, 0.18)';
+        ctx.beginPath();
+        ctx.moveTo(13, 0);
+        ctx.lineTo(-8, -10);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-8, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Target Reticle Ring
+        ctx.strokeStyle = 'rgba(66, 255, 158, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pulsing Optic Sensor Core
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'swarmer') {
         ctx.fillStyle = 'rgba(255, 79, 216, 0.16)';
         ctx.beginPath();
         ctx.moveTo(14, 0);
@@ -364,6 +388,32 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+      } else if (e.type === 'heavy') {
+        // Armored Heavy Dread Cruiser: Hexagonal armor plate + twin wing cannons
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(8, -18);
+        ctx.lineTo(-14, -18);
+        ctx.lineTo(-20, -8);
+        ctx.lineTo(-14, 0);
+        ctx.lineTo(-20, 8);
+        ctx.lineTo(-14, 18);
+        ctx.lineTo(8, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Twin wing plasma nacelles
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(4, -16, 8, 3);
+        ctx.fillRect(4, 13, 8, 3);
+
+        // Core Reactor
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-2, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -1140,18 +1190,15 @@ export class Renderer {
       ctx.fillRect(hpX, comboY + 18, 110 * decayRatio, 4);
     }
 
-    // Top-Center: Wave Indicator & Dynamic Boss Title
+    // Top-Center: Wave Indicator & Dynamic Threat Readout
     ctx.textAlign = 'center';
     ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
     const bossTitle = game.boss ? game.boss.name : 'DREADNOUGHT';
+    const waveHeader = waveManager.isBossWave
+      ? `WAVE ${waveManager.wave} — ${bossTitle}`
+      : `WAVE ${waveManager.wave} [${waveManager.getWaveShortLabel()}]`;
     ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-    ctx.fillText(
-      waveManager.isBossWave
-        ? `WAVE ${waveManager.wave} — ${bossTitle}`
-        : `WAVE ${waveManager.wave}`,
-      this.width / 2,
-      16
-    );
+    ctx.fillText(waveHeader, this.width / 2, 16);
 
     if (game.boss) {
       const bw = Math.min(360, this.width * 0.45);
@@ -1169,16 +1216,24 @@ export class Renderer {
     // Wave Alert Banner
     if (waveManager.bannerTimer > 0) {
       const alpha = Math.min(1, waveManager.bannerTimer * 1.5);
-      const bannerSize = Math.min(28, Math.max(16, Math.floor(this.width * 0.045)));
+      const bannerSize = Math.min(26, Math.max(16, Math.floor(this.width * 0.042)));
       ctx.globalAlpha = alpha;
-      ctx.font = `800 ${bannerSize}px "JetBrains Mono", Consolas, monospace`;
+      ctx.font = `900 ${bannerSize}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
+      ctx.shadowColor = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
+      ctx.shadowBlur = 12;
       ctx.fillText(
-        waveManager.isBossWave
-          ? `WARNING: DREADNOUGHT DETECTED`
-          : `WAVE ${waveManager.wave}`,
+        `WAVE ${waveManager.wave}`,
         this.width / 2,
-        this.height * 0.34
+        this.height * 0.31
+      );
+      ctx.shadowBlur = 0;
+      ctx.font = `700 ${Math.max(11, bannerSize * 0.56)}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = waveManager.isBossWave ? '#ff9f1c' : '#42ff9e';
+      ctx.fillText(
+        waveManager.getWaveSubtitle(),
+        this.width / 2,
+        this.height * 0.31 + 25
       );
       ctx.globalAlpha = 1;
     }
