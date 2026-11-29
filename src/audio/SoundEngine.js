@@ -61,7 +61,6 @@ export class SoundEngine {
       this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
-      this._startJetEngine();
       this._loadNuclearAudio();
     }
 
@@ -134,88 +133,15 @@ export class SoundEngine {
    * - Deep afterburner jet exhaust roar (Resonant filtered noise loop)
    */
   _startJetEngine() {
-    if (!this.ctx || this._jetStarted) return;
-    this._jetStarted = true;
-
-    try {
-      // 1. High-frequency Jet Turbine Compressor Whine
-      this._jetTurbineOsc = this.ctx.createOscillator();
-      this._jetTurbineGain = this.ctx.createGain();
-      this._jetTurbineOsc.type = 'sine';
-      this._jetTurbineOsc.frequency.setValueAtTime(850, this.ctx.currentTime);
-      this._jetTurbineGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-
-      this._jetTurbineOsc.connect(this._jetTurbineGain);
-      this._jetTurbineGain.connect(this.masterGain);
-      this._jetTurbineOsc.start();
-
-      // 2. Jet Exhaust / Afterburner Roar (Filtered Noise Loop)
-      if (this.noiseBuffer) {
-        this._jetExhaustSrc = this.ctx.createBufferSource();
-        this._jetExhaustSrc.buffer = this.noiseBuffer;
-        this._jetExhaustSrc.loop = true;
-
-        this._jetExhaustFilter = this.ctx.createBiquadFilter();
-        this._jetExhaustFilter.type = 'lowpass';
-        this._jetExhaustFilter.frequency.setValueAtTime(110, this.ctx.currentTime);
-        this._jetExhaustFilter.Q.value = 2.4;
-
-        this._jetExhaustGain = this.ctx.createGain();
-        this._jetExhaustGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-
-        this._jetExhaustSrc.connect(this._jetExhaustFilter);
-        this._jetExhaustFilter.connect(this._jetExhaustGain);
-        this._jetExhaustGain.connect(this.masterGain);
-        this._jetExhaustSrc.start();
-      }
-    } catch (_) {}
+    // Movement sound removed per user request
   }
 
   /**
-   * Modulate jet fighter thruster sound dynamically based on ship movement:
-   * - When idle/drifting: soft turbine idle hum & low exhaust hiss
-   * - When moving/accelerating: turbine spools up to 2,400 Hz, exhaust roar swells to 380 Hz
-   * - When Phase Dashing: supersonic afterburner reheat kick (3,200 Hz turbine & 580 Hz roar)
-   *
-   * @param {{ thrustIntensity?: number, speedRatio?: number, isDashing?: boolean, isActive?: boolean }} params
+   * Modulate jet fighter thruster sound dynamically based on ship movement.
+   * Kept as a safe no-op.
    */
-  updateJetEngine({ thrustIntensity = 0, speedRatio = 0, isDashing = false, isActive = true } = {}) {
-    if (!this.ctx || !this._jetStarted) return;
-    try {
-      const t = this.ctx.currentTime;
-
-      if (!isActive || this.muted || this._pausedMode || this._titleMode) {
-        this._jetTurbineGain?.gain.setTargetAtTime(0.0001, t, 0.08);
-        this._jetExhaustGain?.gain.setTargetAtTime(0.0001, t, 0.08);
-        return;
-      }
-
-      const combinedThrust = Math.max(0, Math.min(1.4, Math.max(thrustIntensity, speedRatio * 0.9)));
-
-      // Phase Dash Afterburner Overdrive
-      if (isDashing) {
-        this._jetTurbineOsc?.frequency.setTargetAtTime(3200, t, 0.04);
-        this._jetTurbineGain?.gain.setTargetAtTime(0.12, t, 0.04);
-        this._jetExhaustFilter?.frequency.setTargetAtTime(560, t, 0.04);
-        this._jetExhaustGain?.gain.setTargetAtTime(0.24, t, 0.04);
-        return;
-      }
-
-      // Dynamic flight variation:
-      // Turbine: 850 Hz (idle) up to 2,400 Hz (full thrust)
-      const targetTurbineFreq = 850 + combinedThrust * 1550;
-      const targetTurbineGain = 0.015 + combinedThrust * 0.065;
-
-      // Exhaust: 105 Hz (idle) up to 390 Hz (full thrust)
-      const targetExhaustFreq = 105 + combinedThrust * 285;
-      const targetExhaustGain = 0.02 + combinedThrust * 0.11;
-
-      this._jetTurbineOsc?.frequency.setTargetAtTime(targetTurbineFreq, t, 0.06);
-      this._jetTurbineGain?.gain.setTargetAtTime(targetTurbineGain, t, 0.06);
-
-      this._jetExhaustFilter?.frequency.setTargetAtTime(targetExhaustFreq, t, 0.06);
-      this._jetExhaustGain?.gain.setTargetAtTime(targetExhaustGain, t, 0.06);
-    } catch (_) {}
+  updateJetEngine() {
+    // Movement sound removed per user request
   }
 
   /**
