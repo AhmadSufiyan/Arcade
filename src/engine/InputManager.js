@@ -25,10 +25,22 @@ export class InputManager {
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
 
-    // Auto-fire state
-    this.autoFire = false;
+    // Auto-fire enabled by default for fluid arcade combat
+    this.autoFire = true;
 
-    // Dual-stick Touch state
+    // Direct touch-to-move / drag tracking state
+    this.touchDragging = false;
+    this.touchPointerId = null;
+    this.touchStartClientX = 0;
+    this.touchStartClientY = 0;
+    this.touchPlayerStartX = 0;
+    this.touchPlayerStartY = 0;
+    this.touchCurrentClientX = 0;
+    this.touchCurrentClientY = 0;
+    this._touchNeedsAnchor = false;
+    this._lastTapTime = 0;
+
+    // Optional legacy virtual stick state for fallback
     this.touchEnabled = false;
     this.touchMoveX = 0;
     this.touchMoveY = 0;
@@ -101,6 +113,11 @@ export class InputManager {
       this._lastMouseY = y;
       this.mouseX = x;
       this.mouseY = y;
+
+      if (this.touchDragging && (this.touchPointerId === null || e.pointerId === this.touchPointerId)) {
+        this.touchCurrentClientX = e.clientX;
+        this.touchCurrentClientY = e.clientY;
+      }
     });
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -108,6 +125,7 @@ export class InputManager {
       const rect = this.canvas.getBoundingClientRect();
       this.mouseX = e.clientX - rect.left;
       this.mouseY = e.clientY - rect.top;
+
       if (e.button === 2) {
         this.dashJustTriggered = true;
       } else {
@@ -116,14 +134,42 @@ export class InputManager {
         if (e.pointerType === 'mouse') {
           this.useMouseAim = true;
         }
+
+        // Double-tap detection for instant Phase Dash gesture on touch
+        const now = performance.now();
+        if (now - this._lastTapTime < 290) {
+          this.dashJustTriggered = true;
+        }
+        this._lastTapTime = now;
+
+        // Initialize direct touch-to-move drag tracking
+        this.touchDragging = true;
+        this.touchPointerId = e.pointerId;
+        this.touchStartClientX = e.clientX;
+        this.touchStartClientY = e.clientY;
+        this.touchCurrentClientX = e.clientX;
+        this.touchCurrentClientY = e.clientY;
+        this._touchNeedsAnchor = true;
+
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
+    const endPointer = (e) => {
       if (e.button !== 2) {
         this.mouseDown = false;
       }
-    });
+      if (this.touchPointerId === null || e.pointerId === this.touchPointerId) {
+        this.touchDragging = false;
+        this.touchPointerId = null;
+        this._touchNeedsAnchor = false;
+      }
+    };
+
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -291,6 +337,35 @@ export class InputManager {
       this.keysDown.has('ArrowLeft') ||
       this.keysDown.has('ArrowRight')
     );
+  }
+
+  /**
+   * Direct touch-to-move / drag tracking for mobile and web.
+   * Returns relative-offset touch steering target so the finger never obscures the ship.
+   * @param {number} playerX
+   * @param {number} playerY
+   * @returns {{ hasTouchTarget: boolean, targetX: number, targetY: number }}
+   */
+  getTouchTarget(playerX, playerY) {
+    if (!this.touchDragging) {
+      this._touchNeedsAnchor = false;
+      return { hasTouchTarget: false, targetX: playerX, targetY: playerY };
+    }
+
+    if (this._touchNeedsAnchor) {
+      this.touchPlayerStartX = playerX;
+      this.touchPlayerStartY = playerY;
+      this._touchNeedsAnchor = false;
+    }
+
+    const deltaX = this.touchCurrentClientX - this.touchStartClientX;
+    const deltaY = this.touchCurrentClientY - this.touchStartClientY;
+
+    return {
+      hasTouchTarget: true,
+      targetX: this.touchPlayerStartX + deltaX,
+      targetY: this.touchPlayerStartY + deltaY,
+    };
   }
 
   /**

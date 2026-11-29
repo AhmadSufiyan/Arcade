@@ -104,12 +104,19 @@ export class Player {
       const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
       this.aimAngle = targetAngle;
       this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
+    } else if (input.hasTouchTarget) {
+      // Direct touch tracking: ship faces forward (upwards) with subtle bank tilt on lateral drag
+      this.isAiming = false;
+      this.aimAngle = -Math.PI / 2;
+      const tilt = (this.vx / 820) * 0.28;
+      this.angle = lerpAngle(this.angle, -Math.PI / 2 + tilt, Math.min(1, dt * 18));
     } else if (hasMove) {
       this.isAiming = false;
       this.aimAngle = this.moveAngle;
       this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 16));
     } else {
       this.isAiming = false;
+      this.aimAngle = -Math.PI / 2;
     }
 
     // Trigger Phase Dash
@@ -117,7 +124,11 @@ export class Player {
       this.dashTimer = Player.DASH_DURATION;
       this.dashCooldown = Player.DASH_COOLDOWN;
       this._afterimageTimer = 0;
-      if (hasMove) {
+      if (Math.hypot(this.vx, this.vy) > 20) {
+        const len = Math.hypot(this.vx, this.vy);
+        this.dashDirX = this.vx / len;
+        this.dashDirY = this.vy / len;
+      } else if (hasMove) {
         const len = Math.hypot(moveX, moveY);
         this.dashDirX = moveX / len;
         this.dashDirY = moveY / len;
@@ -141,6 +152,25 @@ export class Player {
       if (this._afterimageTimer <= 0) {
         this._afterimageTimer = 0.028;
         callbacks.onAfterimage(this);
+      }
+    } else if (input.hasTouchTarget) {
+      const dx = input.touchTargetX - this.x;
+      const dy = input.touchTargetY - this.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 1.2) {
+        const maxFollowSpeed = 820;
+        const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
+        this.vx = (dx / dist) * speed;
+        this.vy = (dy / dist) * speed;
+        this.thrustIntensity = Math.min(1, speed / 360);
+        this.isMoving = true;
+        this.moveAngle = Math.atan2(dy, dx);
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+        this.thrustIntensity = 0;
+        this.isMoving = false;
       }
     } else {
       const accel = 2250;

@@ -45,22 +45,21 @@ volumeSlider.value = String(audioPrefs.volume);
 const renderer = new Renderer(canvas);
 const input = new InputManager(canvas, () => sound.unlock());
 
+// Default auto-fire active for seamless mobile and desktop arcade combat
+input.autoFire = true;
+
+// Bind floating Phase Dash button for mobile touch
 input.bindTouchControls({
-  stickZone: document.getElementById('touchStickZone'),
-  stickKnob: document.getElementById('touchStickKnob'),
-  aimZone: document.getElementById('touchAimZone'),
-  aimKnob: document.getElementById('touchAimKnob'),
-  fireBtn: document.getElementById('btnTouchFire'),
   dashBtn: document.getElementById('btnTouchDash'),
 });
 
-// Show touch controls automatically on coarse-pointer / touch devices
+// Show touch Dash trigger automatically on coarse-pointer / touch devices
 const isCoarsePointer =
   window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 let touchVisible = isCoarsePointer;
-if (touchVisible) {
-  touchControls.classList.remove('hidden');
-  touchControls.setAttribute('aria-hidden', 'false');
+if (touchControls) {
+  touchControls.classList.toggle('hidden', !touchVisible);
+  touchControls.setAttribute('aria-hidden', String(!touchVisible));
 }
 
 let game;

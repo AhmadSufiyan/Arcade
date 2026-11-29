@@ -287,28 +287,28 @@ body {
   text-shadow: 0 0 8px rgba(255, 61, 242, 0.6);
 }
 
-.touch-actions {
-  position: absolute;
-  right: max(20px, env(safe-area-inset-right, 20px));
-  bottom: max(168px, calc(env(safe-area-inset-bottom, 0px) + 168px));
-  display: flex;
-  flex-direction: row;
-  gap: 12px;
-  pointer-events: auto;
-  user-select: none;
-  -webkit-user-select: none;
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
 }
 
-.touch-action-btn {
-  width: 58px;
-  height: 58px;
+.touch-action-btn.dash-btn {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right, 20px));
+  bottom: max(24px, env(safe-area-inset-bottom, 24px));
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--text-primary);
-  background: rgba(8, 16, 36, 0.72);
+  background: rgba(8, 16, 36, 0.78);
+  border: 2px solid var(--neon-magenta);
+  box-shadow: 0 0 16px rgba(255, 61, 242, 0.42);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -316,31 +316,15 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+  pointer-events: auto;
   transition: transform 0.08s ease, background 0.12s ease;
 }
 
-.touch-action-btn:active {
-  transform: scale(0.94);
-}
-
-.fire-btn {
-  border: 2px solid var(--neon-cyan);
-  box-shadow: 0 0 14px rgba(56, 242, 255, 0.35);
-}
-
-.fire-btn.active {
-  background: rgba(56, 242, 255, 0.4);
-  box-shadow: 0 0 20px rgba(56, 242, 255, 0.8);
-}
-
-.dash-btn {
-  border: 2px solid var(--neon-magenta);
-  box-shadow: 0 0 14px rgba(255, 61, 242, 0.35);
-}
-
-.dash-btn.active {
-  background: rgba(255, 61, 242, 0.4);
-  box-shadow: 0 0 20px rgba(255, 61, 242, 0.8);
+.touch-action-btn.dash-btn:active,
+.touch-action-btn.dash-btn.active {
+  background: rgba(255, 61, 242, 0.45);
+  box-shadow: 0 0 22px rgba(255, 61, 242, 0.85);
+  transform: scale(0.92);
 }
 
 @media (max-width: 640px) {

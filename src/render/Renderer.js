@@ -1147,15 +1147,15 @@ export class Renderer {
     ctx.fillStyle = '#9bb8d8';
     ctx.fillText(
       isNarrow
-        ? 'LEFT STICK / WASD: FLIGHT  •  RIGHT STICK / ARROWS: AIM & FIRE'
-        : 'WASD: MOVE SHIP  •  ARROWS / MOUSE: AIM & FIRE SEPARATELY  •  SHIFT: DASH',
+        ? 'TOUCH & DRAG TO FLY  •  AUTO-FIRE ACTIVE  •  DOUBLE-TAP: DASH'
+        : 'TOUCH / WASD: FLY SHIP  •  AUTO-FIRE ACTIVE  •  SHIFT / DOUBLE-TAP: DASH',
       cx,
       cy - panelH / 2 + 92
     );
     ctx.fillText(
       isNarrow
-        ? 'F: AUTO-FIRE  •  P: PAUSE  •  M: MUTE'
-        : 'F: AUTO-FIRE   •   P / ESC: PAUSE   •   M: MUTE',
+        ? 'AUTO-FIRE: ON  •  P: PAUSE  •  M: MUTE'
+        : 'AUTO-FIRE: ON   •   P / ESC: PAUSE   •   M: MUTE',
       cx,
       cy - panelH / 2 + 110
     );
