@@ -226,6 +226,9 @@ export class Renderer {
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
+    if (player.bankAngle && typeof ctx.transform === 'function') {
+      ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.35, 1, 0, 0);
+    }
     ctx.globalCompositeOperation = 'lighter';
 
     // Dynamic Thrusters (Main plume + Lateral/Retro RCS jets when strafing or backpedaling)
@@ -442,7 +445,7 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // Shield tether ring when any shield node is alive
+    // 1. Shield tether ring when any shield node is alive
     if (boss.activeShieldCount > 0) {
       ctx.strokeStyle = 'rgba(56, 242, 255, 0.25)';
       ctx.lineWidth = 1.5;
@@ -453,7 +456,7 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
-    // Destructible orbiting shield nodes
+    // 2. Destructible orbiting shield nodes
     for (const node of boss.shieldNodes) {
       if (!node.alive) continue;
       const color = node.hitFlash > 0 ? '#ffffff' : '#38f2ff';
@@ -479,58 +482,234 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Dreadnought Core
-    const coreColor =
-      boss.hitFlash > 0
-        ? '#ffffff'
-        : boss.phase === 2
-          ? '#ff385c'
-          : '#ff3df2';
-
+    // 3. Giant Spacecraft: Two Spheres attached to one Cylinder with Cut Top
     ctx.save();
     ctx.translate(boss.x, boss.y);
-    ctx.rotate(boss.age * (boss.phase === 2 ? 0.9 : 0.4));
-    ctx.strokeStyle = coreColor;
-    ctx.shadowColor = coreColor;
-    ctx.shadowBlur = 22;
-    ctx.fillStyle = 'rgba(255, 61, 242, 0.14)';
-    ctx.lineWidth = 3;
 
-    // Outer octagon hull
+    const s = boss.radius / 48; // Proportional scale
+    const isFlashing = boss.hitFlash > 0;
+    const accentColor = isFlashing ? '#ffffff' : boss.phase === 2 ? '#ff385c' : '#38f2ff';
+    const hullStroke = isFlashing ? '#ffffff' : boss.phase === 2 ? '#ff5577' : '#00e5ff';
+
+    // Subtle atmospheric hover sway
+    const sway = Math.sin(boss.age * 2.2) * 1.5;
+    ctx.rotate(sway * 0.02);
+
+    // --- A. Heavy Connecting Struts / Pylons (attaching Central Cylinder to Left & Right Spheres) ---
+    const strutLeftX = -50 * s;
+    const strutRightX = 50 * s;
+    const cylHalfW = 18 * s;
+
+    ctx.fillStyle = isFlashing ? '#ffffff' : '#0f172a';
+    ctx.strokeStyle = isFlashing ? '#ffffff' : '#334155';
+    ctx.lineWidth = 2 * s;
+
+    // Upper structural pylon
     ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? boss.radius : boss.radius * 0.78;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
+    ctx.moveTo(strutLeftX, -8 * s);
+    ctx.lineTo(strutRightX, -8 * s);
+    ctx.lineTo(strutRightX, 6 * s);
+    ctx.lineTo(strutLeftX, 6 * s);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Counter-rotating inner star
-    ctx.rotate(-boss.age * 1.4);
-    ctx.strokeStyle = '#ffb838';
-    ctx.lineWidth = 2;
+    // Lower reinforced truss
     ctx.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      ctx.moveTo(Math.cos(a) * 24, Math.sin(a) * 24);
-      ctx.lineTo(Math.cos(a + Math.PI / 4) * 10, Math.sin(a + Math.PI / 4) * 10);
-    }
+    ctx.moveTo(strutLeftX, 10 * s);
+    ctx.lineTo(strutRightX, 10 * s);
+    ctx.lineTo(strutRightX, 22 * s);
+    ctx.lineTo(strutLeftX, 22 * s);
     ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // 5X / 25X Deca-Tier Hyper Boss Pulsing Titan Ring
+    // Pylon conduit energy lines
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(strutLeftX + 6 * s, -1 * s);
+    ctx.lineTo(-cylHalfW, -1 * s);
+    ctx.moveTo(cylHalfW, -1 * s);
+    ctx.lineTo(strutRightX - 6 * s, -1 * s);
+    ctx.moveTo(strutLeftX + 6 * s, 16 * s);
+    ctx.lineTo(-cylHalfW, 16 * s);
+    ctx.moveTo(cylHalfW, 16 * s);
+    ctx.lineTo(strutRightX - 6 * s, 16 * s);
+    ctx.stroke();
+
+    // --- B. Two Giant Attached Spheres (Left & Right) ---
+    const sphereRadius = 27 * s;
+    const sphereCenters = [
+      { x: -50 * s, y: 5 * s },
+      { x: 50 * s, y: 5 * s },
+    ];
+
+    for (let idx = 0; idx < sphereCenters.length; idx++) {
+      const sp = sphereCenters[idx];
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+
+      // Volumetric 3D Sphere shading
+      const sphereGrad = ctx.createRadialGradient(
+        -sphereRadius * 0.35,
+        -sphereRadius * 0.35,
+        sphereRadius * 0.1,
+        0,
+        0,
+        sphereRadius
+      );
+      if (isFlashing) {
+        sphereGrad.addColorStop(0, '#ffffff');
+        sphereGrad.addColorStop(1, '#ffffff');
+      } else {
+        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+        sphereGrad.addColorStop(0.25, boss.phase === 2 ? '#4a1525' : '#1e3a5f');
+        sphereGrad.addColorStop(0.7, boss.phase === 2 ? '#240812' : '#0c1b2f');
+        sphereGrad.addColorStop(1, '#050b14');
+      }
+
+      ctx.fillStyle = sphereGrad;
+      ctx.strokeStyle = hullStroke;
+      ctx.lineWidth = 2.5 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, sphereRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Equatorial Energy Ring encircling each sphere
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.ellipse(
+        0,
+        0,
+        sphereRadius * 1.15,
+        sphereRadius * 0.38,
+        idx === 0 ? 0.18 : -0.18,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+
+      // Translucent glowing reactor core inside sphere
+      ctx.fillStyle = boss.phase === 2 ? 'rgba(255, 56, 92, 0.4)' : 'rgba(0, 229, 255, 0.4)';
+      ctx.beginPath();
+      ctx.arc(0, 0, sphereRadius * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Polar containment nodes
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -sphereRadius * 0.75, 2.5 * s, 0, Math.PI * 2);
+      ctx.arc(0, sphereRadius * 0.75, 2.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // --- C. Central Cylinder with the TOP CUT ---
+    const cylW = 36 * s;
+    const cylHalfH = 40 * s;
+    const cutChamfer = 8 * s; // 45-degree chamfered cut corners at top deck
+
+    // Cylinder Hull Geometry (Flat / Cut top deck)
+    ctx.beginPath();
+    // Top-left cut chamfer
+    ctx.moveTo(-cylW * 0.5 + cutChamfer, -cylHalfH);
+    // Flat cut top edge
+    ctx.lineTo(cylW * 0.5 - cutChamfer, -cylHalfH);
+    // Top-right cut chamfer
+    ctx.lineTo(cylW * 0.5, -cylHalfH + cutChamfer);
+    // Right cylinder wall
+    ctx.lineTo(cylW * 0.5, cylHalfH - 4 * s);
+    // Bottom thruster deck
+    ctx.lineTo(cylW * 0.35, cylHalfH);
+    ctx.lineTo(-cylW * 0.35, cylHalfH);
+    // Left cylinder wall
+    ctx.lineTo(-cylW * 0.5, cylHalfH - 4 * s);
+    ctx.lineTo(-cylW * 0.5, -cylHalfH + cutChamfer);
+    ctx.closePath();
+
+    // Cylindrical metallic gradient shading
+    const cylGrad = ctx.createLinearGradient(-cylW * 0.5, 0, cylW * 0.5, 0);
+    if (isFlashing) {
+      cylGrad.addColorStop(0, '#ffffff');
+      cylGrad.addColorStop(1, '#ffffff');
+    } else {
+      cylGrad.addColorStop(0, '#0f172a');
+      cylGrad.addColorStop(0.22, boss.phase === 2 ? '#3b121e' : '#1e293b');
+      cylGrad.addColorStop(0.5, boss.phase === 2 ? '#6b1d30' : '#334155');
+      cylGrad.addColorStop(0.78, boss.phase === 2 ? '#3b121e' : '#1e293b');
+      cylGrad.addColorStop(1, '#0f172a');
+    }
+    ctx.fillStyle = cylGrad;
+    ctx.fill();
+    ctx.strokeStyle = hullStroke;
+    ctx.lineWidth = 2.8 * s;
+    ctx.stroke();
+
+    // Command Bridge / Cut Top Visor Slit (Horizontal illuminated sensor visor)
+    ctx.fillStyle = isFlashing ? '#ffffff' : boss.phase === 2 ? '#ff385c' : '#00ffe5';
+    ctx.beginPath();
+    ctx.rect(-cylW * 0.36, -cylHalfH + 5 * s, cylW * 0.72, 3.5 * s);
+    ctx.fill();
+
+    // Vertical Central Plasma Conduit (Core power running along cylinder centerline)
+    const conduitGrad = ctx.createLinearGradient(0, -cylHalfH + 12 * s, 0, cylHalfH - 6 * s);
+    conduitGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    conduitGrad.addColorStop(0.5, boss.phase === 2 ? '#ff2a55' : '#00f0ff');
+    conduitGrad.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
+    ctx.strokeStyle = conduitGrad;
+    ctx.lineWidth = 3.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(0, -cylHalfH + 12 * s);
+    ctx.lineTo(0, cylHalfH - 6 * s);
+    ctx.stroke();
+
+    // Central Reactor Core Aperture (Pulsing chamber)
+    const corePulse = Math.sin(boss.age * 6) * 2 * s;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 4 * s, 8 * s + corePulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2 * s;
+    ctx.stroke();
+
+    // Bottom Twin Rocket Exhaust Thrusters
+    const thrusterY = cylHalfH;
+    const thrusterFlameH = (12 + Math.random() * 8) * s;
+    const thrusterXOffsets = [-10 * s, 10 * s];
+
+    for (const tx of thrusterXOffsets) {
+      // Thruster metal bell
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#1e293b';
+      ctx.fillRect(tx - 4 * s, thrusterY - 2 * s, 8 * s, 4 * s);
+
+      // Rocket flame plume
+      const flameGrad = ctx.createLinearGradient(tx, thrusterY + 2 * s, tx, thrusterY + thrusterFlameH);
+      flameGrad.addColorStop(0, '#ffffff');
+      flameGrad.addColorStop(0.35, boss.phase === 2 ? '#ff385c' : '#00e5ff');
+      flameGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+      ctx.fillStyle = flameGrad;
+      ctx.beginPath();
+      ctx.moveTo(tx - 3.5 * s, thrusterY + 2 * s);
+      ctx.lineTo(tx, thrusterY + thrusterFlameH);
+      ctx.lineTo(tx + 3.5 * s, thrusterY + 2 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // --- D. 5X / 25X Deca-Tier Hyper Boss Pulsing Titan Forcefield ---
     if (boss.decaTier > 0) {
       const pulse = Math.sin(boss.age * 8) * 4;
       ctx.strokeStyle = boss.phase === 2 ? '#ff0055' : '#00ffe5';
       ctx.lineWidth = 2.5;
       ctx.setLineDash([12, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, boss.radius + 16 + pulse, 0, Math.PI * 2);
+      // Elliptical giant forcefield encompassing both spheres and cylinder
+      ctx.ellipse(0, 0, 76 * s + pulse, 48 * s + pulse * 0.6, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1124,6 +1303,39 @@ export class Renderer {
         ctx.quadraticCurveTo(10, 0.4, 6, 0.9);
         ctx.lineTo(-2, 0.9);
         ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      } else if (p.kind === 'droplet' || p.color === '#ffffff') {
+        // Radiant White Drop Bullet (Teardrop Danmaku projectile thrown by Giant Boss)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const bulletAngle = Math.atan2(p.vy, p.vx);
+        ctx.rotate(bulletAngle);
+
+        const r = p.radius || 6.5;
+        const tailLen = r * 2.8;
+
+        // 1. Luminous outer white corona / halo
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.45, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(-tailLen * 1.25, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Teardrop / droplet fluid body (rounded head leading forward, tapering tail trailing)
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(-tailLen, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. Incandescent white-hot droplet pearl highlight
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(r * 0.25, 0, r * 0.52, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();

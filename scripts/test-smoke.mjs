@@ -21,7 +21,7 @@ for (const file of requiredFiles) {
 
 const noop = () => {};
 const mockCtx = {
-  setTransform: noop, fillRect: noop, strokeRect: noop, clearRect: noop,
+  setTransform: noop, transform: noop, fillRect: noop, strokeRect: noop, clearRect: noop, rect: noop,
   beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, roundRect: noop,
   bezierCurveTo: noop, quadraticCurveTo: noop, clip: noop, arc: noop, ellipse: noop,
   fill: noop, stroke: noop, save: noop, restore: noop, translate: noop, rotate: noop, scale: noop,
@@ -177,14 +177,26 @@ if (pl.weaponMode !== 'laser' || pl._buildShotPattern()[0].kind !== 'laser') {
   throw new Error('Expected laser shot pattern after toggle');
 }
 
-// Verify easy Scout targets and progressive difficulty scaling
+// Verify easy Scout targets and progressive difficulty scaling & scores (Boss: 1000, Heavy: 800, etc.)
 const scout = new Enemy('scout', 100, 100, 1);
-if (scout.hp > 12 || scout.speed > 110) {
-  throw new Error(`Expected easy scout target (hp <= 12, speed <= 110), got hp=${scout.hp}, speed=${scout.speed}`);
+if (scout.hp > 12 || scout.speed > 110 || scout.score !== 100) {
+  throw new Error(`Expected easy scout target (hp <= 12, speed <= 110, score: 100), got hp=${scout.hp}, score=${scout.score}`);
+}
+const swarmer = new Enemy('swarmer', 100, 100, 1);
+if (swarmer.score !== 200) {
+  throw new Error(`Expected swarmer score to be 200, got ${swarmer.score}`);
+}
+const charger = new Enemy('charger', 100, 100, 1);
+if (charger.score !== 400) {
+  throw new Error(`Expected charger score to be 400, got ${charger.score}`);
+}
+const orbiter = new Enemy('orbiter', 100, 100, 1);
+if (orbiter.score !== 600) {
+  throw new Error(`Expected orbiter score to be 600, got ${orbiter.score}`);
 }
 const heavy = new Enemy('heavy', 100, 100, 6);
-if (heavy.hp < 150) {
-  throw new Error(`Expected armored heavy cruiser (hp >= 150), got hp=${heavy.hp}`);
+if (heavy.hp < 150 || heavy.score !== 800) {
+  throw new Error(`Expected armored heavy cruiser (hp >= 150, score: 800), got hp=${heavy.hp}, score=${heavy.score}`);
 }
 
 game.waveManager.startWave(1);
@@ -192,23 +204,41 @@ if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
   throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
 }
 
-// Verify Boss 5x power scaling every 10 waves
+// Verify Boss scoring (1000 base), 5x power scaling every 10 waves, and white drop bullets
 const bossWave5 = new Boss(1280, 5);
-if (bossWave5.decaTier !== 0 || bossWave5.decaPowerMultiplier !== 1 || bossWave5.maxHp !== 650) {
-  throw new Error(`Expected Wave 5 boss to have standard tier power (1x, hp=650), got ${bossWave5.decaPowerMultiplier}x, hp=${bossWave5.maxHp}`);
+if (bossWave5.score !== 1000 || bossWave5.decaPowerMultiplier !== 1 || bossWave5.maxHp !== 500) {
+  throw new Error(`Expected Wave 5 boss to have score 1000, 1x power, 500 maxHp, got score=${bossWave5.score}, hp=${bossWave5.maxHp}`);
 }
 
 const bossWave10 = new Boss(1280, 10);
-if (bossWave10.decaTier !== 1 || bossWave10.decaPowerMultiplier !== 5 || bossWave10.maxHp !== 5150) {
-  throw new Error(`Expected Wave 10 boss to have 5x power multiplier and 5150 maxHp, got ${bossWave10.decaPowerMultiplier}x, hp=${bossWave10.maxHp}`);
+if (bossWave10.decaTier !== 1 || bossWave10.decaPowerMultiplier !== 5 || bossWave10.score !== 5000) {
+  throw new Error(`Expected Wave 10 boss to have 5x power multiplier and 5000 score, got ${bossWave10.decaPowerMultiplier}x, score=${bossWave10.score}`);
 }
 if (!bossWave10.name.includes('[TITAN 5X POWER]')) {
   throw new Error(`Expected Wave 10 boss name to include TITAN 5X POWER badge, got ${bossWave10.name}`);
 }
 
 const bossWave20 = new Boss(1280, 20);
-if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25) {
-  throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2), got ${bossWave20.decaPowerMultiplier}x`);
+if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25 || bossWave20.score !== 25000) {
+  throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2) and 25000 score, got ${bossWave20.decaPowerMultiplier}x`);
+}
+
+// Verify Boss throws white drop bullets
+let bossFiredDrop = null;
+bossWave5.spiralTimer = 0;
+bossWave5.entering = false;
+bossWave5.update(0.1, 640, 600, 1280, 720, (p) => {
+  if (!bossFiredDrop) bossFiredDrop = p;
+});
+if (!bossFiredDrop || bossFiredDrop.kind !== 'droplet' || bossFiredDrop.color !== '#ffffff') {
+  throw new Error(`Expected Boss to throw white drop bullets (kind: 'droplet', color: '#ffffff'), got kind=${bossFiredDrop?.kind}, color=${bossFiredDrop?.color}`);
+}
+
+// Verify Boss elimination with weapons
+const initialBossHp = bossWave5.hp;
+const dmgRes = bossWave5.damageCore(120);
+if (bossWave5.hp >= initialBossHp || dmgRes.killed) {
+  throw new Error(`Expected boss core to take damage from player weapons, hp went from ${initialBossHp} to ${bossWave5.hp}`);
 }
 
 // Verify SoundEngine has nuclear missile launch and deep sub-bass infrasound audio methods
@@ -294,6 +324,33 @@ pl.update(
 );
 if (pl.vx <= 50) {
   throw new Error(`Expected immediate agile velocity response for tilt steering, got ${pl.vx}`);
+}
+
+// Verify that during sensor tilt maneuvering, weapon AIM remains STILL towards the enemy
+pl.reset(640, 500);
+pl.update(
+  0.1,
+  {
+    moveX: 1, // Tilting phone right to dodge
+    moveY: 0,
+    hasMove: true,
+    isTiltActive: true,
+    tiltSensitivity: 1.5,
+    targetEnemyAngle: -Math.PI / 2, // Enemy is above
+    hasAim: false,
+    aimAngle: null,
+    fireHeld: true,
+    dashPressed: false,
+    useMouseAim: false,
+    mouseX: 640,
+    mouseY: 500,
+  },
+  1280,
+  720,
+  { onShoot: noop, onDash: noop, onAfterimage: noop }
+);
+if (Math.abs(pl.aimAngle - (-Math.PI / 2)) > 0.05) {
+  throw new Error(`Expected weapon AIM to stay STILL facing enemy (-PI/2) during tilt maneuvering, got ${pl.aimAngle}`);
 }
 
 // Verify responsive Game Over ("SIGNAL LOST") rendering on mobile portrait & compact landscape

@@ -47,6 +47,7 @@ export class Player {
 
     this.moveAngle = -Math.PI / 2;
     this.aimAngle = -Math.PI / 2;
+    this.bankAngle = 0; // Aerodynamic roll angle for stable sensor flight
     this.isAiming = false;
     this.isMoving = false;
     this.moveX = 0;
@@ -128,16 +129,21 @@ export class Player {
         this.isMoving = false;
       }
     } else if (input.isTiltActive) {
-      // High-agility tilt flight dynamics: instant, responsive, and butter-smooth without float lag
+      // High-stability sensor flight dynamics: smooth, responsive, and steady without hand tremor jitter
       const tiltSens = input.tiltSensitivity || 1.5;
       const maxTiltSpeed = 380 * Math.min(1.25, 0.8 + tiltSens * 0.18);
       const targetSpeedX = moveX * maxTiltSpeed;
       const targetSpeedY = moveY * maxTiltSpeed;
 
-      const agility = 14 + tiltSens * 5;
+      // Adaptive stability damping: high responsiveness when moving intentionally, rock-steady when holding still
+      const agility = 16 + tiltSens * 6;
       const blend = 1 - Math.exp(-agility * dt);
       this.vx += (targetSpeedX - this.vx) * blend;
       this.vy += (targetSpeedY - this.vy) * blend;
+
+      // Subtle aerodynamic banking roll when tilting horizontally
+      const targetBank = Math.max(-0.35, Math.min(0.35, (this.vx / 380) * 0.32));
+      this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 12);
 
       const speed = Math.hypot(this.vx, this.vy);
       this.thrustIntensity = Math.min(1, speed / maxTiltSpeed);
@@ -146,6 +152,7 @@ export class Player {
         this.moveAngle = Math.atan2(this.vy, this.vx);
       }
     } else {
+      this.bankAngle *= Math.max(0, 1 - dt * 8);
       const accel = 2250;
       const drag = 5.6;
       const maxSpeed = 370;
@@ -169,7 +176,7 @@ export class Player {
       }
     }
 
-    // 2. Facing & Aiming: Free 360° heading allowing fluid U-turns from top/borders
+    // 2. Facing & Aiming: Free 360° heading, fluid U-turns, and rock-steady AIM relative to enemy during sensor flight
     if (input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
       this.isAiming = true;
       this.aimAngle = input.aimAngle;
@@ -179,8 +186,29 @@ export class Player {
       const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
       this.aimAngle = targetAngle;
       this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
+    } else if (input.isTiltActive) {
+      // SENSOR AIM STABILIZATION:
+      // When maneuvering with the motion sensor, keep the weapon AIM STILL and steady
+      // in respect of the enemy! Ship's guns stay locked on the target ahead (or straight up -Math.PI/2)
+      // rather than whipping left and right and spraying bullets off-screen.
+      const enemyAngle =
+        input.targetEnemyAngle !== null && input.targetEnemyAngle !== undefined
+          ? input.targetEnemyAngle
+          : -Math.PI / 2;
+
+      // If user deliberately maneuvers down for a strong backward retreat / U-turn (moveY > 0.68),
+      // allow facing downwards away from top border, otherwise keep AIM solidly locked towards enemies!
+      if (input.moveY > 0.68) {
+        this.isAiming = false;
+        this.aimAngle = this.moveAngle;
+        this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
+      } else {
+        this.isAiming = true;
+        this.aimAngle = enemyAngle;
+        this.angle = lerpAngle(this.angle, enemyAngle, Math.min(1, dt * 20));
+      }
     } else if (this.isMoving && Math.hypot(this.vx, this.vy) > 18) {
-      // Dynamic flight heading: when moving via touch-drag, tilt, or keyboard,
+      // Dynamic flight heading: when moving via touch-drag or keyboard,
       // ship smoothly rotates along its flight velocity vector.
       // Reversing direction from the top or sides produces a sleek, fluid 180° U-turn!
       this.isAiming = false;

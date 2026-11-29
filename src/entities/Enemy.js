@@ -29,14 +29,14 @@ export class Enemy {
       this.radius = 13;
       this.maxHp = Math.round(9 + wave * 1.4); // 10-12 HP (1-shot pop from 14-dmg player bullet)
       this.hp = this.maxHp;
-      this.score = 75;
+      this.score = 100;
       this.color = '#42ff9e';
       this.speed = Math.min(160, 95 + wave * 8); // Gentle slow approach
     } else if (type === 'swarmer') {
       this.radius = 13;
       this.maxHp = Math.round(14 + wave * 2.2);
       this.hp = this.maxHp;
-      this.score = 100;
+      this.score = 200;
       this.color = '#ff4fd8';
       this.speed = Math.min(275, 140 + wave * 14);
       this.wavePhase = opts.phase ?? Math.random() * Math.PI * 2;
@@ -46,7 +46,7 @@ export class Enemy {
       this.radius = 17;
       this.maxHp = Math.round(42 + wave * 4.5);
       this.hp = this.maxHp;
-      this.score = 220;
+      this.score = 400;
       this.color = '#ff385c';
       this.speed = Math.min(230, 135 + wave * 11);
       this.state = 'approach'; // 'approach' | 'telegraph' | 'dash' | 'recover'
@@ -58,7 +58,7 @@ export class Enemy {
       this.radius = 23;
       this.maxHp = Math.round(85 + wave * 12);
       this.hp = this.maxHp;
-      this.score = 450;
+      this.score = 800;
       this.color = '#c084fc';
       this.speed = Math.min(145, 90 + wave * 5);
       this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
@@ -69,7 +69,7 @@ export class Enemy {
       this.radius = 16;
       this.maxHp = Math.round(36 + wave * 4.0);
       this.hp = this.maxHp;
-      this.score = 200;
+      this.score = 600;
       this.color = '#ffb838';
       this.speed = Math.min(225, 140 + wave * 10);
       this.orbitRadius = 215 + Math.random() * 55;

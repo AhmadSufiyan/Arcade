@@ -33,9 +33,9 @@ export class Boss {
     this.accentColor = bossColors[(tier - 1) % bossColors.length];
 
     // Base HP scales with tier, plus massive 5x power multiplier every 10 waves!
-    this.maxHp = Math.round((650 + (tier - 1) * 380) * decaPowerMultiplier);
+    this.maxHp = Math.round((500 + (tier - 1) * 250) * decaPowerMultiplier);
     this.hp = this.maxHp;
-    this.score = Math.round(2500 * tier * decaPowerMultiplier);
+    this.score = Math.round(1000 * decaPowerMultiplier);
     this.hitFlash = 0;
     this.age = 0;
 
@@ -49,8 +49,8 @@ export class Boss {
 
     // Destructible orbiting shield nodes (scales with tier and deca multiplier)
     const nodeCount = Math.min(8, 3 + tier + decaTier);
-    const nodeHp = Math.round((100 + (tier - 1) * 50) * decaPowerMultiplier);
-    this.shieldOrbitRadius = Math.min(120, 86 + decaTier * 10);
+    const nodeHp = Math.round((70 + (tier - 1) * 35) * decaPowerMultiplier);
+    this.shieldOrbitRadius = Math.min(125, 92 + decaTier * 10);
     this.shieldOrbitAngle = 0;
     this.shieldNodes = [];
     for (let i = 0; i < nodeCount; i++) {
@@ -90,11 +90,11 @@ export class Boss {
   }
 
   /**
-   * Damage boss core (reduced to 30% while shield nodes remain).
+   * Damage boss core (mitigated by shield nodes if alive, vulnerable once stripped).
    * Returns { killed, phaseChanged }.
    */
   damageCore(amount) {
-    const mitigation = this.activeShieldCount > 0 ? 0.3 : 1.0;
+    const mitigation = this.activeShieldCount > 0 ? 0.5 : 1.0;
     this.hp -= amount * mitigation;
     this.hitFlash = 0.07;
 
@@ -168,7 +168,7 @@ export class Boss {
     const plasmaDmg = Math.round(20 * Math.min(3.5, 1 + (this.decaPowerMultiplier - 1) * 0.35));
 
     if (this.phase === 1) {
-      // Rotating spiral stream + periodic aimed fan
+      // Rotating spiral stream + periodic aimed fan: throws radiant white drop bullets
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
         this.spiralTimer = Math.max(0.09, (0.23 - this.tier * 0.015) / Math.min(1.8, 1 + (this.decaPowerMultiplier - 1) * 0.18));
@@ -183,9 +183,9 @@ export class Boss {
             vy: Math.sin(a) * bulletSpeed,
             isPlayer: false,
             damage: spiralDmg,
-            color: this.decaTier > 0 ? '#ff1493' : '#ff3df2',
-            kind: 'spiral',
-            radius: Math.min(8, 5.5 + this.decaTier * 0.6),
+            color: '#ffffff',
+            kind: 'droplet',
+            radius: Math.min(8.5, 6.0 + this.decaTier * 0.6),
             maxLife: 4.5,
           });
         }
@@ -205,15 +205,15 @@ export class Boss {
             vy: Math.sin(a) * (bulletSpeed * 1.25),
             isPlayer: false,
             damage: plasmaDmg,
-            color: '#ffb838',
-            kind: 'plasma',
-            radius: Math.min(9, 6.5 + this.decaTier * 0.6),
+            color: '#ffffff',
+            kind: 'droplet',
+            radius: Math.min(9.5, 7.0 + this.decaTier * 0.6),
             maxLife: 4.0,
           });
         }
       }
     } else {
-      // Phase 2: Dual counter-rotating bullet-hell spirals + radial ring shock bursts
+      // Phase 2: Dual counter-rotating bullet-hell spirals + radial ring shock bursts of white drop bullets
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
         this.spiralTimer = Math.max(0.08, (0.15 - this.tier * 0.01) / Math.min(1.8, 1 + (this.decaPowerMultiplier - 1) * 0.18));
@@ -229,9 +229,9 @@ export class Boss {
             vy: Math.sin(a1) * bulletSpeed,
             isPlayer: false,
             damage: spiralDmg,
-            color: '#ff385c',
-            kind: 'spiral',
-            radius: Math.min(8, 5.5 + this.decaTier * 0.6),
+            color: '#ffffff',
+            kind: 'droplet',
+            radius: Math.min(8.5, 6.0 + this.decaTier * 0.6),
             maxLife: 4.5,
           });
           if (i % 2 === 0) {
@@ -242,9 +242,9 @@ export class Boss {
               vy: Math.sin(a2) * (bulletSpeed * 0.88),
               isPlayer: false,
               damage: spiralDmg,
-              color: '#ff3df2',
-              kind: 'spiral',
-              radius: 5,
+              color: '#ffffff',
+              kind: 'droplet',
+              radius: 5.5,
               maxLife: 4.8,
             });
           }
@@ -264,9 +264,9 @@ export class Boss {
             vy: Math.sin(a) * (bulletSpeed * 1.1),
             isPlayer: false,
             damage: 18,
-            color: '#ffb838',
-            kind: 'plasma',
-            radius: 6,
+            color: '#ffffff',
+            kind: 'droplet',
+            radius: 6.5,
             maxLife: 4.2,
           });
         }

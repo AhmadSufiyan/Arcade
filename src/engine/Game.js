@@ -474,6 +474,7 @@ export class Game {
         hasMove: move.hasMove,
         isTiltActive: move.isTiltActive,
         tiltSensitivity: this.input.tiltSensitivity,
+        targetEnemyAngle: this._getTargetEnemyAngle(),
         hasTouchTarget: touch.hasTouchTarget,
         touchTargetX: touch.targetX,
         touchTargetY: touch.targetY,
@@ -773,6 +774,35 @@ export class Game {
     return { x: -pad, y: Math.random() * h };
   }
 
+  /**
+   * Reference aim target for steady sensor orientation.
+   * Prioritizes the Boss if present, or nearest active enemy.
+   */
+  _getTargetEnemyAngle() {
+    const pl = this.player;
+    if (!pl) return -Math.PI / 2;
+
+    if (this.boss) {
+      return Math.atan2(this.boss.y - pl.y, this.boss.x - pl.x);
+    }
+
+    let nearest = null;
+    let nearestDistSq = Infinity;
+    for (const e of this.enemies) {
+      const dSq = distSq(pl.x, pl.y, e.x, e.y);
+      if (dSq < nearestDistSq) {
+        nearestDistSq = dSq;
+        nearest = e;
+      }
+    }
+
+    if (nearest) {
+      return Math.atan2(nearest.y - pl.y, nearest.x - pl.x);
+    }
+
+    return -Math.PI / 2;
+  }
+
   _resolveCollisions() {
     const pl = this.player;
 
@@ -784,6 +814,9 @@ export class Game {
         let consumed = false;
 
         // Check Boss Shield Nodes first, then Boss Core
+        // Laser weapons deal +35% focused thermal penetration against heavy boss armor
+        const effectiveBossDamage = p.kind === 'laser' ? p.damage * 1.35 : p.damage;
+
         if (this.boss) {
           for (const node of this.boss.shieldNodes) {
             if (!node.alive) continue;
@@ -791,7 +824,7 @@ export class Game {
               p.life = 0;
               consumed = true;
               this.particles.spawnSparks(p.x, p.y, '#38f2ff', 6, 170);
-              this._damageBossNode(node, p.damage);
+              this._damageBossNode(node, effectiveBossDamage);
               if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
               break;
             }
@@ -805,7 +838,7 @@ export class Game {
             p.life = 0;
             consumed = true;
             this.particles.spawnSparks(p.x, p.y, '#ff3df2', 5, 160);
-            this._damageBossCore(p.damage);
+            this._damageBossCore(effectiveBossDamage);
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
         }
@@ -909,6 +942,18 @@ export class Game {
     this.particles.spawnShockwave(x, y, '#ff7b29', splashRadius, 3);
     this.particles.spawnExplosion(x, y, '#ff7b29', 0.95);
     this.sound.playExplosion(0.8);
+
+    if (this.boss) {
+      for (const node of this.boss.shieldNodes) {
+        if (!node.alive) continue;
+        if (distSq(x, y, node.x, node.y) <= (splashRadius + node.radius) ** 2) {
+          this._damageBossNode(node, damage * 0.75);
+        }
+      }
+      if (distSq(x, y, this.boss.x, this.boss.y) <= (splashRadius + this.boss.radius) ** 2) {
+        this._damageBossCore(damage * 0.75);
+      }
+    }
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
