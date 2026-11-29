@@ -486,6 +486,16 @@ export class Game {
           (1 - Math.pow(1 - waveProgress, 1.8));
       this._updateMushroomBlastWave();
 
+      // Continuous seismic ground tremor aligned with high-bass slow motion
+      if (this.mushroomBlast.age < 4.2) {
+        const shakeDecay = Math.max(0, 1 - this.mushroomBlast.age / 4.2);
+        const rumbleAmp = Math.pow(shakeDecay, 1.3) * 11;
+        const rumbleFreq = 28 - this.mushroomBlast.age * 3.8;
+        const ry = Math.sin(this.mushroomBlast.age * rumbleFreq) * rumbleAmp;
+        const rx = Math.cos(this.mushroomBlast.age * (rumbleFreq * 0.72)) * (rumbleAmp * 0.7);
+        this.renderer.addShake(rx, ry, rumbleAmp * 0.9);
+      }
+
       if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
         this.mushroomBlast = null;
       }
@@ -842,16 +852,24 @@ export class Game {
         const dx = e.x - b.x;
         const dy = e.y - b.y;
         const len = Math.max(1, Math.hypot(dx, dy));
-        // Push outward sparks along the blast wave vector
+        // Disintegrate enemy into slow-motion thermal plasma & incinerator ash
         this.particles.spawnSparks(
-          e.x + (dx / len) * 6,
-          e.y + (dy / len) * 6,
-          '#ffaa44',
-          10,
-          240,
-          2.6
+          e.x + (dx / len) * 8,
+          e.y + (dy / len) * 8,
+          '#fff5cc',
+          8,
+          260,
+          2.4
         );
-        this.sound.playExplosion(0.75);
+        this.particles.spawnSparks(
+          e.x + (dx / len) * 14,
+          e.y + (dy / len) * 14,
+          '#ff6600',
+          14,
+          180,
+          3.2
+        );
+        this.sound.playExplosion(0.85);
         this._handleEnemyKilled(i, false);
       }
     }

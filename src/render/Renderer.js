@@ -519,6 +519,27 @@ export class Renderer {
       waveGrad.addColorStop(1, 'rgba(255, 40, 6, 0)');
       ctx.fillStyle = waveGrad;
       ctx.fillRect(0, 0, w, h);
+
+      // Supersonic Condensation Shockwave Ring (Wilson Cloud effect)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 3.6 + (1 - waveAlpha) * 3.5;
+      ctx.strokeStyle = `rgba(255, 252, 230, ${0.88 * waveAlpha})`;
+      ctx.shadowColor = '#ffb030';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(bx, by, wr, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (wr > 75) {
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = `rgba(255, 170, 50, ${0.48 * waveAlpha})`;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(bx, by, wr - 36, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 2. Full-width Ground Fire Bed
@@ -649,19 +670,33 @@ export class Renderer {
     // Rolling toroidal fire billows inside the mushroom head moving outward left & right
     const rollShift = (t * 0.65) % 1;
     for (const dir of [-1, 1]) {
-      for (let k = 0; k < 3; k++) {
-        const p = (rollShift + k / 3) % 1;
-        const rx = bx + dir * capW * (0.12 + p * 0.78);
-        const ry = capCenterY - capH * (0.28 - p * 0.42);
+      for (let k = 0; k < 4; k++) {
+        const p = (rollShift + k / 4) % 1;
+        const rx = bx + dir * capW * (0.08 + p * 0.84);
+        const ry = capCenterY - capH * (0.34 - p * 0.52) + Math.sin(slowTime * 2.2 + k) * 6;
         this._drawFeatheredFirePlume(
           ctx,
           rx,
           ry,
-          capW * (0.26 + p * 0.16),
-          'rgba(255, 232, 120, 0.72)',
-          'rgba(255, 72, 6, 0.35)',
-          1 - p * 0.45
+          capW * (0.24 + p * 0.18),
+          'rgba(255, 238, 140, 0.78)',
+          'rgba(255, 68, 4, 0.4)',
+          1 - p * 0.42
         );
+        // Outer curled rim vortex (curling downwards at the periphery)
+        if (p > 0.55) {
+          const curlX = bx + dir * capW * (0.72 + (p - 0.55) * 0.55);
+          const curlY = capCenterY + capH * (0.1 + (p - 0.55) * 0.5);
+          this._drawFeatheredFirePlume(
+            ctx,
+            curlX,
+            curlY,
+            capW * 0.19,
+            'rgba(255, 165, 26, 0.65)',
+            'rgba(185, 22, 4, 0.38)',
+            (1 - p) * 1.6
+          );
+        }
       }
     }
 
