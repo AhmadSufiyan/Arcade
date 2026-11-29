@@ -28,7 +28,8 @@ export class InputManager {
     this.weaponSwitchJustTriggered = false;
 
     // Motion capture & Device Orientation / Tilt steering state
-    this.tiltEnabled = true;
+    // Disabled by default: ship only moves on explicit user actions (touch drag, keys, or when user turns tilt on)
+    this.tiltEnabled = false;
     this.tiltSensitivity = 1.5; // Scale: 0.5 (gentle) to 3.5 (twitch/ultra-responsive)
     this.hasMotionData = false;
     this.tiltX = 0;
@@ -441,10 +442,11 @@ export class InputManager {
       if (this.keysDown.has('ArrowDown')) y += 1;
     }
 
-    // Motion Capture / Device Tilt Steering on mobile
+    // Motion Capture / Device Tilt Steering on mobile (active ONLY when explicitly enabled by user)
     this.isTiltActive = false;
     if (this.tiltEnabled && this.hasMotionData && !hasWASD && Math.hypot(x, y) === 0) {
-      if (Math.hypot(this.tiltX, this.tiltY) > 0.035) {
+      // Must exceed explicit intentional tilt deadzone so neutral hold NEVER moves the ship
+      if (Math.hypot(this.tiltX, this.tiltY) > 0.08) {
         x = this.tiltX;
         y = this.tiltY;
         this.isTiltActive = true;
@@ -456,7 +458,7 @@ export class InputManager {
       x /= len;
       y /= len;
     }
-    return { x, y, hasMove: len > 0.035, isTiltActive: this.isTiltActive };
+    return { x, y, hasMove: len > 0.06, isTiltActive: this.isTiltActive };
   }
 
   /**

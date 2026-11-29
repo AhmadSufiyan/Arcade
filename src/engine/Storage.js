@@ -103,17 +103,17 @@ export class Storage {
   static getTiltPrefs() {
     try {
       const raw = localStorage.getItem(TILT_KEY);
-      if (!raw) return { enabled: true, sensitivity: 1.5 };
+      if (!raw) return { enabled: false, sensitivity: 1.5 };
       const parsed = JSON.parse(raw);
       return {
-        enabled: parsed.enabled !== false,
+        enabled: Boolean(parsed.enabled),
         sensitivity:
           typeof parsed.sensitivity === 'number'
             ? Math.max(0.5, Math.min(3.5, parsed.sensitivity))
             : 1.5,
       };
     } catch {
-      return { enabled: true, sensitivity: 1.5 };
+      return { enabled: false, sensitivity: 1.5 };
     }
   }
 

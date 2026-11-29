@@ -129,51 +129,49 @@ export class Player {
         this.isMoving = false;
       }
     } else if (input.isTiltActive) {
-      // High-stability sensor flight dynamics: smooth, responsive, and steady without hand tremor jitter
+      // Motion tilt steering (active ONLY when user explicitly enabled tilt and tilts past deadzone)
       const tiltSens = input.tiltSensitivity || 1.5;
       const maxTiltSpeed = 380 * Math.min(1.25, 0.8 + tiltSens * 0.18);
       const targetSpeedX = moveX * maxTiltSpeed;
       const targetSpeedY = moveY * maxTiltSpeed;
 
-      // Adaptive stability damping: high responsiveness when moving intentionally, rock-steady when holding still
-      const agility = 16 + tiltSens * 6;
+      const agility = 20 + tiltSens * 8;
       const blend = 1 - Math.exp(-agility * dt);
       this.vx += (targetSpeedX - this.vx) * blend;
       this.vy += (targetSpeedY - this.vy) * blend;
 
-      // Subtle aerodynamic banking roll when tilting horizontally
       const targetBank = Math.max(-0.35, Math.min(0.35, (this.vx / 380) * 0.32));
       this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 12);
 
       const speed = Math.hypot(this.vx, this.vy);
-      this.thrustIntensity = Math.min(1, speed / maxTiltSpeed);
-      this.isMoving = speed > 10;
-      if (this.isMoving) {
+      if (speed > 8) {
+        this.thrustIntensity = Math.min(1, speed / maxTiltSpeed);
+        this.isMoving = true;
         this.moveAngle = Math.atan2(this.vy, this.vx);
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+        this.thrustIntensity = 0;
+        this.isMoving = false;
       }
-    } else {
+    } else if (hasMove) {
+      // User is actively pressing WASD, Arrow keys, or touch joystick:
+      // Direct, crisp, instant velocity - ship moves strictly on user action
       this.bankAngle *= Math.max(0, 1 - dt * 8);
-      const accel = 2250;
-      const drag = 5.6;
-      const maxSpeed = 370;
-
-      this.vx += moveX * accel * dt;
-      this.vy += moveY * accel * dt;
-
-      const damping = Math.exp(-drag * dt);
-      this.vx *= damping;
-      this.vy *= damping;
-
-      const speed = Math.hypot(this.vx, this.vy);
-      if (speed > maxSpeed) {
-        this.vx = (this.vx / speed) * maxSpeed;
-        this.vy = (this.vy / speed) * maxSpeed;
-      }
-      this.thrustIntensity = Math.min(1, speed / maxSpeed);
-      this.isMoving = speed > 12;
-      if (this.isMoving) {
-        this.moveAngle = Math.atan2(this.vy, this.vx);
-      }
+      const moveSpeed = 380;
+      this.vx = moveX * moveSpeed;
+      this.vy = moveY * moveSpeed;
+      this.thrustIntensity = 1.0;
+      this.isMoving = true;
+      this.moveAngle = Math.atan2(this.vy, this.vx);
+    } else {
+      // ZERO AUTOMATION: User takes no action -> ship STOPS ON A DIME!
+      // No residual inertia, no ice sliding, no phantom drift
+      this.vx = 0;
+      this.vy = 0;
+      this.thrustIntensity = 0;
+      this.isMoving = false;
+      this.bankAngle *= Math.max(0, 1 - dt * 10);
     }
 
     // 2. Facing & Aiming: Free 360° heading, fluid U-turns, and rock-steady AIM relative to enemy during sensor flight

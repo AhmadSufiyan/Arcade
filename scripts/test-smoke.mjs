@@ -353,6 +353,29 @@ if (Math.abs(pl.aimAngle - (-Math.PI / 2)) > 0.05) {
   throw new Error(`Expected weapon AIM to stay STILL facing enemy (-PI/2) during tilt maneuvering, got ${pl.aimAngle}`);
 }
 
+// Verify ZERO AUTOMATED MOVEMENT: when user takes no action, ship stops on a dime
+pl.update(
+  0.1,
+  {
+    moveX: 0,
+    moveY: 0,
+    hasMove: false,
+    isTiltActive: false,
+    hasTouchTarget: false,
+    hasAim: false,
+    aimAngle: null,
+    fireHeld: false,
+    dashPressed: false,
+    useMouseAim: false,
+  },
+  1280,
+  720,
+  { onShoot: noop, onDash: noop, onAfterimage: noop }
+);
+if (pl.vx !== 0 || pl.vy !== 0 || pl.isMoving !== false) {
+  throw new Error(`Expected ship to be completely motionless when user takes no action, got vx=${pl.vx}, vy=${pl.vy}, isMoving=${pl.isMoving}`);
+}
+
 // Verify responsive Game Over ("SIGNAL LOST") rendering on mobile portrait & compact landscape
 game.renderer.width = 360;
 game.renderer.height = 640;
