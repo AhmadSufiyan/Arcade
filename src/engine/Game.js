@@ -265,6 +265,13 @@ export class Game {
         this._commitInitials();
         return;
       }
+
+      // Mobile friendly: If on Game Over screen and not entering initials,
+      // tapping anywhere restarts the mission immediately
+      if (this.state === 'GAME_OVER' && !this.enteringInitials) {
+        this.startGame(false);
+        return;
+      }
     }
 
     if (this.state === 'TITLE') {

@@ -29,20 +29,31 @@
   <div id="errorToast" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:rgba(220,20,60,0.92);color:#fff;padding:8px 12px;font-size:11px;font-family:monospace;border-radius:6px;word-break:break-all;pointer-events:none;"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
-  <!-- Minimal Top-Right Audio & Utility Overlay -->
+  <!-- Top-Right Toolbar: Only Pause & Sound options -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
-    <a id="btnApk" class="hud-btn apk-btn hidden" href="downloads/aether-drift.apk" download="aether-drift.apk" title="Download Android APK">
-      APK
-    </a>
-    <button id="btnWeaponToggle" class="hud-btn weapon-btn" type="button" title="Switch Weapon: Bullets / Laser (Q)">
-      GUN: BULLET
+    <button id="btnPause" class="hud-btn" type="button" title="Pause / Resume (P / Esc)">
+      PAUSE
     </button>
-    <button id="btnToolbarNuke" class="hud-btn nuke-hud-btn" type="button" title="Detonate Stored Atomic Bomb (Space)" style="display:none;">
-      ⚛ ATOM (0)
-    </button>
-    <button id="btnAutoFire" class="hud-btn active" type="button" title="Toggle Auto-Fire (F)">
-      AUTO: ON
-    </button>
+    <div class="audio-group">
+      <button id="btnMute" class="hud-btn" type="button" title="Mute / Unmute Audio (M)">
+        SFX: ON
+      </button>
+      <input
+        id="volumeSlider"
+        class="volume-slider"
+        type="range"
+        min="0"
+        max="1"
+        step="0.02"
+        value="0.65"
+        aria-label="Master Volume"
+        title="Master Volume"
+      />
+    </div>
+  </div>
+
+  <!-- Bottom Toolbar: Tilt & SENS options, Weapon Switch, and stored Atom Detonator -->
+  <div id="bottomDock" class="bottom-dock" role="toolbar" aria-label="Bottom controls">
     <div id="tiltGroup" class="tilt-group">
       <button id="btnTilt" class="hud-btn active" type="button" title="Toggle Motion Capture / Phone Tilt Steering">
         TILT: ON
@@ -66,40 +77,17 @@
         </button>
       </div>
     </div>
-    <button id="btnTouch" class="hud-btn hidden" type="button" title="Toggle On-Screen Controls" style="display:none;">
-      TOUCH
+    <button id="btnWeaponToggle" class="hud-btn weapon-btn" type="button" title="Switch Weapon: Bullets / Laser (Q)">
+      GUN: BULLET
     </button>
-    <button id="btnPause" class="hud-btn" type="button" title="Pause / Resume (P / Esc)">
-      PAUSE
-    </button>
-    <div class="audio-group">
-      <button id="btnMute" class="hud-btn" type="button" title="Mute / Unmute Audio (M)">
-        SFX: ON
-      </button>
-      <input
-        id="volumeSlider"
-        class="volume-slider"
-        type="range"
-        min="0"
-        max="1"
-        step="0.02"
-        value="0.65"
-        aria-label="Master Volume"
-        title="Master Volume"
-      />
-    </div>
-  </div>
-
-  <!-- Mobile HUD Controls: Touch & drag anywhere to steer, auto-fire active, quick Dash trigger, Atom Detonate -->
-  <div id="touchControls" class="touch-controls" aria-label="Mobile Controls">
-    <button id="btnTouchNuke" class="touch-action-btn nuke-btn" type="button" aria-label="Detonate Stored Atomic Bomb" style="display:none;">
+    <button id="btnTouchNuke" class="hud-btn nuke-dock-btn" type="button" aria-label="Detonate Stored Atomic Bomb" style="display:none;" title="Detonate Stored Atomic Bomb (Space)">
       <span class="nuke-icon">⚛</span>
       <span class="nuke-text">ATOM</span>
       <span id="nukeBadge" class="nuke-badge">0</span>
     </button>
-    <button id="btnTouchDash" class="touch-action-btn dash-btn" type="button" aria-label="Phase Dash">
-      <span>DASH</span>
-    </button>
+    <a id="btnApk" class="hud-btn apk-btn hidden" href="downloads/aether-drift.apk" download="aether-drift.apk" title="Download Android APK">
+      APK
+    </a>
   </div>
 
   <script type="module" src="src/main.js"></script>

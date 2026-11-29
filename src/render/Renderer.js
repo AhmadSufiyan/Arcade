@@ -1095,18 +1095,42 @@ export class Renderer {
     const { player, waveManager } = game;
     ctx.save();
 
-    // Top-Left: Score, Combo Meter, Health Bar & Upgrade Badges
+    // Top-Left: Transparent Holographic Glass ScoreCard Panel
+    const isMobile = this.width < 640;
+    const cardX = 14;
+    const cardY = 12;
+    const cardW = isMobile ? Math.min(235, Math.max(180, this.width - 200)) : 255;
+    const cardH = isMobile ? 66 : 72;
+
+    // 1. Transparent Glass ScoreCard Base
+    ctx.fillStyle = 'rgba(8, 14, 32, 0.48)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.32)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // 2. Score Readout
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = '800 22px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#e8f7ff';
-    ctx.fillText(game.score.toLocaleString(), 18, 14);
+    ctx.font = isMobile
+      ? '800 18px "JetBrains Mono", Consolas, monospace'
+      : '800 21px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(game.score.toLocaleString(), cardX + 10, cardY + 7);
 
-    // Health bar
-    const hpW = 190;
-    const hpH = 10;
-    const hpX = 18;
-    const hpY = 44;
+    // 3. Mini Threat / Wave Tag inside the ScoreCard
+    ctx.textAlign = 'right';
+    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
+    ctx.fillText(`W${waveManager.wave}`, cardX + cardW - 10, cardY + 11);
+
+    // 4. Shield / Health Bar inside ScoreCard
+    const hpX = cardX + 10;
+    const hpY = cardY + (isMobile ? 31 : 35);
+    const hpW = cardW - 20;
+    const hpH = isMobile ? 7 : 8;
     const hpRatio = Math.max(0, player.hp / player.maxHp);
 
     ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
@@ -1114,24 +1138,35 @@ export class Renderer {
     ctx.fillStyle =
       hpRatio > 0.45 ? '#42ff9e' : hpRatio > 0.22 ? '#ffb838' : '#ff385c';
     ctx.fillRect(hpX, hpY, hpW * hpRatio, hpH);
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.4)';
     ctx.lineWidth = 1;
     ctx.strokeRect(hpX, hpY, hpW, hpH);
 
-    ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+    // 5. Shield, Power & Upgrade Indicators in ScoreCard footer
+    ctx.textAlign = 'left';
+    ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#9bb8d8';
-    ctx.fillText(`SHIELD ${Math.ceil(player.hp)}/${player.maxHp}`, hpX, hpY + 14);
+    ctx.fillText(`SHD ${Math.ceil(player.hp)}/${player.maxHp}`, hpX, hpY + (isMobile ? 10 : 12));
 
-    // Weapon Upgrade & Power Multiplier Badges
-    ctx.fillStyle = '#38f2ff';
-    ctx.fillText(`SPR LV.${player.spreadTier + 1}`, hpX + 95, hpY + 14);
-    ctx.fillStyle = '#ff3df2';
-    ctx.fillText(`OVR LV.${player.overdriveTier + 1}`, hpX + 150, hpY + 14);
     ctx.fillStyle = '#ffe638';
-    ctx.fillText(`PWR ${Math.round(player.powerMultiplier * 100)}%`, hpX + 206, hpY + 14);
+    ctx.fillText(
+      `PWR ${Math.round(player.powerMultiplier * 100)}%`,
+      hpX + Math.floor(hpW * 0.45),
+      hpY + (isMobile ? 10 : 12)
+    );
+
+    const totalUpgrades = player.spreadTier + player.overdriveTier;
+    if (totalUpgrades > 0) {
+      ctx.fillStyle = '#ff3df2';
+      ctx.fillText(
+        `UPG L${totalUpgrades + 1}`,
+        hpX + Math.floor(hpW * 0.8),
+        hpY + (isMobile ? 10 : 12)
+      );
+    }
 
     // Active Bonus Timers (2X Bullets, Homing Missiles, Mega Laser)
-    let bonusY = hpY + 32;
+    let bonusY = cardY + cardH + 8;
     const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
 
     // Stored Atomic Bomb Alert Indicator
@@ -1139,10 +1174,7 @@ export class Renderer {
       const nukePulse = (Math.sin(performance.now() * 0.009) + 1) * 0.5;
       ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
-      ctx.shadowColor = '#ff385c';
-      ctx.shadowBlur = 8 * nukePulse;
       ctx.fillText(`⚛ ATOM: x${player.nukeCount} [SPACE / TAP ATOM]`, hpX, bonusY);
-      ctx.shadowBlur = 0;
       bonusY += 18;
     }
 
@@ -1158,7 +1190,7 @@ export class Renderer {
       ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
       bonusY += 21;
     } else {
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = 'rgba(255, 230, 56, 0.72)';
       ctx.fillText(`2X BONUS IN ${Math.max(0, game.doubleBonusTimer).toFixed(1)}s`, hpX, bonusY);
       bonusY += 15;
@@ -1193,15 +1225,15 @@ export class Renderer {
     // Combo Multiplier Meter
     if (game.combo > 1) {
       const comboY = bonusY + 4;
-      ctx.font = '800 15px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 14px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
       ctx.fillText(`COMBO x${game.combo}`, hpX, comboY);
 
       const decayRatio = Math.max(0, game.comboTimer / game.comboMaxTime);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.fillRect(hpX, comboY + 18, 110, 4);
+      ctx.fillRect(hpX, comboY + 16, 100, 3.5);
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillRect(hpX, comboY + 18, 110 * decayRatio, 4);
+      ctx.fillRect(hpX, comboY + 16, 100 * decayRatio, 3.5);
     }
 
     // Top-Center: Wave Indicator & Dynamic Threat Readout
@@ -1355,85 +1387,134 @@ export class Renderer {
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 6, 15, 0.72)';
+    ctx.fillStyle = 'rgba(5, 6, 15, 0.78)';
     ctx.fillRect(0, 0, this.width, this.height);
 
-    const panelW = Math.min(480, this.width - 32);
-    const panelH = Math.min(440, this.height - 32);
-    this._drawGlassPanel(ctx, cx - panelW / 2, cy - panelH / 2, panelW, panelH);
+    const isNarrow = this.width < 440;
+    const isShort = this.height < 520;
+    const panelW = Math.min(460, this.width - 24);
+    const panelH = Math.min(isShort ? 320 : 450, this.height - 24);
+    const topY = cy - panelH / 2;
+
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 34px "JetBrains Mono", Consolas, monospace';
+
+    // 1. SIGNAL LOST Header (Responsive font sizing)
+    const titleSize = isNarrow ? 22 : 30;
+    ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#ff385c';
-    ctx.fillText('SIGNAL LOST', cx, cy - panelH / 2 + 44);
+    ctx.fillText('SIGNAL LOST', cx, topY + (isShort ? 26 : 38));
 
-    ctx.font = '700 16px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#e8f7ff';
-    ctx.fillText(
-      `SCORE: ${game.score.toLocaleString()}   •   WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`,
-      cx,
-      cy - panelH / 2 + 82
-    );
+    // 2. Score Readout (Split into 2 lines on narrow phones to prevent overflowing panel)
+    let curY = topY + (isShort ? 52 : 72);
+    if (panelW < 360) {
+      ctx.font = '800 16px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillText(`SCORE: ${game.score.toLocaleString()}`, cx, curY);
+      curY += 18;
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#d8ebff';
+      ctx.fillText(`WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY);
+      curY += 20;
+    } else {
+      ctx.font = '700 14px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#e8f7ff';
+      ctx.fillText(
+        `SCORE: ${game.score.toLocaleString()}   •   WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`,
+        cx,
+        curY
+      );
+      curY += isShort ? 24 : 32;
+    }
 
+    // 3. Interactive Buttons or Record Input
     if (game.enteringInitials) {
-      ctx.font = '700 13px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#42ff9e';
-      ctx.fillText('NEW TOP-5 RECORD! TYPE INITIALS + ENTER:', cx, cy - 86);
+      ctx.fillText('NEW TOP-5 RECORD! TAP SAVE RECORD:', cx, curY);
+      curY += 22;
 
-      ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 24px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ffffff';
-      const display = game.playerInitials.padEnd(3, '_').split('').join(' ');
-      ctx.fillText(display, cx, cy - 52);
+      const display = (game.playerInitials || 'ACE').padEnd(3, '_').split('').join(' ');
+      ctx.fillText(display, cx, curY);
+      curY += 26;
 
+      const saveW = Math.min(190, panelW - 40);
+      const saveH = isShort ? 34 : 38;
       this._drawButton(
         ctx,
         'saveScore',
-        cx - 95,
-        cy - 18,
-        190,
-        36,
+        cx - saveW / 2,
+        curY,
+        saveW,
+        saveH,
         'SAVE RECORD',
         '#42ff9e'
       );
+      curY += saveH + (isShort ? 14 : 20);
     } else {
+      const btnW = Math.min(220, panelW - 40);
+      const btnH = isShort ? 36 : 40;
       this._drawButton(
         ctx,
         'retry',
-        cx - 105,
-        cy - 76,
-        210,
-        42,
+        cx - btnW / 2,
+        curY,
+        btnW,
+        btnH,
         'PLAY AGAIN (ENTER)',
         '#38f2ff'
       );
+      curY += btnH + (isShort ? 8 : 12);
+
+      const titleH = isShort ? 28 : 32;
       this._drawButton(
         ctx,
         'title',
-        cx - 105,
-        cy - 24,
-        210,
-        34,
+        cx - btnW / 2,
+        curY,
+        btnW,
+        titleH,
         'TITLE SCREEN',
         '#9bb8d8'
       );
+      curY += titleH + (isShort ? 12 : 18);
     }
 
-    this._renderLeaderboard(ctx, cx, cy + 36, game.highScores);
+    // 4. Responsive Leaderboard: compute how many rows fit in remaining height
+    const remainingH = topY + panelH - curY;
+    if (remainingH >= 56) {
+      const maxRows = remainingH >= 140 ? 5 : remainingH >= 95 ? 3 : 2;
+      this._renderLeaderboard(ctx, cx, curY, game.highScores, maxRows);
+    }
+
+    // 5. Mobile tap hint
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#7e96b8';
+    ctx.fillText('TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10);
+
     ctx.restore();
   }
 
-  _renderLeaderboard(ctx, cx, startY, scores) {
+  _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5) {
     ctx.textAlign = 'center';
-    ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
+    ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffb838';
-    ctx.fillText('TOP PILOTS', cx, startY);
+    ctx.fillText('TOP PILOTS', cx, startY + 6);
 
-    ctx.font = '600 13px "JetBrains Mono", Consolas, monospace';
-    for (let i = 0; i < 5; i++) {
+    const isCompact = maxRows < 5;
+    const rowH = isCompact ? 18 : 22;
+    ctx.font = isCompact
+      ? '600 11px "JetBrains Mono", Consolas, monospace'
+      : '600 12px "JetBrains Mono", Consolas, monospace';
+
+    for (let i = 0; i < maxRows; i++) {
       const entry = scores[i];
-      const y = startY + 26 + i * 24;
       if (!entry) continue;
+      const y = startY + 24 + i * rowH;
       ctx.fillStyle = i === 0 ? '#38f2ff' : '#d8ebff';
       const line = `${i + 1}. ${entry.initials.padEnd(3, ' ')}   ${String(entry.score).padStart(7, ' ')}   W${entry.wave}`;
       ctx.fillText(line, cx, y);

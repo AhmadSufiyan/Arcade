@@ -258,4 +258,20 @@ if (pl.vx <= 50) {
   throw new Error(`Expected immediate agile velocity response for tilt steering, got ${pl.vx}`);
 }
 
+// Verify responsive Game Over ("SIGNAL LOST") rendering on mobile portrait & compact landscape
+game.renderer.width = 360;
+game.renderer.height = 640;
+game.state = 'GAME_OVER';
+game._render(0, 60);
+
+game.renderer.width = 640;
+game.renderer.height = 360;
+game._render(0, 60);
+
+// Verify transparent ScoreCard HUD rendering
+game.renderer.width = 1280;
+game.renderer.height = 720;
+game.state = 'PLAYING';
+game._render(0, 60);
+
 console.log('ALL SMOKE TESTS PASSED');

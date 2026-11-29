@@ -82,8 +82,10 @@ let game;
 
 function syncHudUI() {
   if (!game) return;
-  btnAutoFire.textContent = input.autoFire ? 'AUTO: ON' : 'AUTO: OFF';
-  btnAutoFire.classList.toggle('active', input.autoFire);
+  if (btnAutoFire) {
+    btnAutoFire.textContent = input.autoFire ? 'AUTO: ON' : 'AUTO: OFF';
+    btnAutoFire.classList.toggle('active', input.autoFire);
+  }
 
   if (btnTilt) {
     btnTilt.textContent = input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
@@ -103,7 +105,9 @@ function syncHudUI() {
   btnMute.classList.toggle('muted', sound.muted);
   volumeSlider.value = String(sound.volume);
 
-  btnTouch.classList.toggle('active', touchVisible);
+  if (btnTouch) {
+    btnTouch.classList.toggle('active', touchVisible);
+  }
 
   const nukeCount = game.player ? (game.player.nukeCount || 0) : 0;
   if (btnTouchNuke) {
@@ -166,11 +170,13 @@ if (btnWeaponToggle) {
   });
 }
 
-btnAutoFire.addEventListener('click', () => {
-  sound.unlock();
-  game.toggleAutoFire();
-  btnAutoFire.blur();
-});
+if (btnAutoFire) {
+  btnAutoFire.addEventListener('click', () => {
+    sound.unlock();
+    game.toggleAutoFire();
+    btnAutoFire.blur();
+  });
+}
 
 if (btnTilt) {
   btnTilt.addEventListener('click', () => {
@@ -202,14 +208,18 @@ if (btnCalibrateTilt) {
   });
 }
 
-btnTouch.addEventListener('click', () => {
-  sound.unlock();
-  touchVisible = !touchVisible;
-  touchControls.classList.toggle('hidden', !touchVisible);
-  touchControls.setAttribute('aria-hidden', String(!touchVisible));
-  syncHudUI();
-  btnTouch.blur();
-});
+if (btnTouch) {
+  btnTouch.addEventListener('click', () => {
+    sound.unlock();
+    touchVisible = !touchVisible;
+    if (touchControls) {
+      touchControls.classList.toggle('hidden', !touchVisible);
+      touchControls.setAttribute('aria-hidden', String(!touchVisible));
+    }
+    syncHudUI();
+    btnTouch.blur();
+  });
+}
 
 btnPause.addEventListener('click', () => {
   sound.unlock();

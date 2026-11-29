@@ -57,7 +57,45 @@ body {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 0 18px rgba(56, 242, 255, 0.14);
+}
+
+.bottom-dock {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom, 14px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 20px rgba(56, 242, 255, 0.16);
+  max-width: calc(100vw - 20px);
+  pointer-events: auto;
+}
+
+.nuke-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(45, 12, 18, 0.88);
+  color: #ff385c;
+  border: 1px solid #ff385c;
+  box-shadow: 0 0 12px rgba(255, 56, 92, 0.5);
+  animation: nukePulse 1.2s infinite alternate ease-in-out;
+}
+
+.nuke-dock-btn:hover {
+  background: #ff385c;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 56, 92, 0.85);
 }
 
 .hud-btn {
@@ -559,6 +597,11 @@ body {
   .tilt-sens-badge {
     min-width: 24px;
     font-size: 9px;
+  }
+  .bottom-dock {
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    padding: 4px 6px;
+    gap: 4px;
   }
 }
 
