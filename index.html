@@ -29,14 +29,16 @@
   <div id="errorToast" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:rgba(220,20,60,0.92);color:#fff;padding:8px 12px;font-size:11px;font-family:monospace;border-radius:6px;word-break:break-all;pointer-events:none;"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
-  <!-- Top-Right Toolbar: Only Pause & Sound options -->
+  <!-- Top-Right Toolbar: Large touch-target Pause & SFX Controls with safe area padding -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
-    <button id="btnPause" class="hud-btn" type="button" title="Pause / Resume (P / Esc)">
-      PAUSE
+    <button id="btnPause" class="hud-btn top-icon-btn" type="button" title="Pause / Settings (P / Esc)" aria-label="Pause / Settings">
+      <span class="btn-symbol">⏸</span>
+      <span class="btn-txt">PAUSE</span>
     </button>
     <div class="audio-group">
-      <button id="btnMute" class="hud-btn" type="button" title="Mute / Unmute Audio (M)">
-        SFX: ON
+      <button id="btnMute" class="hud-btn top-icon-btn" type="button" title="Mute / Unmute Audio (M)" aria-label="Audio Mute Toggle">
+        <span id="muteIcon" class="btn-symbol">🔊</span>
+        <span id="muteTxt" class="btn-txt">SFX</span>
       </button>
       <input
         id="volumeSlider"
@@ -52,42 +54,69 @@
     </div>
   </div>
 
-  <!-- Bottom Toolbar: Tilt & SENS options, Weapon Switch, and stored Atom Detonator -->
-  <div id="bottomDock" class="bottom-dock" role="toolbar" aria-label="Bottom controls">
-    <div id="tiltGroup" class="tilt-group">
-      <button id="btnTilt" class="hud-btn" type="button" title="Toggle Motion Capture / Phone Tilt Steering">
-        TILT: OFF
-      </button>
-      <div id="tiltScaleBox" class="tilt-scale-box disabled" title="Motion Sensor Sensitivity Scale">
-        <span class="tilt-label">SENS</span>
-        <input
-          id="tiltSensSlider"
-          class="tilt-slider"
-          type="range"
-          min="0.5"
-          max="3.0"
-          step="0.1"
-          value="1.5"
-          aria-label="Motion Sensor Sensitivity Scale"
-          title="Motion Sensor Sensitivity Scale (0.5x - 3.0x)"
-        />
-        <span id="tiltSensValue" class="tilt-sens-badge">1.5x</span>
-        <button id="btnCalibrateTilt" class="hud-btn tilt-cal-btn" type="button" title="Calibrate Neutral Holding Angle">
-          CAL
-        </button>
+  <!-- Mobile Touch Controls Layer (Coarse Pointer / Touch Screens) -->
+  <div id="touchOverlay" class="touch-overlay" aria-label="Mobile Touch Controls">
+    <!-- Virtual Dynamic / Docked Flight Joystick -->
+    <div id="virtualJoystick" class="virtual-joystick" aria-label="Flight Joystick">
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickKnob" class="joystick-knob"></div>
+        <div class="joystick-ring-glow"></div>
       </div>
     </div>
-    <button id="btnWeaponToggle" class="hud-btn weapon-btn" type="button" title="Switch Weapon: Bullets / Laser (Q)">
-      GUN: BULLET
-    </button>
-    <button id="btnTouchNuke" class="hud-btn nuke-dock-btn" type="button" aria-label="Detonate Stored Atomic Bomb" style="display:none;" title="Detonate Stored Atomic Bomb (Space)">
-      <span class="nuke-icon">⚛</span>
-      <span class="nuke-text">ATOM</span>
-      <span id="nukeBadge" class="nuke-badge">0</span>
-    </button>
-    <a id="btnApk" class="hud-btn apk-btn hidden" href="downloads/aether-drift.apk" download="aether-drift.apk" title="Download Android APK">
-      APK
-    </a>
+
+    <!-- Mobile Action Buttons Cluster (Dash, Atom, Weapon) -->
+    <div id="mobileActionCluster" class="mobile-action-cluster" aria-label="Mobile Action Triggers">
+      <!-- Weapon Switcher -->
+      <button id="btnMobileWeapon" class="mobile-action-btn mobile-weapon-btn" type="button" aria-label="Switch Weapon (Q)" title="Switch Weapon (Q)">
+        <span class="mobile-btn-icon">⚡</span>
+        <span id="mobileWeaponText" class="mobile-btn-sub">BULLET</span>
+      </button>
+
+      <!-- Atom Special Detonator -->
+      <button id="btnMobileAtom" class="mobile-action-btn mobile-atom-btn" type="button" aria-label="Launch Nuclear Missile (Space)" title="Launch Nuclear Missile (Space)">
+        <span class="mobile-btn-icon">⚛</span>
+        <span class="mobile-btn-sub">ATOM</span>
+        <span id="mobileAtomBadge" class="mobile-atom-badge">0</span>
+      </button>
+
+      <!-- Phase Dash with circular SVG cooldown ring -->
+      <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn" type="button" aria-label="Phase Dash (Space / Double Tap)" title="Phase Dash">
+        <svg class="cooldown-svg" viewBox="0 0 64 64">
+          <circle class="cooldown-track" cx="32" cy="32" r="28" />
+          <circle id="dashCooldownRing" class="cooldown-fill" cx="32" cy="32" r="28" />
+        </svg>
+        <span class="mobile-btn-icon">💨</span>
+        <span class="mobile-btn-sub">DASH</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- First-Time Touch Tutorial Overlay with Animated Hand Gestures -->
+  <div id="touchTutorialModal" class="touch-tutorial-modal hidden" aria-modal="true" role="dialog">
+    <div class="touch-tutorial-card">
+      <div class="tutorial-badge">TOUCH COMBAT INITIATION</div>
+      <div class="tutorial-grid">
+        <div class="tutorial-col">
+          <div class="tutorial-anim stick-anim">
+            <div class="anim-ring"></div>
+            <div class="anim-knob"></div>
+          </div>
+          <div class="tutorial-title">VIRTUAL JOYSTICK</div>
+          <div class="tutorial-desc">Drag on the left side (or use tilt) to steer, strafe, and perform U-turns.</div>
+        </div>
+        <div class="tutorial-col">
+          <div class="tutorial-anim button-anim">
+            <div class="anim-btn dash-preview">💨 DASH</div>
+            <div class="anim-btn atom-preview">⚛ ATOM</div>
+          </div>
+          <div class="tutorial-title">ACTION TRIGGERS</div>
+          <div class="tutorial-desc">Tap 💨 DASH for phase invulnerability; tap ⚛ ATOM when swarmed.</div>
+        </div>
+      </div>
+      <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
+        LAUNCH INTERCEPTOR
+      </button>
+    </div>
   </div>
 
   <script type="module" src="src/main.js"></script>

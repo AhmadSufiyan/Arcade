@@ -6,6 +6,7 @@ import { ObjectPool } from '../engine/ObjectPool.js';
  */
 export class ParticleSystem {
   constructor() {
+    this.performanceMode = false;
     this.particles = new ObjectPool(
       () => ({
         x: 0,
@@ -69,6 +70,10 @@ export class ParticleSystem {
     );
   }
 
+  setPerformanceMode(enabled) {
+    this.performanceMode = !!enabled;
+  }
+
   clear() {
     this.particles.clear();
     this.shockwaves.clear();
@@ -77,7 +82,8 @@ export class ParticleSystem {
   }
 
   spawnSparks(x, y, color, count = 10, speed = 220, size = 2.4) {
-    for (let i = 0; i < count; i++) {
+    const finalCount = this.performanceMode ? Math.max(3, Math.round(count * 0.5)) : count;
+    for (let i = 0; i < finalCount; i++) {
       const p = this.particles.acquire();
       const angle = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.85);
@@ -97,7 +103,8 @@ export class ParticleSystem {
   }
 
   spawnMuzzleFlash(x, y, angle) {
-    for (let i = 0; i < 3; i++) {
+    const flashCount = this.performanceMode ? 1 : 3;
+    for (let i = 0; i < flashCount; i++) {
       const p = this.particles.acquire();
       const spread = (Math.random() - 0.5) * 0.45;
       const spd = 160 + Math.random() * 120;
@@ -120,7 +127,8 @@ export class ParticleSystem {
    * Nuclear missile orange-yellow rocket engine exhaust flame & smoke trail.
    */
   spawnRocketPlume(x, y) {
-    for (let i = 0; i < 3; i++) {
+    const count = this.performanceMode ? 1 : 3;
+    for (let i = 0; i < count; i++) {
       const p = this.particles.acquire();
       const spread = (Math.random() - 0.5) * 0.4;
       const spd = 65 + Math.random() * 85;
@@ -141,11 +149,13 @@ export class ParticleSystem {
   }
 
   spawnExplosion(x, y, color, scale = 1) {
-    const sparkCount = Math.round(14 * scale);
+    const baseSparkCount = Math.round(14 * scale);
+    const sparkCount = this.performanceMode ? Math.max(4, Math.round(baseSparkCount * 0.5)) : baseSparkCount;
     this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);
 
     // Geometric hull debris shards
-    const shardCount = Math.round(5 * scale);
+    const baseShardCount = Math.round(5 * scale);
+    const shardCount = this.performanceMode ? Math.max(2, Math.round(baseShardCount * 0.5)) : baseShardCount;
     for (let i = 0; i < shardCount; i++) {
       const p = this.particles.acquire();
       const angle = Math.random() * Math.PI * 2;
@@ -189,6 +199,7 @@ export class ParticleSystem {
   }
 
   spawnAfterimage(x, y, angle, color = '#38f2ff') {
+    if (this.performanceMode && this.afterimages.active.length >= 8) return;
     const a = this.afterimages.acquire();
     a.x = x;
     a.y = y;

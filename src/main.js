@@ -54,6 +54,20 @@ volumeSlider.value = String(audioPrefs.volume);
 const renderer = new Renderer(canvas);
 const input = new InputManager(canvas, () => sound.unlock());
 
+// Mobile Touch Control Elements
+const touchOverlay = document.getElementById('touchOverlay');
+const virtualJoystick = document.getElementById('virtualJoystick');
+const joystickBase = document.getElementById('joystickBase');
+const joystickKnob = document.getElementById('joystickKnob');
+const btnMobileDash = document.getElementById('btnMobileDash');
+const dashCooldownRing = document.getElementById('dashCooldownRing');
+const btnMobileAtom = document.getElementById('btnMobileAtom');
+const mobileAtomBadge = document.getElementById('mobileAtomBadge');
+const btnMobileWeapon = document.getElementById('btnMobileWeapon');
+const mobileWeaponText = document.getElementById('mobileWeaponText');
+const touchTutorialModal = document.getElementById('touchTutorialModal');
+const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
+
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
 input.tiltEnabled = tiltPrefs.enabled;
@@ -61,21 +75,49 @@ input.setTiltSensitivity(tiltPrefs.sensitivity);
 if (tiltSensSlider) tiltSensSlider.value = String(tiltPrefs.sensitivity);
 if (tiltSensValue) tiltSensValue.textContent = `${tiltPrefs.sensitivity.toFixed(1)}x`;
 
+// Restore control handedness (normal or mirrored)
+const handedness = Storage.getHandedness?.() || 'normal';
+if (touchOverlay) {
+  touchOverlay.classList.toggle('controls-mirrored', handedness === 'mirrored');
+}
+
 // Default auto-fire active for seamless mobile and desktop arcade combat
 input.autoFire = true;
 
-// Bind floating Phase Dash button for mobile touch
+// Bind virtual joystick & action buttons for mobile touch
 input.bindTouchControls({
+  touchOverlay,
+  virtualJoystick,
+  joystickBase,
+  joystickKnob,
+  btnMobileDash,
+  btnMobileAtom,
+  btnMobileWeapon,
   dashBtn: document.getElementById('btnTouchDash'),
 });
 
-// Show touch Dash trigger automatically on coarse-pointer / touch devices
+// Show touch controls automatically on coarse-pointer / touch devices
 const isCoarsePointer =
   window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 let touchVisible = isCoarsePointer;
 if (touchControls) {
   touchControls.classList.toggle('hidden', !touchVisible);
   touchControls.setAttribute('aria-hidden', String(!touchVisible));
+}
+if (touchOverlay) {
+  touchOverlay.classList.toggle('hidden', !touchVisible);
+}
+
+// First-time touch tutorial overlay initiation
+if (isCoarsePointer && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
+  touchTutorialModal.classList.remove('hidden');
+}
+if (btnDismissTouchTutorial && touchTutorialModal) {
+  btnDismissTouchTutorial.addEventListener('click', () => {
+    touchTutorialModal.classList.add('hidden');
+    Storage.setSeenTouchOverlay?.(true);
+    sound.unlock();
+  });
 }
 
 let game;
@@ -124,6 +166,26 @@ function syncHudUI() {
     btnWeaponToggle.classList.toggle('laser-mode', isLaser);
   }
 
+  // Sync Mobile Action Cluster Triggers (Dash Ring, Atom Badge, Weapon text)
+  if (btnMobileDash && dashCooldownRing && game.player) {
+    const dashCooldown = game.player.dashCooldown || 0;
+    const maxCooldown = 1.8;
+    const readyRatio = 1 - Math.max(0, Math.min(1, dashCooldown / maxCooldown));
+    dashCooldownRing.style.strokeDashoffset = String(175.93 * (1 - readyRatio));
+    btnMobileDash.classList.toggle('ready', dashCooldown <= 0);
+  }
+
+  if (btnMobileAtom && mobileAtomBadge && game.player) {
+    const count = game.player.nukeCount || 0;
+    mobileAtomBadge.textContent = String(count);
+    btnMobileAtom.style.display = count > 0 ? 'flex' : 'none';
+  }
+
+  if (mobileWeaponText && game.player) {
+    const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
+    mobileWeaponText.textContent = isLaser ? 'LASER' : 'BULLET';
+  }
+
   if (game.state === 'PAUSED') {
     btnPause.textContent = 'RESUME';
     btnPause.classList.add('active');
@@ -145,6 +207,11 @@ game = new Game({
   sound,
   onHudSync: syncHudUI,
 });
+
+// Restore performance mode setting
+const perfMode = Storage.getPerformanceMode?.() || false;
+game.background.setPerformanceMode?.(perfMode);
+game.particles.setPerformanceMode?.(perfMode);
 
 // Toolbar Listeners
 if (btnTouchNuke) {

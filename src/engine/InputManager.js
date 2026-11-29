@@ -201,13 +201,35 @@ export class InputManager {
     window.addEventListener('touchend', clearTouch, { passive: true });
     window.addEventListener('touchcancel', clearTouch, { passive: true });
 
+    // Prevent pull-to-refresh and back navigation swipes during gameplay
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        if (
+          e.target === this.canvas ||
+          (e.target && e.target.closest && e.target.closest('#touchOverlay'))
+        ) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._bindDeviceOrientation();
   }
 
   /**
-   * Bind DOM touch controls with support for independent Move Stick and Aim & Fire Stick.
+   * Bind DOM touch controls with support for virtual joystick, dash, atom, and weapon toggle.
+   * Supports idle auto-fade and handedness mirroring.
    * @param {{
+   *   touchOverlay?: HTMLElement,
+   *   virtualJoystick?: HTMLElement,
+   *   joystickBase?: HTMLElement,
+   *   joystickKnob?: HTMLElement,
+   *   btnMobileDash?: HTMLElement,
+   *   btnMobileAtom?: HTMLElement,
+   *   btnMobileWeapon?: HTMLElement,
    *   stickZone?: HTMLElement,
    *   stickKnob?: HTMLElement,
    *   moveZone?: HTMLElement,
@@ -219,14 +241,27 @@ export class InputManager {
    * }} options
    */
   bindTouchControls(options) {
-    const moveZone = options.moveZone || options.stickZone;
-    const moveKnob = options.moveKnob || options.stickKnob;
+    const touchOverlay = options.touchOverlay;
+    const moveZone = options.joystickBase || options.virtualJoystick || options.moveZone || options.stickZone;
+    const moveKnob = options.joystickKnob || options.moveKnob || options.stickKnob;
     const aimZone = options.aimZone;
     const aimKnob = options.aimKnob;
     const fireBtn = options.fireBtn;
-    const dashBtn = options.dashBtn;
+    const dashBtn = options.btnMobileDash || options.dashBtn;
+    const atomBtn = options.btnMobileAtom;
+    const weaponBtn = options.btnMobileWeapon;
 
-    const maxRadius = 38;
+    let fadeTimer = null;
+    const wakeOverlay = () => {
+      if (!touchOverlay) return;
+      touchOverlay.classList.add('touch-active');
+      if (fadeTimer) clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(() => {
+        touchOverlay.classList.remove('touch-active');
+      }, 2000);
+    };
+
+    const maxRadius = 42;
 
     // 1. Move Joystick (Left Stick: Controls ship motion direction)
     if (moveZone && moveKnob) {
@@ -241,6 +276,7 @@ export class InputManager {
       };
 
       const updateMoveStick = (clientX, clientY) => {
+        wakeOverlay();
         const rect = moveZone.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
@@ -253,12 +289,13 @@ export class InputManager {
         }
         this.touchMoveX = dx / maxRadius;
         this.touchMoveY = dy / maxRadius;
-        this.touchMoveActive = dist > 6;
+        this.touchMoveActive = dist > 5;
         moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       };
 
       moveZone.addEventListener('pointerdown', (e) => {
         this._notifyGesture();
+        wakeOverlay();
         e.preventDefault();
         movePointerId = e.pointerId;
         try {
@@ -279,7 +316,7 @@ export class InputManager {
       moveZone.addEventListener('pointercancel', resetMoveStick);
     }
 
-    // 2. Aim & Fire Joystick (Right Stick: Controls firing direction independently)
+    // 2. Aim & Fire Joystick (Optional / Twin-stick)
     if (aimZone && aimKnob) {
       let aimPointerId = null;
 
@@ -292,6 +329,7 @@ export class InputManager {
       };
 
       const updateAimStick = (clientX, clientY) => {
+        wakeOverlay();
         const rect = aimZone.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
@@ -310,6 +348,7 @@ export class InputManager {
 
       aimZone.addEventListener('pointerdown', (e) => {
         this._notifyGesture();
+        wakeOverlay();
         e.preventDefault();
         aimPointerId = e.pointerId;
         try {
@@ -330,10 +369,11 @@ export class InputManager {
       aimZone.addEventListener('pointercancel', resetAimStick);
     }
 
-    // 3. Quick Fire Button (Tap to fire in current facing / last aim)
+    // 3. Quick Fire Button
     if (fireBtn) {
       fireBtn.addEventListener('pointerdown', (e) => {
         this._notifyGesture();
+        wakeOverlay();
         e.preventDefault();
         this.touchFire = true;
         fireBtn.classList.add('active');
@@ -351,6 +391,7 @@ export class InputManager {
     if (dashBtn) {
       dashBtn.addEventListener('pointerdown', (e) => {
         this._notifyGesture();
+        wakeOverlay();
         e.preventDefault();
         this.dashJustTriggered = true;
         dashBtn.classList.add('active');
@@ -358,6 +399,34 @@ export class InputManager {
       const endDash = () => dashBtn.classList.remove('active');
       dashBtn.addEventListener('pointerup', endDash);
       dashBtn.addEventListener('pointercancel', endDash);
+    }
+
+    // 5. Atom / Nuke Missile Button
+    if (atomBtn) {
+      atomBtn.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        wakeOverlay();
+        e.preventDefault();
+        this.bombJustTriggered = true;
+        atomBtn.classList.add('active');
+      });
+      const endAtom = () => atomBtn.classList.remove('active');
+      atomBtn.addEventListener('pointerup', endAtom);
+      atomBtn.addEventListener('pointercancel', endAtom);
+    }
+
+    // 6. Weapon Toggle Button
+    if (weaponBtn) {
+      weaponBtn.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        wakeOverlay();
+        e.preventDefault();
+        this.weaponSwitchJustTriggered = true;
+        weaponBtn.classList.add('active');
+      });
+      const endWeapon = () => weaponBtn.classList.remove('active');
+      weaponBtn.addEventListener('pointerup', endWeapon);
+      weaponBtn.addEventListener('pointercancel', endWeapon);
     }
   }
 

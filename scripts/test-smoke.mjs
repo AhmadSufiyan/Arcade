@@ -494,8 +494,51 @@ if (career.totalRuns !== 1 || career.totalKills !== 45 || career.highestWave !==
   throw new Error(`Unexpected career stats: ${JSON.stringify(career)}`);
 }
 
-// Verify Pause Menu with Skin Selector and Career Stats
+// Verify Mobile Touch Settings & Preferences persistence
+Storage.setHandedness('mirrored');
+if (Storage.getHandedness() !== 'mirrored') throw new Error('Expected handedness mirrored');
+Storage.setPerformanceMode(true);
+if (!Storage.getPerformanceMode()) throw new Error('Expected performance mode true');
+Storage.setSeenTouchOverlay(true);
+if (!Storage.hasSeenTouchOverlay()) throw new Error('Expected touch overlay seen true');
+
+game.background.setPerformanceMode(true);
+game.particles.setPerformanceMode(true);
+if (!game.background.performanceMode || !game.particles.performanceMode) {
+  throw new Error('Expected background and particle system performanceMode to be true');
+}
+
+// Verify Pause Menu with Settings & Skin Selector
 game.state = 'PAUSED';
 game._render(0, 60);
+
+// Verify Pause Settings button click interactions
+game.renderer.hitTestButton = () => 'toggle_tilt';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'cycle_sens';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'toggle_hand';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'toggle_perf';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'toggle_sfx';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'toggle_gun';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
+
+game.renderer.hitTestButton = () => 'shareIntel';
+game.input.pointerJustClicked = true;
+game._handleGlobalInputs();
 
 console.log('ALL SMOKE TESTS PASSED');

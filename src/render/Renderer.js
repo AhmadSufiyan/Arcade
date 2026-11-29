@@ -1562,9 +1562,10 @@ export class Renderer {
     ctx.save();
 
     // Top-Left: Transparent Holographic Glass ScoreCard Panel
+    // Safe-area aware offset to prevent notch / Dynamic Island clipping
     const isMobile = this.width < 640;
     const cardX = 14;
-    const cardY = 12;
+    const cardY = isMobile ? 34 : 16;
     const cardW = isMobile ? Math.min(235, Math.max(180, this.width - 200)) : 255;
     const cardH = isMobile ? 66 : 72;
 
@@ -1702,7 +1703,7 @@ export class Renderer {
       ctx.fillRect(hpX, comboY + 16, 100 * decayRatio, 3.5);
     }
 
-    // Top-Center: Wave Indicator & Dynamic Threat Readout
+    // Top-Center: Wave Indicator & Dynamic Threat Readout (Safe Area aware)
     ctx.textAlign = 'center';
     ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
     const bossTitle = game.boss ? game.boss.name : 'DREADNOUGHT';
@@ -1710,12 +1711,12 @@ export class Renderer {
       ? `WAVE ${waveManager.wave} — ${bossTitle}`
       : `WAVE ${waveManager.wave} [${waveManager.getWaveShortLabel()}]`;
     ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-    ctx.fillText(waveHeader, this.width / 2, 16);
+    ctx.fillText(waveHeader, this.width / 2, isMobile ? 36 : 18);
 
     if (game.boss) {
       const bw = Math.min(360, this.width * 0.45);
       const bx = (this.width - bw) / 2;
-      const by = 38;
+      const by = isMobile ? 54 : 38;
       const ratio = Math.max(0, game.boss.hp / game.boss.maxHp);
       ctx.fillStyle = 'rgba(25, 10, 24, 0.85)';
       ctx.fillRect(bx, by, bw, 10);
@@ -1903,9 +1904,9 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
 
     const isNarrow = this.width < 440;
-    const isShort = this.height < 520;
-    const panelW = Math.min(420, this.width - 24);
-    const panelH = Math.min(isShort ? 340 : 440, this.height - 24);
+    const isShort = this.height < 560;
+    const panelW = Math.min(460, this.width - 24);
+    const panelH = Math.min(isShort ? 410 : 510, this.height - 24);
     const topY = cy - panelH / 2;
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
@@ -1913,9 +1914,9 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.font = '900 24px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#38f2ff';
-    ctx.fillText('TACTICAL PAUSE', cx, topY + (isShort ? 24 : 32));
+    ctx.fillText('TACTICAL PAUSE', cx, topY + (isShort ? 20 : 28));
 
-    let curY = topY + (isShort ? 48 : 64);
+    let curY = topY + (isShort ? 44 : 58);
     ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(
@@ -1925,7 +1926,7 @@ export class Renderer {
     );
 
     // Career Stats
-    curY += isShort ? 18 : 22;
+    curY += isShort ? 16 : 20;
     let career = { totalRuns: 0, totalKills: 0, highestWave: 1 };
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -1933,7 +1934,7 @@ export class Renderer {
       }
     } catch (_) {}
     ctx.fillStyle = '#42ff9e';
-    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillText(
       `CAREER: ${career.totalKills || 0} KILLS  •  BEST W${career.highestWave || 1}  •  ${career.totalRuns || 0} RUNS`,
       cx,
@@ -1941,12 +1942,12 @@ export class Renderer {
     );
 
     // Ship Skin Selector
-    curY += isShort ? 22 : 28;
-    ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+    curY += isShort ? 18 : 24;
+    ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffd700';
     ctx.fillText('SELECT SHIP CHASSIS / SKIN:', cx, curY);
 
-    curY += 16;
+    curY += 15;
     const skins = [
       { id: 'skin_cyan', name: 'CYAN', color: '#38f2ff', key: 'cyan' },
       { id: 'skin_gold', name: 'GOLD', color: '#ffd700', key: 'gold' },
@@ -1966,26 +1967,53 @@ export class Renderer {
         bx,
         curY,
         bw,
-        28,
+        26,
         isEquipped ? `✓ ${s.name}` : s.name,
         s.color
       );
     }
 
-    // Controls Legend
-    curY += isShort ? 36 : 44;
-    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('STEER: DRAG / ARROWS / TILT   •   WEAPON: [Q]', cx, curY);
-    curY += 16;
-    ctx.fillText('PHASE DASH: [SPACE]   •   ATOM MISSILE: [B / ⚛]', cx, curY);
+    // System & Control Settings Panel (Settings moved into Pause panel)
+    curY += isShort ? 32 : 38;
+    ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#38f2ff';
+    ctx.fillText('TACTICAL SETTINGS:', cx, curY);
+
+    curY += 15;
+    const setW = Math.floor((panelW - 44) / 2);
+    const setLeftX = cx - (panelW - 44) / 2;
+    const setRightX = cx + 4;
+    const setH = 26;
+
+    // Row 1: Tilt On/Off & Tilt Sensitivity
+    const tiltText = game.input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
+    const sensText = `SENS: ${game.input.tiltSensitivity.toFixed(1)}x`;
+    this._drawButton(ctx, 'toggle_tilt', setLeftX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
+    this._drawButton(ctx, 'cycle_sens', setRightX, curY, setW, setH, sensText, '#ffe638');
+
+    // Row 2: Handedness / Touch Mirror & Quality / Perf mode
+    curY += setH + 6;
+    const isMirrored = typeof window !== 'undefined' && window.localStorage?.getItem('aether_handedness_v1') === 'mirrored';
+    const handText = isMirrored ? 'HAND: LEFT' : 'HAND: RIGHT';
+    const isPerf = typeof window !== 'undefined' && window.localStorage?.getItem('aether_perf_mode_v1') === 'true';
+    const perfText = isPerf ? 'VFX: PERF' : 'VFX: ULTRA';
+    this._drawButton(ctx, 'toggle_hand', setLeftX, curY, setW, setH, handText, isMirrored ? '#ff3df2' : '#38f2ff');
+    this._drawButton(ctx, 'toggle_perf', setRightX, curY, setW, setH, perfText, isPerf ? '#ff9f1c' : '#42ff9e');
+
+    // Row 3: Audio SFX & Gun Mode
+    curY += setH + 6;
+    const sfxText = game.sound.muted ? 'SFX: MUTED' : 'SFX: ON';
+    const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
+    const gunText = isLaser ? 'GUN: LASER' : 'GUN: BULLET';
+    this._drawButton(ctx, 'toggle_sfx', setLeftX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
+    this._drawButton(ctx, 'toggle_gun', setRightX, curY, setW, setH, gunText, isLaser ? '#ff3df2' : '#38f2ff');
 
     // Action buttons
-    curY += isShort ? 20 : 28;
-    const btnW = Math.min(220, panelW - 40);
-    this._drawButton(ctx, 'resume', cx - btnW / 2, curY, btnW, 36, 'RESUME (P)', '#38f2ff');
-    curY += 44;
-    this._drawButton(ctx, 'restart', cx - btnW / 2, curY, btnW, 34, 'RESTART MISSION', '#ff3df2');
+    curY += setH + (isShort ? 12 : 18);
+    const btnW = Math.min(230, panelW - 40);
+    this._drawButton(ctx, 'resume', cx - btnW / 2, curY, btnW, 34, 'RESUME (P)', '#38f2ff');
+    curY += 40;
+    this._drawButton(ctx, 'restart', cx - btnW / 2, curY, btnW, 32, 'RESTART MISSION', '#ff3df2');
 
     ctx.restore();
   }

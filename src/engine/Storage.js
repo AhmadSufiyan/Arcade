@@ -135,6 +135,60 @@ export class Storage {
   static CAREER_KEY = 'aether_drift_career_v1';
   static TUTORIAL_KEY = 'aether_drift_tutorial_v1';
   static SKIN_KEY = 'aether_drift_skin_v1';
+  static HANDEDNESS_KEY = 'aether_drift_handedness_v1';
+  static PERF_KEY = 'aether_drift_perf_mode_v1';
+  static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
+
+  static getHandedness() {
+    try {
+      return localStorage.getItem(Storage.HANDEDNESS_KEY) || 'right'; // 'right' (stick left, buttons right) | 'left' (mirrored)
+    } catch {
+      return 'right';
+    }
+  }
+
+  static setHandedness(val) {
+    try {
+      localStorage.setItem(Storage.HANDEDNESS_KEY, val === 'left' ? 'left' : 'right');
+    } catch (_) {}
+  }
+
+  static getPerformanceMode() {
+    try {
+      const stored = localStorage.getItem(Storage.PERF_KEY);
+      if (stored !== null) return stored === 'true';
+      // Default: auto-enable on coarse pointer / mobile screens for smooth 60fps
+      if (typeof window !== 'undefined') {
+        return Boolean(
+          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+          window.innerWidth < 640
+        );
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  static setPerformanceMode(val) {
+    try {
+      localStorage.setItem(Storage.PERF_KEY, String(Boolean(val)));
+    } catch (_) {}
+  }
+
+  static hasSeenTouchOverlay() {
+    try {
+      return localStorage.getItem(Storage.TOUCH_OVERLAY_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setSeenTouchOverlay(val = true) {
+    try {
+      localStorage.setItem(Storage.TOUCH_OVERLAY_KEY, String(val));
+    } catch (_) {}
+  }
 
   static getCareerStats() {
     const fallback = { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
@@ -196,6 +250,48 @@ export class Storage {
   static setTutorialCompleted(val = true) {
     try {
       localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
+    } catch (_) {}
+  }
+
+  static getHandedness() {
+    try {
+      return localStorage.getItem(Storage.HANDEDNESS_KEY) || 'normal'; // 'normal' | 'mirrored'
+    } catch {
+      return 'normal';
+    }
+  }
+
+  static setHandedness(val) {
+    try {
+      localStorage.setItem(Storage.HANDEDNESS_KEY, val);
+    } catch (_) {}
+  }
+
+  static getPerformanceMode() {
+    try {
+      return localStorage.getItem(Storage.PERF_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setPerformanceMode(val) {
+    try {
+      localStorage.setItem(Storage.PERF_KEY, String(val));
+    } catch (_) {}
+  }
+
+  static hasSeenTouchOverlay() {
+    try {
+      return localStorage.getItem(Storage.TOUCH_OVERLAY_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setSeenTouchOverlay(val = true) {
+    try {
+      localStorage.setItem(Storage.TOUCH_OVERLAY_KEY, String(val));
     } catch (_) {}
   }
 

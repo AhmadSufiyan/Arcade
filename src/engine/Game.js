@@ -290,15 +290,79 @@ export class Game {
         return;
       }
 
+      if (hitId === 'toggle_tilt') {
+        const next = this.input.toggleTilt();
+        if (next) this.input.requestMotionPermission();
+        Storage.saveTiltPrefs(this.input.tiltEnabled, this.input.tiltSensitivity);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_sens') {
+        // Cycle sensitivity through 1.0 -> 1.5 -> 2.0 -> 2.5 -> 3.0 -> 1.0
+        let cur = Math.round(this.input.tiltSensitivity * 2) / 2;
+        cur += 0.5;
+        if (cur > 3.0) cur = 1.0;
+        this.input.setTiltSensitivity(cur);
+        Storage.saveTiltPrefs(this.input.tiltEnabled, this.input.tiltSensitivity);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_hand') {
+        const curHand = Storage.getHandedness?.() || 'normal';
+        const nextHand = curHand === 'mirrored' ? 'normal' : 'mirrored';
+        Storage.setHandedness?.(nextHand);
+        const overlay = document.getElementById('touchOverlay');
+        if (overlay) overlay.classList.toggle('controls-mirrored', nextHand === 'mirrored');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_perf') {
+        const curPerf = Storage.getPerformanceMode?.() || false;
+        const nextPerf = !curPerf;
+        Storage.setPerformanceMode?.(nextPerf);
+        this.background.setPerformanceMode?.(nextPerf);
+        this.particles.setPerformanceMode?.(nextPerf);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_sfx') {
+        this.toggleMute();
+        return;
+      }
+
+      if (hitId === 'toggle_gun') {
+        this.input.triggerWeaponSwitchAction();
+        return;
+      }
+
       if (hitId === 'shareIntel') {
-        const intel = `⚡ Aether Drift Intel: Wave ${this.waveManager.wave} | Score ${this.score.toLocaleString()} | Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}`;
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(intel).catch(() => {});
+        const shareUrl = typeof window !== 'undefined' && window.location?.href && !window.location.href.startsWith('about:')
+          ? window.location.href
+          : 'https://aether-drift.onrender.com';
+        const challenge = `⚡ Aether Drift Challenge: Beat my score of ${this.score.toLocaleString()} on Wave ${this.waveManager.wave}! Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}. Can you survive longer? ${shareUrl}`;
+
+        if (typeof navigator !== 'undefined' && navigator.share) {
+          navigator.share({
+            title: 'Aether Drift High Score Challenge',
+            text: challenge,
+            url: shareUrl,
+          }).catch(() => {
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(challenge).catch(() => {});
+            }
+          });
+        } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(challenge).catch(() => {});
         }
+
         this.particles.spawnPopup(
           this.renderer.width / 2,
           this.renderer.height * 0.45,
-          '📋 INTEL COPIED TO CLIPBOARD!',
+          '📋 CHALLENGE COPIED / SHARED!',
           '#42ff9e',
           1.25
         );
