@@ -46,7 +46,7 @@ export class Game {
     this.nukeFlashTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
-    this.nuclearMissile = null;
+    this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
 
     this.highScores = Storage.getHighScores();
@@ -104,6 +104,7 @@ export class Game {
     this.comboTimer = 0;
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
+    this.bossArrivalTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this._laserSparkTimer = 0;
@@ -420,7 +421,7 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
-    // Cinematic slow-motion time dilation during nuclear missile launch & atomic mushroom blast
+    // Cinematic slow-motion time dilation during nuclear launch, atomic blast, or Boss arrival
     let timeScale = 1.0;
     if (this.nuclearMissile) {
       timeScale = 0.28; // Dramatic cinematic slow motion during missile ascent
@@ -431,9 +432,13 @@ export class Game {
       } else if (age < 4.4) {
         timeScale = 0.18 + ((age - 3.0) / 1.4) * 0.82;
       }
+    } else if (this.bossArrivalTimer > 0) {
+      // 5-6 seconds of slow motion when Boss arrives so the user has time to aim and shoot
+      this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
+      timeScale = 0.32;
     }
     const worldDt = dt * timeScale;
-    const playerDt = dt * Math.max(0.5, timeScale);
+    const playerDt = this.bossArrivalTimer > 0 ? dt : dt * Math.max(0.5, timeScale);
 
     // Combo decay timer
     if (this.combo > 1) {
@@ -727,6 +732,9 @@ export class Game {
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
       this.boss = new Boss(w, this.waveManager.wave);
+      this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
+      this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
+      this.renderer.addShake(0, 1, 10);
       this._syncAudioState();
       return;
     }

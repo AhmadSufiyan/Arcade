@@ -223,15 +223,22 @@ if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25 || bossWa
   throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2) and 25000 score, got ${bossWave20.decaPowerMultiplier}x`);
 }
 
-// Verify Boss throws white drop bullets
+// Verify Boss throws white drop bullets after arrival window
 let bossFiredDrop = null;
 bossWave5.spiralTimer = 0;
 bossWave5.entering = false;
+bossWave5.age = 6.0; // Past 5.5s arrival window
 bossWave5.update(0.1, 640, 600, 1280, 720, (p) => {
   if (!bossFiredDrop) bossFiredDrop = p;
 });
 if (!bossFiredDrop || bossFiredDrop.kind !== 'droplet' || bossFiredDrop.color !== '#ffffff') {
   throw new Error(`Expected Boss to throw white drop bullets (kind: 'droplet', color: '#ffffff'), got kind=${bossFiredDrop?.kind}, color=${bossFiredDrop?.color}`);
+}
+
+// Verify Boss arrival triggers 5-6s slow motion for player focus fire
+game._spawnWaveEntry({ type: 'boss' }, 1280, 720);
+if (game.bossArrivalTimer < 5.0 || game.bossArrivalTimer > 6.0) {
+  throw new Error(`Expected bossArrivalTimer to be ~5.5s, got ${game.bossArrivalTimer}`);
 }
 
 // Verify Boss elimination with weapons
@@ -288,7 +295,21 @@ if (Math.abs(game.input.tiltSensitivity - 2.4) > 0.001) {
   throw new Error(`Expected tiltSensitivity to be 2.4, got ${game.input.tiltSensitivity}`);
 }
 
-// Test motion smoothing update
+// Verify motion is COMPLETELY DISABLED when tiltEnabled is false (user set it off)
+game.input.tiltEnabled = false;
+game.input.hasMotionData = true;
+game.input.targetTiltX = 0.9;
+game.input.targetTiltY = 0.9;
+game.input.updateMotion(1 / 60);
+if (game.input.tiltX !== 0 || game.input.tiltY !== 0 || game.input.isTiltActive) {
+  throw new Error('Expected zero motion vectors when tilt is set to OFF');
+}
+const zeroTiltVec = game.input.getMoveVector();
+if (zeroTiltVec.x !== 0 || zeroTiltVec.y !== 0 || zeroTiltVec.hasMove || zeroTiltVec.isTiltActive) {
+  throw new Error('Expected getMoveVector to return 0 when tilt is OFF and no keys pressed');
+}
+
+// Test motion smoothing update when explicitly enabled
 game.input.tiltEnabled = true;
 game.input.hasMotionData = true;
 game.input.targetTiltX = 0.8;

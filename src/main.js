@@ -181,8 +181,10 @@ if (btnAutoFire) {
 if (btnTilt) {
   btnTilt.addEventListener('click', () => {
     sound.unlock();
-    input.requestMotionPermission();
-    input.toggleTilt();
+    const isNowOn = input.toggleTilt();
+    if (isNowOn) {
+      input.requestMotionPermission();
+    }
     Storage.saveTiltPrefs(input.tiltEnabled, input.tiltSensitivity);
     syncHudUI();
     btnTilt.blur();

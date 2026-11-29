@@ -1,6 +1,6 @@
 const SCORES_KEY = 'aether_drift_highscores_v1';
 const AUDIO_KEY = 'aether_drift_audio_v1';
-const TILT_KEY = 'aether_drift_tilt_prefs_v1';
+const TILT_KEY = 'aether_drift_tilt_prefs_v2';
 
 const DEFAULT_SCORES = [
   { initials: 'ACE', score: 6500, wave: 6 },

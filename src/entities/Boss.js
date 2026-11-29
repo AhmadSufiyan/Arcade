@@ -132,7 +132,7 @@ export class Boss {
     // Entrance & horizontal figure-eight patrolling
     if (this.entering) {
       const targetY = Math.min(160, height * 0.25);
-      this.y += (targetY - this.y) * Math.min(1, dt * 3.2);
+      this.y += (targetY - this.y) * Math.min(1, dt * 1.6);
       if (Math.abs(targetY - this.y) < 4) {
         this.entering = false;
       }
@@ -159,7 +159,9 @@ export class Boss {
       node.y = this.y + Math.sin(a) * this.shieldOrbitRadius;
     }
 
-    if (this.entering) return;
+    // Hold attack barrages during the 5.5s entrance slow-motion window
+    // so the player has a full 5-6 seconds of uninterrupted focus fire to shoot the boss!
+    if (this.entering || this.age < 5.5) return;
 
     // Attack patterns with decaPowerMultiplier scaling
     const speedBoost = Math.min(1.4, 1 + (this.decaPowerMultiplier - 1) * 0.08);

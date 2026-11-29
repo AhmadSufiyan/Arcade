@@ -1618,6 +1618,17 @@ export class Renderer {
       ctx.fillRect(bx, by, bw * ratio, 10);
       ctx.strokeStyle = 'rgba(255, 61, 242, 0.6)';
       ctx.strokeRect(bx, by, bw, 10);
+
+      // Slow-motion arrival focus-fire countdown indicator
+      if (game.bossArrivalTimer > 0) {
+        ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ffd700';
+        ctx.fillText(
+          `⏱ SLOW-MO FOCUS FIRE: ${game.bossArrivalTimer.toFixed(1)}s`,
+          this.width / 2,
+          by + 24
+        );
+      }
     }
 
     // Wave Alert Banner

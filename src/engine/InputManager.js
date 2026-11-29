@@ -78,9 +78,6 @@ export class InputManager {
   }
 
   _notifyGesture() {
-    if (!this.motionPermissionRequested) {
-      this.requestMotionPermission();
-    }
     if (!this._unlocked && this._onFirstGesture) {
       this._unlocked = true;
       this._onFirstGesture();
@@ -192,6 +189,17 @@ export class InputManager {
 
     window.addEventListener('pointerup', endPointer);
     window.addEventListener('pointercancel', endPointer);
+
+    const clearTouch = (e) => {
+      if (!e.touches || e.touches.length === 0) {
+        this.touchDragging = false;
+        this.touchPointerId = null;
+        this._touchNeedsAnchor = false;
+        this.mouseDown = false;
+      }
+    };
+    window.addEventListener('touchend', clearTouch, { passive: true });
+    window.addEventListener('touchcancel', clearTouch, { passive: true });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._bindDeviceOrientation();
@@ -585,6 +593,15 @@ export class InputManager {
     if (typeof window === 'undefined') return;
 
     const onOrientation = (e) => {
+      // If motion tilt is OFF, strictly ignore all gyroscope/accelerometer sensor inputs
+      if (!this.tiltEnabled) {
+        this.tiltX = 0;
+        this.tiltY = 0;
+        this.targetTiltX = 0;
+        this.targetTiltY = 0;
+        this.isTiltActive = false;
+        return;
+      }
       if (e.beta === null || e.gamma === null) return;
       this.hasMotionData = true;
       this.lastRawBeta = e.beta;
@@ -696,7 +713,14 @@ export class InputManager {
 
   toggleTilt() {
     this.tiltEnabled = !this.tiltEnabled;
-    if (this.tiltEnabled) this.calibrateTilt();
+    this.tiltX = 0;
+    this.tiltY = 0;
+    this.targetTiltX = 0;
+    this.targetTiltY = 0;
+    this.isTiltActive = false;
+    if (this.tiltEnabled) {
+      this.calibrateTilt();
+    }
     return this.tiltEnabled;
   }
 
@@ -709,8 +733,9 @@ export class InputManager {
       DeviceOrientationEvent.requestPermission()
         .then((resp) => {
           if (resp === 'granted') {
-            this.tiltEnabled = true;
-            this.calibrateTilt();
+            if (this.tiltEnabled) {
+              this.calibrateTilt();
+            }
           }
         })
         .catch(() => {});
