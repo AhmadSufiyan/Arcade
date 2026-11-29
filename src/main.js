@@ -6,6 +6,7 @@ import { SoundEngine } from './audio/SoundEngine.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
+const btnTilt = document.getElementById('btnTilt');
 const btnWeaponToggle = document.getElementById('btnWeaponToggle');
 const btnToolbarNuke = document.getElementById('btnToolbarNuke');
 const btnTouchNuke = document.getElementById('btnTouchNuke');
@@ -72,6 +73,11 @@ function syncHudUI() {
   if (!game) return;
   btnAutoFire.textContent = input.autoFire ? 'AUTO: ON' : 'AUTO: OFF';
   btnAutoFire.classList.toggle('active', input.autoFire);
+
+  if (btnTilt) {
+    btnTilt.textContent = input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
+    btnTilt.classList.toggle('active', input.tiltEnabled);
+  }
 
   btnMute.textContent = sound.muted ? 'SFX: MUTED' : 'SFX: ON';
   btnMute.classList.toggle('muted', sound.muted);
@@ -145,6 +151,16 @@ btnAutoFire.addEventListener('click', () => {
   game.toggleAutoFire();
   btnAutoFire.blur();
 });
+
+if (btnTilt) {
+  btnTilt.addEventListener('click', () => {
+    sound.unlock();
+    input.requestMotionPermission();
+    input.toggleTilt();
+    syncHudUI();
+    btnTilt.blur();
+  });
+}
 
 btnTouch.addEventListener('click', () => {
   sound.unlock();

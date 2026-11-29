@@ -439,7 +439,7 @@ export class Game {
     // Player update
     const move = this.input.getMoveVector();
     const aim = this.input.getAimState(this.player.x, this.player.y);
-    const touch = this.input.getTouchTarget(this.player.x, this.player.y);
+    const touch = this.input.getTouchTarget(this.player.x, this.player.y, w, h);
 
     if (this.input.wasBombPressed()) {
       this.detonateAtomicBomb();

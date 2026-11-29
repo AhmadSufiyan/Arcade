@@ -178,4 +178,36 @@ if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
   throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
 }
 
+// Verify U-turn flight orientation when turning back from top
+pl.reset(640, 22); // Placed at top boundary
+pl.update(
+  0.1,
+  {
+    moveX: 0,
+    moveY: 1, // Flying back down
+    hasMove: true,
+    hasAim: false,
+    aimAngle: null,
+    fireHeld: false,
+    dashPressed: false,
+    useMouseAim: false,
+    mouseX: 640,
+    mouseY: 22,
+  },
+  1280,
+  720,
+  { onShoot: noop, onDash: noop, onAfterimage: noop }
+);
+if (pl.moveAngle < 1.0 || pl.moveAngle > 2.2) {
+  throw new Error(`Expected moveAngle to point downwards (~PI/2) for U-turn, got ${pl.moveAngle}`);
+}
+if (pl.vy <= 0) {
+  throw new Error(`Expected ship vy to be moving downwards away from top, got ${pl.vy}`);
+}
+
+// Verify motion tilt properties
+if (typeof game.input.tiltEnabled !== 'boolean' || typeof game.input.calibrateTilt !== 'function') {
+  throw new Error('Expected tilt motion capture properties on InputManager');
+}
+
 console.log('ALL SMOKE TESTS PASSED');

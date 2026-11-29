@@ -27,6 +27,16 @@ export class InputManager {
     this.bombJustTriggered = false;
     this.weaponSwitchJustTriggered = false;
 
+    // Motion capture & Device Orientation / Tilt steering state
+    this.tiltEnabled = true;
+    this.hasMotionData = false;
+    this.tiltX = 0;
+    this.tiltY = 0;
+    this.calibratedBeta = 42; // default phone holding resting pitch
+    this.calibratedGamma = 0; // default phone holding resting roll
+    this._tiltHasBaseline = false;
+    this.motionPermissionRequested = false;
+
     // Auto-fire enabled by default for fluid arcade combat
     this.autoFire = true;
 
@@ -61,6 +71,9 @@ export class InputManager {
   }
 
   _notifyGesture() {
+    if (!this.motionPermissionRequested) {
+      this.requestMotionPermission();
+    }
     if (!this._unlocked && this._onFirstGesture) {
       this._unlocked = true;
       this._onFirstGesture();
@@ -174,6 +187,7 @@ export class InputManager {
     window.addEventListener('pointercancel', endPointer);
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._bindDeviceOrientation();
   }
 
   /**
@@ -344,11 +358,14 @@ export class InputManager {
   /**
    * Direct touch-to-move / drag tracking for mobile and web.
    * Returns relative-offset touch steering target so the finger never obscures the ship.
+   * Also synchronizes boundaries so taking U-turns from the top/edges has zero deadzone.
    * @param {number} playerX
    * @param {number} playerY
+   * @param {number} [width]
+   * @param {number} [height]
    * @returns {{ hasTouchTarget: boolean, targetX: number, targetY: number }}
    */
-  getTouchTarget(playerX, playerY) {
+  getTouchTarget(playerX, playerY, width = null, height = null) {
     if (!this.touchDragging) {
       this._touchNeedsAnchor = false;
       return { hasTouchTarget: false, targetX: playerX, targetY: playerY };
@@ -363,16 +380,36 @@ export class InputManager {
     const deltaX = this.touchCurrentClientX - this.touchStartClientX;
     const deltaY = this.touchCurrentClientY - this.touchStartClientY;
 
+    let targetX = this.touchPlayerStartX + deltaX;
+    let targetY = this.touchPlayerStartY + deltaY;
+
+    // Prevent desync when ship is clamped against top/bottom/left/right boundary
+    // so reversing finger direction immediately responds and triggers responsive U-turns
+    if (width && height) {
+      const margin = 24;
+      const clampedX = Math.max(margin, Math.min(width - margin, targetX));
+      const clampedY = Math.max(margin, Math.min(height - margin, targetY));
+
+      if (clampedX !== targetX) {
+        this.touchStartClientX += targetX - clampedX;
+        targetX = clampedX;
+      }
+      if (clampedY !== targetY) {
+        this.touchStartClientY += targetY - clampedY;
+        targetY = clampedY;
+      }
+    }
+
     return {
       hasTouchTarget: true,
-      targetX: this.touchPlayerStartX + deltaX,
-      targetY: this.touchPlayerStartY + deltaY,
+      targetX,
+      targetY,
     };
   }
 
   /**
    * Normalized 8-directional movement vector (Flight heading).
-   * WASD and Left Joystick control ship movement.
+   * WASD, Left Joystick, and Motion Capture / Tilt control ship movement.
    */
   getMoveVector() {
     let x = this.touchMoveX;
@@ -396,6 +433,14 @@ export class InputManager {
       if (this.keysDown.has('ArrowRight')) x += 1;
       if (this.keysDown.has('ArrowUp')) y -= 1;
       if (this.keysDown.has('ArrowDown')) y += 1;
+    }
+
+    // Motion Capture / Device Tilt Steering on mobile
+    if (this.tiltEnabled && this.hasMotionData && !hasWASD && Math.hypot(x, y) === 0) {
+      if (Math.hypot(this.tiltX, this.tiltY) > 0.05) {
+        x = this.tiltX;
+        y = this.tiltY;
+      }
     }
 
     const len = Math.hypot(x, y);
@@ -520,6 +565,82 @@ export class InputManager {
       this.keysJustPressed.has('KeyQ') ||
       this.keysJustPressed.has('KeyX')
     );
+  }
+
+  _bindDeviceOrientation() {
+    if (typeof window === 'undefined') return;
+
+    const onOrientation = (e) => {
+      if (e.beta === null || e.gamma === null) return;
+      this.hasMotionData = true;
+
+      // Auto-establish baseline resting posture on first orientation event
+      if (!this._tiltHasBaseline) {
+        this.calibratedBeta = Math.max(15, Math.min(65, e.beta));
+        this.calibratedGamma = Math.max(-20, Math.min(20, e.gamma));
+        this._tiltHasBaseline = true;
+      }
+
+      // Gamma: Left / Right roll (-90 to +90)
+      // Beta: Forward / Backward pitch (-180 to +180)
+      const rawX = e.gamma - this.calibratedGamma;
+      const rawY = e.beta - this.calibratedBeta;
+
+      // Deadzone to prevent micro-jitter when holding steady
+      const deadzoneX = 2.4;
+      const deadzoneY = 2.8;
+      const maxRangeX = 24;
+      const maxRangeY = 24;
+
+      let targetTiltX = 0;
+      if (Math.abs(rawX) > deadzoneX) {
+        const sign = Math.sign(rawX);
+        const norm = (Math.abs(rawX) - deadzoneX) / (maxRangeX - deadzoneX);
+        targetTiltX = sign * Math.min(1, Math.max(0, norm));
+      }
+
+      let targetTiltY = 0;
+      if (Math.abs(rawY) > deadzoneY) {
+        const sign = Math.sign(rawY);
+        const norm = (Math.abs(rawY) - deadzoneY) / (maxRangeY - deadzoneY);
+        // Tilt phone forward (pitch away from face) -> move UP (-Y)
+        // Tilt phone backward (pitch towards chest) -> move DOWN (+Y)
+        targetTiltY = sign * Math.min(1, Math.max(0, norm));
+      }
+
+      const filter = 0.28;
+      this.tiltX += (targetTiltX - this.tiltX) * filter;
+      this.tiltY += (targetTiltY - this.tiltY) * filter;
+    };
+
+    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+  }
+
+  calibrateTilt() {
+    this._tiltHasBaseline = false;
+  }
+
+  toggleTilt() {
+    this.tiltEnabled = !this.tiltEnabled;
+    if (this.tiltEnabled) this.calibrateTilt();
+    return this.tiltEnabled;
+  }
+
+  requestMotionPermission() {
+    this.motionPermissionRequested = true;
+    if (
+      typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function'
+    ) {
+      DeviceOrientationEvent.requestPermission()
+        .then((resp) => {
+          if (resp === 'granted') {
+            this.tiltEnabled = true;
+            this.calibrateTilt();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   /**

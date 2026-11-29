@@ -96,54 +96,7 @@ export class Player {
       this.moveAngle = Math.atan2(moveY, moveX);
     }
 
-    // Facing / Aiming: Separated ship direction and weapon aim
-    if (input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
-      this.isAiming = true;
-      this.aimAngle = input.aimAngle;
-      this.angle = lerpAngle(this.angle, input.aimAngle, Math.min(1, dt * 26));
-    } else if (input.useMouseAim) {
-      this.isAiming = true;
-      const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
-      this.aimAngle = targetAngle;
-      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
-    } else if (input.hasTouchTarget) {
-      // Direct touch tracking: ship faces forward (upwards) with subtle bank tilt on lateral drag
-      this.isAiming = false;
-      this.aimAngle = -Math.PI / 2;
-      const tilt = (this.vx / 820) * 0.28;
-      this.angle = lerpAngle(this.angle, -Math.PI / 2 + tilt, Math.min(1, dt * 18));
-    } else if (hasMove) {
-      this.isAiming = false;
-      this.aimAngle = this.moveAngle;
-      this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 16));
-    } else {
-      this.isAiming = false;
-      this.aimAngle = -Math.PI / 2;
-    }
-
-    // Trigger Phase Dash
-    if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
-      this.dashTimer = Player.DASH_DURATION;
-      this.dashCooldown = Player.DASH_COOLDOWN;
-      this._afterimageTimer = 0;
-      if (Math.hypot(this.vx, this.vy) > 20) {
-        const len = Math.hypot(this.vx, this.vy);
-        this.dashDirX = this.vx / len;
-        this.dashDirY = this.vy / len;
-      } else if (hasMove) {
-        const len = Math.hypot(moveX, moveY);
-        this.dashDirX = moveX / len;
-        this.dashDirY = moveY / len;
-      } else {
-        this.dashDirX = Math.cos(this.angle);
-        this.dashDirY = Math.sin(this.angle);
-      }
-      this.vx = this.dashDirX * Player.DASH_SPEED;
-      this.vy = this.dashDirY * Player.DASH_SPEED;
-      callbacks.onDash();
-    }
-
-    // Movement integration
+    // 1. Movement integration (Touch Drag, Tilt Motion, or Keyboard/Joystick)
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
       this.vx = this.dashDirX * Player.DASH_SPEED;
@@ -192,8 +145,58 @@ export class Player {
         this.vy = (this.vy / speed) * maxSpeed;
       }
       this.thrustIntensity = Math.min(1, speed / maxSpeed);
+      this.isMoving = speed > 12;
+      if (this.isMoving) {
+        this.moveAngle = Math.atan2(this.vy, this.vx);
+      }
     }
 
+    // 2. Facing & Aiming: Free 360° heading allowing fluid U-turns from top/borders
+    if (input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
+      this.isAiming = true;
+      this.aimAngle = input.aimAngle;
+      this.angle = lerpAngle(this.angle, input.aimAngle, Math.min(1, dt * 26));
+    } else if (input.useMouseAim) {
+      this.isAiming = true;
+      const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
+      this.aimAngle = targetAngle;
+      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
+    } else if (this.isMoving && Math.hypot(this.vx, this.vy) > 18) {
+      // Dynamic flight heading: when moving via touch-drag, tilt, or keyboard,
+      // ship smoothly rotates along its flight velocity vector.
+      // Reversing direction from the top or sides produces a sleek, fluid 180° U-turn!
+      this.isAiming = false;
+      this.aimAngle = this.moveAngle;
+      this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
+    } else if (hasMove) {
+      this.isAiming = false;
+      this.aimAngle = this.moveAngle;
+      this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
+    }
+
+    // 3. Trigger Phase Dash
+    if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
+      this.dashTimer = Player.DASH_DURATION;
+      this.dashCooldown = Player.DASH_COOLDOWN;
+      this._afterimageTimer = 0;
+      if (Math.hypot(this.vx, this.vy) > 20) {
+        const len = Math.hypot(this.vx, this.vy);
+        this.dashDirX = this.vx / len;
+        this.dashDirY = this.vy / len;
+      } else if (hasMove) {
+        const len = Math.hypot(moveX, moveY);
+        this.dashDirX = moveX / len;
+        this.dashDirY = moveY / len;
+      } else {
+        this.dashDirX = Math.cos(this.angle);
+        this.dashDirY = Math.sin(this.angle);
+      }
+      this.vx = this.dashDirX * Player.DASH_SPEED;
+      this.vy = this.dashDirY * Player.DASH_SPEED;
+      callbacks.onDash();
+    }
+
+    // 4. Position integration
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
