@@ -1,0 +1,101 @@
+const SCORES_KEY = 'aether_drift_highscores_v1';
+const AUDIO_KEY = 'aether_drift_audio_v1';
+
+const DEFAULT_SCORES = [
+  { initials: 'ACE', score: 6500, wave: 6 },
+  { initials: 'VEX', score: 4200, wave: 4 },
+  { initials: 'NEO', score: 2800, wave: 3 },
+  { initials: 'ION', score: 1500, wave: 2 },
+  { initials: 'DRF', score: 750, wave: 1 },
+];
+
+export class Storage {
+  /**
+   * Load sorted Top-5 high scores from localStorage.
+   * @returns {Array<{initials: string, score: number, wave: number}>}
+   */
+  static getHighScores() {
+    try {
+      const raw = localStorage.getItem(SCORES_KEY);
+      if (!raw) return DEFAULT_SCORES.map((s) => ({ ...s }));
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        return DEFAULT_SCORES.map((s) => ({ ...s }));
+      }
+      return parsed
+        .filter((e) => e && typeof e.score === 'number')
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+    } catch {
+      return DEFAULT_SCORES.map((s) => ({ ...s }));
+    }
+  }
+
+  /**
+   * Check whether a score qualifies for the Top-5 leaderboard.
+   * @param {number} score
+   */
+  static isHighScore(score) {
+    if (score <= 0) return false;
+    const scores = Storage.getHighScores();
+    return scores.length < 5 || score > scores[scores.length - 1].score;
+  }
+
+  /**
+   * Insert a new score into Top-5 and persist.
+   * @param {string} initials
+   * @param {number} score
+   * @param {number} wave
+   */
+  static saveHighScore(initials, score, wave) {
+    const cleanInitials = (initials || 'PLY')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 3)
+      .padEnd(3, '_');
+
+    const scores = Storage.getHighScores();
+    scores.push({
+      initials: cleanInitials,
+      score: Math.floor(score),
+      wave: Math.max(1, Math.floor(wave)),
+    });
+    scores.sort((a, b) => b.score - a.score);
+    const top5 = scores.slice(0, 5);
+
+    try {
+      localStorage.setItem(SCORES_KEY, JSON.stringify(top5));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    return top5;
+  }
+
+  static getAudioPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_KEY);
+      if (!raw) return { muted: false, volume: 0.65 };
+      const parsed = JSON.parse(raw);
+      return {
+        muted: Boolean(parsed.muted),
+        volume:
+          typeof parsed.volume === 'number'
+            ? Math.max(0, Math.min(1, parsed.volume))
+            : 0.65,
+      };
+    } catch {
+      return { muted: false, volume: 0.65 };
+    }
+  }
+
+  static saveAudioPrefs(muted, volume) {
+    try {
+      localStorage.setItem(
+        AUDIO_KEY,
+        JSON.stringify({ muted: Boolean(muted), volume: Number(volume) })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}

@@ -1,0 +1,320 @@
+/**
+ * Player interceptor: 8-way inertial flight, upgradable rapid-fire laser,
+ * and invulnerable Phase Dash with afterimage trail.
+ */
+export class Player {
+  static DASH_DURATION = 0.2;
+  static DASH_COOLDOWN = 1.8;
+  static DASH_SPEED = 940;
+  static HIT_INVULN_DURATION = 0.9;
+
+  constructor(x, y) {
+    this.reset(x, y);
+  }
+
+  reset(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.angle = -Math.PI / 2;
+    this.radius = 14;
+
+    this.maxHp = 100;
+    this.hp = 100;
+
+    this.fireTimer = 0;
+    this.spreadTier = 0; // 0..4 (1 to 5 laser streams)
+    this.overdriveTier = 0; // 0..4 (fire rate & velocity stacks)
+    this.powerMultiplier = 1.0; // +25% fire power on every bonus
+    this.doubleFireTimer = 0; // Timed 2x bullets bonus
+    this.missileTimer = 0; // Timed homing missiles bonus
+    this.missileCooldown = 0;
+    this.laserTimer = 0; // Timed piercing mega laser beam bonus
+    this.laserActive = false;
+
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashDirX = 0;
+    this.dashDirY = -1;
+    this._afterimageTimer = 0;
+
+    this.invulnTimer = 0;
+    this.hitFlashTimer = 0;
+    this.thrustIntensity = 0;
+  }
+
+  get isInvulnerable() {
+    return this.dashTimer > 0 || this.invulnTimer > 0;
+  }
+
+  get dashReadyRatio() {
+    if (this.dashCooldown <= 0) return 1;
+    return Math.max(0, 1 - this.dashCooldown / Player.DASH_COOLDOWN);
+  }
+
+  /**
+   * @param {number} dt
+   * @param {{moveX:number, moveY:number, fireHeld:boolean, dashPressed:boolean, useMouseAim:boolean, mouseX:number, mouseY:number}} input
+   * @param {number} width
+   * @param {number} height
+   * @param {{onShoot:(shots:Array<object>)=>void, onDash:()=>void, onAfterimage:(p:Player)=>void}} callbacks
+   */
+  update(dt, input, width, height, callbacks) {
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.fireTimer > 0) this.fireTimer = Math.max(0, this.fireTimer - dt);
+    if (this.doubleFireTimer > 0) {
+      this.doubleFireTimer = Math.max(0, this.doubleFireTimer - dt);
+    }
+    if (this.missileTimer > 0) {
+      this.missileTimer = Math.max(0, this.missileTimer - dt);
+    }
+    if (this.missileCooldown > 0) {
+      this.missileCooldown = Math.max(0, this.missileCooldown - dt);
+    }
+    if (this.laserTimer > 0) {
+      this.laserTimer = Math.max(0, this.laserTimer - dt);
+    }
+
+    const { moveX, moveY } = input;
+    const hasMove = Math.hypot(moveX, moveY) > 0.05;
+
+    // Facing / Aiming
+    if (input.useMouseAim) {
+      const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
+      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 22));
+    } else if (hasMove) {
+      const targetAngle = Math.atan2(moveY, moveX);
+      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 16));
+    }
+
+    // Trigger Phase Dash
+    if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
+      this.dashTimer = Player.DASH_DURATION;
+      this.dashCooldown = Player.DASH_COOLDOWN;
+      this._afterimageTimer = 0;
+      if (hasMove) {
+        const len = Math.hypot(moveX, moveY);
+        this.dashDirX = moveX / len;
+        this.dashDirY = moveY / len;
+      } else {
+        this.dashDirX = Math.cos(this.angle);
+        this.dashDirY = Math.sin(this.angle);
+      }
+      this.vx = this.dashDirX * Player.DASH_SPEED;
+      this.vy = this.dashDirY * Player.DASH_SPEED;
+      callbacks.onDash();
+    }
+
+    // Movement integration
+    if (this.dashTimer > 0) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.vx = this.dashDirX * Player.DASH_SPEED;
+      this.vy = this.dashDirY * Player.DASH_SPEED;
+      this.thrustIntensity = 1.4;
+
+      this._afterimageTimer -= dt;
+      if (this._afterimageTimer <= 0) {
+        this._afterimageTimer = 0.028;
+        callbacks.onAfterimage(this);
+      }
+    } else {
+      const accel = 2250;
+      const drag = 5.6;
+      const maxSpeed = 370;
+
+      this.vx += moveX * accel * dt;
+      this.vy += moveY * accel * dt;
+
+      const damping = Math.exp(-drag * dt);
+      this.vx *= damping;
+      this.vy *= damping;
+
+      const speed = Math.hypot(this.vx, this.vy);
+      if (speed > maxSpeed) {
+        this.vx = (this.vx / speed) * maxSpeed;
+        this.vy = (this.vy / speed) * maxSpeed;
+      }
+      this.thrustIntensity = Math.min(1, speed / maxSpeed);
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // Arena boundary clamp with soft velocity zeroing
+    const margin = 22;
+    if (this.x < margin) {
+      this.x = margin;
+      if (this.vx < 0) this.vx = 0;
+    } else if (this.x > width - margin) {
+      this.x = width - margin;
+      if (this.vx > 0) this.vx = 0;
+    }
+    if (this.y < margin) {
+      this.y = margin;
+      if (this.vy < 0) this.vy = 0;
+    } else if (this.y > height - margin) {
+      this.y = height - margin;
+      if (this.vy > 0) this.vy = 0;
+    }
+
+    // Primary weapon firing (max 5 bullets per shot)
+    if (input.fireHeld && this.fireTimer <= 0) {
+      const fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
+      this.fireTimer = fireInterval;
+      callbacks.onShoot(this._buildShotPattern());
+    }
+
+    // Homing missiles salvo while missile bonus is active
+    if (input.fireHeld && this.missileTimer > 0 && this.missileCooldown <= 0) {
+      this.missileCooldown = 0.36;
+      callbacks.onMissile?.(this._buildMissileSalvo());
+    }
+
+    // Continuous piercing laser beam while laser bonus is active
+    this.laserActive = Boolean(input.fireHeld && this.laserTimer > 0);
+  }
+
+  _buildShotPattern() {
+    const baseCount = 1 + this.spreadTier; // 1..5
+    const isDouble = this.doubleFireTimer > 0;
+    const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
+    const boltSpeed = 820 + this.overdriveTier * 70;
+    const baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
+    const damage = Math.round(baseDamage * this.powerMultiplier);
+    const spreadStep = 0.115;
+    const noseOffset = 18;
+    const shots = [];
+
+    // Twin parallel bolts when exactly 2 bullets; symmetric spread fan for 1, 3, 4, 5
+    if (bulletCount === 2) {
+      for (const side of [-6, 6]) {
+        const perpX = -Math.sin(this.angle) * side;
+        const perpY = Math.cos(this.angle) * side;
+        shots.push({
+          x: this.x + Math.cos(this.angle) * noseOffset + perpX,
+          y: this.y + Math.sin(this.angle) * noseOffset + perpY,
+          vx: Math.cos(this.angle) * boltSpeed,
+          vy: Math.sin(this.angle) * boltSpeed,
+          angle: this.angle,
+          damage,
+        });
+      }
+      return shots;
+    }
+
+    for (let i = 0; i < bulletCount; i++) {
+      const offsetIndex = i - (bulletCount - 1) / 2;
+      const shotAngle = this.angle + offsetIndex * spreadStep;
+      const perpX = -Math.sin(this.angle) * offsetIndex * 5;
+      const perpY = Math.cos(this.angle) * offsetIndex * 5;
+      shots.push({
+        x: this.x + Math.cos(this.angle) * noseOffset + perpX,
+        y: this.y + Math.sin(this.angle) * noseOffset + perpY,
+        vx: Math.cos(shotAngle) * boltSpeed,
+        vy: Math.sin(shotAngle) * boltSpeed,
+        angle: shotAngle,
+        damage,
+      });
+    }
+    return shots;
+  }
+
+  _buildMissileSalvo() {
+    const missileSpeed = 520;
+    const damage = Math.round(34 * this.powerMultiplier);
+    const missiles = [];
+    for (const side of [-1, 1]) {
+      const launchAngle = this.angle + side * 0.42;
+      const wingX = -Math.sin(this.angle) * side * 12;
+      const wingY = Math.cos(this.angle) * side * 12;
+      missiles.push({
+        x: this.x + wingX,
+        y: this.y + wingY,
+        vx: Math.cos(launchAngle) * missileSpeed,
+        vy: Math.sin(launchAngle) * missileSpeed,
+        angle: launchAngle,
+        speed: missileSpeed,
+        damage,
+      });
+    }
+    return missiles;
+  }
+
+  /**
+   * Apply damage to player if not invulnerable. Returns true if damage was taken.
+   * @param {number} amount
+   */
+  takeDamage(amount) {
+    if (this.isInvulnerable) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnTimer = Player.HIT_INVULN_DURATION;
+    this.hitFlashTimer = 0.18;
+    return true;
+  }
+
+  /**
+   * Apply stackable power-up (+25% fire power on every bonus).
+   * @param {'spread'|'overdrive'|'shield'|'health'|'double'|'missile'|'laser'|'bomb'} type
+   * @returns {{label: string, bonusScore: number, triggerBomb?: boolean}}
+   */
+  applyPowerUp(type) {
+    this.powerMultiplier = Math.round((this.powerMultiplier + 0.25) * 100) / 100;
+    const pwrTag = `+25% PWR`;
+
+    if (type === 'spread') {
+      if (this.spreadTier < 4) {
+        this.spreadTier += 1;
+        return { label: `SPREAD LV.${this.spreadTier + 1} (${pwrTag})`, bonusScore: 100 };
+      }
+      return { label: `SPREAD MAX (${pwrTag})`, bonusScore: 300 };
+    }
+    if (type === 'overdrive') {
+      if (this.overdriveTier < 4) {
+        this.overdriveTier += 1;
+        return { label: `OVERDRIVE LV.${this.overdriveTier + 1} (${pwrTag})`, bonusScore: 100 };
+      }
+      return { label: `OVERDRIVE MAX (${pwrTag})`, bonusScore: 300 };
+    }
+    if (type === 'shield') {
+      if (this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + 30);
+        return { label: `SHIELD +30 (${pwrTag})`, bonusScore: 75 };
+      }
+      return { label: `SHIELD FULL (${pwrTag})`, bonusScore: 250 };
+    }
+    if (type === 'health') {
+      const healAmount = Math.round(this.maxHp * 0.5);
+      if (this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + healAmount);
+        return { label: `LIFE +50% (${pwrTag})`, bonusScore: 150 };
+      }
+      return { label: `LIFE FULL (${pwrTag})`, bonusScore: 250 };
+    }
+    if (type === 'double') {
+      this.doubleFireTimer = Math.min(10, this.doubleFireTimer + 5.0);
+      return { label: `2X BULLETS (${pwrTag})`, bonusScore: 150 };
+    }
+    if (type === 'missile') {
+      this.missileTimer = Math.min(16, this.missileTimer + 8.0);
+      return { label: `MISSILES (${pwrTag})`, bonusScore: 180 };
+    }
+    if (type === 'laser') {
+      this.laserTimer = Math.min(12, this.laserTimer + 6.0);
+      return { label: `MEGA LASER (${pwrTag})`, bonusScore: 180 };
+    }
+    if (type === 'bomb') {
+      return { label: `ATOMIC BOMB! (${pwrTag})`, bonusScore: 350, triggerBomb: true };
+    }
+    return { label: `POWER UP (${pwrTag})`, bonusScore: 100 };
+  }
+}
+
+function lerpAngle(current, target, t) {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * t;
+}

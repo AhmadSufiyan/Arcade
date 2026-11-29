@@ -1,0 +1,89 @@
+/**
+ * Fixed-timestep 60 Hz simulation loop decoupled from the variable-rate
+ * requestAnimationFrame render loop. Supports micro hit-stop freeze frames.
+ */
+export class GameLoop {
+  static FIXED_DT = 1 / 60;
+  static MAX_FRAME_DT = 0.1;
+
+  /**
+   * @param {(dt: number) => void} onFixedUpdate
+   * @param {(alpha: number, fps: number) => void} onRender
+   */
+  constructor(onFixedUpdate, onRender) {
+    this.onFixedUpdate = onFixedUpdate;
+    this.onRender = onRender;
+
+    this._rafId = 0;
+    this._running = false;
+    this._lastTime = 0;
+    this._accumulator = 0;
+    this._hitStopFrames = 0;
+
+    this._fpsFrames = 0;
+    this._fpsTimer = 0;
+    this.fps = 60;
+
+    this._tick = this._tick.bind(this);
+  }
+
+  /**
+   * Freeze simulation updates for `frames` fixed ticks while keeping rendering live.
+   * @param {number} frames
+   */
+  triggerHitStop(frames) {
+    if (frames > this._hitStopFrames) {
+      this._hitStopFrames = frames;
+    }
+  }
+
+  start() {
+    if (this._running) return;
+    this._running = true;
+    this._lastTime = performance.now();
+    this._accumulator = 0;
+    this._rafId = requestAnimationFrame(this._tick);
+  }
+
+  stop() {
+    this._running = false;
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
+    }
+  }
+
+  _tick(now) {
+    if (!this._running) return;
+
+    const rawDt = Math.max(0, (now - this._lastTime) / 1000);
+    this._lastTime = now;
+    const frameDt = Math.min(rawDt, GameLoop.MAX_FRAME_DT);
+
+    this._accumulator += frameDt;
+
+    // Update FPS readout every 0.5s
+    this._fpsFrames += 1;
+    this._fpsTimer += rawDt;
+    if (this._fpsTimer >= 0.5) {
+      this.fps = Math.round(this._fpsFrames / this._fpsTimer);
+      this._fpsFrames = 0;
+      this._fpsTimer = 0;
+    }
+
+    const fixedDt = GameLoop.FIXED_DT;
+    while (this._accumulator >= fixedDt) {
+      if (this._hitStopFrames > 0) {
+        this._hitStopFrames -= 1;
+      } else {
+        this.onFixedUpdate(fixedDt);
+      }
+      this._accumulator -= fixedDt;
+    }
+
+    const alpha = this._accumulator / fixedDt;
+    this.onRender(alpha, this.fps);
+
+    this._rafId = requestAnimationFrame(this._tick);
+  }
+}

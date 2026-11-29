@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05060f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>AETHER DRIFT</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="apple-touch-icon" href="assets/icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
+
+  <!-- Minimal Top-Right Audio & Utility Overlay -->
+  <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
+    <a id="btnApk" class="hud-btn apk-btn hidden" href="downloads/aether-drift.apk" download="aether-drift.apk" title="Download Android APK">
+      APK
+    </a>
+    <button id="btnAutoFire" class="hud-btn" type="button" title="Toggle Auto-Fire (F)">
+      AUTO: OFF
+    </button>
+    <button id="btnTouch" class="hud-btn" type="button" title="Toggle On-Screen Controls">
+      TOUCH
+    </button>
+    <button id="btnPause" class="hud-btn" type="button" title="Pause / Resume (P / Esc)">
+      PAUSE
+    </button>
+    <div class="audio-group">
+      <button id="btnMute" class="hud-btn" type="button" title="Mute / Unmute Audio (M)">
+        SFX: ON
+      </button>
+      <input
+        id="volumeSlider"
+        class="volume-slider"
+        type="range"
+        min="0"
+        max="1"
+        step="0.02"
+        value="0.65"
+        aria-label="Master Volume"
+        title="Master Volume"
+      />
+    </div>
+  </div>
+
+  <!-- Optional Touch / Mouse Fallback Controls -->
+  <div id="touchControls" class="touch-controls hidden" aria-hidden="true">
+    <div id="touchStickZone" class="touch-stick-zone">
+      <div class="touch-stick-base">
+        <div id="touchStickKnob" class="touch-stick-knob"></div>
+      </div>
+    </div>
+    <div class="touch-actions">
+      <button id="btnTouchDash" class="touch-action-btn dash-btn" type="button">DASH</button>
+      <button id="btnTouchFire" class="touch-action-btn fire-btn" type="button">FIRE</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

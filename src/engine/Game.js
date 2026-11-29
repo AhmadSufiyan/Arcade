@@ -1,0 +1,987 @@
+import { GameLoop } from './GameLoop.js';
+import { ObjectPool } from './ObjectPool.js';
+import { Storage } from './Storage.js';
+import { WaveManager } from './WaveManager.js';
+import { Player } from '../entities/Player.js';
+import { Enemy } from '../entities/Enemy.js';
+import { Boss } from '../entities/Boss.js';
+import { PowerUp } from '../entities/PowerUp.js';
+import {
+  createProjectile,
+  initProjectile,
+  updateProjectile,
+} from '../entities/Projectile.js';
+import { Background } from '../render/Background.js';
+import { ParticleSystem } from '../render/ParticleSystem.js';
+
+/**
+ * Central game coordinator and state machine:
+ * TITLE (with animated demo) | PLAYING | PAUSED | GAME_OVER
+ */
+export class Game {
+  constructor({ renderer, input, sound, onHudSync }) {
+    this.renderer = renderer;
+    this.input = input;
+    this.sound = sound;
+    this.onHudSync = onHudSync;
+
+    this.state = 'TITLE';
+    this.background = new Background(renderer.width, renderer.height);
+    this.particles = new ParticleSystem();
+    this.waveManager = new WaveManager();
+    this.player = new Player(renderer.width / 2, renderer.height * 0.72);
+
+    this.enemies = [];
+    this.boss = null;
+    this.powerUps = [];
+    this.projectiles = new ObjectPool(createProjectile, 128, 768);
+
+    this.score = 0;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.comboTimer = 0;
+    this.comboMaxTime = 3.0;
+    this.doubleBonusInterval = 5.0;
+    this.doubleBonusTimer = 5.0;
+    this.nukeFlashTimer = 0;
+    this.mushroomBlast = null;
+    this._laserSparkTimer = 0;
+
+    this.highScores = Storage.getHighScores();
+    this.enteringInitials = false;
+    this.playerInitials = '';
+
+    this._demoSpawnTimer = 0.6;
+    this._demoAngle = 0;
+
+    this.loop = new GameLoop(
+      (dt) => this._fixedUpdate(dt),
+      (alpha, fps) => this._render(alpha, fps)
+    );
+  }
+
+  start() {
+    this.renderer.resize();
+    this.background.resize(this.renderer.width, this.renderer.height);
+    this._setupTitleDemo();
+    this._syncAudioState();
+    this.onHudSync?.();
+    this.loop.start();
+  }
+
+  resize() {
+    this.renderer.resize();
+    this.background.resize(this.renderer.width, this.renderer.height);
+  }
+
+  startGame() {
+    this.state = 'PLAYING';
+    this.score = 0;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.comboTimer = 0;
+    this.doubleBonusTimer = this.doubleBonusInterval;
+    this.nukeFlashTimer = 0;
+    this.mushroomBlast = null;
+    this._laserSparkTimer = 0;
+    this.enteringInitials = false;
+    this.playerInitials = '';
+
+    this.enemies.length = 0;
+    this.boss = null;
+    this.powerUps.length = 0;
+    this.projectiles.clear();
+    this.particles.clear();
+    this.mushroomBlast = null;
+
+    this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
+    this.waveManager.reset();
+    this.waveManager.startWave(1);
+
+    this._syncAudioState();
+    this.onHudSync?.();
+  }
+
+  togglePause() {
+    if (this.state === 'PLAYING') {
+      this.state = 'PAUSED';
+    } else if (this.state === 'PAUSED') {
+      this.state = 'PLAYING';
+    }
+    this._syncAudioState();
+    this.onHudSync?.();
+  }
+
+  toggleMute() {
+    const nextMuted = !this.sound.muted;
+    this.sound.setMuted(nextMuted);
+    Storage.saveAudioPrefs(nextMuted, this.sound.volume);
+    this.onHudSync?.();
+  }
+
+  setVolume(vol) {
+    this.sound.setVolume(vol);
+    if (vol > 0 && this.sound.muted) {
+      this.sound.setMuted(false);
+    }
+    Storage.saveAudioPrefs(this.sound.muted, this.sound.volume);
+    this.onHudSync?.();
+  }
+
+  toggleAutoFire() {
+    this.input.autoFire = !this.input.autoFire;
+    this.onHudSync?.();
+  }
+
+  returnToTitle() {
+    this.state = 'TITLE';
+    this._setupTitleDemo();
+    this._syncAudioState();
+    this.onHudSync?.();
+  }
+
+  _setupTitleDemo() {
+    this.enemies.length = 0;
+    this.boss = null;
+    this.powerUps.length = 0;
+    this.projectiles.clear();
+    this.particles.clear();
+    this.mushroomBlast = null;
+    this.player.reset(this.renderer.width / 2, this.renderer.height * 0.65);
+    this._demoSpawnTimer = 0.25;
+  }
+
+  _syncAudioState() {
+    this.sound.setMusicState({
+      isBoss: this.state === 'PLAYING' && this.waveManager.isBossWave && Boolean(this.boss),
+      isPaused: this.state === 'PAUSED',
+      isTitle: this.state === 'TITLE' || this.state === 'GAME_OVER',
+    });
+  }
+
+  _fixedUpdate(dt) {
+    this._handleGlobalInputs();
+
+    if (this.state === 'TITLE') {
+      this._updateTitleDemo(dt);
+    } else if (this.state === 'PLAYING') {
+      this._updatePlaying(dt);
+    } else if (this.state === 'GAME_OVER') {
+      this.background.update(dt, 0, -35);
+      this.particles.update(dt);
+      this.renderer.updateShake(dt);
+    }
+    // PAUSED leaves world frozen while still consuming input edge triggers
+
+    this.input.endTick();
+  }
+
+  _handleGlobalInputs() {
+    const typingInitials = this.state === 'GAME_OVER' && this.enteringInitials;
+
+    if (!typingInitials) {
+      if (this.input.wasPressed('KeyM')) {
+        this.toggleMute();
+      }
+      if (this.input.wasPressed('KeyF')) {
+        this.toggleAutoFire();
+      }
+      if (this.input.wasPausePressed()) {
+        if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+          this.togglePause();
+          return;
+        }
+      }
+    }
+
+    // Handle Canvas button clicks
+    if (this.input.pointerJustClicked) {
+      const hitId = this.renderer.hitTestButton(
+        this.input.mouseX,
+        this.input.mouseY
+      );
+      if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
+        this.startGame();
+        return;
+      }
+      if (hitId === 'resume') {
+        this.togglePause();
+        return;
+      }
+      if (hitId === 'title') {
+        this.returnToTitle();
+        return;
+      }
+      if (hitId === 'saveScore') {
+        this._commitInitials();
+        return;
+      }
+    }
+
+    if (this.state === 'TITLE') {
+      if (
+        this.input.wasPressed('Enter') ||
+        this.input.wasPressed('Space')
+      ) {
+        this.startGame();
+      }
+      return;
+    }
+
+    if (this.state === 'GAME_OVER') {
+      if (this.enteringInitials) {
+        this._handleInitialsInput();
+      } else if (
+        this.input.wasPressed('Enter') ||
+        this.input.wasPressed('Space')
+      ) {
+        this.startGame();
+      }
+    }
+  }
+
+  _handleInitialsInput() {
+    for (const code of this.input.keysJustPressed) {
+      if (code === 'Enter') {
+        this._commitInitials();
+        return;
+      }
+      if (code === 'Backspace') {
+        this.playerInitials = this.playerInitials.slice(0, -1);
+        continue;
+      }
+      if (this.playerInitials.length < 3) {
+        if (code.startsWith('Key') && code.length === 4) {
+          this.playerInitials += code.slice(3);
+        } else if (code.startsWith('Digit') && code.length === 6) {
+          this.playerInitials += code.slice(5);
+        }
+      }
+    }
+  }
+
+  _commitInitials() {
+    this.highScores = Storage.saveHighScore(
+      this.playerInitials || 'ACE',
+      this.score,
+      this.waveManager.wave
+    );
+    this.enteringInitials = false;
+  }
+
+  _updateTitleDemo(dt) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    this._demoAngle += dt * 0.9;
+
+    // Gentle autonomous figure-8 flight & firing for animated background demo
+    const targetX = w / 2 + Math.cos(this._demoAngle) * Math.min(220, w * 0.28);
+    const targetY = h * 0.65 + Math.sin(this._demoAngle * 2) * 55;
+    const dx = targetX - this.player.x;
+    const dy = targetY - this.player.y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+
+    let aimAngle = -Math.PI / 2;
+    if (this.enemies.length > 0) {
+      const target = this.enemies[0];
+      aimAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    }
+
+    this.player.update(
+      dt,
+      {
+        moveX: dx / len,
+        moveY: dy / len,
+        fireHeld: this.enemies.length > 0,
+        dashPressed: false,
+        useMouseAim: true,
+        mouseX: this.player.x + Math.cos(aimAngle) * 120,
+        mouseY: this.player.y + Math.sin(aimAngle) * 120,
+      },
+      w,
+      h,
+      {
+        onShoot: (shots) => {
+          for (const s of shots) {
+            const p = this.projectiles.acquire();
+            initProjectile(p, {
+              x: s.x,
+              y: s.y,
+              vx: s.vx,
+              vy: s.vy,
+              angle: s.angle,
+              damage: s.damage,
+              isPlayer: true,
+              color: '#38f2ff',
+            });
+          }
+        },
+        onDash: () => {},
+        onAfterimage: () => {},
+      }
+    );
+
+    this._demoSpawnTimer -= dt;
+    if (this._demoSpawnTimer <= 0 && this.enemies.length < 8) {
+      this._demoSpawnTimer = 1.1;
+      const pos = this._randomEdgePos(w, h);
+      this.enemies.push(new Enemy('swarmer', pos.x, pos.y, 1));
+    }
+
+    for (const e of this.enemies) {
+      e.update(dt, this.player.x, this.player.y, w, h, () => {});
+    }
+
+    this.projectiles.update((p) => updateProjectile(p, dt, w, h));
+
+    // Demo projectile vs demo enemy hits
+    for (const p of this.projectiles.active) {
+      if (!p.isPlayer || p.life <= 0) continue;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, e.color, 5, 160);
+          if (e.takeDamage(p.damage)) {
+            this.particles.spawnExplosion(e.x, e.y, e.color, 0.85);
+            this.enemies.splice(i, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    this.background.update(dt, this.player.vx, this.player.vy);
+    this.particles.update(dt);
+  }
+
+  _updatePlaying(dt) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+
+    // Cinematic slow-motion time dilation during atomic mushroom blast
+    let timeScale = 1.0;
+    if (this.mushroomBlast) {
+      const age = this.mushroomBlast.age;
+      if (age < 3.0) {
+        timeScale = 0.18;
+      } else if (age < 4.4) {
+        timeScale = 0.18 + ((age - 3.0) / 1.4) * 0.82;
+      }
+    }
+    const worldDt = dt * timeScale;
+    const playerDt = dt * Math.max(0.5, timeScale);
+
+    // Combo decay timer
+    if (this.combo > 1) {
+      this.comboTimer -= worldDt;
+      if (this.comboTimer <= 0) {
+        this.combo = 1;
+        this.comboTimer = 0;
+      }
+    }
+
+    // Spawn a 2X Double Fire bonus pickup every 5 seconds
+    this.doubleBonusTimer -= worldDt;
+    if (this.doubleBonusTimer <= 0) {
+      this.doubleBonusTimer += this.doubleBonusInterval;
+      this._spawnDoubleFireBonus(w, h);
+    }
+
+    // Player update
+    const move = this.input.getMoveVector();
+    this.player.update(
+      playerDt,
+      {
+        moveX: move.x,
+        moveY: move.y,
+        fireHeld: this.input.isFireHeld(),
+        dashPressed: this.input.wasDashPressed(),
+        useMouseAim: this.input.useMouseAim,
+        mouseX: this.input.mouseX,
+        mouseY: this.input.mouseY,
+      },
+      w,
+      h,
+      {
+        onShoot: (shots) => {
+          this.sound.playLaser(this.player.overdriveTier);
+          for (const s of shots) {
+            const p = this.projectiles.acquire();
+            initProjectile(p, {
+              x: s.x,
+              y: s.y,
+              vx: s.vx,
+              vy: s.vy,
+              angle: s.angle,
+              damage: s.damage,
+              isPlayer: true,
+              color:
+                this.player.doubleFireTimer > 0
+                  ? '#ffe638'
+                  : this.player.overdriveTier >= 2
+                    ? '#ff3df2'
+                    : '#38f2ff',
+            });
+          }
+        },
+        onDash: () => {
+          this.sound.playDash();
+          this.particles.spawnShockwave(
+            this.player.x,
+            this.player.y,
+            '#38f2ff',
+            46,
+            2.2
+          );
+          this.renderer.addShake(
+            -this.player.dashDirX,
+            -this.player.dashDirY,
+            4.5
+          );
+        },
+        onAfterimage: (pl) => {
+          this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
+        },
+        onMissile: (missiles) => {
+          this.sound.playMissileLaunch();
+          for (const m of missiles) {
+            const p = this.projectiles.acquire();
+            initProjectile(p, {
+              x: m.x,
+              y: m.y,
+              vx: m.vx,
+              vy: m.vy,
+              angle: m.angle,
+              speed: m.speed,
+              damage: m.damage,
+              radius: 6.5,
+              maxLife: 3.4,
+              isPlayer: true,
+              color: '#ff7b29',
+              kind: 'missile',
+            });
+          }
+        },
+      }
+    );
+
+    if (this.nukeFlashTimer > 0) {
+      this.nukeFlashTimer = Math.max(0, this.nukeFlashTimer - dt);
+    }
+    if (this.mushroomBlast) {
+      this.mushroomBlast.age += dt;
+      this.mushroomBlast.simAge += worldDt;
+      const waveProgress = Math.min(
+        1,
+        this.mushroomBlast.age / this.mushroomBlast.waveDuration
+      );
+      this.mushroomBlast.waveRadius =
+        24 +
+        this.mushroomBlast.maxWaveRadius *
+          (1 - Math.pow(1 - waveProgress, 1.8));
+      this._updateMushroomBlastWave();
+
+      if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
+        this.mushroomBlast = null;
+      }
+    }
+
+    // Wave Director
+    this.waveManager.update(
+      worldDt,
+      this.enemies.length,
+      Boolean(this.boss),
+      (entry) => this._spawnWaveEntry(entry, w, h),
+      (nextWave) => {
+        this.waveManager.startWave(nextWave);
+        this._syncAudioState();
+      }
+    );
+
+    // Update Enemies (slow-motion during blast)
+    for (const e of this.enemies) {
+      e.update(worldDt, this.player.x, this.player.y, w, h, (projOpts) => {
+        const p = this.projectiles.acquire();
+        initProjectile(p, projOpts);
+      });
+    }
+
+    // Update Boss
+    if (this.boss) {
+      this.boss.update(worldDt, this.player.x, this.player.y, w, h, (projOpts) => {
+        const p = this.projectiles.acquire();
+        initProjectile(p, projOpts);
+      });
+    }
+
+    // Update Projectiles (passes targets for homing missiles)
+    this.projectiles.update((p) => {
+      const alive = updateProjectile(p, worldDt, w, h, this.enemies, this.boss);
+      if (alive && p.kind === 'missile' && Math.random() < 0.6) {
+        this.particles.spawnSparks(p.x, p.y, '#ff7b29', 1, 55, 1.8);
+      }
+      return alive;
+    });
+
+    // Continuous Mega Laser Beam damage
+    if (this.player.laserActive) {
+      this._updateLaserBeam(playerDt);
+    }
+
+    // Update PowerUps
+    for (let i = this.powerUps.length - 1; i >= 0; i--) {
+      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y)) {
+        this.powerUps.splice(i, 1);
+      }
+    }
+
+    // Resolve Collisions
+    this._resolveCollisions();
+
+    // Update Background, Particles, Screen Shake
+    this.background.update(worldDt, this.player.vx, this.player.vy);
+    this.particles.update(worldDt);
+    this.renderer.updateShake(dt);
+  }
+
+  _spawnDoubleFireBonus(w, h) {
+    let activeDoubles = 0;
+    for (const pu of this.powerUps) {
+      if (pu.type === 'double') activeDoubles += 1;
+    }
+    if (activeDoubles >= 3) return;
+
+    const padX = Math.min(110, w * 0.2);
+    const padY = Math.min(110, h * 0.2);
+    let sx = w / 2;
+    let sy = h / 2;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      sx = padX + Math.random() * Math.max(40, w - padX * 2);
+      sy = padY + Math.random() * Math.max(40, h - padY * 2);
+      if (distSq(sx, sy, this.player.x, this.player.y) >= 120 * 120) break;
+    }
+
+    const pu = new PowerUp(sx, sy, 'double');
+    pu.vx = 0;
+    pu.vy = 0;
+    this.powerUps.push(pu);
+    this.particles.spawnShockwave(sx, sy, '#ffe638', 48, 2.5);
+    this.particles.spawnPopup(sx, sy - 16, '2X BONUS', '#ffe638', 1.0);
+  }
+
+  _spawnWaveEntry(entry, w, h) {
+    if (entry.type === 'boss') {
+      this.boss = new Boss(w, this.waveManager.wave);
+      this._syncAudioState();
+      return;
+    }
+
+    if (entry.type === 'swarmer') {
+      const count = entry.count || 3;
+      const anchor = this._randomEdgePos(w, h);
+      for (let i = 0; i < count; i++) {
+        const ox = (i - (count - 1) / 2) * 30;
+        const oy = (i % 2 === 0 ? -1 : 1) * 16;
+        this.enemies.push(
+          new Enemy('swarmer', anchor.x + ox, anchor.y + oy, this.waveManager.wave, {
+            phase: i * 0.85,
+          })
+        );
+      }
+      return;
+    }
+
+    const pos = this._randomEdgePos(w, h);
+    this.enemies.push(new Enemy(entry.type, pos.x, pos.y, this.waveManager.wave));
+  }
+
+  _randomEdgePos(w, h) {
+    const edge = Math.floor(Math.random() * 4);
+    const pad = 28;
+    if (edge === 0) return { x: Math.random() * w, y: -pad };
+    if (edge === 1) return { x: w + pad, y: Math.random() * h };
+    if (edge === 2) return { x: Math.random() * w, y: h + pad };
+    return { x: -pad, y: Math.random() * h };
+  }
+
+  _resolveCollisions() {
+    const pl = this.player;
+
+    // 1. Projectiles vs Entities
+    for (const p of this.projectiles.active) {
+      if (p.life <= 0) continue;
+
+      if (p.isPlayer) {
+        let consumed = false;
+
+        // Check Boss Shield Nodes first, then Boss Core
+        if (this.boss) {
+          for (const node of this.boss.shieldNodes) {
+            if (!node.alive) continue;
+            if (distSq(p.x, p.y, node.x, node.y) <= (p.radius + node.radius) ** 2) {
+              p.life = 0;
+              consumed = true;
+              this.particles.spawnSparks(p.x, p.y, '#38f2ff', 6, 170);
+              this._damageBossNode(node, p.damage);
+              if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+              break;
+            }
+          }
+
+          if (
+            !consumed &&
+            distSq(p.x, p.y, this.boss.x, this.boss.y) <=
+              (p.radius + this.boss.radius) ** 2
+          ) {
+            p.life = 0;
+            consumed = true;
+            this.particles.spawnSparks(p.x, p.y, '#ff3df2', 5, 160);
+            this._damageBossCore(p.damage);
+            if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+          }
+        }
+
+        if (consumed) continue;
+
+        // Check Regular Enemies
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const e = this.enemies[i];
+          if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
+            p.life = 0;
+            this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
+            if (p.kind === 'missile') {
+              this._applyMissileSplash(p.x, p.y, p.damage);
+            } else if (e.takeDamage(p.damage)) {
+              this._handleEnemyKilled(i);
+            }
+            break;
+          }
+        }
+      } else {
+        // Enemy projectile vs Player
+        if (distSq(p.x, p.y, pl.x, pl.y) <= (p.radius + pl.radius - 2) ** 2) {
+          p.life = 0;
+          this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y);
+        }
+      }
+    }
+
+    // 2. Enemy Body Collisions vs Player
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (distSq(e.x, e.y, pl.x, pl.y) <= (e.radius + pl.radius - 2) ** 2) {
+        if (this._damagePlayer(24, e.x - pl.x, e.y - pl.y)) {
+          this.particles.spawnExplosion(e.x, e.y, e.color, 0.9);
+          this.enemies.splice(i, 1);
+        }
+      }
+    }
+
+    // 3. Boss Body Collision vs Player
+    if (this.boss) {
+      if (
+        distSq(this.boss.x, this.boss.y, pl.x, pl.y) <=
+        (this.boss.radius + pl.radius) ** 2
+      ) {
+        this._damagePlayer(30, this.boss.x - pl.x, this.boss.y - pl.y);
+      }
+    }
+
+    // 4. Player vs PowerUps
+    for (let i = this.powerUps.length - 1; i >= 0; i--) {
+      const pu = this.powerUps[i];
+      if (distSq(pu.x, pu.y, pl.x, pl.y) <= (pu.radius + pl.radius + 6) ** 2) {
+        const res = pl.applyPowerUp(pu.type);
+        const cfg = PowerUp.CONFIG[pu.type];
+        this.score += res.bonusScore * this.combo;
+        this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
+        this.particles.spawnPopup(pu.x, pu.y - 16, res.label, cfg.color, 1.15);
+        this.sound.playPowerUp(this.combo);
+        this.powerUps.splice(i, 1);
+        if (res.triggerBomb) {
+          this._triggerAtomicBomb();
+        }
+      }
+    }
+  }
+
+  _damageBossNode(node, amount) {
+    if (!this.boss || !node.alive) return;
+    if (this.boss.damageNode(node, amount)) {
+      this.particles.spawnExplosion(node.x, node.y, '#38f2ff', 1.3);
+      this.particles.spawnPopup(node.x, node.y - 12, 'SHIELD DOWN', '#38f2ff', 1.1);
+      this.renderer.addShake(node.x - this.player.x, node.y - this.player.y, 9);
+      this.loop.triggerHitStop(2);
+      this.sound.playExplosion(1.3);
+      this._awardPoints(350, node.x, node.y);
+    }
+  }
+
+  _damageBossCore(amount) {
+    if (!this.boss) return;
+    const res = this.boss.damageCore(amount);
+    if (res.phaseChanged) {
+      this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ff385c', 160, 4);
+      this.particles.spawnPopup(this.boss.x, this.boss.y - 54, 'PHASE 2!', '#ff385c', 1.35);
+      this.renderer.addShake(0, 1, 13);
+      this.loop.triggerHitStop(3);
+      this.sound.playExplosion(1.6);
+    }
+    if (res.killed) {
+      this._handleBossKilled();
+    }
+  }
+
+  _applyMissileSplash(x, y, damage) {
+    const splashRadius = 70;
+    this.particles.spawnShockwave(x, y, '#ff7b29', splashRadius, 3);
+    this.particles.spawnExplosion(x, y, '#ff7b29', 0.95);
+    this.sound.playExplosion(0.8);
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (distSq(x, y, e.x, e.y) <= (splashRadius + e.radius) ** 2) {
+        if (e.takeDamage(damage)) {
+          this._handleEnemyKilled(i);
+        }
+      }
+    }
+  }
+
+  _updateLaserBeam(dt) {
+    const pl = this.player;
+    const startX = pl.x + Math.cos(pl.angle) * 20;
+    const startY = pl.y + Math.sin(pl.angle) * 20;
+    const beamLen = 1200;
+    const endX = startX + Math.cos(pl.angle) * beamLen;
+    const endY = startY + Math.sin(pl.angle) * beamLen;
+    const beamRadius = 15;
+    const dps = 125 * pl.powerMultiplier;
+    const dmg = dps * dt;
+
+    this._laserSparkTimer -= dt;
+    const emitSparks = this._laserSparkTimer <= 0;
+    if (emitSparks) this._laserSparkTimer = 0.06;
+
+    if (this.boss) {
+      for (const node of this.boss.shieldNodes) {
+        if (!node.alive) continue;
+        if (pointToSegDistSq(node.x, node.y, startX, startY, endX, endY) <= (beamRadius + node.radius) ** 2) {
+          if (emitSparks) this.particles.spawnSparks(node.x, node.y, '#00ffe5', 3, 150);
+          this._damageBossNode(node, dmg);
+        }
+      }
+      if (this.boss && pointToSegDistSq(this.boss.x, this.boss.y, startX, startY, endX, endY) <= (beamRadius + this.boss.radius) ** 2) {
+        if (emitSparks) this.particles.spawnSparks(this.boss.x, this.boss.y, '#00ffe5', 4, 160);
+        this._damageBossCore(dmg);
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (pointToSegDistSq(e.x, e.y, startX, startY, endX, endY) <= (beamRadius + e.radius) ** 2) {
+        if (emitSparks) this.particles.spawnSparks(e.x, e.y, '#00ffe5', 3, 150);
+        if (e.takeDamage(dmg)) {
+          this._handleEnemyKilled(i);
+        }
+      }
+    }
+  }
+
+  _triggerAtomicBomb() {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const maxR = Math.hypot(w, h);
+
+    const blastX = w * 0.5;
+    const blastY = h * 0.96;
+
+    this.nukeFlashTimer = 0.65;
+    this.mushroomBlast = {
+      x: blastX,
+      y: blastY,
+      age: 0,
+      simAge: 0,
+      duration: 5.0,
+      maxHeight: h * 0.74,
+      maxCapRadius: Math.max(w * 0.58, h * 0.46),
+      waveRadius: 28,
+      maxWaveRadius: maxR * 1.15,
+      waveDuration: 3.0,
+      bossHit: false,
+    };
+    this.particles.spawnPopup(w / 2, h * 0.35, 'ATOMIC DETONATION', '#fff2cc', 1.6);
+    this.renderer.addShake(0, 1, 22);
+    this.loop.triggerHitStop(2);
+    this.sound.playAtomicBomb();
+  }
+
+  _updateMushroomBlastWave() {
+    const b = this.mushroomBlast;
+    if (!b) return;
+    const r = b.waveRadius;
+
+    // Vaporize enemy projectiles sequentially as the shockwave front reaches them
+    for (const p of this.projectiles.active) {
+      if (p.isPlayer || p.life <= 0) continue;
+      if (distSq(p.x, p.y, b.x, b.y) <= (r + p.radius) ** 2) {
+        p.life = 0;
+        this.particles.spawnSparks(p.x, p.y, '#ffd480', 3, 120, 2);
+      }
+    }
+
+    // Sweep-kill enemies like a wave as the blast radius crosses each enemy
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (distSq(e.x, e.y, b.x, b.y) <= (r + e.radius) ** 2) {
+        const dx = e.x - b.x;
+        const dy = e.y - b.y;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        // Push outward sparks along the blast wave vector
+        this.particles.spawnSparks(
+          e.x + (dx / len) * 6,
+          e.y + (dy / len) * 6,
+          '#ffaa44',
+          10,
+          240,
+          2.6
+        );
+        this.sound.playExplosion(0.75);
+        this._handleEnemyKilled(i, false);
+      }
+    }
+
+    // Strike Boss when shockwave front reaches it
+    if (this.boss && !b.bossHit) {
+      if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
+        b.bossHit = true;
+        for (const node of this.boss.shieldNodes) {
+          if (node.alive) this._damageBossNode(node, node.maxHp + 999);
+        }
+        if (this.boss) {
+          this._damageBossCore(Math.ceil(this.boss.maxHp * 0.55));
+        }
+      }
+    }
+  }
+
+  _handleEnemyKilled(index, allowDrop = true) {
+    const e = this.enemies[index];
+    this.enemies.splice(index, 1);
+
+    const scale = e.type === 'swarmer' ? 0.85 : 1.25;
+    this.particles.spawnExplosion(e.x, e.y, e.color, scale);
+    this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, 4.5 * scale);
+    if (e.type !== 'swarmer' && allowDrop) {
+      this.loop.triggerHitStop(2);
+    }
+    if (allowDrop) {
+      this.sound.playExplosion(scale);
+    }
+
+    this._awardPoints(e.score, e.x, e.y);
+
+    // Power-up drop roll
+    if (!allowDrop) return;
+    const dropChance = e.type === 'swarmer' ? 0.16 : 0.34;
+    if (Math.random() < dropChance) {
+      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
+    }
+  }
+
+  _handleBossKilled() {
+    const b = this.boss;
+    this.boss = null;
+    this._syncAudioState();
+
+    this.particles.spawnExplosion(b.x, b.y, '#ff3df2', 2.8);
+    this.particles.spawnExplosion(b.x - 24, b.y + 18, '#ffb838', 1.8);
+    this.particles.spawnExplosion(b.x + 26, b.y - 14, '#38f2ff', 1.8);
+    this.renderer.addShake(0, 1, 20);
+    this.loop.triggerHitStop(4);
+    this.sound.playExplosion(2.5);
+
+    this._awardPoints(b.score, b.x, b.y, 1.4);
+
+    // Guaranteed celebratory power-up drops
+    for (let i = 0; i < 2; i++) {
+      const type = PowerUp.TYPES[(b.tier + i) % PowerUp.TYPES.length];
+      this.powerUps.push(new PowerUp(b.x + (i === 0 ? -28 : 28), b.y, type));
+    }
+  }
+
+  _awardPoints(basePoints, x, y, popupScale = 1) {
+    this.combo = Math.min(16, this.combo + 1);
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.comboTimer = this.comboMaxTime;
+
+    const gained = basePoints * this.combo;
+    this.score += gained;
+
+    const label = this.combo > 1 ? `+${gained} x${this.combo}` : `+${gained}`;
+    const color = this.combo >= 8 ? '#ff3df2' : this.combo >= 4 ? '#ffb838' : '#38f2ff';
+    this.particles.spawnPopup(x, y - 10, label, color, popupScale);
+
+    if (this.combo >= 2 && this.combo % 2 === 0) {
+      this.sound.playComboChime(this.combo);
+    }
+  }
+
+  _damagePlayer(amount, dirX, dirY) {
+    if (!this.player.takeDamage(amount)) return false;
+
+    // Reset combo on damage
+    this.combo = 1;
+    this.comboTimer = 0;
+
+    this.renderer.addShake(dirX, dirY, 12);
+    this.loop.triggerHitStop(3);
+    this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 16, 260, 2.8);
+    this.particles.spawnPopup(
+      this.player.x,
+      this.player.y - 22,
+      `-${amount}`,
+      '#ff385c',
+      1.15
+    );
+    this.sound.playPlayerHit();
+
+    if (this.player.hp <= 0) {
+      this._triggerGameOver();
+    }
+    return true;
+  }
+
+  _triggerGameOver() {
+    this.state = 'GAME_OVER';
+    this.particles.spawnExplosion(this.player.x, this.player.y, '#38f2ff', 2.4);
+    this.renderer.addShake(0, 1, 18);
+    this.sound.playExplosion(2.2);
+
+    this.highScores = Storage.getHighScores();
+    this.enteringInitials = Storage.isHighScore(this.score);
+    this.playerInitials = '';
+    this._syncAudioState();
+    this.onHudSync?.();
+  }
+
+  _render(_alpha, fps) {
+    this.renderer.render(this, fps);
+  }
+}
+
+function distSq(ax, ay, bx, by) {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+function pointToSegDistSq(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq <= 0.0001) return distSq(px, py, ax, ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  return distSq(px, py, ax + abx * t, ay + aby * t);
+}

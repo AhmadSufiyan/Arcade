@@ -1,0 +1,18 @@
+{
+  "name": "AETHER DRIFT",
+  "short_name": "Aether Drift",
+  "description": "Retro-neon 2D arcade space shooter with Phase Dash, homing missiles, mega laser, and atomic mushroom blasts.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#05060f",
+  "theme_color": "#05060f",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

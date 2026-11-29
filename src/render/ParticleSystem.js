@@ -1,0 +1,279 @@
+import { ObjectPool } from '../engine/ObjectPool.js';
+
+/**
+ * Object-pooled VFX manager for sparks, shockwave rings, geometric debris,
+ * Phase Dash afterimages, and floating damage/score popups.
+ */
+export class ParticleSystem {
+  constructor() {
+    this.particles = new ObjectPool(
+      () => ({
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        size: 2,
+        life: 0,
+        maxLife: 0.5,
+        color: '#38f2ff',
+        drag: 3,
+        kind: 'spark', // 'spark' | 'shard'
+        angle: 0,
+        spin: 0,
+      }),
+      180,
+      900
+    );
+
+    this.shockwaves = new ObjectPool(
+      () => ({
+        x: 0,
+        y: 0,
+        radius: 10,
+        maxRadius: 80,
+        life: 0,
+        maxLife: 0.35,
+        color: '#38f2ff',
+        lineWidth: 3,
+      }),
+      24,
+      96
+    );
+
+    this.afterimages = new ObjectPool(
+      () => ({
+        x: 0,
+        y: 0,
+        angle: 0,
+        life: 0,
+        maxLife: 0.22,
+        color: '#38f2ff',
+      }),
+      32,
+      128
+    );
+
+    this.popups = new ObjectPool(
+      () => ({
+        x: 0,
+        y: 0,
+        vy: -38,
+        text: '',
+        color: '#ffffff',
+        life: 0,
+        maxLife: 0.85,
+        scale: 1,
+      }),
+      32,
+      128
+    );
+  }
+
+  clear() {
+    this.particles.clear();
+    this.shockwaves.clear();
+    this.afterimages.clear();
+    this.popups.clear();
+  }
+
+  spawnSparks(x, y, color, count = 10, speed = 220, size = 2.4) {
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speed * (0.35 + Math.random() * 0.85);
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.size = size * (0.7 + Math.random() * 0.6);
+      p.maxLife = 0.22 + Math.random() * 0.28;
+      p.life = p.maxLife;
+      p.color = color;
+      p.drag = 4.2;
+      p.kind = 'spark';
+      p.angle = angle;
+      p.spin = 0;
+    }
+  }
+
+  spawnExplosion(x, y, color, scale = 1) {
+    const sparkCount = Math.round(14 * scale);
+    this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);
+
+    // Geometric hull debris shards
+    const shardCount = Math.round(5 * scale);
+    for (let i = 0; i < shardCount; i++) {
+      const p = this.particles.acquire();
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (90 + Math.random() * 190) * Math.sqrt(scale);
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.size = (4 + Math.random() * 4.5) * Math.min(1.5, scale);
+      p.maxLife = 0.35 + Math.random() * 0.35;
+      p.life = p.maxLife;
+      p.color = color;
+      p.drag = 2.6;
+      p.kind = 'shard';
+      p.angle = Math.random() * Math.PI * 2;
+      p.spin = (Math.random() - 0.5) * 14;
+    }
+
+    // Shockwave ring
+    const sw = this.shockwaves.acquire();
+    sw.x = x;
+    sw.y = y;
+    sw.radius = 6 * scale;
+    sw.maxRadius = 56 * scale;
+    sw.maxLife = 0.28 + Math.min(0.25, scale * 0.08);
+    sw.life = sw.maxLife;
+    sw.color = color;
+    sw.lineWidth = Math.min(5, 2.2 * scale);
+  }
+
+  spawnShockwave(x, y, color, maxRadius = 70, lineWidth = 2.5) {
+    const sw = this.shockwaves.acquire();
+    sw.x = x;
+    sw.y = y;
+    sw.radius = 8;
+    sw.maxRadius = maxRadius;
+    sw.maxLife = 0.32;
+    sw.life = sw.maxLife;
+    sw.color = color;
+    sw.lineWidth = lineWidth;
+  }
+
+  spawnAfterimage(x, y, angle, color = '#38f2ff') {
+    const a = this.afterimages.acquire();
+    a.x = x;
+    a.y = y;
+    a.angle = angle;
+    a.maxLife = 0.24;
+    a.life = a.maxLife;
+    a.color = color;
+  }
+
+  spawnPopup(x, y, text, color = '#ffffff', scale = 1) {
+    const pop = this.popups.acquire();
+    pop.x = x;
+    pop.y = y;
+    pop.vy = -44;
+    pop.text = text;
+    pop.color = color;
+    pop.maxLife = 0.85;
+    pop.life = pop.maxLife;
+    pop.scale = scale;
+  }
+
+  update(dt) {
+    this.particles.update((p) => {
+      p.life -= dt;
+      if (p.life <= 0) return false;
+      const damp = Math.exp(-p.drag * dt);
+      p.vx *= damp;
+      p.vy *= damp;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.angle += p.spin * dt;
+      return true;
+    });
+
+    this.shockwaves.update((sw) => {
+      sw.life -= dt;
+      if (sw.life <= 0) return false;
+      const progress = 1 - sw.life / sw.maxLife;
+      sw.radius = sw.maxRadius * (1 - Math.pow(1 - progress, 2.4));
+      return true;
+    });
+
+    this.afterimages.update((a) => {
+      a.life -= dt;
+      return a.life > 0;
+    });
+
+    this.popups.update((pop) => {
+      pop.life -= dt;
+      if (pop.life <= 0) return false;
+      pop.y += pop.vy * dt;
+      pop.vy *= Math.exp(-1.8 * dt);
+      return true;
+    });
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Dash afterimages
+    for (const a of this.afterimages.active) {
+      const alpha = (a.life / a.maxLife) * 0.52;
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.angle);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-12, -10);
+      ctx.lineTo(-7, 0);
+      ctx.lineTo(-12, 10);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shockwave rings
+    for (const sw of this.shockwaves.active) {
+      const alpha = sw.life / sw.maxLife;
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = sw.lineWidth * alpha;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Sparks & debris shards
+    for (const p of this.particles.active) {
+      const alpha = p.life / p.maxLife;
+      ctx.globalAlpha = alpha;
+      if (p.kind === 'spark') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 0.032, p.y - p.vy * 0.032);
+        ctx.stroke();
+      } else {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(p.size, 0);
+        ctx.lineTo(-p.size * 0.7, -p.size * 0.65);
+        ctx.lineTo(-p.size * 0.5, p.size * 0.7);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+
+    // Floating score / damage popups (normal blend for crisp legibility)
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const pop of this.popups.active) {
+      const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      ctx.globalAlpha = alpha;
+      ctx.font = `700 ${Math.round(13 * pop.scale)}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.restore();
+  }
+}
