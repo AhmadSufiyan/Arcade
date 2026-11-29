@@ -46,11 +46,11 @@ export class SoundEngine {
       this.ctx = new AudioCtx();
 
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -14;
-      this.compressor.knee.value = 18;
-      this.compressor.ratio.value = 6;
-      this.compressor.attack.value = 0.004;
-      this.compressor.release.value = 0.12;
+      this.compressor.threshold.value = -18;
+      this.compressor.knee.value = 16;
+      this.compressor.ratio.value = 8;
+      this.compressor.attack.value = 0.002;
+      this.compressor.release.value = 0.14;
 
       this.masterGain = this.ctx.createGain();
       this._applyGain();
@@ -90,6 +90,20 @@ export class SoundEngine {
     if (!this.masterGain || !this.ctx) return;
     const target = this.muted ? 0 : this.volume * 0.7;
     this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+  }
+
+  /**
+   * Device tactile haptic feedback with graceful fallback for non-mobile browsers.
+   * @param {'light'|'medium'|'heavy'|'nuke'} type
+   */
+  triggerHaptic(type = 'light') {
+    if (typeof navigator === 'undefined' || !navigator.vibrate) return;
+    try {
+      if (type === 'light') navigator.vibrate(12);
+      else if (type === 'medium') navigator.vibrate([24, 18, 24]);
+      else if (type === 'heavy') navigator.vibrate([45, 25, 45]);
+      else if (type === 'nuke') navigator.vibrate([80, 40, 180, 60, 260]);
+    } catch (_) {}
   }
 
   _createNoiseBuffer(durationSec) {
@@ -279,6 +293,7 @@ export class SoundEngine {
    */
   playExplosion(size = 1) {
     if (!this._ready() || !this.noiseBuffer) return;
+    this.triggerHaptic(size >= 2 ? 'heavy' : 'light');
     const t = this.ctx.currentTime;
     const dur = Math.min(0.85, 0.22 + size * 0.16);
 
@@ -307,6 +322,7 @@ export class SoundEngine {
    */
   playDash() {
     if (!this._ready()) return;
+    this.triggerHaptic('medium');
     const t = this.ctx.currentTime;
 
     if (this.noiseBuffer) {
@@ -452,6 +468,7 @@ export class SoundEngine {
    */
   playAtomicBomb(delaySec = 0) {
     if (!this._ready()) return;
+    this.triggerHaptic('nuke');
     const t = this.ctx.currentTime;
     const tShock = t + Math.max(0, delaySec);
 

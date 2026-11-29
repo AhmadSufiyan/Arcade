@@ -1007,53 +1007,74 @@ export class Renderer {
 
     // Active Bonus Timers (2X Bullets, Homing Missiles, Mega Laser)
     let bonusY = hpY + 32;
+    const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
+
     if (player.doubleFireTimer > 0) {
-      ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#ffe638';
+      const warn = player.doubleFireTimer < 1.5;
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
       ctx.fillText(`2X BULLETS ${player.doubleFireTimer.toFixed(1)}s`, hpX, bonusY);
-      bonusY += 16;
+      const ratio = Math.max(0, player.doubleFireTimer / 5.0);
+      ctx.fillStyle = 'rgba(255, 230, 56, 0.15)';
+      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
+      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
+      bonusY += 21;
     } else {
-      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = 'rgba(255, 230, 56, 0.78)';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = 'rgba(255, 230, 56, 0.72)';
       ctx.fillText(`2X BONUS IN ${Math.max(0, game.doubleBonusTimer).toFixed(1)}s`, hpX, bonusY);
       bonusY += 15;
     }
 
     if (player.missileTimer > 0) {
-      ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#ff7b29';
+      const warn = player.missileTimer < 1.5;
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
       ctx.fillText(`MISSILES ${player.missileTimer.toFixed(1)}s`, hpX, bonusY);
-      bonusY += 16;
+      const ratio = Math.max(0, player.missileTimer / 8.0);
+      ctx.fillStyle = 'rgba(255, 123, 41, 0.15)';
+      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
+      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
+      bonusY += 21;
     }
 
     if (player.laserTimer > 0) {
-      ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#00ffe5';
+      const warn = player.laserTimer < 1.5;
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
       ctx.fillText(`MEGA LASER ${player.laserTimer.toFixed(1)}s`, hpX, bonusY);
-      bonusY += 16;
+      const ratio = Math.max(0, player.laserTimer / 6.0);
+      ctx.fillStyle = 'rgba(0, 255, 229, 0.15)';
+      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
+      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
+      bonusY += 21;
     }
 
     // Combo Multiplier Meter
     if (game.combo > 1) {
-      const comboY = bonusY + 6;
-      ctx.font = '800 16px "JetBrains Mono", Consolas, monospace';
+      const comboY = bonusY + 4;
+      ctx.font = '800 15px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
       ctx.fillText(`COMBO x${game.combo}`, hpX, comboY);
 
       const decayRatio = Math.max(0, game.comboTimer / game.comboMaxTime);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.fillRect(hpX, comboY + 20, 110, 4);
+      ctx.fillRect(hpX, comboY + 18, 110, 4);
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillRect(hpX, comboY + 20, 110 * decayRatio, 4);
+      ctx.fillRect(hpX, comboY + 18, 110 * decayRatio, 4);
     }
 
-    // Top-Center: Wave Indicator & Boss HP Bar
+    // Top-Center: Wave Indicator & Dynamic Boss Title
     ctx.textAlign = 'center';
-    ctx.font = '800 14px "JetBrains Mono", Consolas, monospace';
+    ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
+    const bossTitle = game.boss ? game.boss.name : 'DREADNOUGHT';
     ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
     ctx.fillText(
       waveManager.isBossWave
-        ? `WAVE ${waveManager.wave} — DREADNOUGHT`
+        ? `WAVE ${waveManager.wave} — ${bossTitle}`
         : `WAVE ${waveManager.wave}`,
       this.width / 2,
       16

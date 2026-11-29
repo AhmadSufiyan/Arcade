@@ -15,6 +15,12 @@ export class Boss {
     this.vy = 0;
     this.radius = 48;
 
+    const bossNames = ['AEGIS DREADNOUGHT', 'VOID CARRIER', 'CHRONO BEHEMOTH'];
+    this.name = bossNames[Math.min(bossNames.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;
+
+    const bossColors = ['#ff385c', '#ffaa22', '#ff22ff'];
+    this.accentColor = bossColors[(tier - 1) % bossColors.length];
+
     this.maxHp = 650 + (tier - 1) * 380;
     this.hp = this.maxHp;
     this.score = 2500 * tier;
@@ -29,12 +35,13 @@ export class Boss {
     this.burstTimer = 1.6;
     this.hoverPhase = 0;
 
-    // 4 destructible orbiting shield nodes
+    // Destructible orbiting shield nodes (scales with boss tier: 4, 5, 6)
+    const nodeCount = Math.min(6, 3 + tier);
     const nodeHp = 100 + (tier - 1) * 50;
     this.shieldOrbitRadius = 86;
     this.shieldOrbitAngle = 0;
     this.shieldNodes = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < nodeCount; i++) {
       this.shieldNodes.push({
         index: i,
         hp: nodeHp,

@@ -98,4 +98,27 @@ export class Storage {
       // Ignore storage errors
     }
   }
+
+  static SESSION_KEY = 'aether_drift_session_v1';
+
+  static saveActiveSession(data) {
+    try {
+      sessionStorage.setItem(Storage.SESSION_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  static getActiveSession() {
+    try {
+      const raw = sessionStorage.getItem(Storage.SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static clearActiveSession() {
+    try {
+      sessionStorage.removeItem(Storage.SESSION_KEY);
+    } catch (_) {}
+  }
 }

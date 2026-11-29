@@ -21,8 +21,8 @@ export class ParticleSystem {
         angle: 0,
         spin: 0,
       }),
-      180,
-      900
+      120,
+      400
     );
 
     this.shockwaves = new ObjectPool(
@@ -36,8 +36,8 @@ export class ParticleSystem {
         color: '#38f2ff',
         lineWidth: 3,
       }),
-      24,
-      96
+      20,
+      64
     );
 
     this.afterimages = new ObjectPool(
@@ -49,8 +49,8 @@ export class ParticleSystem {
         maxLife: 0.22,
         color: '#38f2ff',
       }),
-      32,
-      128
+      24,
+      64
     );
 
     this.popups = new ObjectPool(
@@ -64,8 +64,8 @@ export class ParticleSystem {
         maxLife: 0.85,
         scale: 1,
       }),
-      32,
-      128
+      24,
+      64
     );
   }
 

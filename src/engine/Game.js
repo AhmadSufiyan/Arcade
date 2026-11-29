@@ -66,6 +66,18 @@ export class Game {
     this._setupTitleDemo();
     this._syncAudioState();
     this.onHudSync?.();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.state === 'PLAYING') {
+          this.togglePause();
+        }
+      });
+      window.addEventListener('beforeunload', () => {
+        this._saveSession();
+      });
+    }
+
     this.loop.start();
   }
 
@@ -74,11 +86,12 @@ export class Game {
     this.background.resize(this.renderer.width, this.renderer.height);
   }
 
-  startGame() {
+  startGame(resume = true) {
+    const saved = resume ? Storage.getActiveSession() : null;
     this.state = 'PLAYING';
-    this.score = 0;
+    this.score = saved ? (saved.score || 0) : 0;
     this.combo = 1;
-    this.maxCombo = 1;
+    this.maxCombo = saved ? (saved.maxCombo || 1) : 1;
     this.comboTimer = 0;
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
@@ -95,16 +108,41 @@ export class Game {
     this.mushroomBlast = null;
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
+    if (saved && saved.upgrades) {
+      this.player.bulletLevel = saved.upgrades.bulletLevel || 1;
+      this.player.speedLevel = saved.upgrades.speedLevel || 1;
+      this.player.shieldLevel = saved.upgrades.shieldLevel || 0;
+    }
+
+    const startWave = saved && saved.wave ? saved.wave : 1;
     this.waveManager.reset();
-    this.waveManager.startWave(1);
+    this.waveManager.startWave(startWave);
+
+    Storage.clearActiveSession();
 
     this._syncAudioState();
     this.onHudSync?.();
   }
 
+  _saveSession() {
+    if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+      Storage.saveActiveSession({
+        score: this.score,
+        wave: this.waveManager.wave,
+        maxCombo: this.maxCombo,
+        upgrades: {
+          bulletLevel: this.player.bulletLevel,
+          speedLevel: this.player.speedLevel,
+          shieldLevel: this.player.shieldLevel,
+        },
+      });
+    }
+  }
+
   togglePause() {
     if (this.state === 'PLAYING') {
       this.state = 'PAUSED';
+      this._saveSession();
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
     }
@@ -135,6 +173,7 @@ export class Game {
 
   returnToTitle() {
     this.state = 'TITLE';
+    Storage.clearActiveSession();
     this._setupTitleDemo();
     this._syncAudioState();
     this.onHudSync?.();
@@ -939,8 +978,8 @@ export class Game {
 
     this._awardPoints(e.score, e.x, e.y);
 
-    // Power-up drop roll
-    if (!allowDrop) return;
+    // Power-up drop roll (capped at 5 floating power-ups to prevent clutter)
+    if (!allowDrop || this.powerUps.length >= 5) return;
     const dropChance = e.type === 'swarmer' ? 0.16 : 0.34;
     if (Math.random() < dropChance) {
       this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
@@ -1012,6 +1051,7 @@ export class Game {
 
   _triggerGameOver() {
     this.state = 'GAME_OVER';
+    Storage.clearActiveSession();
     this.particles.spawnExplosion(this.player.x, this.player.y, '#38f2ff', 2.4);
     this.renderer.addShake(0, 1, 18);
     this.sound.playExplosion(2.2);
