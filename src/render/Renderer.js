@@ -24,6 +24,9 @@ export class Renderer {
 
     // Clickable UI hitboxes in logical pixels for Canvas buttons
     this.buttons = [];
+
+    // Cached gradients for zero-allocation 60-120fps rendering
+    this._tracerGrad = null;
   }
 
   resize() {
@@ -338,9 +341,7 @@ export class Renderer {
 
       const color = e.hitFlash > 0 ? '#ffffff' : e.color;
       ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
 
       if (e.type === 'scout') {
         // Easy Scout Target Drone: neon green chevron with central targeting optic
@@ -871,6 +872,15 @@ export class Renderer {
   _renderProjectiles(ctx, projectiles) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+
+    // Lazy initialize cached tracer gradient for maximum performance
+    if (!this._tracerGrad) {
+      this._tracerGrad = ctx.createLinearGradient(-26, 0, 0, 0);
+      this._tracerGrad.addColorStop(0, 'rgba(255, 90, 0, 0)');
+      this._tracerGrad.addColorStop(0.5, 'rgba(255, 170, 20, 0.45)');
+      this._tracerGrad.addColorStop(1, 'rgba(255, 230, 80, 0.95)');
+    }
+
     for (const p of projectiles) {
       ctx.strokeStyle = p.color;
       ctx.fillStyle = p.color;
@@ -878,8 +888,6 @@ export class Renderer {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.shadowColor = '#ff7b29';
-        ctx.shadowBlur = 10;
         ctx.fillStyle = '#ff7b29';
         ctx.beginPath();
         ctx.moveTo(10, 0);
@@ -892,17 +900,21 @@ export class Renderer {
         ctx.fillRect(-2, -1.5, 6, 3);
         ctx.restore();
       } else if (p.isPlayer && p.kind === 'laser') {
-        // High-Energy Sci-Fi Laser Bolt
+        // High-Energy Sci-Fi Laser Bolt (Additive Halo - Zero shadowBlur lag)
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 12;
 
         // Glowing outer plasma envelope
+        ctx.fillStyle = p.color === '#ff3df2' ? 'rgba(255, 61, 242, 0.35)' : 'rgba(56, 242, 255, 0.35)';
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, -16, -4.5, 30, 9, 4.5);
+        ctx.fill();
+
+        // High-density plasma core
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -14, -3, 26, 6, 3);
+        this._drawRoundedRect(ctx, -14, -2.8, 26, 5.6, 2.8);
         ctx.fill();
 
         // Incandescent inner beam core
@@ -912,24 +924,19 @@ export class Renderer {
         ctx.fill();
 
         // Forward ionization tip
-        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(12, 0, 1.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
       } else if (p.isPlayer) {
-        // Kinetic High-Caliber Machine Gun Bullet with Tracer Wake
+        // Kinetic High-Caliber Machine Gun Bullet with Tracer Wake (Optimized for 60-120fps)
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
 
         // 1. Aerodynamic Luminous Tracer Trail (Hot gas/smoke wake behind bullet)
-        const tracerGrad = ctx.createLinearGradient(-26, 0, 0, 0);
-        tracerGrad.addColorStop(0, 'rgba(255, 90, 0, 0)');
-        tracerGrad.addColorStop(0.5, 'rgba(255, 170, 20, 0.45)');
-        tracerGrad.addColorStop(1, 'rgba(255, 230, 80, 0.95)');
-        ctx.fillStyle = tracerGrad;
+        ctx.fillStyle = this._tracerGrad;
         ctx.beginPath();
         ctx.moveTo(-26, 0);
         ctx.lineTo(-4, -2.6);
@@ -937,9 +944,16 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // 2. High-speed projectile glow
-        ctx.shadowColor = '#ff9f1c';
-        ctx.shadowBlur = 9;
+        // 2. High-speed projectile additive glow halo
+        ctx.fillStyle = 'rgba(255, 160, 28, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(-6, -4);
+        ctx.lineTo(4, -4);
+        ctx.quadraticCurveTo(13, -2.5, 15, 0);
+        ctx.quadraticCurveTo(13, 2.5, 4, 4);
+        ctx.lineTo(-6, 4);
+        ctx.closePath();
+        ctx.fill();
 
         // 3. Metallic Bullet Slug / Casing (Copper/Brass ogive head)
         ctx.fillStyle = p.color || '#ffb703';

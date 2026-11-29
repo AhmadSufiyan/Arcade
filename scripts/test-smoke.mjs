@@ -205,9 +205,57 @@ if (pl.vy <= 0) {
   throw new Error(`Expected ship vy to be moving downwards away from top, got ${pl.vy}`);
 }
 
-// Verify motion tilt properties
-if (typeof game.input.tiltEnabled !== 'boolean' || typeof game.input.calibrateTilt !== 'function') {
-  throw new Error('Expected tilt motion capture properties on InputManager');
+// Verify motion tilt properties, sensitivity scale control, and agile flight dynamics
+if (
+  typeof game.input.tiltEnabled !== 'boolean' ||
+  typeof game.input.calibrateTilt !== 'function' ||
+  typeof game.input.setTiltSensitivity !== 'function' ||
+  typeof game.input.updateMotion !== 'function'
+) {
+  throw new Error('Expected tilt motion capture properties and sensitivity functions on InputManager');
+}
+
+game.input.setTiltSensitivity(2.4);
+if (Math.abs(game.input.tiltSensitivity - 2.4) > 0.001) {
+  throw new Error(`Expected tiltSensitivity to be 2.4, got ${game.input.tiltSensitivity}`);
+}
+
+// Test motion smoothing update
+game.input.tiltEnabled = true;
+game.input.hasMotionData = true;
+game.input.targetTiltX = 0.8;
+game.input.targetTiltY = -0.5;
+game.input.tiltX = 0;
+game.input.tiltY = 0;
+game.input.updateMotion(1 / 60);
+if (game.input.tiltX <= 0 || game.input.tiltY >= 0) {
+  throw new Error('Expected updateMotion to smoothly blend towards target tilt vector');
+}
+
+// Test agile tilt flight dynamics without floaty lag
+pl.reset(640, 360);
+pl.update(
+  1 / 60,
+  {
+    moveX: 1,
+    moveY: 0,
+    hasMove: true,
+    isTiltActive: true,
+    tiltSensitivity: 2.0,
+    hasAim: false,
+    aimAngle: null,
+    fireHeld: false,
+    dashPressed: false,
+    useMouseAim: false,
+    mouseX: 640,
+    mouseY: 360,
+  },
+  1280,
+  720,
+  { onShoot: noop, onDash: noop, onAfterimage: noop }
+);
+if (pl.vx <= 50) {
+  throw new Error(`Expected immediate agile velocity response for tilt steering, got ${pl.vx}`);
 }
 
 console.log('ALL SMOKE TESTS PASSED');

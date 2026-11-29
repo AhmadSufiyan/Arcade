@@ -208,6 +208,7 @@ export class Game {
   }
 
   _fixedUpdate(dt) {
+    this.input.updateMotion?.(dt);
     this._handleGlobalInputs();
 
     if (this.state === 'TITLE') {
@@ -457,6 +458,8 @@ export class Game {
         moveX: move.x,
         moveY: move.y,
         hasMove: move.hasMove,
+        isTiltActive: move.isTiltActive,
+        tiltSensitivity: this.input.tiltSensitivity,
         hasTouchTarget: touch.hasTouchTarget,
         touchTargetX: touch.targetX,
         touchTargetY: touch.targetY,

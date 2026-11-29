@@ -1,5 +1,6 @@
 const SCORES_KEY = 'aether_drift_highscores_v1';
 const AUDIO_KEY = 'aether_drift_audio_v1';
+const TILT_KEY = 'aether_drift_tilt_prefs_v1';
 
 const DEFAULT_SCORES = [
   { initials: 'ACE', score: 6500, wave: 6 },
@@ -93,6 +94,37 @@ export class Storage {
       localStorage.setItem(
         AUDIO_KEY,
         JSON.stringify({ muted: Boolean(muted), volume: Number(volume) })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  static getTiltPrefs() {
+    try {
+      const raw = localStorage.getItem(TILT_KEY);
+      if (!raw) return { enabled: true, sensitivity: 1.5 };
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: parsed.enabled !== false,
+        sensitivity:
+          typeof parsed.sensitivity === 'number'
+            ? Math.max(0.5, Math.min(3.5, parsed.sensitivity))
+            : 1.5,
+      };
+    } catch {
+      return { enabled: true, sensitivity: 1.5 };
+    }
+  }
+
+  static saveTiltPrefs(enabled, sensitivity) {
+    try {
+      localStorage.setItem(
+        TILT_KEY,
+        JSON.stringify({
+          enabled: Boolean(enabled),
+          sensitivity: Number(sensitivity),
+        })
       );
     } catch {
       // Ignore storage errors

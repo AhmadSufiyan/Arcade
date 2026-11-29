@@ -7,6 +7,10 @@ import { SoundEngine } from './audio/SoundEngine.js';
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
 const btnTilt = document.getElementById('btnTilt');
+const tiltSensSlider = document.getElementById('tiltSensSlider');
+const tiltSensValue = document.getElementById('tiltSensValue');
+const btnCalibrateTilt = document.getElementById('btnCalibrateTilt');
+const tiltScaleBox = document.getElementById('tiltScaleBox');
 const btnWeaponToggle = document.getElementById('btnWeaponToggle');
 const btnToolbarNuke = document.getElementById('btnToolbarNuke');
 const btnTouchNuke = document.getElementById('btnTouchNuke');
@@ -50,6 +54,13 @@ volumeSlider.value = String(audioPrefs.volume);
 const renderer = new Renderer(canvas);
 const input = new InputManager(canvas, () => sound.unlock());
 
+// Restore persisted motion capture tilt preferences
+const tiltPrefs = Storage.getTiltPrefs();
+input.tiltEnabled = tiltPrefs.enabled;
+input.setTiltSensitivity(tiltPrefs.sensitivity);
+if (tiltSensSlider) tiltSensSlider.value = String(tiltPrefs.sensitivity);
+if (tiltSensValue) tiltSensValue.textContent = `${tiltPrefs.sensitivity.toFixed(1)}x`;
+
 // Default auto-fire active for seamless mobile and desktop arcade combat
 input.autoFire = true;
 
@@ -77,6 +88,15 @@ function syncHudUI() {
   if (btnTilt) {
     btnTilt.textContent = input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
     btnTilt.classList.toggle('active', input.tiltEnabled);
+  }
+  if (tiltScaleBox) {
+    tiltScaleBox.classList.toggle('disabled', !input.tiltEnabled);
+  }
+  if (tiltSensSlider) {
+    tiltSensSlider.value = String(input.tiltSensitivity);
+  }
+  if (tiltSensValue) {
+    tiltSensValue.textContent = `${input.tiltSensitivity.toFixed(1)}x`;
   }
 
   btnMute.textContent = sound.muted ? 'SFX: MUTED' : 'SFX: ON';
@@ -157,8 +177,28 @@ if (btnTilt) {
     sound.unlock();
     input.requestMotionPermission();
     input.toggleTilt();
+    Storage.saveTiltPrefs(input.tiltEnabled, input.tiltSensitivity);
     syncHudUI();
     btnTilt.blur();
+  });
+}
+
+if (tiltSensSlider) {
+  tiltSensSlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    input.setTiltSensitivity(val);
+    Storage.saveTiltPrefs(input.tiltEnabled, input.tiltSensitivity);
+    if (tiltSensValue) tiltSensValue.textContent = `${input.tiltSensitivity.toFixed(1)}x`;
+  });
+}
+
+if (btnCalibrateTilt) {
+  btnCalibrateTilt.addEventListener('click', () => {
+    sound.unlock();
+    input.calibrateTilt();
+    btnCalibrateTilt.classList.add('active');
+    setTimeout(() => btnCalibrateTilt.classList.remove('active'), 250);
+    btnCalibrateTilt.blur();
   });
 }
 

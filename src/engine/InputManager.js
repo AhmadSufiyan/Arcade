@@ -29,13 +29,19 @@ export class InputManager {
 
     // Motion capture & Device Orientation / Tilt steering state
     this.tiltEnabled = true;
+    this.tiltSensitivity = 1.5; // Scale: 0.5 (gentle) to 3.5 (twitch/ultra-responsive)
     this.hasMotionData = false;
     this.tiltX = 0;
     this.tiltY = 0;
+    this.targetTiltX = 0;
+    this.targetTiltY = 0;
+    this.lastRawBeta = 42;
+    this.lastRawGamma = 0;
     this.calibratedBeta = 42; // default phone holding resting pitch
     this.calibratedGamma = 0; // default phone holding resting roll
     this._tiltHasBaseline = false;
     this.motionPermissionRequested = false;
+    this.isTiltActive = false;
 
     // Auto-fire enabled by default for fluid arcade combat
     this.autoFire = true;
@@ -436,10 +442,12 @@ export class InputManager {
     }
 
     // Motion Capture / Device Tilt Steering on mobile
+    this.isTiltActive = false;
     if (this.tiltEnabled && this.hasMotionData && !hasWASD && Math.hypot(x, y) === 0) {
-      if (Math.hypot(this.tiltX, this.tiltY) > 0.05) {
+      if (Math.hypot(this.tiltX, this.tiltY) > 0.035) {
         x = this.tiltX;
         y = this.tiltY;
+        this.isTiltActive = true;
       }
     }
 
@@ -448,7 +456,7 @@ export class InputManager {
       x /= len;
       y /= len;
     }
-    return { x, y, hasMove: len > 0.05 };
+    return { x, y, hasMove: len > 0.035, isTiltActive: this.isTiltActive };
   }
 
   /**
@@ -567,57 +575,121 @@ export class InputManager {
     );
   }
 
+  setTiltSensitivity(val) {
+    this.tiltSensitivity = Math.max(0.5, Math.min(3.5, Number(val) || 1.5));
+  }
+
   _bindDeviceOrientation() {
     if (typeof window === 'undefined') return;
 
     const onOrientation = (e) => {
       if (e.beta === null || e.gamma === null) return;
       this.hasMotionData = true;
+      this.lastRawBeta = e.beta;
+      this.lastRawGamma = e.gamma;
 
       // Auto-establish baseline resting posture on first orientation event
       if (!this._tiltHasBaseline) {
-        this.calibratedBeta = Math.max(15, Math.min(65, e.beta));
-        this.calibratedGamma = Math.max(-20, Math.min(20, e.gamma));
+        this.calibratedBeta = Math.max(10, Math.min(70, e.beta));
+        this.calibratedGamma = Math.max(-30, Math.min(30, e.gamma));
         this._tiltHasBaseline = true;
       }
 
-      // Gamma: Left / Right roll (-90 to +90)
-      // Beta: Forward / Backward pitch (-180 to +180)
-      const rawX = e.gamma - this.calibratedGamma;
-      const rawY = e.beta - this.calibratedBeta;
+      // Detect screen orientation to swap/invert axes seamlessly in landscape vs portrait
+      let screenAngle = 0;
+      if (
+        typeof window.screen !== 'undefined' &&
+        window.screen.orientation &&
+        typeof window.screen.orientation.angle === 'number'
+      ) {
+        screenAngle = window.screen.orientation.angle;
+      } else if (typeof window.orientation === 'number') {
+        screenAngle = window.orientation;
+      }
 
-      // Deadzone to prevent micro-jitter when holding steady
-      const deadzoneX = 2.4;
-      const deadzoneY = 2.8;
-      const maxRangeX = 24;
-      const maxRangeY = 24;
+      const deltaPitch = e.beta - this.calibratedBeta;
+      const deltaRoll = e.gamma - this.calibratedGamma;
+
+      let rawX = deltaRoll;
+      let rawY = deltaPitch;
+
+      if (screenAngle === 90) {
+        rawX = deltaPitch;
+        rawY = -deltaRoll;
+      } else if (screenAngle === -90 || screenAngle === 270) {
+        rawX = -deltaPitch;
+        rawY = deltaRoll;
+      } else if (screenAngle === 180) {
+        rawX = -deltaRoll;
+        rawY = -deltaPitch;
+      }
+
+      // Sensitivity-scaled deadzone & range:
+      // Higher sensitivity tightens deadzone so slight wrist gestures steer immediately
+      const sens = Math.max(0.5, Math.min(3.5, this.tiltSensitivity));
+      const deadzone = 1.6 / Math.sqrt(sens);
+      const maxRange = 20 / sens;
 
       let targetTiltX = 0;
-      if (Math.abs(rawX) > deadzoneX) {
+      const absX = Math.abs(rawX);
+      if (absX > deadzone) {
         const sign = Math.sign(rawX);
-        const norm = (Math.abs(rawX) - deadzoneX) / (maxRangeX - deadzoneX);
-        targetTiltX = sign * Math.min(1, Math.max(0, norm));
+        const norm = Math.min(1, (absX - deadzone) / (maxRange - deadzone));
+        targetTiltX = sign * Math.pow(norm, 1.15);
       }
 
       let targetTiltY = 0;
-      if (Math.abs(rawY) > deadzoneY) {
+      const absY = Math.abs(rawY);
+      if (absY > deadzone) {
         const sign = Math.sign(rawY);
-        const norm = (Math.abs(rawY) - deadzoneY) / (maxRangeY - deadzoneY);
+        const norm = Math.min(1, (absY - deadzone) / (maxRange - deadzone));
         // Tilt phone forward (pitch away from face) -> move UP (-Y)
         // Tilt phone backward (pitch towards chest) -> move DOWN (+Y)
-        targetTiltY = sign * Math.min(1, Math.max(0, norm));
+        targetTiltY = sign * Math.pow(norm, 1.15);
       }
 
-      const filter = 0.28;
-      this.tiltX += (targetTiltX - this.tiltX) * filter;
-      this.tiltY += (targetTiltY - this.tiltY) * filter;
+      this.targetTiltX = targetTiltX;
+      this.targetTiltY = targetTiltY;
     };
 
     window.addEventListener('deviceorientation', onOrientation, { passive: true });
   }
 
-  calibrateTilt() {
-    this._tiltHasBaseline = false;
+  /**
+   * Called every fixed 60Hz tick to smoothly interpolate tilt without sensor jitter or lag.
+   * Frame-rate independent exponential smoothing responds in ~40ms with zero overshoot.
+   * @param {number} dt
+   */
+  updateMotion(dt) {
+    if (!this.tiltEnabled || !this.hasMotionData) {
+      this.tiltX = 0;
+      this.tiltY = 0;
+      this.isTiltActive = false;
+      return;
+    }
+
+    const responseRate = 18 + this.tiltSensitivity * 8;
+    const blend = 1 - Math.exp(-responseRate * Math.min(0.05, dt));
+    this.tiltX += (this.targetTiltX - this.tiltX) * blend;
+    this.tiltY += (this.targetTiltY - this.tiltY) * blend;
+  }
+
+  calibrateTilt(customBeta = null, customGamma = null) {
+    if (customBeta !== null && customGamma !== null) {
+      this.calibratedBeta = customBeta;
+      this.calibratedGamma = customGamma;
+      this._tiltHasBaseline = true;
+    } else if (this.hasMotionData) {
+      this.calibratedBeta = this.lastRawBeta;
+      this.calibratedGamma = this.lastRawGamma;
+      this._tiltHasBaseline = true;
+    } else {
+      this._tiltHasBaseline = false;
+    }
+    this.tiltX = 0;
+    this.tiltY = 0;
+    this.targetTiltX = 0;
+    this.targetTiltY = 0;
   }
 
   toggleTilt() {

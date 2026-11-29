@@ -43,9 +43,29 @@
     <button id="btnAutoFire" class="hud-btn active" type="button" title="Toggle Auto-Fire (F)">
       AUTO: ON
     </button>
-    <button id="btnTilt" class="hud-btn active" type="button" title="Toggle Motion Capture / Phone Tilt Steering">
-      TILT: ON
-    </button>
+    <div id="tiltGroup" class="tilt-group">
+      <button id="btnTilt" class="hud-btn active" type="button" title="Toggle Motion Capture / Phone Tilt Steering">
+        TILT: ON
+      </button>
+      <div id="tiltScaleBox" class="tilt-scale-box" title="Motion Sensor Sensitivity Scale">
+        <span class="tilt-label">SENS</span>
+        <input
+          id="tiltSensSlider"
+          class="tilt-slider"
+          type="range"
+          min="0.5"
+          max="3.0"
+          step="0.1"
+          value="1.5"
+          aria-label="Motion Sensor Sensitivity Scale"
+          title="Motion Sensor Sensitivity Scale (0.5x - 3.0x)"
+        />
+        <span id="tiltSensValue" class="tilt-sens-badge">1.5x</span>
+        <button id="btnCalibrateTilt" class="hud-btn tilt-cal-btn" type="button" title="Calibrate Neutral Holding Angle">
+          CAL
+        </button>
+      </div>
+    </div>
     <button id="btnTouch" class="hud-btn hidden" type="button" title="Toggle On-Screen Controls" style="display:none;">
       TOUCH
     </button>

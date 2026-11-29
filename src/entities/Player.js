@@ -127,6 +127,24 @@ export class Player {
         this.thrustIntensity = 0;
         this.isMoving = false;
       }
+    } else if (input.isTiltActive) {
+      // High-agility tilt flight dynamics: instant, responsive, and butter-smooth without float lag
+      const tiltSens = input.tiltSensitivity || 1.5;
+      const maxTiltSpeed = 380 * Math.min(1.25, 0.8 + tiltSens * 0.18);
+      const targetSpeedX = moveX * maxTiltSpeed;
+      const targetSpeedY = moveY * maxTiltSpeed;
+
+      const agility = 14 + tiltSens * 5;
+      const blend = 1 - Math.exp(-agility * dt);
+      this.vx += (targetSpeedX - this.vx) * blend;
+      this.vy += (targetSpeedY - this.vy) * blend;
+
+      const speed = Math.hypot(this.vx, this.vy);
+      this.thrustIntensity = Math.min(1, speed / maxTiltSpeed);
+      this.isMoving = speed > 10;
+      if (this.isMoving) {
+        this.moveAngle = Math.atan2(this.vy, this.vx);
+      }
     } else {
       const accel = 2250;
       const drag = 5.6;
