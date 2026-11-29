@@ -8,6 +8,7 @@ export class WaveManager {
     this.isBossWave = false;
     this.bannerTimer = 0;
     this.intermissionTimer = 0;
+    this.waveClearedData = null;
 
     this._spawnQueue = [];
     this._spawnTimer = 0;
@@ -19,6 +20,7 @@ export class WaveManager {
     this.isBossWave = false;
     this.bannerTimer = 0;
     this.intermissionTimer = 0;
+    this.waveClearedData = null;
     this._spawnQueue = [];
     this._spawnTimer = 0;
     this._bossSpawned = false;
@@ -29,6 +31,7 @@ export class WaveManager {
     this.isBossWave = waveNumber % 5 === 0;
     this.bannerTimer = this.isBossWave ? 2.8 : 2.0;
     this.intermissionTimer = 0;
+    this.waveClearedData = null;
     this._spawnQueue = [];
     this._spawnTimer = waveNumber === 1 ? 0.8 : 0.55;
     this._bossSpawned = false;
@@ -52,51 +55,66 @@ export class WaveManager {
       return;
     }
 
-    // Wave 2: Patrol Incursion - Easy Scouts + basic Swarmer pairs
+    // Wave 2: Gentle Sector Patrol - softly paced Scouts & light Swarmers
     if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.1, topOnly: true });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.3 });
+      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.2, topOnly: true });
+      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.5 });
       this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.4 });
+      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.5 });
       return;
     }
 
-    // Wave 3: Tactical Squadron - Introduction of Chargers
+    // Wave 3: Tactical Threat - Chargers & Crystalline Splitters
     if (waveNumber === 3) {
       this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.4 });
       this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.2 });
+      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
       this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.4 });
       return;
     }
 
-    // Wave 4: Plasma Squadron - Introduction of Orbiters (shooting plasma bullets)
+    // Wave 4: High Alert - Snipers, Asteroid Cover & Plasma Orbiters
     if (waveNumber === 4) {
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.0 });
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.1 });
       this._spawnQueue.push({ type: 'orbiter', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.1 });
-      this._spawnQueue.push({ type: 'orbiter', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.2 });
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.5 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.3 });
       return;
     }
 
-    // Wave 6+: Escalated Combat with Armored Heavy Cruisers & multi-flank squadrons
+    // Wave 6+: Escalated Combat with Armored Heavy Cruisers, Snipers, Splitters, and Asteroid hazards
     const budget = 16 + (waveNumber - 5) * 4;
     let remaining = budget;
 
+    // Add 1-2 floating asteroids as tactical battle cover in higher waves
+    if (Math.random() < 0.65) {
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
+    }
+
     while (remaining > 0) {
       const roll = Math.random();
-      if (waveNumber >= 6 && remaining >= 4 && roll < 0.28) {
+      if (waveNumber >= 6 && remaining >= 4 && roll < 0.24) {
         // Armored Heavy Cruiser
         this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
         remaining -= 4;
-      } else if (remaining >= 3 && roll < 0.52) {
+      } else if (remaining >= 3 && roll < 0.46) {
+        // Long-range Sniper Marksman
+        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
+        remaining -= 3;
+      } else if (remaining >= 3 && roll < 0.66) {
+        // Crystalline Splitter
+        this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.2 });
+        remaining -= 3;
+      } else if (remaining >= 3 && roll < 0.82) {
         // Plasma Orbiter
         this._spawnQueue.push({ type: 'orbiter', count: 1, delay: 1.0 });
         remaining -= 3;
-      } else if (remaining >= 2 && roll < 0.78) {
+      } else if (remaining >= 2 && roll < 0.92) {
         // Dashing Charger
         this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.85 });
         remaining -= 2;
@@ -111,14 +129,16 @@ export class WaveManager {
 
   /**
    * Title subtitle for Wave banners.
+   * @param {number} [targetWave]
    */
-  getWaveSubtitle() {
-    if (this.isBossWave) {
-      if (this.wave % 10 === 0) {
-        const mult = Math.pow(5, Math.floor(this.wave / 10));
+  getWaveSubtitle(targetWave = this.wave) {
+    const isBoss = targetWave % 5 === 0;
+    if (isBoss) {
+      if (targetWave % 10 === 0) {
+        const mult = Math.pow(5, Math.floor(targetWave / 10));
         return `WARNING: TITAN CLASS BOSS ENCOUNTER (${mult}X POWER)`;
       }
-      const tier = Math.max(1, Math.floor(this.wave / 5));
+      const tier = Math.max(1, Math.floor(targetWave / 5));
       const names = ['AEGIS DREADNOUGHT', 'VOID CARRIER', 'CHRONO BEHEMOTH'];
       const name = names[Math.min(names.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;
       return `WARNING: ${name} DETECTED`;
@@ -126,14 +146,14 @@ export class WaveManager {
     const titles = {
       1: 'TRAINING RECON — EASY TARGETS',
       2: 'SECTOR PATROL — LIGHT SWARM',
-      3: 'TACTICAL THREAT — CHARGERS DETECTED',
-      4: 'HIGH ALERT — PLASMA SQUADRON',
+      3: 'TACTICAL THREAT — SPLITTERS & CHARGERS',
+      4: 'SNIPER SIGHTS & ASTEROID FIELD',
       6: 'ARMORED INCURSION — HEAVY CRUISERS',
-      7: 'ADVANCED COMBAT — HOSTILE FLANK',
-      8: 'COMBAT OVERDRIVE — MAXIMUM ESCALATION',
-      9: 'NIGHTMARE SQUADRON — SECTOR BREACH',
+      7: 'NEBULA AMBUSH — SNIPERS & FLANKERS',
+      8: 'ASTEROID BELT HAZARD — DENSE ROCK',
+      9: 'NIGHTMARE SQUADRON — MAXIMUM SECTOR BREACH',
     };
-    return titles[this.wave] || `SECTOR HAZARD LEVEL ${this.wave}`;
+    return titles[targetWave] || `SECTOR HAZARD LEVEL ${targetWave}`;
   }
 
   /**
@@ -144,11 +164,11 @@ export class WaveManager {
     const labels = {
       1: 'EASY RECON',
       2: 'PATROL',
-      3: 'CHARGERS',
-      4: 'PLASMA',
+      3: 'TACTICAL',
+      4: 'SNIPERS',
       6: 'HEAVY ARMOR',
-      7: 'FLANKING',
-      8: 'OVERDRIVE',
+      7: 'AMBUSH',
+      8: 'ASTEROIDS',
       9: 'NIGHTMARE',
     };
     return labels[this.wave] || 'HAZARD';
@@ -160,7 +180,7 @@ export class WaveManager {
    * @param {number} activeEnemyCount
    * @param {boolean} activeBossAlive
    * @param {(entry: {type: string, count?: number}) => void} onSpawn
-   * @param {(nextWave: number) => void} onWaveCleared
+   * @param {(nextWave: number, healBonus?: number) => void} onWaveCleared
    */
   update(dt, activeEnemyCount, activeBossAlive, onSpawn, onWaveCleared) {
     if (this.bannerTimer > 0) {
@@ -199,11 +219,26 @@ export class WaveManager {
     // Queue empty: check if arena cleared
     if (activeEnemyCount === 0 && !activeBossAlive) {
       if (this.intermissionTimer <= 0) {
-        this.intermissionTimer = 1.35;
+        // Start 2.4s victory intermission with +25 HP overshield regen
+        this.intermissionTimer = 2.4;
+        const nextWave = this.wave + 1;
+        this.waveClearedData = {
+          wave: this.wave,
+          nextWave,
+          nextSubtitle: this.getWaveSubtitle(nextWave),
+          healBonus: 25,
+          timer: 2.4,
+          maxTimer: 2.4,
+        };
       } else {
         this.intermissionTimer -= dt;
+        if (this.waveClearedData) {
+          this.waveClearedData.timer = this.intermissionTimer;
+        }
         if (this.intermissionTimer <= 0) {
-          onWaveCleared(this.wave + 1);
+          const bonus = this.waveClearedData?.healBonus || 25;
+          this.waveClearedData = null;
+          onWaveCleared(this.wave + 1, bonus);
         }
       }
     }

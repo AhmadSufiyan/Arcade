@@ -46,7 +46,13 @@ globalThis.addEventListener = noop;
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame = () => 1;
 globalThis.cancelAnimationFrame = noop;
-globalThis.localStorage = { getItem: () => null, setItem: noop };
+const storageMap = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+  setItem: (k, v) => storageMap.set(k, String(v)),
+  removeItem: (k) => storageMap.delete(k),
+  clear: () => storageMap.clear(),
+};
 globalThis.document = { getElementById: () => mockEl() };
 
 const cache = new Map();
@@ -407,10 +413,89 @@ game.renderer.width = 640;
 game.renderer.height = 360;
 game._render(0, 60);
 
-// Verify transparent ScoreCard HUD rendering
+// Verify transparent ScoreCard HUD rendering & Intermission Card
 game.renderer.width = 1280;
 game.renderer.height = 720;
 game.state = 'PLAYING';
+game.waveManager.waveClearedData = {
+  wave: 1,
+  nextWave: 2,
+  nextSubtitle: 'SECTOR PATROL — LIGHT SWARM',
+  healBonus: 25,
+  timer: 2.0,
+  maxTimer: 2.4,
+};
+game._render(0, 60);
+game.waveManager.waveClearedData = null;
+
+// Verify new archetypes: splitter, sniper, and asteroid
+const splitter = new Enemy('splitter', 400, 300, 3);
+if (splitter.splitCount !== 2 || splitter.color !== '#a855f7') {
+  throw new Error('Expected splitter archetype with splitCount 2 and purple color');
+}
+game.enemies.push(splitter);
+const initialEnemiesLen = game.enemies.length;
+game._handleEnemyKilled(initialEnemiesLen - 1, false);
+// Verify that killing splitter spawned 2 child swarmers
+const childSwarmers = game.enemies.filter((e) => e.opts?.isChild);
+if (childSwarmers.length !== 2) {
+  throw new Error(`Expected splitter death to spawn 2 child swarmers, got ${childSwarmers.length}`);
+}
+
+const sniper = new Enemy('sniper', 500, 300, 4);
+if (sniper.type !== 'sniper' || sniper.score !== 700) {
+  throw new Error('Expected sniper archetype with score 700');
+}
+sniper.state = 'telegraph';
+sniper.aimAngle = Math.PI;
+let sniperFired = false;
+sniper.stateTimer = 0.01;
+sniper.update(0.02, 640, 480, 1280, 720, (proj) => {
+  sniperFired = true;
+  if (proj.damage !== 32) throw new Error(`Expected sniper bolt damage 32, got ${proj.damage}`);
+});
+if (!sniperFired) {
+  throw new Error('Expected sniper to fire high-velocity bolt after telegraph expiry');
+}
+
+const asteroid = new Enemy('asteroid', 600, 200, 2);
+if (asteroid.type !== 'asteroid' || !asteroid.facets || asteroid.facets.length === 0) {
+  throw new Error('Expected asteroid hazard with procedural facets');
+}
+
+// Verify player weapon modes and overshield healing
+pl.reset(640, 480);
+pl.weaponMode = 'bullet';
+if (pl.toggleWeapon() !== 'laser') throw new Error('Expected toggleWeapon to cycle to laser');
+if (pl.toggleWeapon() !== 'shotgun') throw new Error('Expected toggleWeapon to cycle to shotgun');
+const shotgunShots = pl._buildShotPattern();
+if (shotgunShots[0].kind !== 'shotgun') throw new Error('Expected shotgun shot kind');
+if (pl.toggleWeapon() !== 'seeker') throw new Error('Expected toggleWeapon to cycle to seeker');
+const seekerShots = pl._buildShotPattern();
+if (seekerShots[0].kind !== 'seeker') throw new Error('Expected seeker shot kind');
+if (pl.toggleWeapon() !== 'bullet') throw new Error('Expected toggleWeapon to cycle back to bullet');
+
+pl.hp = 100;
+pl.heal(25);
+if (pl.hp !== 125) {
+  throw new Error(`Expected overshield heal to boost HP to 125, got ${pl.hp}`);
+}
+
+// Verify Career Stats & Skin Selection persistence
+const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
+Storage.setShipSkin('gold');
+if (Storage.getShipSkin() !== 'gold') {
+  throw new Error('Expected ship skin to be set to gold');
+}
+Storage.recordCareerProgress(5, 45, 1);
+Storage.recordRunCompleted();
+const career = Storage.getCareerStats();
+if (career.totalRuns !== 1 || career.totalKills !== 45 || career.highestWave !== 5) {
+  throw new Error(`Unexpected career stats: ${JSON.stringify(career)}`);
+}
+
+// Verify Pause Menu with Skin Selector and Career Stats
+game.state = 'PAUSED';
 game._render(0, 60);
 
 console.log('ALL SMOKE TESTS PASSED');

@@ -79,10 +79,11 @@ export class SoundEngine {
     this._applyGain();
   }
 
-  setMusicState({ isBoss, isPaused, isTitle }) {
+  setMusicState({ isBoss, isPaused, isTitle, combo = 1 }) {
     this._bossMode = Boolean(isBoss);
     this._pausedMode = Boolean(isPaused);
     this._titleMode = Boolean(isTitle);
+    this._comboMode = combo || 1;
   }
 
   _applyGain() {
@@ -421,6 +422,100 @@ export class SoundEngine {
     gain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + 0.29);
+  }
+
+  playShotgun(overdriveTier = 0) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      // 1. Heavy low-end scatter thump
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'sawtooth';
+      thump.frequency.setValueAtTime(160 + overdriveTier * 20, t);
+      thump.frequency.exponentialRampToValueAtTime(38, t + 0.08);
+      thumpGain.gain.setValueAtTime(0.32, t);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      thump.connect(thumpGain);
+      thumpGain.connect(this.masterGain);
+      thump.start(t);
+      thump.stop(t + 0.1);
+
+      // 2. Wide conical pellets noise burst
+      if (this.noiseBuffer) {
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1800 + overdriveTier * 200, t);
+        filter.Q.value = 1.6;
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.35, t);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.masterGain);
+        noise.start(t);
+        noise.stop(t + 0.08);
+      }
+    } catch (_) {}
+  }
+
+  playShieldDeflect() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1350, t);
+      osc.frequency.exponentialRampToValueAtTime(680, t + 0.14);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.17);
+    } catch (_) {}
+  }
+
+  playWaveCleared() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+      for (let i = 0; i < notes.length; i++) {
+        const start = t + i * 0.07;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(notes[i], start);
+        gain.gain.setValueAtTime(0.18, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(start);
+        osc.stop(start + 0.3);
+      }
+    } catch (_) {}
+  }
+
+  playHyperOverdrive() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(280, t);
+      osc.frequency.exponentialRampToValueAtTime(980, t + 0.32);
+      gain.gain.setValueAtTime(0.26, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    } catch (_) {}
   }
 
   playMissileLaunch() {
@@ -874,11 +969,13 @@ export class SoundEngine {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, time);
 
+      const isHighCombo = (this._comboMode || 1) >= 5;
+      const cutoff = this._bossMode ? 420 : isHighCombo ? 360 : 270;
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(this._bossMode ? 390 : 270, time);
+      filter.frequency.setValueAtTime(cutoff, time);
       filter.frequency.exponentialRampToValueAtTime(110, time + 0.15);
 
-      const amp = this._titleMode ? 0.055 : this._bossMode ? 0.095 : 0.075;
+      const amp = this._titleMode ? 0.055 : this._bossMode ? 0.1 : isHighCombo ? 0.088 : 0.075;
       gain.gain.setValueAtTime(amp, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
 

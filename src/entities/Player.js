@@ -6,9 +6,10 @@ export class Player {
   static DASH_DURATION = 0.2;
   static DASH_COOLDOWN = 1.8;
   static DASH_SPEED = 940;
-  static HIT_INVULN_DURATION = 0.9;
+  static HIT_INVULN_DURATION = 1.35; // Generous 1.35s i-frame buffer with holographic blinking
 
-  constructor(x, y) {
+  constructor(x, y, skin = 'cyan') {
+    this.skin = skin;
     this.reset(x, y);
   }
 
@@ -32,8 +33,9 @@ export class Player {
     this.missileCooldown = 0;
     this.laserTimer = 0; // Timed piercing mega laser beam bonus
     this.laserActive = false;
-    this.weaponMode = 'bullet'; // 'bullet' | 'laser'
+    this.weaponMode = 'bullet'; // 'bullet' | 'laser' | 'shotgun' | 'seeker'
     this.nukeCount = 0; // Stored atomic bombs inventory
+    this.isHyperOverdrive = false;
 
     this.dashTimer = 0;
     this.dashCooldown = 0;
@@ -52,6 +54,13 @@ export class Player {
     this.isMoving = false;
     this.moveX = 0;
     this.moveY = 0;
+  }
+
+  heal(amount) {
+    const oldHp = this.hp;
+    // Allow up to +25 overshield (max 125) on wave clear / repair
+    this.hp = Math.min(this.maxHp + 25, this.hp + amount);
+    return this.hp - oldHp;
   }
 
   get isInvulnerable() {
@@ -263,7 +272,8 @@ export class Player {
 
     // Primary weapon firing (max 5 bullets per shot)
     if (input.fireHeld && this.fireTimer <= 0) {
-      const fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
+      let fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
+      if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       this.fireTimer = fireInterval;
       callbacks.onShoot(this._buildShotPattern());
     }
@@ -279,27 +289,47 @@ export class Player {
   }
 
   toggleWeapon() {
-    this.weaponMode = this.weaponMode === 'bullet' ? 'laser' : 'bullet';
+    const modes = ['bullet', 'laser', 'shotgun', 'seeker'];
+    const curIdx = modes.indexOf(this.weaponMode);
+    this.weaponMode = modes[(curIdx + 1) % modes.length];
     return this.weaponMode;
   }
 
   _buildShotPattern() {
-    const isLaser = this.weaponMode === 'laser' || this.laserTimer > 0;
-    const kind = isLaser ? 'laser' : 'bullet';
+    const mode = this.laserTimer > 0 ? 'laser' : this.weaponMode;
+    const isLaser = mode === 'laser';
+    const isShotgun = mode === 'shotgun';
+    const isSeeker = mode === 'seeker';
+    const kind = isLaser ? 'laser' : isShotgun ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
+
     const baseCount = 1 + this.spreadTier; // 1..5
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
-    const boltSpeed = isLaser ? 890 + this.overdriveTier * 80 : 820 + this.overdriveTier * 70;
-    const baseDamage = isLaser
-      ? 18 + Math.floor(this.overdriveTier * 2)
-      : 14 + Math.floor(this.overdriveTier * 1.5);
+
+    let boltSpeed = 820 + this.overdriveTier * 70;
+    let baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
+    let spreadStep = 0.115;
+
+    if (isLaser) {
+      boltSpeed = 890 + this.overdriveTier * 80;
+      baseDamage = 18 + Math.floor(this.overdriveTier * 2);
+      spreadStep = 0.095;
+    } else if (isShotgun) {
+      boltSpeed = 760 + this.overdriveTier * 60;
+      baseDamage = 20 + Math.floor(this.overdriveTier * 2.5);
+      spreadStep = 0.18; // Wide conical scatter
+    } else if (isSeeker) {
+      boltSpeed = 680 + this.overdriveTier * 60;
+      baseDamage = 16 + Math.floor(this.overdriveTier * 2);
+      spreadStep = 0.14;
+    }
+
     const damage = Math.round(baseDamage * this.powerMultiplier);
-    const spreadStep = isLaser ? 0.095 : 0.115;
     const noseOffset = 18;
     const shots = [];
 
-    // Twin parallel bolts when exactly 2 bullets; symmetric spread fan for 1, 3, 4, 5
-    if (bulletCount === 2) {
+    // Twin parallel bolts when exactly 2 bullets (bullet/laser); spread fan for others
+    if (bulletCount === 2 && !isShotgun) {
       for (const side of [-6, 6]) {
         const perpX = -Math.sin(this.angle) * side;
         const perpY = Math.cos(this.angle) * side;

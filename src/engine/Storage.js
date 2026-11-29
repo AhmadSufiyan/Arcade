@@ -132,6 +132,72 @@ export class Storage {
   }
 
   static SESSION_KEY = 'aether_drift_session_v1';
+  static CAREER_KEY = 'aether_drift_career_v1';
+  static TUTORIAL_KEY = 'aether_drift_tutorial_v1';
+  static SKIN_KEY = 'aether_drift_skin_v1';
+
+  static getCareerStats() {
+    const fallback = { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
+    try {
+      const raw = localStorage.getItem(Storage.CAREER_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return {
+        totalRuns: Number(parsed.totalRuns) || 0,
+        totalKills: Number(parsed.totalKills) || 0,
+        highestWave: Math.max(1, Number(parsed.highestWave) || 1),
+        bossesDefeated: Number(parsed.bossesDefeated) || 0,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  static recordCareerProgress(wave, killsGained = 0, bossKillsGained = 0) {
+    try {
+      const cur = Storage.getCareerStats();
+      cur.totalKills += killsGained;
+      cur.bossesDefeated += bossKillsGained;
+      cur.highestWave = Math.max(cur.highestWave, wave);
+      localStorage.setItem(Storage.CAREER_KEY, JSON.stringify(cur));
+    } catch (_) {}
+  }
+
+  static recordRunCompleted() {
+    try {
+      const cur = Storage.getCareerStats();
+      cur.totalRuns += 1;
+      localStorage.setItem(Storage.CAREER_KEY, JSON.stringify(cur));
+    } catch (_) {}
+  }
+
+  static getShipSkin() {
+    try {
+      return localStorage.getItem(Storage.SKIN_KEY) || 'cyan'; // 'cyan' | 'gold' | 'crimson' | 'void'
+    } catch {
+      return 'cyan';
+    }
+  }
+
+  static setShipSkin(skin) {
+    try {
+      localStorage.setItem(Storage.SKIN_KEY, skin);
+    } catch (_) {}
+  }
+
+  static isTutorialCompleted() {
+    try {
+      return localStorage.getItem(Storage.TUTORIAL_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setTutorialCompleted(val = true) {
+    try {
+      localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
+    } catch (_) {}
+  }
 
   static saveActiveSession(data) {
     try {

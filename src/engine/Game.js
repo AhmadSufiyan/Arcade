@@ -29,7 +29,8 @@ export class Game {
     this.background = new Background(renderer.width, renderer.height);
     this.particles = new ParticleSystem();
     this.waveManager = new WaveManager();
-    this.player = new Player(renderer.width / 2, renderer.height * 0.72);
+    const currentSkin = Storage.getShipSkin?.() || 'cyan';
+    this.player = new Player(renderer.width / 2, renderer.height * 0.72, currentSkin);
 
     this.enemies = [];
     this.boss = null;
@@ -48,6 +49,14 @@ export class Game {
     this.nuclearMissile = null;
     this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
+
+    this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
+    this.tutorialStep = 0;
+    this.activeTutorialHint = null;
+    this.enemiesKilledThisRun = 0;
+    this.bossKillsThisRun = 0;
+    this.lastDamageSource = 'HOSTILE COMBAT';
+    this.terminatedBy = 'HOSTILE COMBAT';
 
     this.highScores = Storage.getHighScores();
     this.enteringInitials = false;
@@ -119,7 +128,16 @@ export class Game {
     this.mushroomBlast = null;
     this.nuclearMissile = null;
 
+    this.enemiesKilledThisRun = 0;
+    this.bossKillsThisRun = 0;
+    this.lastDamageSource = 'HOSTILE COMBAT';
+    this.terminatedBy = 'HOSTILE COMBAT';
+    this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
+    this.tutorialStep = 0;
+    this.activeTutorialHint = null;
+
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
+    this.player.skin = Storage.getShipSkin?.() || 'cyan';
     if (isValid && saved.upgrades) {
       if (typeof saved.upgrades.spreadTier === 'number') {
         this.player.spreadTier = saved.upgrades.spreadTier;
@@ -269,6 +287,34 @@ export class Game {
       }
       if (hitId === 'saveScore') {
         this._commitInitials();
+        return;
+      }
+
+      if (hitId === 'shareIntel') {
+        const intel = `⚡ Aether Drift Intel: Wave ${this.waveManager.wave} | Score ${this.score.toLocaleString()} | Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}`;
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(intel).catch(() => {});
+        }
+        this.particles.spawnPopup(
+          this.renderer.width / 2,
+          this.renderer.height * 0.45,
+          '📋 INTEL COPIED TO CLIPBOARD!',
+          '#42ff9e',
+          1.25
+        );
+        return;
+      }
+      if (hitId && hitId.startsWith('skin_')) {
+        const skinName = hitId.replace('skin_', '');
+        this.player.skin = skinName;
+        Storage.setShipSkin?.(skinName);
+        this.particles.spawnPopup(
+          this.renderer.width / 2,
+          this.renderer.height * 0.48,
+          `SKIN EQUIPPED: ${skinName.toUpperCase()}`,
+          '#ffd700',
+          1.2
+        );
         return;
       }
 
@@ -463,12 +509,46 @@ export class Game {
 
     if (this.input.wasBombPressed()) {
       this.detonateAtomicBomb();
+      if (this.tutorialStep === 3) {
+        this.tutorialStep = 4;
+        Storage.setTutorialCompleted?.(true);
+        this.tutorialCompleted = true;
+      }
     }
     if (this.input.wasWeaponSwitchPressed()) {
       const mode = this.player.toggleWeapon();
-      const label = mode === 'laser' ? 'LASER CANNON' : 'BULLET VULCAN';
-      this.particles.spawnPopup(this.player.x, this.player.y - 28, label, '#38f2ff', 1.0);
+      const labels = {
+        bullet: 'BULLET VULCAN',
+        laser: 'PIERCING LASER',
+        shotgun: 'SCATTER SHOTGUN',
+        seeker: 'PLASMA SEEKER',
+      };
+      const colors = {
+        bullet: '#ffb703',
+        laser: '#00ffe5',
+        shotgun: '#ff8822',
+        seeker: '#a855f7',
+      };
+      const label = labels[mode] || 'GUN';
+      const col = colors[mode] || '#38f2ff';
+      this.particles.spawnPopup(this.player.x, this.player.y - 28, label, col, 1.15);
       if (this.onHudSync) this.onHudSync();
+    }
+
+    // Contextual interactive tutorial hints on Wave 1
+    if (!this.tutorialCompleted && this.waveManager.wave === 1) {
+      if (this.tutorialStep === 0) {
+        this.activeTutorialHint = 'TOUCH / DRAG OR ARROWS TO PILOT SHIP';
+        if (move.hasMove || touch.hasTouchTarget) this.tutorialStep = 1;
+      } else if (this.tutorialStep === 1) {
+        this.activeTutorialHint = 'COLLECT ORBS: SHIELD RESTORES HP, POWER BOLTS BOOST WEAPONS';
+      } else if (this.tutorialStep === 2) {
+        this.activeTutorialHint = 'PRESS DASH / DOUBLE-TAP FOR PHASE EVASION';
+      } else if (this.tutorialStep === 3) {
+        this.activeTutorialHint = 'TAP ⚛ ATOM TO LAUNCH NUCLEAR MISSILE WHEN OVERWHELMED';
+      }
+    } else {
+      this.activeTutorialHint = null;
     }
 
     this.player.update(
@@ -495,8 +575,13 @@ export class Game {
       h,
       {
         onShoot: (shots) => {
-          const isLaser = shots.length > 0 && shots[0].kind === 'laser';
-          if (isLaser) {
+          const firstShot = shots[0];
+          if (!firstShot) return;
+          if (firstShot.kind === 'laser') {
+            this.sound.playLaser(this.player.overdriveTier);
+          } else if (firstShot.kind === 'shotgun') {
+            this.sound.playShotgun?.(this.player.overdriveTier);
+          } else if (firstShot.kind === 'seeker') {
             this.sound.playLaser(this.player.overdriveTier);
           } else {
             this.sound.playMachineGun(this.player.overdriveTier);
@@ -507,6 +592,10 @@ export class Game {
             let bulletColor;
             if (s.kind === 'laser') {
               bulletColor = this.player.overdriveTier >= 2 ? '#ff3df2' : '#00ffe5';
+            } else if (s.kind === 'shotgun') {
+              bulletColor = '#ff8822';
+            } else if (s.kind === 'seeker') {
+              bulletColor = '#a855f7';
             } else {
               bulletColor =
                 this.player.doubleFireTimer > 0
@@ -528,7 +617,7 @@ export class Game {
               color: bulletColor,
             });
 
-            if (s.kind === 'bullet') {
+            if (s.kind === 'bullet' || s.kind === 'shotgun') {
               this.particles.spawnMuzzleFlash(s.x, s.y, s.angle);
             }
           }
@@ -539,14 +628,16 @@ export class Game {
             this.player.x,
             this.player.y,
             '#38f2ff',
-            46,
-            2.2
+            54,
+            2.4
           );
+          this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 12, 290, 2.8);
           this.renderer.addShake(
             -this.player.dashDirX,
             -this.player.dashDirY,
-            4.5
+            5.2
           );
+          if (this.tutorialStep === 2) this.tutorialStep = 3;
         },
         onAfterimage: (pl) => {
           this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
@@ -652,9 +743,30 @@ export class Game {
       this.enemies.length,
       Boolean(this.boss),
       (entry) => this._spawnWaveEntry(entry, w, h),
-      (nextWave) => {
+      (nextWave, healBonus = 25) => {
+        const healed = this.player.heal(healBonus);
+        if (healed > 0) {
+          this.particles.spawnPopup(
+            this.player.x,
+            this.player.y - 25,
+            `+${healed} REPAIR / OVERSHIELD`,
+            '#38f2ff',
+            1.2
+          );
+        }
+        this.sound.playWaveCleared?.();
         this.waveManager.startWave(nextWave);
         this._syncAudioState();
+        Storage.recordCareerProgress?.(
+          nextWave - 1,
+          this.enemiesKilledThisRun || 0,
+          this.bossKillsThisRun || 0
+        );
+        if (nextWave > 1 && !this.tutorialCompleted) {
+          Storage.setTutorialCompleted?.(true);
+          this.tutorialCompleted = true;
+          this.activeTutorialHint = null;
+        }
       }
     );
 
@@ -736,6 +848,17 @@ export class Game {
       this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
       this.renderer.addShake(0, 1, 10);
       this._syncAudioState();
+      return;
+    }
+
+    if (entry.type === 'asteroid') {
+      const pos = this._randomEdgePos(w, h, false);
+      const angleIntoArena = Math.atan2(h / 2 - pos.y, w / 2 - pos.x) + (Math.random() - 0.5) * 0.8;
+      const spd = 32 + Math.random() * 25;
+      const ast = new Enemy('asteroid', pos.x, pos.y, this.waveManager.wave);
+      ast.vx = Math.cos(angleIntoArena) * spd;
+      ast.vy = Math.sin(angleIntoArena) * spd;
+      this.enemies.push(ast);
       return;
     }
 
@@ -859,6 +982,7 @@ export class Game {
           if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
             p.life = 0;
             this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
+            this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
             if (p.kind === 'missile') {
               this._applyMissileSplash(p.x, p.y, p.damage);
             } else if (e.takeDamage(p.damage)) {
@@ -868,10 +992,26 @@ export class Game {
           }
         }
       } else {
-        // Enemy projectile vs Player
-        if (distSq(p.x, p.y, pl.x, pl.y) <= (p.radius + pl.radius - 2) ** 2) {
+        // Enemy projectile vs Player or Asteroid Cover
+        let absorbed = false;
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const e = this.enemies[i];
+          if (e.type === 'asteroid' && distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
+            p.life = 0;
+            absorbed = true;
+            this.particles.spawnSparks(p.x, p.y, e.color, 4, 140);
+            if (e.takeDamage(p.damage)) {
+              this._handleEnemyKilled(i);
+            }
+            break;
+          }
+        }
+        if (!absorbed && distSq(p.x, p.y, pl.x, pl.y) <= (p.radius + pl.radius - 2) ** 2) {
           p.life = 0;
-          this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y);
+          const src =
+            p.sourceName ||
+            (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
+          this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src);
         }
       }
     }
@@ -880,7 +1020,9 @@ export class Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (distSq(e.x, e.y, pl.x, pl.y) <= (e.radius + pl.radius - 2) ** 2) {
-        if (this._damagePlayer(24, e.x - pl.x, e.y - pl.y)) {
+        const src =
+          e.type === 'charger' ? 'CHARGER DOCKING RAM' : `${e.type.toUpperCase()} HULL IMPACT`;
+        if (this._damagePlayer(24, e.x - pl.x, e.y - pl.y, src)) {
           this.particles.spawnExplosion(e.x, e.y, e.color, 0.9);
           this.enemies.splice(i, 1);
         }
@@ -893,7 +1035,7 @@ export class Game {
         distSq(this.boss.x, this.boss.y, pl.x, pl.y) <=
         (this.boss.radius + pl.radius) ** 2
       ) {
-        this._damagePlayer(30, this.boss.x - pl.x, this.boss.y - pl.y);
+        this._damagePlayer(30, this.boss.x - pl.x, this.boss.y - pl.y, 'DREADNOUGHT HULL RAM');
       }
     }
 
@@ -902,6 +1044,7 @@ export class Game {
       const pu = this.powerUps[i];
       if (distSq(pu.x, pu.y, pl.x, pl.y) <= (pu.radius + pl.radius + 6) ** 2) {
         const res = pl.applyPowerUp(pu.type);
+        if (this.tutorialStep === 1) this.tutorialStep = 2;
         const cfg = PowerUp.CONFIG[pu.type];
         this.score += res.bonusScore * this.combo;
         this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
@@ -1132,8 +1275,20 @@ export class Game {
   _handleEnemyKilled(index, allowDrop = true) {
     const e = this.enemies[index];
     this.enemies.splice(index, 1);
+    this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
 
-    const scale = e.type === 'swarmer' ? 0.85 : 1.25;
+    // Splitter archetype splits into 2 mini-swarmers upon destruction
+    if (e.type === 'splitter') {
+      for (const side of [-15, 15]) {
+        const mini = new Enemy('swarmer', e.x + side, e.y, this.waveManager.wave, {
+          isChild: true,
+          phase: Math.random() * Math.PI,
+        });
+        this.enemies.push(mini);
+      }
+    }
+
+    const scale = e.type === 'swarmer' ? 0.85 : e.type === 'asteroid' ? 1.4 : 1.25;
     this.particles.spawnExplosion(e.x, e.y, e.color, scale);
     this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, 4.5 * scale);
     if (e.type !== 'swarmer' && allowDrop) {
@@ -1147,7 +1302,7 @@ export class Game {
 
     // Power-up drop roll (capped at 5 floating power-ups to prevent clutter)
     if (!allowDrop || this.powerUps.length >= 5) return;
-    const dropChance = e.type === 'swarmer' ? 0.16 : 0.34;
+    const dropChance = e.type === 'swarmer' ? 0.16 : e.type === 'asteroid' ? 0.45 : 0.34;
     if (Math.random() < dropChance) {
       this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
     }
@@ -1156,6 +1311,7 @@ export class Game {
   _handleBossKilled() {
     const b = this.boss;
     this.boss = null;
+    this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     this._syncAudioState();
 
     this.particles.spawnExplosion(b.x, b.y, '#ff3df2', 2.8);
@@ -1179,36 +1335,71 @@ export class Game {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxTime;
 
+    // Trigger Hyper Overdrive at high combo
+    if (this.combo >= 8 && !this.player.isHyperOverdrive) {
+      this.player.isHyperOverdrive = true;
+      this.sound.playHyperOverdrive?.();
+      this.particles.spawnPopup(
+        this.player.x,
+        this.player.y - 36,
+        '⚡ HYPER OVERDRIVE ⚡',
+        '#ffd700',
+        1.35
+      );
+      this.renderer.addShake(0, 1, 7);
+    }
+
     const gained = basePoints * this.combo;
     this.score += gained;
 
+    const scaledSize = popupScale * (1 + Math.min(1.4, (this.combo - 1) * 0.12));
     const label = this.combo > 1 ? `+${gained} x${this.combo}` : `+${gained}`;
-    const color = this.combo >= 8 ? '#ff3df2' : this.combo >= 4 ? '#ffb838' : '#38f2ff';
-    this.particles.spawnPopup(x, y - 10, label, color, popupScale);
+    const color =
+      this.combo >= 8
+        ? '#ffd700'
+        : this.combo >= 5
+          ? '#ff3df2'
+          : this.combo >= 3
+            ? '#ffb838'
+            : '#38f2ff';
+    this.particles.spawnPopup(x, y - 10, label, color, scaledSize);
 
     if (this.combo >= 2 && this.combo % 2 === 0) {
       this.sound.playComboChime(this.combo);
     }
   }
 
-  _damagePlayer(amount, dirX, dirY) {
+  _damagePlayer(amount, dirX, dirY, sourceName = 'HOSTILE FIRE') {
+    this.lastDamageSource = sourceName;
+    const hadShield = this.player.hp > 30;
     if (!this.player.takeDamage(amount)) return false;
 
     // Reset combo on damage
     this.combo = 1;
     this.comboTimer = 0;
+    this.player.isHyperOverdrive = false;
 
-    this.renderer.addShake(dirX, dirY, 12);
+    this.renderer.addShake(dirX, dirY, 14);
     this.loop.triggerHitStop(3);
-    this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 16, 260, 2.8);
+
+    if (hadShield) {
+      // High shield deflection: neon blue deflection sparks and ping
+      this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 14, 280, 2.6);
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 38, 2.0);
+      this.sound.playShieldDeflect?.();
+    } else {
+      // Critical hull breach: fiery red sparks
+      this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 18, 300, 3.0);
+      this.sound.playPlayerHit();
+    }
+
     this.particles.spawnPopup(
       this.player.x,
       this.player.y - 22,
       `-${amount}`,
-      '#ff385c',
-      1.15
+      hadShield ? '#38f2ff' : '#ff385c',
+      1.2
     );
-    this.sound.playPlayerHit();
 
     if (this.player.hp <= 0) {
       this._triggerGameOver();
@@ -1219,9 +1410,22 @@ export class Game {
   _triggerGameOver() {
     this.state = 'GAME_OVER';
     Storage.clearActiveSession();
-    this.particles.spawnExplosion(this.player.x, this.player.y, '#38f2ff', 2.4);
-    this.renderer.addShake(0, 1, 18);
-    this.sound.playExplosion(2.2);
+    this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
+
+    // Persist meta-progression career achievements
+    Storage.recordCareerProgress?.(
+      this.waveManager.wave,
+      this.enemiesKilledThisRun || 0,
+      this.bossKillsThisRun || 0
+    );
+    Storage.recordRunCompleted?.();
+
+    // Multi-stage catastrophic death explosion
+    this.particles.spawnExplosion(this.player.x, this.player.y, '#38f2ff', 2.6);
+    this.particles.spawnExplosion(this.player.x + 12, this.player.y - 10, '#ff385c', 2.0);
+    this.particles.spawnExplosion(this.player.x - 14, this.player.y + 8, '#ffd700', 1.8);
+    this.renderer.addShake(0, 1, 24);
+    this.sound.playExplosion(2.8);
 
     this.highScores = Storage.getHighScores();
     this.enteringInitials = Storage.isHighScore(this.score);

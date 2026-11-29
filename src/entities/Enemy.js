@@ -5,10 +5,13 @@
  * 3. Charger: Locks onto player, telegraphs laser sight, then dashes
  * 4. Orbiter: Circles player at medium distance and fires aimed plasma bolts
  * 5. Heavy: Armored cruiser with dual plasma cannons (Wave 6+)
+ * 6. Splitter: Crystalline twin-pod ship that splits into 2 mini-swarmers on death
+ * 7. Sniper: Long-range marksman that telegraphs with laser line for 1.2s before firing
+ * 8. Asteroid: Drifting destructible cover hazard that absorbs shots
  */
 export class Enemy {
   /**
-   * @param {'scout'|'swarmer'|'charger'|'orbiter'|'heavy'} type
+   * @param {'scout'|'swarmer'|'charger'|'orbiter'|'heavy'|'splitter'|'sniper'|'asteroid'} type
    * @param {number} x
    * @param {number} y
    * @param {number} wave
@@ -23,6 +26,7 @@ export class Enemy {
     this.angle = 0;
     this.hitFlash = 0;
     this.age = 0;
+    this.opts = opts;
 
     if (type === 'scout') {
       // Easy Introductory Target: low HP, gentle predictable drift, no shooting
@@ -33,12 +37,12 @@ export class Enemy {
       this.color = '#42ff9e';
       this.speed = Math.min(160, 95 + wave * 8); // Gentle slow approach
     } else if (type === 'swarmer') {
-      this.radius = 13;
-      this.maxHp = Math.round(14 + wave * 2.2);
+      this.radius = opts.isChild ? 10 : 13;
+      this.maxHp = opts.isChild ? Math.round(10 + wave * 1.2) : Math.round(14 + wave * 2.2);
       this.hp = this.maxHp;
-      this.score = 200;
-      this.color = '#ff4fd8';
-      this.speed = Math.min(275, 140 + wave * 14);
+      this.score = opts.isChild ? 100 : 200;
+      this.color = opts.isChild ? '#ec4899' : '#ff4fd8';
+      this.speed = Math.min(285, 145 + wave * 14);
       this.wavePhase = opts.phase ?? Math.random() * Math.PI * 2;
       this.waveFreq = Math.min(5.4, 3.8 + wave * 0.25);
       this.waveAmp = Math.min(115, 50 + wave * 10);
@@ -64,6 +68,48 @@ export class Enemy {
       this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
       this.fireTimer = 1.2 + Math.random() * 0.8;
       this.boltSpeed = Math.min(340, 240 + wave * 8);
+    } else if (type === 'splitter') {
+      // Splitter: Crystalline twin-core ship that splits into 2 mini-swarmers on death
+      this.radius = 18;
+      this.maxHp = Math.round(38 + wave * 4.2);
+      this.hp = this.maxHp;
+      this.score = 500;
+      this.color = '#a855f7';
+      this.speed = Math.min(190, 115 + wave * 9);
+      this.splitCount = 2;
+    } else if (type === 'sniper') {
+      // Sniper: High-threat marksman that aims glowing red telegraph laser sight for 1.2s
+      this.radius = 19;
+      this.maxHp = Math.round(48 + wave * 4.8);
+      this.hp = this.maxHp;
+      this.score = 700;
+      this.color = '#ef4444';
+      this.speed = Math.min(135, 85 + wave * 6);
+      this.preferredDist = 340 + Math.random() * 70;
+      this.state = 'approach'; // 'approach' | 'telegraph' | 'cooldown'
+      this.stateTimer = 1.2 + Math.random() * 0.8;
+      this.telegraphDuration = 1.2;
+      this.aimAngle = 0;
+    } else if (type === 'asteroid') {
+      // Asteroid: Drifting destructible cover hazard that absorbs player & enemy fire
+      this.radius = opts.radius || (24 + Math.round(Math.random() * 8));
+      this.maxHp = Math.round(55 + wave * 6);
+      this.hp = this.maxHp;
+      this.score = 150;
+      this.color = '#94a3b8';
+      this.speed = 35 + Math.random() * 30;
+      this.rotSpeed = (Math.random() - 0.5) * 1.5;
+      const moveAngle = Math.random() * Math.PI * 2;
+      this.vx = Math.cos(moveAngle) * this.speed;
+      this.vy = Math.sin(moveAngle) * this.speed;
+      // Procedural rock facet vertices
+      this.facets = [];
+      const numFacets = 8;
+      for (let i = 0; i < numFacets; i++) {
+        const a = (i / numFacets) * Math.PI * 2;
+        const r = this.radius * (0.75 + Math.random() * 0.45);
+        this.facets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+      }
     } else {
       // orbiter
       this.radius = 16;
@@ -145,6 +191,106 @@ export class Enemy {
           });
         }
       }
+      return;
+    }
+
+    if (this.type === 'asteroid') {
+      // Drifting destructible cover hazard: absorbs player & enemy fire, tumbles slowly
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle += this.rotSpeed * dt;
+
+      // Soft bounce off screen bounds so it lingers in arena
+      const pad = this.radius;
+      if (this.x < pad) {
+        this.x = pad;
+        this.vx = Math.abs(this.vx);
+      } else if (this.x > width - pad) {
+        this.x = width - pad;
+        this.vx = -Math.abs(this.vx);
+      }
+      if (this.y < pad) {
+        this.y = pad;
+        this.vy = Math.abs(this.vy);
+      } else if (this.y > height - pad) {
+        this.y = height - pad;
+        this.vy = -Math.abs(this.vy);
+      }
+      return;
+    }
+
+    if (this.type === 'splitter') {
+      // Splitter: crystalline dual-pod, weaves rhythmically towards player
+      const perpX = -dirY;
+      const perpY = dirX;
+      const weave = Math.sin(this.age * 3.2) * 35;
+      this.vx = dirX * this.speed + perpX * weave;
+      this.vy = dirY * this.speed + perpY * weave;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(this.vy, this.vx);
+      return;
+    }
+
+    if (this.type === 'sniper') {
+      // Marksman sniper: maintains standoff distance, telegraphs laser sight line, then fires high-velocity rail bolt
+      const targetDist = this.preferredDist;
+      const distError = dist - targetDist;
+
+      if (this.state === 'approach' || this.state === 'cooldown') {
+        const moveSpd = distError > 0 ? this.speed : -this.speed * 0.75;
+        this.vx = dirX * moveSpd;
+        this.vy = dirY * moveSpd;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.angle = Math.atan2(dy, dx);
+        this.stateTimer -= dt;
+
+        const insideArena =
+          this.x > 50 && this.x < width - 50 && this.y > 50 && this.y < height - 50;
+
+        if (this.state === 'approach' && this.stateTimer <= 0 && insideArena) {
+          this.state = 'telegraph';
+          this.stateTimer = this.telegraphDuration;
+          this.aimAngle = Math.atan2(dy, dx);
+          this.vx = 0;
+          this.vy = 0;
+        } else if (this.state === 'cooldown' && this.stateTimer <= 0) {
+          this.state = 'approach';
+          this.stateTimer = 1.0 + Math.random() * 0.5;
+        }
+      } else if (this.state === 'telegraph') {
+        this.stateTimer -= dt;
+        // Track player for first 0.8s, lock aim in final 0.4s to give player a fair dodge window
+        if (this.stateTimer > 0.4) {
+          this.aimAngle = Math.atan2(dy, dx);
+        }
+        this.angle = this.aimAngle;
+        this.vx = 0;
+        this.vy = 0;
+
+        if (this.stateTimer <= 0) {
+          // Fire piercing high-velocity rail bolt
+          onFire({
+            x: this.x + Math.cos(this.aimAngle) * (this.radius + 6),
+            y: this.y + Math.sin(this.aimAngle) * (this.radius + 6),
+            vx: Math.cos(this.aimAngle) * 760,
+            vy: Math.sin(this.aimAngle) * 760,
+            isPlayer: false,
+            damage: 32,
+            color: '#ef4444',
+            kind: 'plasma',
+            radius: 6,
+            maxLife: 3.2,
+          });
+          this.state = 'cooldown';
+          this.stateTimer = 1.6 + Math.random() * 0.6;
+        }
+      }
+
+      const pad = 24;
+      this.x = Math.max(pad, Math.min(width - pad, this.x));
+      this.y = Math.max(pad, Math.min(height - pad, this.y));
       return;
     }
 

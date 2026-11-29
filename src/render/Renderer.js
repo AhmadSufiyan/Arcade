@@ -159,7 +159,7 @@ export class Renderer {
     if (game.state === 'TITLE') {
       this._renderTitleOverlay(ctx, game);
     } else if (game.state === 'PAUSED') {
-      this._renderPausedOverlay(ctx);
+      this._renderPausedOverlay(ctx, game);
     } else if (game.state === 'GAME_OVER') {
       this._renderGameOverOverlay(ctx, game);
     }
@@ -285,18 +285,29 @@ export class Renderer {
       }
     }
 
+    // Skin palettes & Hyper Overdrive styling
+    const skinPalettes = {
+      cyan: { main: '#38f2ff', fill: 'rgba(56, 242, 255, 0.16)', glow: '#38f2ff' },
+      gold: { main: '#ffd700', fill: 'rgba(255, 215, 0, 0.18)', glow: '#ffa500' },
+      crimson: { main: '#ff385c', fill: 'rgba(255, 56, 92, 0.18)', glow: '#ff1144' },
+      void: { main: '#a855f7', fill: 'rgba(168, 85, 247, 0.18)', glow: '#9333ea' },
+    };
+    const currentSkin = skinPalettes[player.skin] || skinPalettes.cyan;
+
     // Ship hull glow
     const mainColor =
       player.hitFlashTimer > 0
         ? '#ffffff'
         : player.dashTimer > 0
           ? '#ff3df2'
-          : '#38f2ff';
+          : player.isHyperOverdrive
+            ? '#ffd700'
+            : currentSkin.main;
 
     ctx.shadowColor = mainColor;
     ctx.shadowBlur = 14;
     ctx.strokeStyle = mainColor;
-    ctx.fillStyle = 'rgba(56, 242, 255, 0.16)';
+    ctx.fillStyle = currentSkin.fill;
     ctx.lineWidth = 2.2;
 
     ctx.beginPath();
@@ -307,6 +318,15 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Hyper Overdrive dynamic energy aura
+    if (player.isHyperOverdrive && !isDemo) {
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Cockpit core accent
     ctx.fillStyle = '#ffffff';
@@ -335,6 +355,24 @@ export class Renderer {
         ctx.lineTo(
           e.x + Math.cos(e.chargeAngle) * 1400,
           e.y + Math.sin(e.chargeAngle) * 1400
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Sniper laser sight telegraph line (1.2s warning before rail shot)
+      if (e.type === 'sniper' && e.state === 'telegraph') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.5 + 0.5 * Math.sin(e.age * 38);
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + 0.55 * pulse})`;
+        ctx.lineWidth = 1.8 + pulse * 1.6;
+        ctx.setLineDash([12, 6]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(
+          e.x + Math.cos(e.aimAngle) * 1600,
+          e.y + Math.sin(e.aimAngle) * 1600
         );
         ctx.stroke();
         ctx.restore();
@@ -421,6 +459,73 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(-2, 0, 4.5, 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.type === 'splitter') {
+        // Crystalline Splitter: twin-pod violet hull with central crackling energy core
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(0, -9, 14, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(0, 9, 14, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-4, -9);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(-4, 9);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'sniper') {
+        // Long-range Rail Sniper: elongated needle dart with targeting rail lens
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(-12, -7);
+        ctx.lineTo(-5, 0);
+        ctx.lineTo(-12, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ff385c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(24, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(2, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'asteroid') {
+        // Destructible Asteroid Cover Hazard
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.26)';
+        ctx.beginPath();
+        if (e.facets && e.facets.length > 0) {
+          ctx.moveTo(e.facets[0].x, e.facets[0].y);
+          for (let i = 1; i < e.facets.length; i++) {
+            ctx.lineTo(e.facets[i].x, e.facets[i].y);
+          }
+          ctx.closePath();
+        } else {
+          ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(-e.radius * 0.32, -e.radius * 0.22, e.radius * 0.24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(e.radius * 0.26, e.radius * 0.28, e.radius * 0.18, 0, Math.PI * 2);
+        ctx.stroke();
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -1656,6 +1761,64 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
+    // Wave Cleared Intermission Card
+    if (waveManager.waveClearedData) {
+      ctx.save();
+      const d = waveManager.waveClearedData;
+      const cardW = Math.min(this.width - 32, 480);
+      const cardH = 96;
+      const bx = (this.width - cardW) / 2;
+      const by = this.height * 0.28;
+
+      ctx.fillStyle = 'rgba(8, 20, 38, 0.94)';
+      ctx.strokeStyle = '#42ff9e';
+      ctx.lineWidth = 2;
+      this._drawRoundedRect(ctx, bx, by, cardW, cardH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 20px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#42ff9e';
+      ctx.fillText(`WAVE ${d.wave} CLEARED`, this.width / 2, by + 24);
+
+      ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillText(`SYSTEMS REPAIRED +${d.healBonus} HP OVERSHIELD`, this.width / 2, by + 48);
+
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ffb838';
+      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 70);
+
+      // Countdown timer line
+      const prog = Math.max(0, d.timer / d.maxTimer);
+      ctx.fillStyle = '#42ff9e';
+      ctx.fillRect(bx + 14, by + cardH - 5, (cardW - 28) * prog, 3.5);
+      ctx.restore();
+    }
+
+    // Contextual Interactive Tutorial Pill on Wave 1
+    if (!game.tutorialCompleted && game.activeTutorialHint) {
+      ctx.save();
+      const tutW = Math.min(this.width - 36, 480);
+      const tutX = (this.width - tutW) / 2;
+      const tutY = this.height * 0.74;
+      ctx.fillStyle = 'rgba(8, 16, 36, 0.92)';
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 1.6;
+      this._drawRoundedRect(ctx, tutX, tutY, tutW, 34, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`💡 ${game.activeTutorialHint}`, this.width / 2, tutY + 17);
+      ctx.restore();
+    }
+
     // Bottom-Left subtle FPS readout
     ctx.textAlign = 'left';
     ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
@@ -1732,25 +1895,97 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderPausedOverlay(ctx) {
+  _renderPausedOverlay(ctx, game) {
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 6, 15, 0.62)';
+    ctx.fillStyle = 'rgba(5, 6, 15, 0.72)';
     ctx.fillRect(0, 0, this.width, this.height);
 
-    const panelW = Math.min(340, this.width - 32);
-    const panelH = 210;
-    this._drawGlassPanel(ctx, cx - panelW / 2, cy - panelH / 2, panelW, panelH);
+    const isNarrow = this.width < 440;
+    const isShort = this.height < 520;
+    const panelW = Math.min(420, this.width - 24);
+    const panelH = Math.min(isShort ? 340 : 440, this.height - 24);
+    const topY = cy - panelH / 2;
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
+    ctx.font = '900 24px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#38f2ff';
-    ctx.fillText('PAUSED', cx, cy - 58);
+    ctx.fillText('TACTICAL PAUSE', cx, topY + (isShort ? 24 : 32));
 
-    this._drawButton(ctx, 'resume', cx - 100, cy - 12, 200, 38, 'RESUME (P)', '#38f2ff');
-    this._drawButton(ctx, 'restart', cx - 100, cy + 38, 200, 38, 'RESTART', '#ff3df2');
+    let curY = topY + (isShort ? 48 : 64);
+    ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(
+      `SCORE: ${game.score.toLocaleString()}  •  WAVE: ${game.waveManager.wave}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+      cx,
+      curY
+    );
+
+    // Career Stats
+    curY += isShort ? 18 : 22;
+    let career = { totalRuns: 0, totalKills: 0, highestWave: 1 };
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        career = JSON.parse(window.localStorage.getItem('aether_career_stats_v1') || '{}');
+      }
+    } catch (_) {}
+    ctx.fillStyle = '#42ff9e';
+    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillText(
+      `CAREER: ${career.totalKills || 0} KILLS  •  BEST W${career.highestWave || 1}  •  ${career.totalRuns || 0} RUNS`,
+      cx,
+      curY
+    );
+
+    // Ship Skin Selector
+    curY += isShort ? 22 : 28;
+    ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('SELECT SHIP CHASSIS / SKIN:', cx, curY);
+
+    curY += 16;
+    const skins = [
+      { id: 'skin_cyan', name: 'CYAN', color: '#38f2ff', key: 'cyan' },
+      { id: 'skin_gold', name: 'GOLD', color: '#ffd700', key: 'gold' },
+      { id: 'skin_crimson', name: 'CRIMSON', color: '#ff385c', key: 'crimson' },
+      { id: 'skin_void', name: 'VOID', color: '#a855f7', key: 'void' },
+    ];
+    const skinBtnW = Math.floor((panelW - 44) / 4);
+    const skinStartX = cx - (panelW - 44) / 2;
+    for (let i = 0; i < skins.length; i++) {
+      const s = skins[i];
+      const bx = skinStartX + i * skinBtnW + 2;
+      const bw = skinBtnW - 4;
+      const isEquipped = game.player.skin === s.key;
+      this._drawButton(
+        ctx,
+        s.id,
+        bx,
+        curY,
+        bw,
+        28,
+        isEquipped ? `✓ ${s.name}` : s.name,
+        s.color
+      );
+    }
+
+    // Controls Legend
+    curY += isShort ? 36 : 44;
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('STEER: DRAG / ARROWS / TILT   •   WEAPON: [Q]', cx, curY);
+    curY += 16;
+    ctx.fillText('PHASE DASH: [SPACE]   •   ATOM MISSILE: [B / ⚛]', cx, curY);
+
+    // Action buttons
+    curY += isShort ? 20 : 28;
+    const btnW = Math.min(220, panelW - 40);
+    this._drawButton(ctx, 'resume', cx - btnW / 2, curY, btnW, 36, 'RESUME (P)', '#38f2ff');
+    curY += 44;
+    this._drawButton(ctx, 'restart', cx - btnW / 2, curY, btnW, 34, 'RESTART MISSION', '#ff3df2');
 
     ctx.restore();
   }
@@ -1765,7 +2000,7 @@ export class Renderer {
     const isNarrow = this.width < 440;
     const isShort = this.height < 520;
     const panelW = Math.min(460, this.width - 24);
-    const panelH = Math.min(isShort ? 320 : 450, this.height - 24);
+    const panelH = Math.min(isShort ? 330 : 460, this.height - 24);
     const topY = cy - panelH / 2;
 
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
@@ -1777,10 +2012,16 @@ export class Renderer {
     const titleSize = isNarrow ? 22 : 30;
     ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#ff385c';
-    ctx.fillText('SIGNAL LOST', cx, topY + (isShort ? 26 : 38));
+    ctx.fillText('SIGNAL LOST', cx, topY + (isShort ? 24 : 34));
 
-    // 2. Score Readout (Split into 2 lines on narrow phones to prevent overflowing panel)
-    let curY = topY + (isShort ? 52 : 72);
+    // 2. Terminated by summary
+    let curY = topY + (isShort ? 46 : 60);
+    ctx.font = '800 11.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ff6b81';
+    ctx.fillText(`TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY);
+
+    // 3. Score Readout
+    curY += isShort ? 20 : 26;
     if (panelW < 360) {
       ctx.font = '800 16px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#38f2ff';
@@ -1791,17 +2032,17 @@ export class Renderer {
       ctx.fillText(`WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY);
       curY += 20;
     } else {
-      ctx.font = '700 14px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 13.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#e8f7ff';
       ctx.fillText(
         `SCORE: ${game.score.toLocaleString()}   •   WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`,
         cx,
         curY
       );
-      curY += isShort ? 24 : 32;
+      curY += isShort ? 22 : 28;
     }
 
-    // 3. Interactive Buttons or Record Input
+    // 4. Interactive Buttons or Record Input
     if (game.enteringInitials) {
       ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#42ff9e';
@@ -1815,7 +2056,7 @@ export class Renderer {
       curY += 26;
 
       const saveW = Math.min(190, panelW - 40);
-      const saveH = isShort ? 34 : 38;
+      const saveH = isShort ? 32 : 36;
       this._drawButton(
         ctx,
         'saveScore',
@@ -1826,10 +2067,24 @@ export class Renderer {
         'SAVE RECORD',
         '#42ff9e'
       );
-      curY += saveH + (isShort ? 14 : 20);
+      curY += saveH + (isShort ? 12 : 18);
     } else {
-      const btnW = Math.min(220, panelW - 40);
-      const btnH = isShort ? 36 : 40;
+      const btnW = Math.min(230, panelW - 40);
+      const btnH = isShort ? 32 : 36;
+
+      // Copy Intel / Share Score button
+      this._drawButton(
+        ctx,
+        'shareIntel',
+        cx - btnW / 2,
+        curY,
+        btnW,
+        btnH,
+        '📋 COPY INTEL / SHARE SCORE',
+        '#42ff9e'
+      );
+      curY += btnH + (isShort ? 8 : 10);
+
       this._drawButton(
         ctx,
         'retry',
@@ -1840,9 +2095,9 @@ export class Renderer {
         'PLAY AGAIN (ENTER)',
         '#38f2ff'
       );
-      curY += btnH + (isShort ? 8 : 12);
+      curY += btnH + (isShort ? 8 : 10);
 
-      const titleH = isShort ? 28 : 32;
+      const titleH = isShort ? 26 : 30;
       this._drawButton(
         ctx,
         'title',
@@ -1853,7 +2108,7 @@ export class Renderer {
         'TITLE SCREEN',
         '#9bb8d8'
       );
-      curY += titleH + (isShort ? 12 : 18);
+      curY += titleH + (isShort ? 10 : 16);
     }
 
     // 4. Responsive Leaderboard: compute how many rows fit in remaining height
