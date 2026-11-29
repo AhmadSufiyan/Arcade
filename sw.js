@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v1';
+const CACHE_NAME = 'aether-drift-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -44,19 +44,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-First with Cache Fallback for guaranteed latest updates
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).then((res) => {
-          if (res.ok && event.request.url.startsWith(self.location.origin)) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return res;
-        })
-    )
+    fetch(event.request)
+      .then((networkRes) => {
+        if (networkRes.ok && event.request.url.startsWith(self.location.origin)) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -86,12 +86,19 @@ export class Game {
     this.background.resize(this.renderer.width, this.renderer.height);
   }
 
-  startGame(resume = true) {
+  startGame(resume = false) {
     const saved = resume ? Storage.getActiveSession() : null;
+    const isValid = Boolean(
+      saved &&
+      typeof saved.score === 'number' &&
+      typeof saved.wave === 'number' &&
+      saved.wave >= 1
+    );
+
     this.state = 'PLAYING';
-    this.score = saved ? (saved.score || 0) : 0;
+    this.score = isValid ? saved.score : 0;
     this.combo = 1;
-    this.maxCombo = saved ? (saved.maxCombo || 1) : 1;
+    this.maxCombo = isValid ? (saved.maxCombo || 1) : 1;
     this.comboTimer = 0;
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
@@ -108,13 +115,16 @@ export class Game {
     this.mushroomBlast = null;
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
-    if (saved && saved.upgrades) {
-      this.player.bulletLevel = saved.upgrades.bulletLevel || 1;
-      this.player.speedLevel = saved.upgrades.speedLevel || 1;
-      this.player.shieldLevel = saved.upgrades.shieldLevel || 0;
+    if (isValid && saved.upgrades) {
+      if (typeof saved.upgrades.spreadTier === 'number') {
+        this.player.spreadTier = saved.upgrades.spreadTier;
+      }
+      if (typeof saved.upgrades.overdriveTier === 'number') {
+        this.player.overdriveTier = saved.upgrades.overdriveTier;
+      }
     }
 
-    const startWave = saved && saved.wave ? saved.wave : 1;
+    const startWave = isValid ? saved.wave : 1;
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
 
@@ -131,9 +141,8 @@ export class Game {
         wave: this.waveManager.wave,
         maxCombo: this.maxCombo,
         upgrades: {
-          bulletLevel: this.player.bulletLevel,
-          speedLevel: this.player.speedLevel,
-          shieldLevel: this.player.shieldLevel,
+          spreadTier: this.player.spreadTier,
+          overdriveTier: this.player.overdriveTier,
         },
       });
     }
@@ -243,7 +252,7 @@ export class Game {
         this.input.mouseY
       );
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
-        this.startGame();
+        this.startGame(false);
         return;
       }
       if (hitId === 'resume') {
@@ -265,7 +274,7 @@ export class Game {
         this.input.wasPressed('Enter') ||
         this.input.wasPressed('Space')
       ) {
-        this.startGame();
+        this.startGame(false);
       }
       return;
     }
@@ -277,7 +286,7 @@ export class Game {
         this.input.wasPressed('Enter') ||
         this.input.wasPressed('Space')
       ) {
-        this.startGame();
+        this.startGame(false);
       }
     }
   }

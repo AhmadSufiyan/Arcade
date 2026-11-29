@@ -12,6 +12,14 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    window.addEventListener('error', (e) => {
+      console.error('[AETHER_DRIFT_ERROR]', e.error || e.message, e.filename, e.lineno);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('[AETHER_DRIFT_UNHANDLED_REJECTION]', e.reason);
+    });
+  </script>
 </head>
 <body>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>

@@ -181,39 +181,41 @@ export class SoundEngine {
    */
   updateJetEngine({ thrustIntensity = 0, speedRatio = 0, isDashing = false, isActive = true } = {}) {
     if (!this.ctx || !this._jetStarted) return;
-    const t = this.ctx.currentTime;
+    try {
+      const t = this.ctx.currentTime;
 
-    if (!isActive || this.muted || this._pausedMode || this._titleMode) {
-      this._jetTurbineGain?.gain.setTargetAtTime(0.0001, t, 0.08);
-      this._jetExhaustGain?.gain.setTargetAtTime(0.0001, t, 0.08);
-      return;
-    }
+      if (!isActive || this.muted || this._pausedMode || this._titleMode) {
+        this._jetTurbineGain?.gain.setTargetAtTime(0.0001, t, 0.08);
+        this._jetExhaustGain?.gain.setTargetAtTime(0.0001, t, 0.08);
+        return;
+      }
 
-    const combinedThrust = Math.max(0, Math.min(1.4, Math.max(thrustIntensity, speedRatio * 0.9)));
+      const combinedThrust = Math.max(0, Math.min(1.4, Math.max(thrustIntensity, speedRatio * 0.9)));
 
-    // Phase Dash Afterburner Overdrive
-    if (isDashing) {
-      this._jetTurbineOsc?.frequency.setTargetAtTime(3200, t, 0.04);
-      this._jetTurbineGain?.gain.setTargetAtTime(0.12, t, 0.04);
-      this._jetExhaustFilter?.frequency.setTargetAtTime(560, t, 0.04);
-      this._jetExhaustGain?.gain.setTargetAtTime(0.24, t, 0.04);
-      return;
-    }
+      // Phase Dash Afterburner Overdrive
+      if (isDashing) {
+        this._jetTurbineOsc?.frequency.setTargetAtTime(3200, t, 0.04);
+        this._jetTurbineGain?.gain.setTargetAtTime(0.12, t, 0.04);
+        this._jetExhaustFilter?.frequency.setTargetAtTime(560, t, 0.04);
+        this._jetExhaustGain?.gain.setTargetAtTime(0.24, t, 0.04);
+        return;
+      }
 
-    // Dynamic flight variation:
-    // Turbine: 850 Hz (idle) up to 2,400 Hz (full thrust)
-    const targetTurbineFreq = 850 + combinedThrust * 1550;
-    const targetTurbineGain = 0.015 + combinedThrust * 0.065;
+      // Dynamic flight variation:
+      // Turbine: 850 Hz (idle) up to 2,400 Hz (full thrust)
+      const targetTurbineFreq = 850 + combinedThrust * 1550;
+      const targetTurbineGain = 0.015 + combinedThrust * 0.065;
 
-    // Exhaust: 105 Hz (idle) up to 390 Hz (full thrust)
-    const targetExhaustFreq = 105 + combinedThrust * 285;
-    const targetExhaustGain = 0.02 + combinedThrust * 0.11;
+      // Exhaust: 105 Hz (idle) up to 390 Hz (full thrust)
+      const targetExhaustFreq = 105 + combinedThrust * 285;
+      const targetExhaustGain = 0.02 + combinedThrust * 0.11;
 
-    this._jetTurbineOsc?.frequency.setTargetAtTime(targetTurbineFreq, t, 0.06);
-    this._jetTurbineGain?.gain.setTargetAtTime(targetTurbineGain, t, 0.06);
+      this._jetTurbineOsc?.frequency.setTargetAtTime(targetTurbineFreq, t, 0.06);
+      this._jetTurbineGain?.gain.setTargetAtTime(targetTurbineGain, t, 0.06);
 
-    this._jetExhaustFilter?.frequency.setTargetAtTime(targetExhaustFreq, t, 0.06);
-    this._jetExhaustGain?.gain.setTargetAtTime(targetExhaustGain, t, 0.06);
+      this._jetExhaustFilter?.frequency.setTargetAtTime(targetExhaustFreq, t, 0.06);
+      this._jetExhaustGain?.gain.setTargetAtTime(targetExhaustGain, t, 0.06);
+    } catch (_) {}
   }
 
   /**
@@ -225,60 +227,62 @@ export class SoundEngine {
    */
   playMachineGun(overdriveTier = 0) {
     if (!this._ready()) return;
-    const t = this.ctx.currentTime;
-    const microJitter = (Math.random() - 0.5) * 18;
+    try {
+      const t = this.ctx.currentTime;
+      const microJitter = (Math.random() - 0.5) * 18;
 
-    // 1. Mechanical Bolt Snap / Breech Click (Metallic transient at t0)
-    const boltOsc = this.ctx.createOscillator();
-    const boltGain = this.ctx.createGain();
-    boltOsc.type = 'triangle';
-    boltOsc.frequency.setValueAtTime(1400 + overdriveTier * 90 + microJitter * 2, t);
-    boltOsc.frequency.exponentialRampToValueAtTime(320, t + 0.022);
-    boltGain.gain.setValueAtTime(0.18, t);
-    boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+      // 1. Mechanical Bolt Snap / Breech Click (Metallic transient at t0)
+      const boltOsc = this.ctx.createOscillator();
+      const boltGain = this.ctx.createGain();
+      boltOsc.type = 'triangle';
+      boltOsc.frequency.setValueAtTime(1400 + overdriveTier * 90 + microJitter * 2, t);
+      boltOsc.frequency.exponentialRampToValueAtTime(320, t + 0.022);
+      boltGain.gain.setValueAtTime(0.18, t);
+      boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
 
-    boltOsc.connect(boltGain);
-    boltGain.connect(this.masterGain);
-    boltOsc.start(t);
-    boltOsc.stop(t + 0.028);
+      boltOsc.connect(boltGain);
+      boltGain.connect(this.masterGain);
+      boltOsc.start(t);
+      boltOsc.stop(t + 0.028);
 
-    // 2. Gunpowder Detonation / Sub-Bass Thump (Punchy low-mid chamber pop)
-    const thumpOsc = this.ctx.createOscillator();
-    const thumpGain = this.ctx.createGain();
-    thumpOsc.type = overdriveTier >= 2 ? 'sawtooth' : 'sine';
-    const startPitch = 210 + overdriveTier * 22 + microJitter;
-    thumpOsc.frequency.setValueAtTime(startPitch, t);
-    thumpOsc.frequency.exponentialRampToValueAtTime(55, t + 0.055);
+      // 2. Gunpowder Detonation / Sub-Bass Thump (Punchy low-mid chamber pop)
+      const thumpOsc = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thumpOsc.type = overdriveTier >= 2 ? 'sawtooth' : 'sine';
+      const startPitch = 210 + overdriveTier * 22 + microJitter;
+      thumpOsc.frequency.setValueAtTime(startPitch, t);
+      thumpOsc.frequency.exponentialRampToValueAtTime(55, t + 0.055);
 
-    thumpGain.gain.setValueAtTime(0.24, t);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
+      thumpGain.gain.setValueAtTime(0.24, t);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
 
-    thumpOsc.connect(thumpGain);
-    thumpGain.connect(this.masterGain);
-    thumpOsc.start(t);
-    thumpOsc.stop(t + 0.065);
+      thumpOsc.connect(thumpGain);
+      thumpGain.connect(this.masterGain);
+      thumpOsc.start(t);
+      thumpOsc.stop(t + 0.065);
 
-    // 3. Supersonic Ballistic Muzzle Crack (Sharp noise burst)
-    if (this.noiseBuffer) {
-      const crackSrc = this.ctx.createBufferSource();
-      crackSrc.buffer = this.noiseBuffer;
+      // 3. Supersonic Ballistic Muzzle Crack (Sharp noise burst)
+      if (this.noiseBuffer) {
+        const crackSrc = this.ctx.createBufferSource();
+        crackSrc.buffer = this.noiseBuffer;
 
-      const crackFilter = this.ctx.createBiquadFilter();
-      crackFilter.type = 'bandpass';
-      crackFilter.frequency.setValueAtTime(3600 + overdriveTier * 240, t);
-      crackFilter.Q.value = 2.4;
+        const crackFilter = this.ctx.createBiquadFilter();
+        crackFilter.type = 'bandpass';
+        crackFilter.frequency.setValueAtTime(3600 + overdriveTier * 240, t);
+        crackFilter.Q.value = 2.4;
 
-      const crackGain = this.ctx.createGain();
-      crackGain.gain.setValueAtTime(0.22, t);
-      crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+        const crackGain = this.ctx.createGain();
+        crackGain.gain.setValueAtTime(0.22, t);
+        crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
 
-      crackSrc.connect(crackFilter);
-      crackFilter.connect(crackGain);
-      crackGain.connect(this.masterGain);
+        crackSrc.connect(crackFilter);
+        crackFilter.connect(crackGain);
+        crackGain.connect(this.masterGain);
 
-      crackSrc.start(t);
-      crackSrc.stop(t + 0.052);
-    }
+        crackSrc.start(t);
+        crackSrc.stop(t + 0.052);
+      }
+    } catch (_) {}
   }
 
   /**
@@ -713,6 +717,10 @@ export class SoundEngine {
       if (!this.ctx || this.ctx.state !== 'running') return;
       const lookahead = 0.12;
 
+      if (this._nextBassTime < this.ctx.currentTime) {
+        this._nextBassTime = this.ctx.currentTime;
+      }
+
       while (this._nextBassTime < this.ctx.currentTime + lookahead) {
         if (!this.muted && !this._pausedMode) {
           const freq = pattern[this._bassStep % pattern.length];
@@ -727,27 +735,29 @@ export class SoundEngine {
   }
 
   _scheduleBassNote(time, freq) {
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
+    try {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(freq, time);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, time);
 
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(this._bossMode ? 390 : 270, time);
-    filter.frequency.exponentialRampToValueAtTime(110, time + 0.15);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(this._bossMode ? 390 : 270, time);
+      filter.frequency.exponentialRampToValueAtTime(110, time + 0.15);
 
-    const amp = this._titleMode ? 0.055 : this._bossMode ? 0.095 : 0.075;
-    gain.gain.setValueAtTime(amp, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
+      const amp = this._titleMode ? 0.055 : this._bossMode ? 0.095 : 0.075;
+      gain.gain.setValueAtTime(amp, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
 
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.masterGain);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
 
-    osc.start(time);
-    osc.stop(time + 0.18);
+      osc.start(time);
+      osc.stop(time + 0.18);
+    } catch (_) {}
   }
 
   dispose() {

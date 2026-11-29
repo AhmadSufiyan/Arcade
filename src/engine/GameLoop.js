@@ -71,18 +71,22 @@ export class GameLoop {
       this._fpsTimer = 0;
     }
 
-    const fixedDt = GameLoop.FIXED_DT;
-    while (this._accumulator >= fixedDt) {
-      if (this._hitStopFrames > 0) {
-        this._hitStopFrames -= 1;
-      } else {
-        this.onFixedUpdate(fixedDt);
+    try {
+      const fixedDt = GameLoop.FIXED_DT;
+      while (this._accumulator >= fixedDt) {
+        if (this._hitStopFrames > 0) {
+          this._hitStopFrames -= 1;
+        } else {
+          this.onFixedUpdate(fixedDt);
+        }
+        this._accumulator -= fixedDt;
       }
-      this._accumulator -= fixedDt;
-    }
 
-    const alpha = this._accumulator / fixedDt;
-    this.onRender(alpha, this.fps);
+      const alpha = this._accumulator / fixedDt;
+      this.onRender(alpha, this.fps);
+    } catch (err) {
+      console.error('Runtime error in game loop tick:', err);
+    }
 
     this._rafId = requestAnimationFrame(this._tick);
   }
