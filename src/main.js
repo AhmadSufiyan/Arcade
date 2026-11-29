@@ -47,6 +47,8 @@ const input = new InputManager(canvas, () => sound.unlock());
 input.bindTouchControls({
   stickZone: document.getElementById('touchStickZone'),
   stickKnob: document.getElementById('touchStickKnob'),
+  aimZone: document.getElementById('touchAimZone'),
+  aimKnob: document.getElementById('touchAimKnob'),
   fireBtn: document.getElementById('btnTouchFire'),
   dashBtn: document.getElementById('btnTouchDash'),
 });

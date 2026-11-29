@@ -120,9 +120,16 @@ export class Renderer {
     }
     game.particles.render(ctx);
 
-    // Mouse aim reticle during active play
-    if (game.state === 'PLAYING' && game.input.useMouseAim) {
-      this._renderReticle(ctx, game.input.mouseX, game.input.mouseY);
+    // Aim reticle during active play
+    if (game.state === 'PLAYING') {
+      if (game.input.useMouseAim) {
+        this._renderReticle(ctx, game.input.mouseX, game.input.mouseY);
+      } else if (game.player.isAiming) {
+        const reticleDist = 180;
+        const rx = game.player.x + Math.cos(game.player.angle) * reticleDist;
+        const ry = game.player.y + Math.sin(game.player.angle) * reticleDist;
+        this._renderReticle(ctx, rx, ry);
+      }
     }
 
     ctx.restore();
@@ -176,6 +183,29 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Holographic laser targeting sight when aiming independently
+    if (player.isAiming && !isDemo) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const sightLen = 220;
+      const sx = player.x + Math.cos(player.angle) * 18;
+      const sy = player.y + Math.sin(player.angle) * 18;
+      const ex = player.x + Math.cos(player.angle) * sightLen;
+      const ey = player.y + Math.sin(player.angle) * sightLen;
+      const grad = ctx.createLinearGradient(sx, sy, ex, ey);
+      grad.addColorStop(0, 'rgba(56, 242, 255, 0.45)');
+      grad.addColorStop(0.65, 'rgba(255, 61, 242, 0.28)');
+      grad.addColorStop(1, 'rgba(255, 61, 242, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Blink during post-hit i-frames
     if (
       player.invulnTimer > 0 &&
@@ -190,19 +220,59 @@ export class Renderer {
     ctx.rotate(player.angle);
     ctx.globalCompositeOperation = 'lighter';
 
-    // Thruster flame plume
-    const plumeLen = 11 + player.thrustIntensity * 16 + Math.random() * 5;
-    const plumeGrad = ctx.createLinearGradient(-10, 0, -10 - plumeLen, 0);
-    plumeGrad.addColorStop(0, '#ffffff');
-    plumeGrad.addColorStop(0.35, player.dashTimer > 0 ? '#ff3df2' : '#38f2ff');
-    plumeGrad.addColorStop(1, 'rgba(56, 242, 255, 0)');
-    ctx.fillStyle = plumeGrad;
-    ctx.beginPath();
-    ctx.moveTo(-9, -5);
-    ctx.lineTo(-10 - plumeLen, 0);
-    ctx.lineTo(-9, 5);
-    ctx.closePath();
-    ctx.fill();
+    // Dynamic Thrusters (Main plume + Lateral/Retro RCS jets when strafing or backpedaling)
+    const hasMove = Boolean(player.isMoving);
+    const relAngle = hasMove ? (player.moveAngle - player.angle) : 0;
+    const forwardFactor = hasMove ? Math.cos(relAngle) : 0;
+    const lateralFactor = hasMove ? Math.sin(relAngle) : 0;
+
+    // Main rear thruster
+    if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
+      const plumeIntensity = player.dashTimer > 0 ? 1.5 : Math.max(0.18, forwardFactor * player.thrustIntensity);
+      const plumeLen = 9 + plumeIntensity * 16 + Math.random() * 4;
+      const plumeGrad = ctx.createLinearGradient(-10, 0, -10 - plumeLen, 0);
+      plumeGrad.addColorStop(0, '#ffffff');
+      plumeGrad.addColorStop(0.35, player.dashTimer > 0 ? '#ff3df2' : '#38f2ff');
+      plumeGrad.addColorStop(1, 'rgba(56, 242, 255, 0)');
+      ctx.fillStyle = plumeGrad;
+      ctx.beginPath();
+      ctx.moveTo(-9, -5);
+      ctx.lineTo(-10 - plumeLen, 0);
+      ctx.lineTo(-9, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Flank RCS and Retro thrusters
+    if (hasMove) {
+      // Reverse retro thrusters (when reversing/backpedaling while firing forward)
+      if (forwardFactor < -0.2) {
+        const retroLen = Math.min(12, Math.abs(forwardFactor) * 11 + Math.random() * 3);
+        ctx.fillStyle = 'rgba(56, 242, 255, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(8, -6);
+        ctx.lineTo(8 + retroLen, -6);
+        ctx.lineTo(6, -4);
+        ctx.closePath();
+        ctx.moveTo(8, 6);
+        ctx.lineTo(8 + retroLen, 6);
+        ctx.lineTo(6, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Lateral RCS thrusters (when strafing sideways)
+      if (Math.abs(lateralFactor) > 0.22) {
+        const sideY = lateralFactor > 0 ? -1 : 1;
+        const sideLen = Math.min(10, Math.abs(lateralFactor) * 8 + Math.random() * 3);
+        ctx.fillStyle = 'rgba(255, 61, 242, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(-4, sideY * 8);
+        ctx.lineTo(-4, sideY * (8 + sideLen));
+        ctx.lineTo(-1, sideY * 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
 
     // Ship hull glow
     const mainColor =
@@ -1015,12 +1085,12 @@ export class Renderer {
     ctx.fillText('AETHER DRIFT', cx, cy - panelH / 2 + 54);
     ctx.shadowBlur = 0;
 
-    ctx.font = `600 ${isNarrow ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
+    ctx.font = `600 ${isNarrow ? 9.5 : 12}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#9bb8d8';
     ctx.fillText(
       isNarrow
-        ? 'TOUCH STICK / WASD: MOVE  •  FIRE / SHIFT: DASH'
-        : 'WASD / ARROWS: MOVE   •   SPACE / MOUSE: FIRE   •   SHIFT: PHASE DASH',
+        ? 'LEFT STICK / WASD: FLIGHT  •  RIGHT STICK / ARROWS: AIM & FIRE'
+        : 'WASD: MOVE SHIP  •  ARROWS / MOUSE: AIM & FIRE SEPARATELY  •  SHIFT: DASH',
       cx,
       cy - panelH / 2 + 92
     );

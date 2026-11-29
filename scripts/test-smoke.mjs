@@ -97,4 +97,42 @@ if (game.mushroomBlast !== null) {
   throw new Error('Expected mushroom blast to finish after 5 seconds');
 }
 
+// Verify separated ship movement direction and weapon fire direction
+pl.reset(640, 480);
+let firedShots = [];
+pl.update(
+  0.1,
+  {
+    moveX: 0,
+    moveY: 1, // Moving DOWN
+    hasMove: true,
+    hasAim: true,
+    aimAngle: -Math.PI / 2, // Aiming & Firing UP
+    fireHeld: true,
+    dashPressed: false,
+    useMouseAim: false,
+    mouseX: 640,
+    mouseY: 0,
+  },
+  1280,
+  720,
+  {
+    onShoot: (shots) => {
+      firedShots = shots;
+    },
+    onDash: noop,
+    onAfterimage: noop,
+  }
+);
+
+if (firedShots.length === 0) {
+  throw new Error('Expected shots to fire when aiming and fireHeld is true');
+}
+if (firedShots[0].vy >= 0) {
+  throw new Error(`Expected bullet vy to be negative (firing UP), got ${firedShots[0].vy}`);
+}
+if (pl.vy <= 0) {
+  throw new Error(`Expected ship vy to be positive (moving DOWN), got ${pl.vy}`);
+}
+
 console.log('ALL SMOKE TESTS PASSED');

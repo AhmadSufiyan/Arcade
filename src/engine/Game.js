@@ -390,12 +390,16 @@ export class Game {
 
     // Player update
     const move = this.input.getMoveVector();
+    const aim = this.input.getAimState(this.player.x, this.player.y);
     this.player.update(
       playerDt,
       {
         moveX: move.x,
         moveY: move.y,
-        fireHeld: this.input.isFireHeld(),
+        hasMove: move.hasMove,
+        hasAim: aim.hasAim,
+        aimAngle: aim.aimAngle,
+        fireHeld: aim.isFiring || this.input.isFireHeld(),
         dashPressed: this.input.wasDashPressed(),
         useMouseAim: this.input.useMouseAim,
         mouseX: this.input.mouseX,

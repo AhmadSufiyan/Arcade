@@ -42,6 +42,13 @@ export class Player {
     this.invulnTimer = 0;
     this.hitFlashTimer = 0;
     this.thrustIntensity = 0;
+
+    this.moveAngle = -Math.PI / 2;
+    this.aimAngle = -Math.PI / 2;
+    this.isAiming = false;
+    this.isMoving = false;
+    this.moveX = 0;
+    this.moveY = 0;
   }
 
   get isInvulnerable() {
@@ -80,14 +87,29 @@ export class Player {
 
     const { moveX, moveY } = input;
     const hasMove = Math.hypot(moveX, moveY) > 0.05;
+    this.moveX = moveX;
+    this.moveY = moveY;
+    this.isMoving = hasMove;
+    if (hasMove) {
+      this.moveAngle = Math.atan2(moveY, moveX);
+    }
 
-    // Facing / Aiming
-    if (input.useMouseAim) {
+    // Facing / Aiming: Separated ship direction and weapon aim
+    if (input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
+      this.isAiming = true;
+      this.aimAngle = input.aimAngle;
+      this.angle = lerpAngle(this.angle, input.aimAngle, Math.min(1, dt * 26));
+    } else if (input.useMouseAim) {
+      this.isAiming = true;
       const targetAngle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
-      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 22));
+      this.aimAngle = targetAngle;
+      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
     } else if (hasMove) {
-      const targetAngle = Math.atan2(moveY, moveX);
-      this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 16));
+      this.isAiming = false;
+      this.aimAngle = this.moveAngle;
+      this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 16));
+    } else {
+      this.isAiming = false;
     }
 
     // Trigger Phase Dash

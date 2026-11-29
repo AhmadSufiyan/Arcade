@@ -1,5 +1,6 @@
 /**
- * Manages keyboard, mouse/pointer, and optional on-screen touch controls.
+ * Manages keyboard, mouse/pointer, and dual-stick touch controls.
+ * Supports complete independent control of ship flight direction and weapon fire direction.
  * Edge-triggered queries (`wasPressed`) are consumed cleanly once per fixed tick.
  */
 export class InputManager {
@@ -27,10 +28,16 @@ export class InputManager {
     // Auto-fire state
     this.autoFire = false;
 
-    // Touch fallback state
+    // Dual-stick Touch state
     this.touchEnabled = false;
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.touchMoveActive = false;
+
+    this.touchAimX = 0;
+    this.touchAimY = 0;
+    this.touchAimActive = false;
+
     this.touchFire = false;
 
     this._lastMouseX = null;
@@ -60,16 +67,6 @@ export class InputManager {
         this.keysJustPressed.add(e.code);
       }
       this.keysDown.add(e.code);
-
-      // Returning to Arrow keys shifts back to directional movement aim if desired
-      if (
-        e.code === 'ArrowUp' ||
-        e.code === 'ArrowDown' ||
-        e.code === 'ArrowLeft' ||
-        e.code === 'ArrowRight'
-      ) {
-        this.useMouseAim = false;
-      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -82,6 +79,10 @@ export class InputManager {
       this.touchFire = false;
       this.touchMoveX = 0;
       this.touchMoveY = 0;
+      this.touchMoveActive = false;
+      this.touchAimX = 0;
+      this.touchAimY = 0;
+      this.touchAimActive = false;
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
@@ -128,98 +129,262 @@ export class InputManager {
   }
 
   /**
-   * Bind DOM touch/mouse fallback controls.
+   * Bind DOM touch controls with support for independent Move Stick and Aim & Fire Stick.
+   * @param {{
+   *   stickZone?: HTMLElement,
+   *   stickKnob?: HTMLElement,
+   *   moveZone?: HTMLElement,
+   *   moveKnob?: HTMLElement,
+   *   aimZone?: HTMLElement,
+   *   aimKnob?: HTMLElement,
+   *   fireBtn?: HTMLElement,
+   *   dashBtn?: HTMLElement,
+   * }} options
    */
-  bindTouchControls({ stickZone, stickKnob, fireBtn, dashBtn }) {
-    let activePointerId = null;
+  bindTouchControls(options) {
+    const moveZone = options.moveZone || options.stickZone;
+    const moveKnob = options.moveKnob || options.stickKnob;
+    const aimZone = options.aimZone;
+    const aimKnob = options.aimKnob;
+    const fireBtn = options.fireBtn;
+    const dashBtn = options.dashBtn;
+
     const maxRadius = 38;
 
-    const resetStick = () => {
-      activePointerId = null;
-      this.touchMoveX = 0;
-      this.touchMoveY = 0;
-      stickKnob.style.transform = 'translate(-50%, -50%)';
-    };
+    // 1. Move Joystick (Left Stick: Controls ship motion direction)
+    if (moveZone && moveKnob) {
+      let movePointerId = null;
 
-    const updateStick = (clientX, clientY) => {
-      const rect = stickZone.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxRadius) {
-        dx = (dx / dist) * maxRadius;
-        dy = (dy / dist) * maxRadius;
-      }
-      this.touchMoveX = dx / maxRadius;
-      this.touchMoveY = dy / maxRadius;
-      this.useMouseAim = false;
-      stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    };
+      const resetMoveStick = () => {
+        movePointerId = null;
+        this.touchMoveX = 0;
+        this.touchMoveY = 0;
+        this.touchMoveActive = false;
+        moveKnob.style.transform = 'translate(-50%, -50%)';
+      };
 
-    stickZone.addEventListener('pointerdown', (e) => {
-      this._notifyGesture();
-      e.preventDefault();
-      activePointerId = e.pointerId;
-      stickZone.setPointerCapture(e.pointerId);
-      updateStick(e.clientX, e.clientY);
-    });
+      const updateMoveStick = (clientX, clientY) => {
+        const rect = moveZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxRadius) {
+          dx = (dx / dist) * maxRadius;
+          dy = (dy / dist) * maxRadius;
+        }
+        this.touchMoveX = dx / maxRadius;
+        this.touchMoveY = dy / maxRadius;
+        this.touchMoveActive = dist > 6;
+        moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      };
 
-    stickZone.addEventListener('pointermove', (e) => {
-      if (e.pointerId === activePointerId) {
-        updateStick(e.clientX, e.clientY);
-      }
-    });
+      moveZone.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        e.preventDefault();
+        movePointerId = e.pointerId;
+        try {
+          moveZone.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        updateMoveStick(e.clientX, e.clientY);
+      });
 
-    stickZone.addEventListener('pointerup', (e) => {
-      if (e.pointerId === activePointerId) resetStick();
-    });
-    stickZone.addEventListener('pointercancel', resetStick);
+      moveZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId === movePointerId) {
+          updateMoveStick(e.clientX, e.clientY);
+        }
+      });
 
-    fireBtn.addEventListener('pointerdown', (e) => {
-      this._notifyGesture();
-      e.preventDefault();
-      this.touchFire = true;
-      fireBtn.classList.add('active');
-    });
-    const endFire = () => {
-      this.touchFire = false;
-      fireBtn.classList.remove('active');
-    };
-    fireBtn.addEventListener('pointerup', endFire);
-    fireBtn.addEventListener('pointercancel', endFire);
-    fireBtn.addEventListener('pointerleave', endFire);
+      moveZone.addEventListener('pointerup', (e) => {
+        if (e.pointerId === movePointerId) resetMoveStick();
+      });
+      moveZone.addEventListener('pointercancel', resetMoveStick);
+    }
 
-    dashBtn.addEventListener('pointerdown', (e) => {
-      this._notifyGesture();
-      e.preventDefault();
-      this.dashJustTriggered = true;
-      dashBtn.classList.add('active');
-    });
-    const endDash = () => dashBtn.classList.remove('active');
-    dashBtn.addEventListener('pointerup', endDash);
-    dashBtn.addEventListener('pointercancel', endDash);
+    // 2. Aim & Fire Joystick (Right Stick: Controls firing direction independently)
+    if (aimZone && aimKnob) {
+      let aimPointerId = null;
+
+      const resetAimStick = () => {
+        aimPointerId = null;
+        this.touchAimX = 0;
+        this.touchAimY = 0;
+        this.touchAimActive = false;
+        aimKnob.style.transform = 'translate(-50%, -50%)';
+      };
+
+      const updateAimStick = (clientX, clientY) => {
+        const rect = aimZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxRadius) {
+          dx = (dx / dist) * maxRadius;
+          dy = (dy / dist) * maxRadius;
+        }
+        this.touchAimX = dx / maxRadius;
+        this.touchAimY = dy / maxRadius;
+        this.touchAimActive = dist > 8;
+        aimKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      };
+
+      aimZone.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        e.preventDefault();
+        aimPointerId = e.pointerId;
+        try {
+          aimZone.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        updateAimStick(e.clientX, e.clientY);
+      });
+
+      aimZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId === aimPointerId) {
+          updateAimStick(e.clientX, e.clientY);
+        }
+      });
+
+      aimZone.addEventListener('pointerup', (e) => {
+        if (e.pointerId === aimPointerId) resetAimStick();
+      });
+      aimZone.addEventListener('pointercancel', resetAimStick);
+    }
+
+    // 3. Quick Fire Button (Tap to fire in current facing / last aim)
+    if (fireBtn) {
+      fireBtn.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        e.preventDefault();
+        this.touchFire = true;
+        fireBtn.classList.add('active');
+      });
+      const endFire = () => {
+        this.touchFire = false;
+        fireBtn.classList.remove('active');
+      };
+      fireBtn.addEventListener('pointerup', endFire);
+      fireBtn.addEventListener('pointercancel', endFire);
+      fireBtn.addEventListener('pointerleave', endFire);
+    }
+
+    // 4. Phase Dash Button
+    if (dashBtn) {
+      dashBtn.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        e.preventDefault();
+        this.dashJustTriggered = true;
+        dashBtn.classList.add('active');
+      });
+      const endDash = () => dashBtn.classList.remove('active');
+      dashBtn.addEventListener('pointerup', endDash);
+      dashBtn.addEventListener('pointercancel', endDash);
+    }
+  }
+
+  _hasAimKeysDown() {
+    return (
+      this.keysDown.has('ArrowUp') ||
+      this.keysDown.has('ArrowDown') ||
+      this.keysDown.has('ArrowLeft') ||
+      this.keysDown.has('ArrowRight')
+    );
   }
 
   /**
-   * Normalized 8-directional movement vector.
+   * Normalized 8-directional movement vector (Flight heading).
+   * WASD and Left Joystick control ship movement.
    */
   getMoveVector() {
     let x = this.touchMoveX;
     let y = this.touchMoveY;
 
-    if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) x -= 1;
-    if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) x += 1;
-    if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) y -= 1;
-    if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) y += 1;
+    const hasWASD =
+      this.keysDown.has('KeyA') ||
+      this.keysDown.has('KeyD') ||
+      this.keysDown.has('KeyW') ||
+      this.keysDown.has('KeyS');
+
+    if (this.keysDown.has('KeyA')) x -= 1;
+    if (this.keysDown.has('KeyD')) x += 1;
+    if (this.keysDown.has('KeyW')) y -= 1;
+    if (this.keysDown.has('KeyS')) y += 1;
+
+    // Fallback: If player is NOT using WASD and right stick is not actively aiming,
+    // allow Arrow keys to move the ship (backward-compatible desktop control)
+    if (!hasWASD && !this.touchAimActive && !this.useMouseAim) {
+      if (this.keysDown.has('ArrowLeft')) x -= 1;
+      if (this.keysDown.has('ArrowRight')) x += 1;
+      if (this.keysDown.has('ArrowUp')) y -= 1;
+      if (this.keysDown.has('ArrowDown')) y += 1;
+    }
 
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
       y /= len;
     }
-    return { x, y };
+    return { x, y, hasMove: len > 0.05 };
+  }
+
+  /**
+   * Weapon Aim & Fire state, computed separately from movement.
+   * @param {number} playerX
+   * @param {number} playerY
+   * @returns {{ hasAim: boolean, aimAngle: number|null, isFiring: boolean }}
+   */
+  getAimState(playerX, playerY) {
+    // 1. Right Joystick has highest priority on mobile
+    if (this.touchAimActive) {
+      const angle = Math.atan2(this.touchAimY, this.touchAimX);
+      return {
+        hasAim: true,
+        aimAngle: angle,
+        isFiring: true,
+      };
+    }
+
+    // 2. Keyboard Arrow Keys (Twin-stick keyboard control)
+    let ax = 0;
+    let ay = 0;
+    if (this.keysDown.has('ArrowLeft')) ax -= 1;
+    if (this.keysDown.has('ArrowRight')) ax += 1;
+    if (this.keysDown.has('ArrowUp')) ay -= 1;
+    if (this.keysDown.has('ArrowDown')) ay += 1;
+
+    const hasWASD =
+      this.keysDown.has('KeyA') ||
+      this.keysDown.has('KeyD') ||
+      this.keysDown.has('KeyW') ||
+      this.keysDown.has('KeyS');
+
+    if (Math.hypot(ax, ay) > 0 && (hasWASD || this.touchMoveActive || this.keysDown.has('Space'))) {
+      const angle = Math.atan2(ay, ax);
+      return {
+        hasAim: true,
+        aimAngle: angle,
+        isFiring: true,
+      };
+    }
+
+    // 3. Mouse Aim in 360 degrees
+    if (this.useMouseAim) {
+      const angle = Math.atan2(this.mouseY - playerY, this.mouseX - playerX);
+      return {
+        hasAim: true,
+        aimAngle: angle,
+        isFiring: this.isFireHeld(),
+      };
+    }
+
+    // 4. Default: No independent aim vector active
+    return {
+      hasAim: false,
+      aimAngle: null,
+      isFiring: this.isFireHeld(),
+    };
   }
 
   isFireHeld() {
@@ -227,7 +392,13 @@ export class InputManager {
       this.autoFire ||
       this.keysDown.has('Space') ||
       this.mouseDown ||
-      this.touchFire
+      this.touchFire ||
+      this.touchAimActive ||
+      (this._hasAimKeysDown() &&
+        (this.keysDown.has('KeyW') ||
+          this.keysDown.has('KeyA') ||
+          this.keysDown.has('KeyS') ||
+          this.keysDown.has('KeyD')))
     );
   }
 

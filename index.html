@@ -48,16 +48,34 @@
     </div>
   </div>
 
-  <!-- Optional Touch / Mouse Fallback Controls -->
+  <!-- Dual-Stick Arcade Console for Touch / Mobile -->
   <div id="touchControls" class="touch-controls hidden" aria-hidden="true">
-    <div id="touchStickZone" class="touch-stick-zone">
+    <!-- Left Joystick: Ship Movement & Direction -->
+    <div id="touchStickZone" class="touch-stick-zone move-stick-zone" aria-label="Ship Movement Joystick">
       <div class="touch-stick-base">
-        <div id="touchStickKnob" class="touch-stick-knob"></div>
+        <div class="stick-crosshair move-cross"></div>
+        <div id="touchStickKnob" class="touch-stick-knob move-knob"></div>
       </div>
+      <span class="stick-label">MOVE</span>
     </div>
+
+    <!-- Right Joystick: Weapon Aim & Fire Direction -->
+    <div id="touchAimZone" class="touch-stick-zone aim-stick-zone" aria-label="Aim and Fire Joystick">
+      <div class="touch-stick-base aim-base">
+        <div class="stick-crosshair aim-cross"></div>
+        <div id="touchAimKnob" class="touch-stick-knob aim-knob"></div>
+      </div>
+      <span class="stick-label aim-label">AIM &bull; FIRE</span>
+    </div>
+
+    <!-- Action Buttons: Phase Dash & Quick Fire -->
     <div class="touch-actions">
-      <button id="btnTouchDash" class="touch-action-btn dash-btn" type="button">DASH</button>
-      <button id="btnTouchFire" class="touch-action-btn fire-btn" type="button">FIRE</button>
+      <button id="btnTouchDash" class="touch-action-btn dash-btn" type="button" aria-label="Phase Dash">
+        <span>DASH</span>
+      </button>
+      <button id="btnTouchFire" class="touch-action-btn fire-btn" type="button" aria-label="Tap Fire">
+        <span>FIRE</span>
+      </button>
     </div>
   </div>
 

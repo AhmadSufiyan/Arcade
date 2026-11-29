@@ -149,14 +149,25 @@ body {
 
 .touch-stick-zone {
   position: absolute;
-  left: 22px;
   bottom: 24px;
   width: 136px;
   height: 136px;
   pointer-events: auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.move-stick-zone {
+  left: 20px;
+}
+
+.aim-stick-zone {
+  right: 20px;
 }
 
 .touch-stick-base {
@@ -164,66 +175,200 @@ body {
   height: 112px;
   border-radius: 50%;
   border: 2px solid rgba(56, 242, 255, 0.42);
-  background: rgba(8, 16, 36, 0.45);
-  box-shadow: inset 0 0 18px rgba(56, 242, 255, 0.15);
+  background: radial-gradient(circle, rgba(8, 16, 36, 0.6) 0%, rgba(4, 8, 18, 0.85) 100%);
+  box-shadow: inset 0 0 18px rgba(56, 242, 255, 0.15), 0 0 12px rgba(56, 242, 255, 0.2);
   position: relative;
+  touch-action: none;
+}
+
+.aim-base {
+  border-color: rgba(255, 61, 242, 0.45);
+  box-shadow: inset 0 0 18px rgba(255, 61, 242, 0.18), 0 0 14px rgba(255, 61, 242, 0.25);
+}
+
+.stick-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.move-cross::before,
+.move-cross::after {
+  content: '';
+  position: absolute;
+  background: rgba(56, 242, 255, 0.18);
+}
+.move-cross::before {
+  left: 50%;
+  top: 15%;
+  bottom: 15%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+.move-cross::after {
+  top: 50%;
+  left: 15%;
+  right: 15%;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.aim-cross::before,
+.aim-cross::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 61, 242, 0.22);
+}
+.aim-cross::before {
+  left: 50%;
+  top: 12%;
+  bottom: 12%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+.aim-cross::after {
+  top: 50%;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  transform: translateY(-50%);
 }
 
 .touch-stick-knob {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(56, 242, 255, 0.38);
-  border: 2px solid var(--neon-cyan);
-  box-shadow: 0 0 14px rgba(56, 242, 255, 0.65);
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
+  transition: box-shadow 0.12s ease;
+}
+
+.move-knob {
+  background: radial-gradient(circle, rgba(56, 242, 255, 0.6) 0%, rgba(14, 52, 90, 0.8) 100%);
+  border: 2px solid var(--neon-cyan);
+  box-shadow: 0 0 14px rgba(56, 242, 255, 0.7);
+}
+
+.aim-knob {
+  background: radial-gradient(circle, rgba(255, 61, 242, 0.65) 0%, rgba(90, 14, 75, 0.8) 100%);
+  border: 2px solid var(--neon-magenta);
+  box-shadow: 0 0 16px rgba(255, 61, 242, 0.75);
+}
+
+.stick-label {
+  margin-top: 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 8px rgba(56, 242, 255, 0.6);
+  pointer-events: none;
+}
+
+.aim-label {
+  color: var(--neon-magenta);
+  text-shadow: 0 0 8px rgba(255, 61, 242, 0.6);
 }
 
 .touch-actions {
   position: absolute;
-  right: 24px;
-  bottom: 30px;
+  right: 22px;
+  bottom: 172px;
   display: flex;
-  gap: 14px;
+  flex-direction: row;
+  gap: 12px;
   pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .touch-action-btn {
-  width: 72px;
-  height: 72px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--text-primary);
-  background: rgba(8, 16, 36, 0.62);
+  background: rgba(8, 16, 36, 0.72);
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.touch-action-btn:active {
+  transform: scale(0.94);
 }
 
 .fire-btn {
   border: 2px solid var(--neon-cyan);
-  box-shadow: 0 0 16px rgba(56, 242, 255, 0.35);
+  box-shadow: 0 0 14px rgba(56, 242, 255, 0.35);
 }
 
 .fire-btn.active {
-  background: rgba(56, 242, 255, 0.35);
+  background: rgba(56, 242, 255, 0.4);
+  box-shadow: 0 0 20px rgba(56, 242, 255, 0.8);
 }
 
 .dash-btn {
   border: 2px solid var(--neon-magenta);
-  box-shadow: 0 0 16px rgba(255, 61, 242, 0.35);
+  box-shadow: 0 0 14px rgba(255, 61, 242, 0.35);
 }
 
 .dash-btn.active {
-  background: rgba(255, 61, 242, 0.35);
+  background: rgba(255, 61, 242, 0.4);
+  box-shadow: 0 0 20px rgba(255, 61, 242, 0.8);
 }
 
 @media (max-width: 640px) {
+  .touch-stick-zone {
+    width: 120px;
+    height: 120px;
+    bottom: 16px;
+  }
+  .move-stick-zone {
+    left: 12px;
+  }
+  .aim-stick-zone {
+    right: 12px;
+  }
+  .touch-stick-base {
+    width: 98px;
+    height: 98px;
+  }
+  .touch-stick-knob {
+    width: 38px;
+    height: 38px;
+  }
+  .stick-label {
+    font-size: 10px;
+    margin-top: 4px;
+  }
+  .touch-actions {
+    right: 16px;
+    bottom: 148px;
+    gap: 10px;
+  }
+  .touch-action-btn {
+    width: 50px;
+    height: 50px;
+    font-size: 10px;
+  }
   .hud-controls {
     top: 8px;
     right: 8px;
