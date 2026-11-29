@@ -45,6 +45,8 @@ export class Game {
     this.doubleBonusTimer = 5.0;
     this.nukeFlashTimer = 0;
     this.mushroomBlast = null;
+    this.nuclearMissile = null;
+    this.nuclearMissile = null;
     this._laserSparkTimer = 0;
 
     this.highScores = Storage.getHighScores();
@@ -103,6 +105,7 @@ export class Game {
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
     this.mushroomBlast = null;
+    this.nuclearMissile = null;
     this._laserSparkTimer = 0;
     this.enteringInitials = false;
     this.playerInitials = '';
@@ -113,6 +116,7 @@ export class Game {
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
+    this.nuclearMissile = null;
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
     if (isValid && saved.upgrades) {
@@ -195,6 +199,7 @@ export class Game {
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
+    this.nuclearMissile = null;
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.65);
     this._demoSpawnTimer = 0.25;
   }
@@ -415,9 +420,11 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
-    // Cinematic slow-motion time dilation during atomic mushroom blast
+    // Cinematic slow-motion time dilation during nuclear missile launch & atomic mushroom blast
     let timeScale = 1.0;
-    if (this.mushroomBlast) {
+    if (this.nuclearMissile) {
+      timeScale = 0.28; // Dramatic cinematic slow motion during missile ascent
+    } else if (this.mushroomBlast) {
       const age = this.mushroomBlast.age;
       if (age < 3.0) {
         timeScale = 0.18;
@@ -561,6 +568,24 @@ export class Game {
       }
     );
 
+    // Update Nuclear Missile flight in slow motion
+    if (this.nuclearMissile) {
+      const m = this.nuclearMissile;
+      m.age += dt;
+      m.vy -= 90 * dt;
+      m.y += m.vy * dt;
+
+      // Trailing orange-yellow rocket engine plume
+      this.particles.spawnRocketPlume(m.x, m.y + 18);
+
+      if (m.y <= m.targetY || m.age >= m.duration) {
+        const bx = m.x;
+        const by = m.y;
+        this.nuclearMissile = null;
+        this._triggerAtomicBomb(bx, by);
+      }
+    }
+
     if (this.nukeFlashTimer > 0) {
       this.nukeFlashTimer = Math.max(0, this.nukeFlashTimer - dt);
     }
@@ -611,6 +636,7 @@ export class Game {
 
       if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
         this.mushroomBlast = null;
+    this.nuclearMissile = null;
       }
     }
 
@@ -938,22 +964,41 @@ export class Game {
   }
 
   detonateAtomicBomb() {
-    if (this.state !== 'PLAYING' || this.player.nukeCount <= 0 || this.mushroomBlast) {
+    if (this.state !== 'PLAYING' || this.player.nukeCount <= 0 || this.nuclearMissile || this.mushroomBlast) {
       return false;
     }
     this.player.nukeCount -= 1;
-    this._triggerAtomicBomb();
+
+    // Launch distinct nuclear missile from spaceship in slow motion
+    const startX = this.player.x;
+    const startY = this.player.y - 18;
+    const targetY = Math.min(this.renderer.height * 0.42, 260);
+
+    this.nuclearMissile = {
+      x: startX,
+      y: startY,
+      targetY,
+      vx: 0,
+      vy: -110, // slow-motion upward velocity
+      age: 0,
+      duration: 1.5,
+    };
+
+    this.sound.playNukeLaunch();
+    this.particles.spawnPopup(startX, startY - 26, '☢ NUCLEAR LAUNCH ☢', '#ffd700', 1.3);
+    this.renderer.addShake(0, 1, 6);
+
     if (this.onHudSync) this.onHudSync();
     return true;
   }
 
-  _triggerAtomicBomb() {
+  _triggerAtomicBomb(customX = null, customY = null) {
     const w = this.renderer.width;
     const h = this.renderer.height;
     const maxR = Math.hypot(w, h);
 
-    const blastX = w * 0.5;
-    const blastY = h * 0.96;
+    const blastX = customX !== null ? customX : w * 0.5;
+    const blastY = customY !== null ? customY : h * 0.96;
 
     this.nukeFlashTimer = 0.65;
     this.mushroomBlast = {
@@ -962,7 +1007,7 @@ export class Game {
       age: 0,
       simAge: 0,
       duration: 5.0,
-      maxHeight: h * 0.74,
+      maxHeight: Math.min(h * 0.76, blastY + 60),
       maxCapRadius: Math.max(w * 0.58, h * 0.46),
       waveRadius: 28,
       maxWaveRadius: maxR * 1.15,
@@ -971,8 +1016,7 @@ export class Game {
       shockHit: false,
       machHit: false,
     };
-    this.particles.spawnPopup(w / 2, h * 0.35, 'ATOMIC DETONATION', '#fff2cc', 1.6);
-    // Initial silent actinic flash - the physical blast audio detonates exactly after 3 seconds!
+    this.particles.spawnPopup(blastX, blastY - 40, 'ATOMIC DETONATION', '#fff2cc', 1.6);
   }
 
   _updateMushroomBlastWave() {

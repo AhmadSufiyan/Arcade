@@ -114,6 +114,10 @@ export class WaveManager {
    */
   getWaveSubtitle() {
     if (this.isBossWave) {
+      if (this.wave % 10 === 0) {
+        const mult = Math.pow(5, Math.floor(this.wave / 10));
+        return `WARNING: TITAN CLASS BOSS ENCOUNTER (${mult}X POWER)`;
+      }
       const tier = Math.max(1, Math.floor(this.wave / 5));
       const names = ['AEGIS DREADNOUGHT', 'VOID CARRIER', 'CHRONO BEHEMOTH'];
       const name = names[Math.min(names.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;

@@ -7,23 +7,35 @@ export class Boss {
     const tier = Math.max(1, Math.floor(wave / 5));
     this.wave = wave;
     this.tier = tier;
+
+    // Every 10 waves (Wave 10, 20, 30...), the Boss is 5 TIMES more powerful than before!
+    const decaTier = Math.floor(wave / 10);
+    const decaPowerMultiplier = Math.pow(5, decaTier);
+    this.decaTier = decaTier;
+    this.decaPowerMultiplier = decaPowerMultiplier;
+
     this.x = width / 2;
     this.y = -90;
     this.targetX = width / 2;
     this.targetY = 145;
     this.vx = 0;
     this.vy = 0;
-    this.radius = 48;
+    this.radius = Math.min(72, 48 + decaTier * 8);
 
     const bossNames = ['AEGIS DREADNOUGHT', 'VOID CARRIER', 'CHRONO BEHEMOTH'];
-    this.name = bossNames[Math.min(bossNames.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;
+    let baseName = bossNames[Math.min(bossNames.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;
+    if (decaTier > 0) {
+      baseName += ` [TITAN ${decaPowerMultiplier}X POWER]`;
+    }
+    this.name = baseName;
 
-    const bossColors = ['#ff385c', '#ffaa22', '#ff22ff'];
+    const bossColors = ['#ff385c', '#ffaa22', '#ff22ff', '#00ffe5'];
     this.accentColor = bossColors[(tier - 1) % bossColors.length];
 
-    this.maxHp = 650 + (tier - 1) * 380;
+    // Base HP scales with tier, plus massive 5x power multiplier every 10 waves!
+    this.maxHp = Math.round((650 + (tier - 1) * 380) * decaPowerMultiplier);
     this.hp = this.maxHp;
-    this.score = 2500 * tier;
+    this.score = Math.round(2500 * tier * decaPowerMultiplier);
     this.hitFlash = 0;
     this.age = 0;
 
@@ -35,10 +47,10 @@ export class Boss {
     this.burstTimer = 1.6;
     this.hoverPhase = 0;
 
-    // Destructible orbiting shield nodes (scales with boss tier: 4, 5, 6)
-    const nodeCount = Math.min(6, 3 + tier);
-    const nodeHp = 100 + (tier - 1) * 50;
-    this.shieldOrbitRadius = 86;
+    // Destructible orbiting shield nodes (scales with tier and deca multiplier)
+    const nodeCount = Math.min(8, 3 + tier + decaTier);
+    const nodeHp = Math.round((100 + (tier - 1) * 50) * decaPowerMultiplier);
+    this.shieldOrbitRadius = Math.min(120, 86 + decaTier * 10);
     this.shieldOrbitAngle = 0;
     this.shieldNodes = [];
     for (let i = 0; i < nodeCount; i++) {
@@ -46,7 +58,7 @@ export class Boss {
         index: i,
         hp: nodeHp,
         maxHp: nodeHp,
-        radius: 14,
+        radius: Math.min(18, 14 + decaTier * 2),
         hitFlash: 0,
         alive: true,
         x: this.x,
@@ -149,16 +161,19 @@ export class Boss {
 
     if (this.entering) return;
 
-    // Attack patterns
-    const bulletSpeed = Math.min(340, 215 + this.tier * 22);
+    // Attack patterns with decaPowerMultiplier scaling
+    const speedBoost = Math.min(1.4, 1 + (this.decaPowerMultiplier - 1) * 0.08);
+    const bulletSpeed = Math.min(380, (215 + this.tier * 22) * speedBoost);
+    const spiralDmg = Math.round(16 * Math.min(3.5, 1 + (this.decaPowerMultiplier - 1) * 0.35));
+    const plasmaDmg = Math.round(20 * Math.min(3.5, 1 + (this.decaPowerMultiplier - 1) * 0.35));
 
     if (this.phase === 1) {
-      // Rotating 6-way spiral stream + periodic aimed 3-way fan
+      // Rotating spiral stream + periodic aimed fan
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
-        this.spiralTimer = Math.max(0.14, 0.23 - this.tier * 0.015);
+        this.spiralTimer = Math.max(0.09, (0.23 - this.tier * 0.015) / Math.min(1.8, 1 + (this.decaPowerMultiplier - 1) * 0.18));
         this.spiralAngle += 0.34;
-        const arms = 4;
+        const arms = Math.min(6, 4 + this.decaTier);
         for (let i = 0; i < arms; i++) {
           const a = this.spiralAngle + (i * Math.PI * 2) / arms;
           onFire({
@@ -167,10 +182,10 @@ export class Boss {
             vx: Math.cos(a) * bulletSpeed,
             vy: Math.sin(a) * bulletSpeed,
             isPlayer: false,
-            damage: 16,
-            color: '#ff3df2',
+            damage: spiralDmg,
+            color: this.decaTier > 0 ? '#ff1493' : '#ff3df2',
             kind: 'spiral',
-            radius: 5.5,
+            radius: Math.min(8, 5.5 + this.decaTier * 0.6),
             maxLife: 4.5,
           });
         }
@@ -178,9 +193,10 @@ export class Boss {
 
       this.burstTimer -= dt;
       if (this.burstTimer <= 0) {
-        this.burstTimer = 1.9;
+        this.burstTimer = Math.max(1.1, 1.9 / Math.min(1.6, 1 + (this.decaPowerMultiplier - 1) * 0.15));
         const aimAngle = Math.atan2(playerY - this.y, playerX - this.x);
-        for (let k = -1; k <= 1; k++) {
+        const fanSpread = this.decaTier > 0 ? 2 : 1;
+        for (let k = -fanSpread; k <= fanSpread; k++) {
           const a = aimAngle + k * 0.18;
           onFire({
             x: this.x + Math.cos(a) * (this.radius + 8),
@@ -188,10 +204,10 @@ export class Boss {
             vx: Math.cos(a) * (bulletSpeed * 1.25),
             vy: Math.sin(a) * (bulletSpeed * 1.25),
             isPlayer: false,
-            damage: 20,
+            damage: plasmaDmg,
             color: '#ffb838',
             kind: 'plasma',
-            radius: 6.5,
+            radius: Math.min(9, 6.5 + this.decaTier * 0.6),
             maxLife: 4.0,
           });
         }
@@ -200,9 +216,9 @@ export class Boss {
       // Phase 2: Dual counter-rotating bullet-hell spirals + radial ring shock bursts
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
-        this.spiralTimer = Math.max(0.1, 0.15 - this.tier * 0.01);
+        this.spiralTimer = Math.max(0.08, (0.15 - this.tier * 0.01) / Math.min(1.8, 1 + (this.decaPowerMultiplier - 1) * 0.18));
         this.spiralAngle += 0.28;
-        const arms = 5;
+        const arms = Math.min(8, 5 + this.decaTier);
         for (let i = 0; i < arms; i++) {
           const a1 = this.spiralAngle + (i * Math.PI * 2) / arms;
           const a2 = -this.spiralAngle + (i * Math.PI * 2) / arms;
@@ -212,10 +228,10 @@ export class Boss {
             vx: Math.cos(a1) * bulletSpeed,
             vy: Math.sin(a1) * bulletSpeed,
             isPlayer: false,
-            damage: 16,
+            damage: spiralDmg,
             color: '#ff385c',
             kind: 'spiral',
-            radius: 5.5,
+            radius: Math.min(8, 5.5 + this.decaTier * 0.6),
             maxLife: 4.5,
           });
           if (i % 2 === 0) {
@@ -225,7 +241,7 @@ export class Boss {
               vx: Math.cos(a2) * (bulletSpeed * 0.88),
               vy: Math.sin(a2) * (bulletSpeed * 0.88),
               isPlayer: false,
-              damage: 15,
+              damage: spiralDmg,
               color: '#ff3df2',
               kind: 'spiral',
               radius: 5,

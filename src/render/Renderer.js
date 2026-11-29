@@ -108,6 +108,9 @@ export class Renderer {
     }
 
     // 3. World Entities
+    if (game.nuclearMissile) {
+      this._renderNuclearMissile(ctx, game.nuclearMissile);
+    }
     if (game.mushroomBlast) {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
@@ -520,7 +523,153 @@ export class Renderer {
     ctx.closePath();
     ctx.stroke();
 
+    // 5X / 25X Deca-Tier Hyper Boss Pulsing Titan Ring
+    if (boss.decaTier > 0) {
+      const pulse = Math.sin(boss.age * 8) * 4;
+      ctx.strokeStyle = boss.phase === 2 ? '#ff0055' : '#00ffe5';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, boss.radius + 16 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     ctx.restore();
+    ctx.restore();
+  }
+
+  /**
+   * Render nuclear missile launched from spaceship in slow motion.
+   * Features:
+   * - Black aerodynamic nose cone warhead at top
+   * - Yellow cylindrical fuselage with radioactive symbol in middle
+   * - Olive green rear stage with delta guidance fins and engine nozzle at bottom
+   * - Orange-yellow rocket exhaust flame & trailing plume
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} m
+   */
+  _renderNuclearMissile(ctx, m) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    const wobble = Math.sin(m.age * 16) * 0.03;
+    ctx.rotate(wobble);
+
+    const w = 15;
+    const halfW = w / 2;
+    const nozzleY = 17;
+
+    // 1. Orange-Yellow Rocket Flame & Exhaust Plume
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const flameLen = 26 + Math.sin(m.age * 45) * 6 + Math.random() * 4;
+    const flameGrad = ctx.createLinearGradient(0, nozzleY, 0, nozzleY + flameLen);
+    flameGrad.addColorStop(0, '#ffffff');
+    flameGrad.addColorStop(0.24, '#ffe600'); // Radiant Yellow
+    flameGrad.addColorStop(0.68, '#ff6a00'); // Incandescent Orange
+    flameGrad.addColorStop(1, 'rgba(255, 60, 0, 0)');
+
+    ctx.fillStyle = flameGrad;
+    ctx.beginPath();
+    ctx.moveTo(-halfW * 0.75, nozzleY);
+    ctx.quadraticCurveTo(-halfW * 1.15, nozzleY + flameLen * 0.45, 0, nozzleY + flameLen);
+    ctx.quadraticCurveTo(halfW * 1.15, nozzleY + flameLen * 0.45, halfW * 0.75, nozzleY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner White-Yellow Rocket Core
+    ctx.fillStyle = '#fffbc7';
+    ctx.beginPath();
+    ctx.moveTo(-halfW * 0.45, nozzleY);
+    ctx.lineTo(0, nozzleY + flameLen * 0.52);
+    ctx.lineTo(halfW * 0.45, nozzleY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Bottom Stage: Olive Green Fuselage & Guidance Delta Fins
+    ctx.fillStyle = '#4d612b'; // Olive green fin shadow
+    ctx.strokeStyle = '#35451c';
+    ctx.lineWidth = 1;
+    // Left Fin
+    ctx.beginPath();
+    ctx.moveTo(-halfW, 2);
+    ctx.lineTo(-halfW - 9, 18);
+    ctx.lineTo(-halfW, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Right Fin
+    ctx.beginPath();
+    ctx.moveTo(halfW, 2);
+    ctx.lineTo(halfW + 9, 18);
+    ctx.lineTo(halfW, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bottom Olive Green Fuselage Block
+    const bottomH = 14;
+    ctx.fillStyle = '#556b2f'; // Olive green
+    ctx.fillRect(-halfW, 3, w, bottomH);
+
+    // Rocket Nozzle Bell
+    ctx.fillStyle = '#1c1f18';
+    ctx.fillRect(-halfW * 0.75, 17, w * 0.75, 3);
+
+    // 3. Middle Section: Hazard Yellow with Radioactive Trefoil
+    const midH = 18;
+    const midY = -15;
+    ctx.fillStyle = '#ffd700'; // Vibrant hazard yellow
+    ctx.fillRect(-halfW, midY, w, midH);
+
+    // Separation panel lines
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-halfW, midY);
+    ctx.lineTo(halfW, midY);
+    ctx.moveTo(-halfW, 3);
+    ctx.lineTo(halfW, 3);
+    ctx.stroke();
+
+    // Radioactive Hazard Symbol (Trefoil) on Yellow Fuselage
+    const symY = midY + midH / 2;
+    ctx.fillStyle = '#111111';
+
+    // Center circular dot
+    ctx.beginPath();
+    ctx.arc(0, symY, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3 Fan blades of the radioactive hazard trefoil
+    const bladeInnerR = 2.4;
+    const bladeOuterR = 5.2;
+    const bladeSpread = 0.52;
+    for (let k = 0; k < 3; k++) {
+      const angle = (k * Math.PI * 2) / 3 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(0, symY, bladeOuterR, angle - bladeSpread / 2, angle + bladeSpread / 2);
+      ctx.arc(0, symY, bladeInnerR, angle + bladeSpread / 2, angle - bladeSpread / 2, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. Top Section: Black Aerodynamic Nose Cone Warhead
+    ctx.fillStyle = '#141414'; // Matte black
+    ctx.beginPath();
+    ctx.moveTo(-halfW, midY);
+    ctx.quadraticCurveTo(-halfW * 0.9, midY - 14, 0, midY - 25); // Sharp ogive tip
+    ctx.quadraticCurveTo(halfW * 0.9, midY - 14, halfW, midY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Highlight contour on nose cone
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     ctx.restore();
   }
 

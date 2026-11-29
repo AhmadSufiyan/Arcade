@@ -63,6 +63,7 @@ async function loadMod(filePath) {
 await loadMod('src/main.js');
 const { game } = globalThis.__AETHER_DRIFT__;
 const { Enemy } = (await loadMod('src/entities/Enemy.js')).namespace;
+const { Boss } = (await loadMod('src/entities/Boss.js')).namespace;
 
 // Verify core gameplay, power scaling, 5-bullet cap, and 5s atomic mushroom blast
 game.startGame();
@@ -149,9 +150,22 @@ if (pl.nukeCount !== 2) {
   throw new Error(`Expected nukeCount to be 2 after second atom pickup, got ${pl.nukeCount}`);
 }
 const detonated = game.detonateAtomicBomb();
-if (!detonated || pl.nukeCount !== 1 || !game.mushroomBlast) {
-  throw new Error('Expected detonateAtomicBomb() to trigger mushroom blast and decrement nukeCount to 1');
+if (!detonated || pl.nukeCount !== 1 || !game.nuclearMissile) {
+  throw new Error('Expected detonateAtomicBomb() to launch slow-motion nuclear missile and decrement nukeCount to 1');
 }
+if (game.nuclearMissile.vy >= 0 || game.nuclearMissile.age !== 0) {
+  throw new Error('Expected nuclear missile to have upward velocity and initial zero age');
+}
+// Advance frames to simulate slow-motion flight until detonation
+for (let i = 0; i < 120; i++) {
+  game._fixedUpdate(1 / 60);
+}
+if (game.nuclearMissile !== null || !game.mushroomBlast) {
+  throw new Error('Expected nuclear missile to detonate into mushroom blast after flight reaches apex');
+}
+
+// Clean up mushroom blast for subsequent tests
+game.mushroomBlast = null;
 
 // Verify weapon switch between bullets and laser
 pl.weaponMode = 'bullet';
@@ -176,6 +190,30 @@ if (heavy.hp < 150) {
 game.waveManager.startWave(1);
 if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
   throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
+}
+
+// Verify Boss 5x power scaling every 10 waves
+const bossWave5 = new Boss(1280, 5);
+if (bossWave5.decaTier !== 0 || bossWave5.decaPowerMultiplier !== 1 || bossWave5.maxHp !== 650) {
+  throw new Error(`Expected Wave 5 boss to have standard tier power (1x, hp=650), got ${bossWave5.decaPowerMultiplier}x, hp=${bossWave5.maxHp}`);
+}
+
+const bossWave10 = new Boss(1280, 10);
+if (bossWave10.decaTier !== 1 || bossWave10.decaPowerMultiplier !== 5 || bossWave10.maxHp !== 5150) {
+  throw new Error(`Expected Wave 10 boss to have 5x power multiplier and 5150 maxHp, got ${bossWave10.decaPowerMultiplier}x, hp=${bossWave10.maxHp}`);
+}
+if (!bossWave10.name.includes('[TITAN 5X POWER]')) {
+  throw new Error(`Expected Wave 10 boss name to include TITAN 5X POWER badge, got ${bossWave10.name}`);
+}
+
+const bossWave20 = new Boss(1280, 20);
+if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25) {
+  throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2), got ${bossWave20.decaPowerMultiplier}x`);
+}
+
+// Verify SoundEngine has nuclear missile launch and deep sub-bass infrasound audio methods
+if (typeof game.sound.playNukeLaunch !== 'function' || typeof game.sound._playNuclearSubBass !== 'function') {
+  throw new Error('Expected playNukeLaunch and _playNuclearSubBass audio methods on SoundEngine');
 }
 
 // Verify U-turn flight orientation when turning back from top

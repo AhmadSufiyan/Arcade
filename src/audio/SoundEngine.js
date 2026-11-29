@@ -476,6 +476,110 @@ export class SoundEngine {
   }
 
   /**
+   * Sound of nuclear missile rocket ignition and slow-motion launch from spaceship.
+   */
+  playNukeLaunch() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+
+      // 1. Deep rocket thruster motor roar (sine + triangle low sweep)
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(65, t);
+      osc.frequency.exponentialRampToValueAtTime(145, t + 1.2);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(180, t);
+      filter.frequency.linearRampToValueAtTime(360, t + 1.2);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.42, t + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.65);
+
+      // 2. High-pressure rocket nozzle exhaust hiss
+      if (this.noiseBuffer) {
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+        const nFilter = this.ctx.createBiquadFilter();
+        const nGain = this.ctx.createGain();
+
+        nFilter.type = 'bandpass';
+        nFilter.frequency.setValueAtTime(420, t);
+        nFilter.frequency.linearRampToValueAtTime(780, t + 1.2);
+        nFilter.Q.value = 1.4;
+
+        nGain.gain.setValueAtTime(0.001, t);
+        nGain.gain.linearRampToValueAtTime(0.32, t + 0.2);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+
+        noise.connect(nFilter);
+        nFilter.connect(nGain);
+        nGain.connect(this.masterGain);
+        noise.start(t);
+        noise.stop(t + 1.55);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Synthesize heavy, subterranean room-shaking sub-bass infrasound (24 Hz – 55 Hz).
+   * Shakes the floor and speakers during atomic detonation.
+   * @param {number} tShock
+   */
+  _playNuclearSubBass(tShock) {
+    if (!this.ctx) return;
+    try {
+      // Dual ultra-low sub-bass infrasound oscillators
+      const subSine = this.ctx.createOscillator();
+      const subTri = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      const subFilter = this.ctx.createBiquadFilter();
+      const bassEQ = this.ctx.createBiquadFilter();
+
+      subSine.type = 'sine';
+      subSine.frequency.setValueAtTime(54, tShock);
+      subSine.frequency.exponentialRampToValueAtTime(24, tShock + 3.2);
+
+      subTri.type = 'triangle';
+      subTri.frequency.setValueAtTime(72, tShock);
+      subTri.frequency.exponentialRampToValueAtTime(30, tShock + 2.8);
+
+      subFilter.type = 'lowpass';
+      subFilter.frequency.setValueAtTime(85, tShock);
+      subFilter.Q.value = 3.6; // High resonance for deep chest thump
+
+      bassEQ.type = 'lowshelf';
+      bassEQ.frequency.setValueAtTime(70, tShock);
+      bassEQ.gain.setValueAtTime(14, tShock); // +14 dB sub-bass boost
+
+      subGain.gain.setValueAtTime(0.001, tShock);
+      subGain.gain.linearRampToValueAtTime(1.35, tShock + 0.04);
+      subGain.gain.exponentialRampToValueAtTime(0.001, tShock + 3.6);
+
+      subSine.connect(subFilter);
+      subTri.connect(subFilter);
+      subFilter.connect(bassEQ);
+      bassEQ.connect(subGain);
+      subGain.connect(this.masterGain);
+
+      subSine.start(tShock);
+      subTri.start(tShock);
+      subSine.stop(tShock + 3.8);
+      subTri.stop(tShock + 3.8);
+    } catch (_) {}
+  }
+
+  /**
    * Simulates the acoustic signature of a ~21-kiloton atmospheric airburst
    * (Fat Man detonation) observed from medium-range distance (~1 km).
    *
@@ -492,14 +596,25 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
     const tShock = t + Math.max(0, delaySec);
 
-    // 1. If the authentic recorded nuclear blast audio is loaded, play it directly!
+    // Layer the massive room-shaking subterranean sub-bass regardless of audio engine source!
+    this._playNuclearSubBass(tShock);
+
+    // 1. If the authentic recorded nuclear blast audio is loaded, play it through a bass-boosted low-shelf filter!
     if (this.nukeAudioBuffer) {
       try {
         const src = this.ctx.createBufferSource();
         src.buffer = this.nukeAudioBuffer;
+
+        const bassBoost = this.ctx.createBiquadFilter();
+        bassBoost.type = 'lowshelf';
+        bassBoost.frequency.setValueAtTime(80, tShock);
+        bassBoost.gain.setValueAtTime(12, tShock); // +12 dB massive bass boost
+
         const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.95, tShock);
-        src.connect(gain);
+        gain.gain.setValueAtTime(1.15, tShock);
+
+        src.connect(bassBoost);
+        bassBoost.connect(gain);
         gain.connect(this.masterGain);
         src.start(tShock);
         return;

@@ -116,6 +116,30 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * Nuclear missile orange-yellow rocket engine exhaust flame & smoke trail.
+   */
+  spawnRocketPlume(x, y) {
+    for (let i = 0; i < 3; i++) {
+      const p = this.particles.acquire();
+      const spread = (Math.random() - 0.5) * 0.4;
+      const spd = 65 + Math.random() * 85;
+      const angle = Math.PI / 2 + spread; // downward plume
+      p.x = x + (Math.random() - 0.5) * 4;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.size = 2.6 + Math.random() * 2.2;
+      p.maxLife = 0.26 + Math.random() * 0.22;
+      p.life = p.maxLife;
+      p.color = Math.random() > 0.45 ? '#ff7700' : '#ffe100'; // Orange & Yellow
+      p.drag = 3.4;
+      p.kind = 'spark';
+      p.angle = angle;
+      p.spin = 0;
+    }
+  }
+
   spawnExplosion(x, y, color, scale = 1) {
     const sparkCount = Math.round(14 * scale);
     this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);
