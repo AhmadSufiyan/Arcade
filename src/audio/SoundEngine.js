@@ -23,6 +23,14 @@ export class SoundEngine {
     this._bassStep = 0;
     this._nextBassTime = 0;
     this._bassTimerId = 0;
+
+    // Jet Fighter Thruster Engine Sound state
+    this._jetTurbineOsc = null;
+    this._jetTurbineGain = null;
+    this._jetExhaustSrc = null;
+    this._jetExhaustFilter = null;
+    this._jetExhaustGain = null;
+    this._jetStarted = false;
   }
 
   /**
@@ -50,6 +58,7 @@ export class SoundEngine {
       this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
+      this._startJetEngine();
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -102,27 +111,163 @@ export class SoundEngine {
   }
 
   /**
-   * Frequency-swept square/sawtooth laser shot with crisp short decay.
+   * Initializes the continuous jet fighter thruster sound engine:
+   * - High turbine compressor whine (Oscillator)
+   * - Deep afterburner jet exhaust roar (Resonant filtered noise loop)
    */
-  playLaser(overdriveTier = 0) {
-    if (!this._ready()) return;
+  _startJetEngine() {
+    if (!this.ctx || this._jetStarted) return;
+    this._jetStarted = true;
+
+    try {
+      // 1. High-frequency Jet Turbine Compressor Whine
+      this._jetTurbineOsc = this.ctx.createOscillator();
+      this._jetTurbineGain = this.ctx.createGain();
+      this._jetTurbineOsc.type = 'sine';
+      this._jetTurbineOsc.frequency.setValueAtTime(850, this.ctx.currentTime);
+      this._jetTurbineGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+
+      this._jetTurbineOsc.connect(this._jetTurbineGain);
+      this._jetTurbineGain.connect(this.masterGain);
+      this._jetTurbineOsc.start();
+
+      // 2. Jet Exhaust / Afterburner Roar (Filtered Noise Loop)
+      if (this.noiseBuffer) {
+        this._jetExhaustSrc = this.ctx.createBufferSource();
+        this._jetExhaustSrc.buffer = this.noiseBuffer;
+        this._jetExhaustSrc.loop = true;
+
+        this._jetExhaustFilter = this.ctx.createBiquadFilter();
+        this._jetExhaustFilter.type = 'lowpass';
+        this._jetExhaustFilter.frequency.setValueAtTime(110, this.ctx.currentTime);
+        this._jetExhaustFilter.Q.value = 2.4;
+
+        this._jetExhaustGain = this.ctx.createGain();
+        this._jetExhaustGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+
+        this._jetExhaustSrc.connect(this._jetExhaustFilter);
+        this._jetExhaustFilter.connect(this._jetExhaustGain);
+        this._jetExhaustGain.connect(this.masterGain);
+        this._jetExhaustSrc.start();
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Modulate jet fighter thruster sound dynamically based on ship movement:
+   * - When idle/drifting: soft turbine idle hum & low exhaust hiss
+   * - When moving/accelerating: turbine spools up to 2,400 Hz, exhaust roar swells to 380 Hz
+   * - When Phase Dashing: supersonic afterburner reheat kick (3,200 Hz turbine & 580 Hz roar)
+   *
+   * @param {{ thrustIntensity?: number, speedRatio?: number, isDashing?: boolean, isActive?: boolean }} params
+   */
+  updateJetEngine({ thrustIntensity = 0, speedRatio = 0, isDashing = false, isActive = true } = {}) {
+    if (!this.ctx || !this._jetStarted) return;
     const t = this.ctx.currentTime;
 
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = overdriveTier >= 2 ? 'sawtooth' : 'square';
+    if (!isActive || this.muted || this._pausedMode || this._titleMode) {
+      this._jetTurbineGain?.gain.setTargetAtTime(0.0001, t, 0.08);
+      this._jetExhaustGain?.gain.setTargetAtTime(0.0001, t, 0.08);
+      return;
+    }
 
-    const startFreq = 760 + overdriveTier * 70 + Math.random() * 45;
-    osc.frequency.setValueAtTime(startFreq, t);
-    osc.frequency.exponentialRampToValueAtTime(190, t + 0.075);
+    const combinedThrust = Math.max(0, Math.min(1.4, Math.max(thrustIntensity, speedRatio * 0.9)));
 
-    gain.gain.setValueAtTime(0.11, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    // Phase Dash Afterburner Overdrive
+    if (isDashing) {
+      this._jetTurbineOsc?.frequency.setTargetAtTime(3200, t, 0.04);
+      this._jetTurbineGain?.gain.setTargetAtTime(0.12, t, 0.04);
+      this._jetExhaustFilter?.frequency.setTargetAtTime(560, t, 0.04);
+      this._jetExhaustGain?.gain.setTargetAtTime(0.24, t, 0.04);
+      return;
+    }
 
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(t);
-    osc.stop(t + 0.085);
+    // Dynamic flight variation:
+    // Turbine: 850 Hz (idle) up to 2,400 Hz (full thrust)
+    const targetTurbineFreq = 850 + combinedThrust * 1550;
+    const targetTurbineGain = 0.015 + combinedThrust * 0.065;
+
+    // Exhaust: 105 Hz (idle) up to 390 Hz (full thrust)
+    const targetExhaustFreq = 105 + combinedThrust * 285;
+    const targetExhaustGain = 0.02 + combinedThrust * 0.11;
+
+    this._jetTurbineOsc?.frequency.setTargetAtTime(targetTurbineFreq, t, 0.06);
+    this._jetTurbineGain?.gain.setTargetAtTime(targetTurbineGain, t, 0.06);
+
+    this._jetExhaustFilter?.frequency.setTargetAtTime(targetExhaustFreq, t, 0.06);
+    this._jetExhaustGain?.gain.setTargetAtTime(targetExhaustGain, t, 0.06);
+  }
+
+  /**
+   * LMG (Light Machine Gun) ballistic shot sound:
+   * - Punchy low-end gunpowder report & chamber pressure (80 Hz - 220 Hz)
+   * - Supersonic ballistic crack through bandpass filter (2,400 Hz - 5,200 Hz)
+   * - Metallic bolt/breech cycling snap
+   * - Scales in cadence, velocity, and bite with overdriveTier
+   */
+  playMachineGun(overdriveTier = 0) {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const microJitter = (Math.random() - 0.5) * 18;
+
+    // 1. Mechanical Bolt Snap / Breech Click (Metallic transient at t0)
+    const boltOsc = this.ctx.createOscillator();
+    const boltGain = this.ctx.createGain();
+    boltOsc.type = 'triangle';
+    boltOsc.frequency.setValueAtTime(1400 + overdriveTier * 90 + microJitter * 2, t);
+    boltOsc.frequency.exponentialRampToValueAtTime(320, t + 0.022);
+    boltGain.gain.setValueAtTime(0.18, t);
+    boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+
+    boltOsc.connect(boltGain);
+    boltGain.connect(this.masterGain);
+    boltOsc.start(t);
+    boltOsc.stop(t + 0.028);
+
+    // 2. Gunpowder Detonation / Sub-Bass Thump (Punchy low-mid chamber pop)
+    const thumpOsc = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thumpOsc.type = overdriveTier >= 2 ? 'sawtooth' : 'sine';
+    const startPitch = 210 + overdriveTier * 22 + microJitter;
+    thumpOsc.frequency.setValueAtTime(startPitch, t);
+    thumpOsc.frequency.exponentialRampToValueAtTime(55, t + 0.055);
+
+    thumpGain.gain.setValueAtTime(0.24, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
+
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(this.masterGain);
+    thumpOsc.start(t);
+    thumpOsc.stop(t + 0.065);
+
+    // 3. Supersonic Ballistic Muzzle Crack (Sharp noise burst)
+    if (this.noiseBuffer) {
+      const crackSrc = this.ctx.createBufferSource();
+      crackSrc.buffer = this.noiseBuffer;
+
+      const crackFilter = this.ctx.createBiquadFilter();
+      crackFilter.type = 'bandpass';
+      crackFilter.frequency.setValueAtTime(3600 + overdriveTier * 240, t);
+      crackFilter.Q.value = 2.4;
+
+      const crackGain = this.ctx.createGain();
+      crackGain.gain.setValueAtTime(0.22, t);
+      crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+
+      crackSrc.connect(crackFilter);
+      crackFilter.connect(crackGain);
+      crackGain.connect(this.masterGain);
+
+      crackSrc.start(t);
+      crackSrc.stop(t + 0.052);
+    }
+  }
+
+  /**
+   * Primary weapon shot - uses the military-grade LMG machine gun acoustic synthesis.
+   */
+  playLaser(overdriveTier = 0) {
+    this.playMachineGun(overdriveTier);
   }
 
   /**

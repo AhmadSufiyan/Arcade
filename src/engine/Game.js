@@ -157,6 +157,9 @@ export class Game {
       isPaused: this.state === 'PAUSED',
       isTitle: this.state === 'TITLE' || this.state === 'GAME_OVER',
     });
+    this.sound.updateJetEngine({
+      isActive: this.state === 'PLAYING',
+    });
   }
 
   _fixedUpdate(dt) {
@@ -469,6 +472,16 @@ export class Game {
         },
       }
     );
+
+    // Dynamic Jet Fighter Thruster Sound varying with movement
+    const shipSpeed = Math.hypot(this.player.vx, this.player.vy);
+    const speedRatio = Math.min(1, shipSpeed / 370);
+    this.sound.updateJetEngine({
+      thrustIntensity: this.player.thrustIntensity,
+      speedRatio,
+      isDashing: this.player.dashTimer > 0,
+      isActive: this.state === 'PLAYING',
+    });
 
     if (this.nukeFlashTimer > 0) {
       this.nukeFlashTimer = Math.max(0, this.nukeFlashTimer - dt);
