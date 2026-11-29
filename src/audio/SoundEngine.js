@@ -47,7 +47,7 @@ export class SoundEngine {
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
 
-      this.noiseBuffer = this._createNoiseBuffer(5.2);
+      this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
     }
@@ -269,16 +269,30 @@ export class SoundEngine {
     osc.stop(t + 0.17);
   }
 
-  playAtomicBomb() {
+  /**
+   * Simulates the acoustic signature of a ~21-kiloton atmospheric airburst
+   * (Fat Man detonation) observed from medium-range distance (~1 km).
+   *
+   * 1. Ground-Coupled Seismic Wave (15 Hz – 60 Hz) - Arrives at t + 2.0s
+   * 2. Primary Atmospheric Shock Wave (20 Hz – 12,000 Hz) - Arrives at t + 3.0s (Friedlander crack)
+   * 3. Terrain & Mach Stem Reflection (80 Hz – 1,500 Hz) - Arrives at t + 3.16s (Double-boom echo)
+   * 4. Prolonged Acoustic Rumble & Infrasound Tail (20 Hz – 250 Hz) - Sustained rolling roar
+   *
+   * @param {number} delaySec Delay before airborne shockwave arrives (default: 3.0s)
+   */
+  playAtomicBomb(delaySec = 3.0) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
-    const duration = 5.2;
+    const tShock = t + Math.max(0, delaySec);
+    const tSeismic = t + Math.max(0, delaySec - 1.0);
+    const tMach = tShock + 0.16;
+    const tailDuration = 4.4;
 
-    // 1. Soft-saturation waveshaper for thunderous, deep sub-bass harmonics
+    // Distortion curve for acoustic shockwave non-linear steepening
     if (!this._subDistortionCurve) {
       const n_samples = 2048;
       const curve = new Float32Array(n_samples);
-      const k = 14;
+      const k = 16;
       for (let i = 0; i < n_samples; ++i) {
         const x = (i * 2) / n_samples - 1;
         curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
@@ -286,99 +300,205 @@ export class SoundEngine {
       this._subDistortionCurve = curve;
     }
 
+    // =========================================================================
+    // 1. Ground-Coupled Seismic Wave (Pre-Shock Rumble: 15 Hz – 60 Hz)
+    //    Arrives first through rock/soil (~3,000-5,000 m/s)
+    // =========================================================================
+    const seismicOsc = this.ctx.createOscillator();
+    const seismicGain = this.ctx.createGain();
+    const seismicFilter = this.ctx.createBiquadFilter();
+
+    seismicOsc.type = 'sine';
+    seismicOsc.frequency.setValueAtTime(22, tSeismic);
+    seismicOsc.frequency.linearRampToValueAtTime(54, tSeismic + 0.6);
+    seismicOsc.frequency.linearRampToValueAtTime(32, tShock);
+
+    seismicFilter.type = 'lowpass';
+    seismicFilter.frequency.setValueAtTime(60, tSeismic);
+    seismicFilter.Q.value = 2.4;
+
+    seismicGain.gain.setValueAtTime(0.0001, tSeismic);
+    seismicGain.gain.linearRampToValueAtTime(0.44, tShock - 0.05);
+    seismicGain.gain.exponentialRampToValueAtTime(0.001, tShock + 0.2);
+
+    seismicOsc.connect(seismicFilter);
+    seismicFilter.connect(seismicGain);
+    seismicGain.connect(this.masterGain);
+
+    seismicOsc.start(tSeismic);
+    seismicOsc.stop(tShock + 0.25);
+
+    // =========================================================================
+    // 2. Primary Atmospheric Shock Wave (Initial Crack: 20 Hz – 12,000 Hz)
+    //    Friedlander waveform: Abrupt rise to peak overpressure + suction phase
+    // =========================================================================
+    if (this.noiseBuffer) {
+      const crackSrc = this.ctx.createBufferSource();
+      crackSrc.buffer = this.noiseBuffer;
+
+      const crackFilter = this.ctx.createBiquadFilter();
+      crackFilter.type = 'highpass';
+      crackFilter.frequency.setValueAtTime(320, tShock);
+      crackFilter.frequency.exponentialRampToValueAtTime(45, tShock + 0.08);
+
+      const crackGain = this.ctx.createGain();
+      // Friedlander peak: instantaneous rise (< 2 ms)
+      crackGain.gain.setValueAtTime(0.0001, tShock);
+      crackGain.gain.linearRampToValueAtTime(0.95, tShock + 0.0018);
+      crackGain.gain.exponentialRampToValueAtTime(0.001, tShock + 0.065);
+
+      crackSrc.connect(crackFilter);
+      crackFilter.connect(crackGain);
+      crackGain.connect(this.masterGain);
+
+      crackSrc.start(tShock);
+      crackSrc.stop(tShock + 0.08);
+    }
+
+    // Heavy low-end impulse for the primary crack
+    const crackSub = this.ctx.createOscillator();
+    const crackSubGain = this.ctx.createGain();
     const shaper = this.ctx.createWaveShaper();
     shaper.curve = this._subDistortionCurve;
-    shaper.oversample = '2x';
 
-    // 2. Sub-Bass Fundamental Infrasound (110Hz drop -> 30Hz seismic rumble across 5 seconds)
-    const sub = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(110, t);
-    sub.frequency.exponentialRampToValueAtTime(44, t + 0.35); // Initial heavy slam
-    sub.frequency.exponentialRampToValueAtTime(29, t + 2.0);  // Deep subterranean rumble
-    sub.frequency.linearRampToValueAtTime(22, t + duration);  // Infrasound tail
+    crackSub.type = 'sine';
+    crackSub.frequency.setValueAtTime(140, tShock);
+    crackSub.frequency.exponentialRampToValueAtTime(42, tShock + 0.04);
+    crackSub.frequency.linearRampToValueAtTime(26, tShock + 0.35);
 
-    subGain.gain.setValueAtTime(0.001, t);
-    subGain.gain.linearRampToValueAtTime(0.78, t + 0.04);     // Massive initial punch
-    subGain.gain.exponentialRampToValueAtTime(0.52, t + 0.8);  // Sustained high-bass body
-    subGain.gain.exponentialRampToValueAtTime(0.35, t + 3.2);  // Slow-motion rumble
-    subGain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    crackSubGain.gain.setValueAtTime(0.0001, tShock);
+    crackSubGain.gain.linearRampToValueAtTime(0.88, tShock + 0.002);
+    crackSubGain.gain.exponentialRampToValueAtTime(0.48, tShock + 0.12);
+    crackSubGain.gain.exponentialRampToValueAtTime(0.001, tShock + 0.4);
 
-    // 3. Sub-Bass Saturated Harmonic Layer (Triangle wave through waveshaper + lowpass)
-    const subHarmonic = this.ctx.createOscillator();
-    const harmFilter = this.ctx.createBiquadFilter();
-    const harmGain = this.ctx.createGain();
+    crackSub.connect(shaper);
+    shaper.connect(crackSubGain);
+    crackSubGain.connect(this.masterGain);
 
-    subHarmonic.type = 'triangle';
-    subHarmonic.frequency.setValueAtTime(62, t);
-    subHarmonic.frequency.exponentialRampToValueAtTime(34, t + 0.5);
-    subHarmonic.frequency.linearRampToValueAtTime(24, t + duration);
+    crackSub.start(tShock);
+    crackSub.stop(tShock + 0.45);
 
-    harmFilter.type = 'lowpass';
-    harmFilter.frequency.setValueAtTime(150, t);
-    harmFilter.frequency.exponentialRampToValueAtTime(68, t + 2.5);
-    harmFilter.Q.value = 3.6; // High resonant bass warmth
+    // =========================================================================
+    // 3. Terrain & Mach Stem Reflection (Double-Boom Echo: 80 Hz – 1,500 Hz)
+    //    Delayed by ~160ms after initial crack
+    // =========================================================================
+    const machOsc = this.ctx.createOscillator();
+    const machGain = this.ctx.createGain();
+    const machFilter = this.ctx.createBiquadFilter();
 
-    harmGain.gain.setValueAtTime(0.001, t);
-    harmGain.gain.linearRampToValueAtTime(0.58, t + 0.06);
-    harmGain.gain.exponentialRampToValueAtTime(0.32, t + 1.2);
-    harmGain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    machOsc.type = 'triangle';
+    machOsc.frequency.setValueAtTime(110, tMach);
+    machOsc.frequency.exponentialRampToValueAtTime(52, tMach + 0.14);
 
-    // 4. Slow-motion Sub-Bass Tremolo LFO (Undulating atmospheric pressure shockwave)
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    lfo.type = 'sine';
-    lfo.frequency.setValueAtTime(5.8, t); // Starts at 5.8Hz
-    lfo.frequency.exponentialRampToValueAtTime(1.8, t + 3.2); // Slows down in slow-motion!
-    lfoGain.gain.value = 0.14;
+    machFilter.type = 'bandpass';
+    machFilter.frequency.setValueAtTime(240, tMach);
+    machFilter.Q.value = 1.8;
 
-    lfo.connect(lfoGain);
-    lfoGain.connect(subGain.gain);
+    machGain.gain.setValueAtTime(0.0001, tMach);
+    machGain.gain.linearRampToValueAtTime(0.72, tMach + 0.006);
+    machGain.gain.exponentialRampToValueAtTime(0.001, tMach + 0.22);
 
-    // Connect Sub Bass layers through distortion and master
-    sub.connect(shaper);
-    shaper.connect(subGain);
-    subGain.connect(this.masterGain);
+    machOsc.connect(machFilter);
+    machFilter.connect(machGain);
+    machGain.connect(this.masterGain);
 
-    subHarmonic.connect(harmFilter);
-    harmFilter.connect(harmGain);
-    harmGain.connect(this.masterGain);
+    machOsc.start(tMach);
+    machOsc.stop(tMach + 0.25);
 
-    sub.start(t);
-    subHarmonic.start(t);
-    lfo.start(t);
-    sub.stop(t + duration);
-    subHarmonic.stop(t + duration);
-    lfo.stop(t + duration);
-
-    // 5. Firestorm Noise & Atmospheric Shockwave Roar (Full 5-second duration)
     if (this.noiseBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
+      const machNoise = this.ctx.createBufferSource();
+      machNoise.buffer = this.noiseBuffer;
 
-      // Resonant 2-stage lowpass filter sweeping downward
-      const lpFilter = this.ctx.createBiquadFilter();
-      lpFilter.type = 'lowpass';
-      lpFilter.frequency.setValueAtTime(3200, t);
-      lpFilter.frequency.exponentialRampToValueAtTime(680, t + 0.35); // Rapid crack dissipation
-      lpFilter.frequency.exponentialRampToValueAtTime(180, t + 1.8);  // Slow-motion roar
-      lpFilter.frequency.exponentialRampToValueAtTime(45, t + duration); // Distant rumble
-      lpFilter.Q.value = 4.2; // Resonant thunder peak
+      const machLp = this.ctx.createBiquadFilter();
+      machLp.type = 'lowpass';
+      machLp.frequency.setValueAtTime(1200, tMach);
+      machLp.frequency.exponentialRampToValueAtTime(180, tMach + 0.18);
+      machLp.Q.value = 2.2;
 
-      const noiseGain = this.ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.001, t);
-      noiseGain.gain.linearRampToValueAtTime(0.7, t + 0.03); // Supersonic blast crack
-      noiseGain.gain.exponentialRampToValueAtTime(0.45, t + 0.7); // Sustained firestorm
-      noiseGain.gain.exponentialRampToValueAtTime(0.24, t + 3.2); // Rolling slow-motion rumble
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      const machNoiseGain = this.ctx.createGain();
+      machNoiseGain.gain.setValueAtTime(0.0001, tMach);
+      machNoiseGain.gain.linearRampToValueAtTime(0.58, tMach + 0.008);
+      machNoiseGain.gain.exponentialRampToValueAtTime(0.001, tMach + 0.2);
 
-      src.connect(lpFilter);
-      lpFilter.connect(noiseGain);
-      noiseGain.connect(this.masterGain);
+      machNoise.connect(machLp);
+      machLp.connect(machNoiseGain);
+      machNoiseGain.connect(this.masterGain);
 
-      src.start(t);
-      src.stop(t + duration);
+      machNoise.start(tMach);
+      machNoise.stop(tMach + 0.22);
+    }
+
+    // =========================================================================
+    // 4. Prolonged Acoustic Rumble & Infrasound Tail (20 Hz – 250 Hz)
+    //    Rolling thunder decaying across several seconds
+    // =========================================================================
+    const tailSub = this.ctx.createOscillator();
+    const tailSubHarmonic = this.ctx.createOscillator();
+    const tailGain = this.ctx.createGain();
+    const tailLfo = this.ctx.createOscillator();
+    const tailLfoGain = this.ctx.createGain();
+
+    tailSub.type = 'sine';
+    tailSub.frequency.setValueAtTime(48, tShock);
+    tailSub.frequency.exponentialRampToValueAtTime(28, tShock + 1.2);
+    tailSub.frequency.linearRampToValueAtTime(20, tShock + tailDuration);
+
+    tailSubHarmonic.type = 'triangle';
+    tailSubHarmonic.frequency.setValueAtTime(58, tShock);
+    tailSubHarmonic.frequency.exponentialRampToValueAtTime(32, tShock + 1.5);
+    tailSubHarmonic.frequency.linearRampToValueAtTime(24, tShock + tailDuration);
+
+    // LFO tremolo simulating rolling atmospheric pressure displacement
+    tailLfo.type = 'sine';
+    tailLfo.frequency.setValueAtTime(3.8, tShock);
+    tailLfo.frequency.linearRampToValueAtTime(1.4, tShock + tailDuration);
+    tailLfoGain.gain.value = 0.16;
+
+    tailLfo.connect(tailLfoGain);
+    tailLfoGain.connect(tailGain.gain);
+
+    tailGain.gain.setValueAtTime(0.0001, tShock);
+    tailGain.gain.linearRampToValueAtTime(0.62, tShock + 0.18);
+    tailGain.gain.exponentialRampToValueAtTime(0.38, tShock + 1.5);
+    tailGain.gain.exponentialRampToValueAtTime(0.18, tShock + 3.0);
+    tailGain.gain.exponentialRampToValueAtTime(0.0001, tShock + tailDuration);
+
+    tailSub.connect(tailGain);
+    tailSubHarmonic.connect(tailGain);
+    tailGain.connect(this.masterGain);
+
+    tailSub.start(tShock);
+    tailSubHarmonic.start(tShock);
+    tailLfo.start(tShock);
+    tailSub.stop(tShock + tailDuration);
+    tailSubHarmonic.stop(tShock + tailDuration);
+    tailLfo.stop(tShock + tailDuration);
+
+    // Rolling atmospheric roar noise buffer
+    if (this.noiseBuffer) {
+      const roarSrc = this.ctx.createBufferSource();
+      roarSrc.buffer = this.noiseBuffer;
+
+      const roarFilter = this.ctx.createBiquadFilter();
+      roarFilter.type = 'lowpass';
+      roarFilter.frequency.setValueAtTime(250, tShock);
+      roarFilter.frequency.exponentialRampToValueAtTime(120, tShock + 1.0);
+      roarFilter.frequency.exponentialRampToValueAtTime(35, tShock + tailDuration);
+      roarFilter.Q.value = 3.8;
+
+      const roarGain = this.ctx.createGain();
+      roarGain.gain.setValueAtTime(0.0001, tShock);
+      roarGain.gain.linearRampToValueAtTime(0.52, tShock + 0.15);
+      roarGain.gain.exponentialRampToValueAtTime(0.32, tShock + 1.4);
+      roarGain.gain.exponentialRampToValueAtTime(0.14, tShock + 2.8);
+      roarGain.gain.exponentialRampToValueAtTime(0.0001, tShock + tailDuration);
+
+      roarSrc.connect(roarFilter);
+      roarFilter.connect(roarGain);
+      roarGain.connect(this.masterGain);
+
+      roarSrc.start(tShock);
+      roarSrc.stop(tShock + tailDuration);
     }
   }
 

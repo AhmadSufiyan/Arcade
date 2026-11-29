@@ -486,14 +486,35 @@ export class Game {
           (1 - Math.pow(1 - waveProgress, 1.8));
       this._updateMushroomBlastWave();
 
-      // Continuous seismic ground tremor aligned with high-bass slow motion
-      if (this.mushroomBlast.age < 4.2) {
-        const shakeDecay = Math.max(0, 1 - this.mushroomBlast.age / 4.2);
-        const rumbleAmp = Math.pow(shakeDecay, 1.3) * 11;
-        const rumbleFreq = 28 - this.mushroomBlast.age * 3.8;
-        const ry = Math.sin(this.mushroomBlast.age * rumbleFreq) * rumbleAmp;
-        const rx = Math.cos(this.mushroomBlast.age * (rumbleFreq * 0.72)) * (rumbleAmp * 0.7);
-        this.renderer.addShake(rx, ry, rumbleAmp * 0.9);
+      // Physical acoustic timeline synchronization:
+      // 1. age 2.0s - 3.0s: Ground-Coupled Seismic Wave (pre-shock rumble)
+      if (this.mushroomBlast.age >= 2.0 && this.mushroomBlast.age < 3.0) {
+        const seismicProgress = this.mushroomBlast.age - 2.0;
+        const sAmp = Math.pow(seismicProgress, 1.8) * 6.5;
+        this.renderer.addShake(
+          (Math.random() - 0.5) * sAmp * 0.7,
+          Math.sin(this.mushroomBlast.age * 36) * sAmp,
+          sAmp
+        );
+      }
+      // 2. age = 3.0s: Primary Atmospheric Shock Wave impact (Friedlander crack)
+      if (this.mushroomBlast.age >= 3.0 && !this.mushroomBlast.shockHit) {
+        this.mushroomBlast.shockHit = true;
+        this.renderer.addShake(0, 1, 32);
+        this.loop.triggerHitStop(2);
+      }
+      // 3. age = 3.16s: Terrain & Mach Stem Reflection (double-boom jolt)
+      if (this.mushroomBlast.age >= 3.16 && !this.mushroomBlast.machHit) {
+        this.mushroomBlast.machHit = true;
+        this.renderer.addShake(0, -1, 18);
+      }
+      // 4. age 3.0s - 5.0s: Prolonged Acoustic Rumble & Infrasound Tail screen shudder
+      if (this.mushroomBlast.age >= 3.0 && this.mushroomBlast.age < 5.0) {
+        const rumbleDecay = Math.max(0, 1 - (this.mushroomBlast.age - 3.0) / 2.0);
+        const rAmp = Math.pow(rumbleDecay, 1.4) * 8.5;
+        const ry = Math.sin(this.mushroomBlast.age * 22) * rAmp;
+        const rx = Math.cos(this.mushroomBlast.age * 16) * (rAmp * 0.6);
+        this.renderer.addShake(rx, ry, rAmp);
       }
 
       if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
@@ -824,11 +845,12 @@ export class Game {
       maxWaveRadius: maxR * 1.15,
       waveDuration: 3.0,
       bossHit: false,
+      shockHit: false,
+      machHit: false,
     };
     this.particles.spawnPopup(w / 2, h * 0.35, 'ATOMIC DETONATION', '#fff2cc', 1.6);
-    this.renderer.addShake(0, 1, 22);
-    this.loop.triggerHitStop(2);
-    this.sound.playAtomicBomb();
+    // Initial silent actinic flash - the physical 4-stage sound signature hits after 3 seconds of blast!
+    this.sound.playAtomicBomb(3.0);
   }
 
   _updateMushroomBlastWave() {
