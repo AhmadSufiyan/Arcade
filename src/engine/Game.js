@@ -510,11 +510,12 @@ export class Game {
           sAmp
         );
       }
-      // 2. age = 3.0s: Primary Atmospheric Shock Wave impact (Friedlander crack)
+      // 2. age = 3.0s: Primary Atmospheric Shock Wave impact (Friedlander crack & blast sound)
       if (this.mushroomBlast.age >= 3.0 && !this.mushroomBlast.shockHit) {
         this.mushroomBlast.shockHit = true;
         this.renderer.addShake(0, 1, 32);
         this.loop.triggerHitStop(2);
+        this.sound.playAtomicBomb(0);
       }
       // 3. age = 3.16s: Terrain & Mach Stem Reflection (double-boom jolt)
       if (this.mushroomBlast.age >= 3.16 && !this.mushroomBlast.machHit) {
@@ -862,8 +863,7 @@ export class Game {
       machHit: false,
     };
     this.particles.spawnPopup(w / 2, h * 0.35, 'ATOMIC DETONATION', '#fff2cc', 1.6);
-    // Initial silent actinic flash - the physical 4-stage sound signature hits after 3 seconds of blast!
-    this.sound.playAtomicBomb(3.0);
+    // Initial silent actinic flash - the physical blast audio detonates exactly after 3 seconds!
   }
 
   _updateMushroomBlastWave() {

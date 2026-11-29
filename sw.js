@@ -21,6 +21,7 @@ const ASSETS = [
   './src/render/ParticleSystem.js',
   './src/render/Renderer.js',
   './src/audio/SoundEngine.js',
+  './assets/audio/nuclear_blast.wav',
 ];
 
 self.addEventListener('install', (event) => {

@@ -31,6 +31,9 @@ export class SoundEngine {
     this._jetExhaustFilter = null;
     this._jetExhaustGain = null;
     this._jetStarted = false;
+
+    // Authentic recorded nuclear blast audio buffer
+    this.nukeAudioBuffer = null;
   }
 
   /**
@@ -59,6 +62,7 @@ export class SoundEngine {
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
       this._startJetEngine();
+      this._loadNuclearAudio();
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -415,6 +419,27 @@ export class SoundEngine {
   }
 
   /**
+   * Pre-loads the authentic recorded nuclear blast WAV audio file.
+   */
+  _loadNuclearAudio() {
+    if (!this.ctx || this.nukeAudioBuffer || typeof fetch === 'undefined') return;
+    try {
+      fetch('assets/audio/nuclear_blast.wav')
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.arrayBuffer();
+        })
+        .then((arrayBuf) => this.ctx.decodeAudioData(arrayBuf))
+        .then((audioBuf) => {
+          this.nukeAudioBuffer = audioBuf;
+        })
+        .catch(() => {
+          // Graceful fallback to procedural 4-layer synthesizer
+        });
+    } catch (_) {}
+  }
+
+  /**
    * Simulates the acoustic signature of a ~21-kiloton atmospheric airburst
    * (Fat Man detonation) observed from medium-range distance (~1 km).
    *
@@ -423,12 +448,28 @@ export class SoundEngine {
    * 3. Terrain & Mach Stem Reflection (80 Hz – 1,500 Hz) - Arrives at t + 3.16s (Double-boom echo)
    * 4. Prolonged Acoustic Rumble & Infrasound Tail (20 Hz – 250 Hz) - Sustained rolling roar
    *
-   * @param {number} delaySec Delay before airborne shockwave arrives (default: 3.0s)
+   * @param {number} delaySec Delay before airborne shockwave arrives (default: 0s when called at shock time)
    */
-  playAtomicBomb(delaySec = 3.0) {
+  playAtomicBomb(delaySec = 0) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
     const tShock = t + Math.max(0, delaySec);
+
+    // 1. If the authentic recorded nuclear blast audio is loaded, play it directly!
+    if (this.nukeAudioBuffer) {
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.nukeAudioBuffer;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.95, tShock);
+        src.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(tShock);
+        return;
+      } catch (_) {}
+    }
+
+    // 2. Procedural 4-layer acoustic synthesizer fallback
     const tSeismic = t + Math.max(0, delaySec - 1.0);
     const tMach = tShock + 0.16;
     const tailDuration = 4.4;
