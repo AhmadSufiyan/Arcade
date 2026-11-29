@@ -13,15 +13,20 @@
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="stylesheet" href="style.css" />
   <script>
-    window.addEventListener('error', (e) => {
-      console.error('[AETHER_DRIFT_ERROR]', e.error || e.message, e.filename, e.lineno);
-    });
-    window.addEventListener('unhandledrejection', (e) => {
-      console.error('[AETHER_DRIFT_UNHANDLED_REJECTION]', e.reason);
-    });
+    function showError(msg) {
+      console.error('[AETHER_DRIFT_ERROR]', msg);
+      const toast = document.getElementById('errorToast');
+      if (toast) {
+        toast.textContent = 'Error: ' + msg;
+        toast.style.display = 'block';
+      }
+    }
+    window.addEventListener('error', (e) => showError(e.error?.message || e.message || String(e)));
+    window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || String(e.reason)));
   </script>
 </head>
 <body>
+  <div id="errorToast" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:rgba(220,20,60,0.92);color:#fff;padding:8px 12px;font-size:11px;font-family:monospace;border-radius:6px;word-break:break-all;pointer-events:none;"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
   <!-- Minimal Top-Right Audio & Utility Overlay -->

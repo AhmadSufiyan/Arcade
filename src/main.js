@@ -13,11 +13,12 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-// Register PWA Service Worker for offline mobile & web play
+// Register PWA Service Worker for offline mobile & web play (skip in native Capacitor apps to avoid WebView intercept conflicts)
 if (
   typeof navigator !== 'undefined' &&
   'serviceWorker' in navigator &&
-  window.location?.protocol?.startsWith('http')
+  !window.Capacitor?.isNativePlatform?.() &&
+  (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -131,6 +132,9 @@ volumeSlider.addEventListener('input', (e) => {
 });
 
 window.addEventListener('resize', () => game.resize());
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => game.resize(), 100);
+});
 
 // Expose lightweight read-only state hook for verification/playtest diagnostics
 window.__AETHER_DRIFT__ = {

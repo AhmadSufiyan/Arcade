@@ -444,12 +444,27 @@ export class SoundEngine {
   _loadNuclearAudio() {
     if (!this.ctx || this.nukeAudioBuffer || typeof fetch === 'undefined') return;
     try {
-      fetch('assets/audio/nuclear_blast.wav')
+      fetch('./assets/audio/nuclear_blast.wav')
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.arrayBuffer();
         })
-        .then((arrayBuf) => this.ctx.decodeAudioData(arrayBuf))
+        .then((arrayBuf) => {
+          return new Promise((resolve, reject) => {
+            try {
+              const res = this.ctx.decodeAudioData(
+                arrayBuf,
+                (buf) => resolve(buf),
+                (err) => reject(err)
+              );
+              if (res && typeof res.then === 'function') {
+                res.then(resolve).catch(reject);
+              }
+            } catch (e) {
+              reject(e);
+            }
+          });
+        })
         .then((audioBuf) => {
           this.nukeAudioBuffer = audioBuf;
         })

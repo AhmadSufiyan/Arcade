@@ -27,14 +27,16 @@ export class Renderer {
   }
 
   resize() {
-    this.width = Math.max(320, window.innerWidth);
-    this.height = Math.max(240, window.innerHeight);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const winW = (typeof window !== 'undefined' && (window.innerWidth || document.documentElement?.clientWidth)) || 320;
+    const winH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 240;
+    this.width = Math.max(320, winW);
+    this.height = Math.max(240, winH);
+    this.dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
 
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
+    this.canvas.style.width = '100%';
+    this.canvas.style.height = '100%';
   }
 
   /**
@@ -1298,12 +1300,32 @@ export class Renderer {
     }
   }
 
+  _drawRoundedRect(ctx, x, y, w, h, r = 0) {
+    if (typeof ctx.roundRect === 'function') {
+      try {
+        ctx.roundRect(x, y, w, h, r);
+        return;
+      } catch (_) {}
+    }
+    const radius = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
   _drawGlassPanel(ctx, x, y, w, h) {
     ctx.fillStyle = 'rgba(8, 12, 28, 0.82)';
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.42)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 12);
+    this._drawRoundedRect(ctx, x, y, w, h, 12);
     ctx.fill();
     ctx.stroke();
   }
@@ -1314,7 +1336,7 @@ export class Renderer {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 7);
+    this._drawRoundedRect(ctx, x, y, w, h, 7);
     ctx.fill();
     ctx.stroke();
 
