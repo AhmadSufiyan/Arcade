@@ -110,6 +110,19 @@ export class Enemy {
         const r = this.radius * (0.75 + Math.random() * 0.45);
         this.facets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
       }
+    } else if (type === 'shielded') {
+      // Shielded Vanguard: frontal energy arc barrier that absorbs head-on fire
+      this.radius = 21;
+      this.maxHp = Math.round(55 + wave * 6);
+      this.hp = this.maxHp;
+      this.shieldHp = Math.round(70 + wave * 8);
+      this.shieldMaxHp = this.shieldHp;
+      this.score = 750;
+      this.color = '#38bdf8';
+      this.speed = Math.min(160, 95 + wave * 6);
+      this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
+      this.fireTimer = 1.0 + Math.random() * 0.6;
+      this.boltSpeed = Math.min(320, 220 + wave * 8);
     } else {
       // orbiter
       this.radius = 16;
@@ -124,12 +137,36 @@ export class Enemy {
       this.fireTimer = 1.0 + Math.random() * 0.7;
       this.boltSpeed = Math.min(390, 240 + wave * 10);
     }
+
+    // Elite Modifier: Mini-Boss scale and massive durability
+    this.isElite = Boolean(opts.isElite);
+    if (this.isElite) {
+      this.maxHp = Math.round(this.maxHp * 2.5);
+      this.hp = this.maxHp;
+      this.score = Math.round(this.score * 3.0);
+      this.radius = Math.round(this.radius * 1.35);
+      this.speed = Math.round(this.speed * 1.15);
+      this.eliteTitle = opts.eliteTitle || 'ELITE VANGUARD';
+    }
   }
 
-  takeDamage(amount) {
+  takeDamage(amount, hitAngle = null) {
+    // If shielded and energy barrier is active, check if hit is in frontal arc
+    if (this.type === 'shielded' && this.shieldHp > 0 && hitAngle !== null) {
+      let angleDiff = Math.abs(hitAngle - this.angle);
+      while (angleDiff > Math.PI) angleDiff = Math.abs(angleDiff - Math.PI * 2);
+      // Frontal shield covers ~150 degrees (0.82 rad from nose)
+      if (angleDiff > Math.PI * 0.45) {
+        // Frontal hit: energy barrier absorbs damage
+        this.shieldHp -= amount;
+        this.hitFlash = 0.08;
+        return { killed: false, shieldDeflected: true, shieldBroke: this.shieldHp <= 0 };
+      }
+    }
+
     this.hp -= amount;
     this.hitFlash = 0.09;
-    return this.hp <= 0;
+    return { killed: this.hp <= 0, shieldDeflected: false, shieldBroke: false };
   }
 
   /**
@@ -372,6 +409,79 @@ export class Enemy {
           this.state = 'approach';
           this.stateTimer = 1.0 + Math.random() * 0.5;
         }
+      }
+      return;
+    }
+
+    if (this.type === 'heavy') {
+      // Armored Heavy Cruiser: steady deliberate advance to medium standoff, fires twin heavy plasma cannons
+      const targetDist = 260;
+      const distError = dist - targetDist;
+      const moveSpd = distError > 20 ? this.speed : distError < -20 ? -this.speed * 0.6 : 0;
+      this.vx = dirX * moveSpd;
+      this.vy = dirY * moveSpd;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx);
+
+      const pad = 28;
+      this.x = Math.max(pad, Math.min(width - pad, this.x));
+      this.y = Math.max(pad, Math.min(height - pad, this.y));
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown;
+        const perpX = -dirY;
+        const perpY = dirX;
+        // Twin barrel salvo
+        for (const offset of [-14, 14]) {
+          onFire({
+            x: this.x + dirX * 18 + perpX * offset,
+            y: this.y + dirY * 18 + perpY * offset,
+            vx: dirX * this.boltSpeed,
+            vy: dirY * this.boltSpeed,
+            isPlayer: false,
+            damage: 22,
+            color: '#c084fc',
+            kind: 'plasma',
+            radius: 6.0,
+            maxLife: 3.2,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'shielded') {
+      // Shielded Vanguard: frontal barrier advances firmly toward player, protecting escorts behind it
+      const targetDist = 220;
+      const distError = dist - targetDist;
+      const moveSpd = distError > 15 ? this.speed : distError < -15 ? -this.speed * 0.5 : 0;
+      this.vx = dirX * moveSpd;
+      this.vy = dirY * moveSpd;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx);
+
+      const pad = 26;
+      this.x = Math.max(pad, Math.min(width - pad, this.x));
+      this.y = Math.max(pad, Math.min(height - pad, this.y));
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown;
+        onFire({
+          x: this.x + dirX * (this.radius + 6),
+          y: this.y + dirY * (this.radius + 6),
+          vx: dirX * this.boltSpeed,
+          vy: dirY * this.boltSpeed,
+          isPlayer: false,
+          damage: 20,
+          color: '#38bdf8',
+          kind: 'plasma',
+          radius: 5.5,
+          maxLife: 3.0,
+        });
       }
       return;
     }

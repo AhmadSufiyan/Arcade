@@ -278,7 +278,7 @@ body {
 }
 
 /* ==========================================================================
-   TOUCH CONTROLS & VIRTUAL JOYSTICK (MOBILE FIRST & SAFE AREAS)
+   TOUCH CONTROLS & VIRTUAL JOYSTICK (PERSISTENT HIGH-CONTRAST MOBILE UI)
    ========================================================================== */
 
 .touch-overlay {
@@ -287,27 +287,35 @@ body {
   z-index: 25;
   pointer-events: none;
   touch-action: none;
-  opacity: 0.55;
-  transition: opacity 0.25s ease;
+  opacity: 0.92;
+  transition: opacity 0.15s ease;
 }
 
-.touch-overlay.touch-active,
-.touch-overlay:hover,
-.touch-overlay:active {
-  opacity: 0.95;
+/* Force visible on all mobile viewports <= 920px regardless of coarse pointer */
+@media (max-width: 920px), (pointer: coarse) {
+  .touch-overlay {
+    display: block !important;
+  }
 }
 
-.touch-overlay.hidden {
-  display: none !important;
+.touch-overlay.touch-active {
+  opacity: 1.0;
+}
+
+/* On desktop with mouse-only and large screen, hide touch overlay if hidden class is present */
+@media (min-width: 921px) and (pointer: fine) {
+  .touch-overlay.hidden {
+    display: none !important;
+  }
 }
 
 /* Virtual Joystick Zone */
 .virtual-joystick {
   position: absolute;
-  left: max(20px, env(safe-area-inset-left, 20px));
-  bottom: max(24px, env(safe-area-inset-bottom, 24px));
-  width: 130px;
-  height: 130px;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  bottom: max(22px, env(safe-area-inset-bottom, 22px));
+  width: 140px;
+  height: 140px;
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
@@ -318,39 +326,50 @@ body {
 }
 
 .joystick-base {
-  width: 110px;
-  height: 110px;
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
-  border: 2px solid rgba(56, 242, 255, 0.45);
-  background: radial-gradient(circle, rgba(14, 30, 60, 0.55) 0%, rgba(4, 10, 24, 0.8) 100%);
-  box-shadow: inset 0 0 20px rgba(56, 242, 255, 0.2), 0 0 16px rgba(56, 242, 255, 0.25);
+  border: 2.5px solid rgba(56, 242, 255, 0.75);
+  background: radial-gradient(circle, rgba(16, 36, 75, 0.78) 0%, rgba(5, 12, 28, 0.94) 100%);
+  box-shadow: inset 0 0 24px rgba(56, 242, 255, 0.35), 0 0 20px rgba(56, 242, 255, 0.4);
   position: relative;
   touch-action: none;
+}
+
+.joystick-base::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 1px dashed rgba(56, 242, 255, 0.35);
+  pointer-events: none;
 }
 
 .joystick-base::after {
   content: '';
   position: absolute;
-  inset: 50%;
-  width: 8px;
-  height: 8px;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: rgba(56, 242, 255, 0.4);
+  background: var(--neon-cyan);
+  box-shadow: 0 0 10px var(--neon-cyan);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
 .joystick-knob {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle, rgba(56, 242, 255, 0.85) 0%, rgba(14, 52, 90, 0.95) 100%);
-  border: 2px solid var(--neon-cyan);
-  box-shadow: 0 0 16px rgba(56, 242, 255, 0.8);
+  background: radial-gradient(circle, #38f2ff 0%, #0e4875 75%, #082442 100%);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 20px rgba(56, 242, 255, 0.95), inset 0 0 8px rgba(255, 255, 255, 0.6);
   pointer-events: none;
   transition: box-shadow 0.12s ease;
 }
@@ -358,13 +377,13 @@ body {
 /* Mobile Action Cluster (Right side by default) */
 .mobile-action-cluster {
   position: absolute;
-  right: max(20px, env(safe-area-inset-right, 20px));
-  bottom: max(24px, env(safe-area-inset-bottom, 24px));
+  right: max(18px, env(safe-area-inset-right, 18px));
+  bottom: max(22px, env(safe-area-inset-bottom, 22px));
   pointer-events: auto;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
@@ -393,16 +412,16 @@ body {
 .mobile-btn:active,
 .mobile-action-btn:active {
   transform: scale(0.92);
-  filter: brightness(1.25);
+  filter: brightness(1.3);
 }
 
 .mobile-btn-icon {
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1;
 }
 
 .mobile-btn-sub {
-  font-size: 9px;
+  font-size: 9.5px;
   letter-spacing: 0.08em;
   font-weight: 800;
   color: #fff;
@@ -411,22 +430,22 @@ body {
 
 /* Dash Action Button with SVG Cooldown Ring */
 .mobile-dash-btn {
-  width: 66px;
-  height: 66px;
+  width: 70px;
+  height: 70px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 61, 242, 0.3) 0%, rgba(20, 8, 30, 0.85) 100%);
-  border: 2px solid var(--neon-magenta);
-  box-shadow: 0 0 16px rgba(255, 61, 242, 0.45);
+  background: radial-gradient(circle, rgba(255, 61, 242, 0.45) 0%, rgba(28, 10, 42, 0.92) 100%);
+  border: 2.5px solid var(--neon-magenta);
+  box-shadow: 0 0 20px rgba(255, 61, 242, 0.6);
 }
 
 .mobile-dash-btn.ready {
-  box-shadow: 0 0 24px rgba(255, 61, 242, 0.85);
+  box-shadow: 0 0 28px rgba(255, 61, 242, 0.95);
   animation: dashPulse 1.8s infinite alternate ease-in-out;
 }
 
 @keyframes dashPulse {
-  0% { transform: scale(1); box-shadow: 0 0 16px rgba(255, 61, 242, 0.5); }
-  100% { transform: scale(1.04); box-shadow: 0 0 26px rgba(255, 61, 242, 0.95); }
+  0% { transform: scale(1); box-shadow: 0 0 18px rgba(255, 61, 242, 0.6); }
+  100% { transform: scale(1.05); box-shadow: 0 0 30px rgba(255, 61, 242, 1); }
 }
 
 .mobile-dash-btn .cooldown-ring,
@@ -442,7 +461,7 @@ body {
 .mobile-dash-btn .ring-bg,
 .mobile-dash-btn .cooldown-track {
   fill: none;
-  stroke: rgba(255, 61, 242, 0.15);
+  stroke: rgba(255, 61, 242, 0.2);
   stroke-width: 3.5;
 }
 
@@ -466,24 +485,24 @@ body {
 
 /* Atom / Nuke Action Button */
 .mobile-atom-btn {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 56, 92, 0.4) 0%, rgba(30, 6, 12, 0.9) 100%);
-  border: 2px solid #ff385c;
-  box-shadow: 0 0 16px rgba(255, 56, 92, 0.55);
+  background: radial-gradient(circle, rgba(255, 56, 92, 0.5) 0%, rgba(35, 8, 16, 0.94) 100%);
+  border: 2.5px solid #ff385c;
+  box-shadow: 0 0 20px rgba(255, 56, 92, 0.7);
   animation: nukePulse 1.6s infinite ease-in-out;
 }
 
 .mobile-atom-btn .atom-icon {
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1;
   color: #ffea00;
-  text-shadow: 0 0 8px #ffea00;
+  text-shadow: 0 0 10px #ffea00;
 }
 
 .mobile-atom-btn .btn-text {
-  font-size: 9px;
+  font-size: 9.5px;
   letter-spacing: 0.08em;
   color: #fff;
 }
@@ -495,26 +514,26 @@ body {
   background: #ffea00;
   color: #000;
   font-weight: 900;
-  font-size: 10px;
+  font-size: 10.5px;
   line-height: 1;
   border-radius: 10px;
   padding: 3px 6px;
-  box-shadow: 0 0 8px #ffea00;
+  box-shadow: 0 0 10px #ffea00;
 }
 
 /* Switch Weapon Button */
 .mobile-weapon-btn {
-  width: 52px;
-  height: 42px;
-  border-radius: 8px;
-  background: rgba(10, 24, 48, 0.85);
-  border: 1px solid var(--neon-cyan);
-  box-shadow: 0 0 10px rgba(56, 242, 255, 0.3);
+  width: 56px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(14, 28, 56, 0.9);
+  border: 1.5px solid var(--neon-cyan);
+  box-shadow: 0 0 14px rgba(56, 242, 255, 0.4);
 }
 
 .mobile-weapon-btn .btn-text,
 .mobile-weapon-btn .mobile-btn-sub {
-  font-size: 8.5px;
+  font-size: 9px;
   letter-spacing: 0.08em;
   color: var(--neon-cyan);
 }

@@ -34,7 +34,12 @@ export class Renderer {
     const winH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 240;
     this.width = Math.max(320, winW);
     this.height = Math.max(240, winH);
-    this.dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+
+    // Adaptive DPR: Mobile viewports (< 860px) or touch screens use DPR 1.0 to eliminate fill-rate lag
+    const isMobileDevice = this.width <= 860 || (typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+    this.dpr = typeof window !== 'undefined'
+      ? (isMobileDevice ? 1.0 : Math.min(window.devicePixelRatio || 1, 2))
+      : 1;
 
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
@@ -304,8 +309,6 @@ export class Renderer {
             ? '#ffd700'
             : currentSkin.main;
 
-    ctx.shadowColor = mainColor;
-    ctx.shadowBlur = 14;
     ctx.strokeStyle = mainColor;
     ctx.fillStyle = currentSkin.fill;
     ctx.lineWidth = 2.2;
@@ -526,6 +529,40 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(e.radius * 0.26, e.radius * 0.28, e.radius * 0.18, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (e.type === 'shielded') {
+        // Shielded Vanguard: Heavy cyan wedge hull + forward projected energy barrier arc
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(-12, -15);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(-12, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Core power generator
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(-2, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Frontal active shield arc
+        if (e.shieldHp > 0) {
+          const shieldAlpha = Math.min(1.0, 0.35 + (e.shieldHp / (e.shieldMaxHp || 70)) * 0.65);
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 189, 248, ${shieldAlpha})`;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 8, -Math.PI * 0.42, Math.PI * 0.42);
+          ctx.stroke();
+
+          // Outer shimmer glow
+          ctx.strokeStyle = `rgba(125, 211, 252, ${shieldAlpha * 0.5})`;
+          ctx.lineWidth = 7.0;
+          ctx.stroke();
+          ctx.restore();
+        }
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -541,6 +578,29 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
         ctx.stroke();
+      }
+
+      // Elite Mini-Boss visual indicator: Crown brackets + glowing hazard tag
+      if (e.isElite) {
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-e.radius - 4, -e.radius - 4, (e.radius + 4) * 2, (e.radius + 4) * 2);
+
+        // Rotating crown spurs
+        ctx.rotate(e.age * 2.2);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-e.radius - 8, -e.radius - 8, (e.radius + 8) * 2, (e.radius + 8) * 2);
+        ctx.restore();
+
+        // Elite title banner above hull
+        ctx.save();
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.eliteTitle || 'ELITE', 0, -e.radius - 10);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -569,8 +629,6 @@ export class Renderer {
       ctx.translate(node.x, node.y);
       ctx.rotate(boss.age * 2.5 + node.index);
       ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
       ctx.fillStyle = 'rgba(56, 242, 255, 0.2)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1011,8 +1069,6 @@ export class Renderer {
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineWidth = 3.6 + (1 - waveAlpha) * 3.5;
       ctx.strokeStyle = `rgba(255, 252, 230, ${0.88 * waveAlpha})`;
-      ctx.shadowColor = '#ffb030';
-      ctx.shadowBlur = 18;
       ctx.beginPath();
       ctx.arc(bx, by, wr, 0, Math.PI * 2);
       ctx.stroke();
@@ -1020,7 +1076,6 @@ export class Renderer {
       if (wr > 75) {
         ctx.lineWidth = 2.2;
         ctx.strokeStyle = `rgba(255, 170, 50, ${0.48 * waveAlpha})`;
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.arc(bx, by, wr - 36, 0, Math.PI * 2);
         ctx.stroke();
@@ -1283,18 +1338,15 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
 
-    ctx.strokeStyle = 'rgba(0, 255, 229, 0.38)';
-    ctx.shadowColor = '#00ffe5';
-    ctx.shadowBlur = 22;
-    ctx.lineWidth = 22 + Math.sin(performance.now() * 0.04) * 4;
+    ctx.strokeStyle = 'rgba(0, 255, 229, 0.45)';
+    ctx.lineWidth = 18 + Math.sin(performance.now() * 0.04) * 4;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
 
     ctx.strokeStyle = '#ffffff';
-    ctx.shadowBlur = 8;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
@@ -1473,8 +1525,6 @@ export class Renderer {
       ctx.translate(pu.x, pu.y);
       ctx.scale(scale, scale);
       ctx.strokeStyle = cfg.color;
-      ctx.shadowColor = cfg.color;
-      ctx.shadowBlur = 14;
       ctx.fillStyle = 'rgba(10, 16, 36, 0.7)';
       ctx.lineWidth = 2;
 
@@ -1560,6 +1610,23 @@ export class Renderer {
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
     ctx.save();
+
+    // Low-HP Desperation Vignette (pulsing red warning border when HP <= 30)
+    if (player && player.hp <= 30 && game.state === 'PLAYING') {
+      const pulse = 0.22 + Math.sin(Date.now() * 0.009) * 0.12;
+      const grad = ctx.createRadialGradient(
+        this.width / 2,
+        this.height / 2,
+        Math.min(this.width, this.height) * 0.42,
+        this.width / 2,
+        this.height / 2,
+        Math.hypot(this.width / 2, this.height / 2)
+      );
+      grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+      grad.addColorStop(1, `rgba(239, 68, 68, ${pulse})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     // Top-Left: Transparent Holographic Glass ScoreCard Panel
     // Safe-area aware offset to prevent notch / Dynamic Island clipping
@@ -1744,14 +1811,11 @@ export class Renderer {
       ctx.globalAlpha = alpha;
       ctx.font = `900 ${bannerSize}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-      ctx.shadowColor = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-      ctx.shadowBlur = 12;
       ctx.fillText(
         `WAVE ${waveManager.wave}`,
         this.width / 2,
         this.height * 0.31
       );
-      ctx.shadowBlur = 0;
       ctx.font = `700 ${Math.max(11, bannerSize * 0.56)}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff9f1c' : '#42ff9e';
       ctx.fillText(
@@ -1760,6 +1824,23 @@ export class Renderer {
         this.height * 0.31 + 25
       );
       ctx.globalAlpha = 1;
+    }
+
+    // Mid-Wave Sudden Pressure Spike Alert Banner
+    if (waveManager.pressureSpikeAlert > 0) {
+      const spikeAlpha = Math.min(1, waveManager.pressureSpikeAlert * 1.5);
+      ctx.save();
+      ctx.globalAlpha = spikeAlpha;
+      ctx.textAlign = 'center';
+      const spikeSize = Math.min(22, Math.max(13, Math.floor(this.width * 0.036)));
+      ctx.font = `900 ${spikeSize}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText(
+        '⚠ PRESSURE SPIKE // AMBUSH DETECTED ⚠',
+        this.width / 2,
+        this.height * 0.24
+      );
+      ctx.restore();
     }
 
     // Wave Cleared Intermission Card
@@ -1844,12 +1925,9 @@ export class Renderer {
 
     // Title
     const titleSize = Math.min(44, Math.max(26, Math.floor(panelW * 0.095)));
-    ctx.shadowColor = '#38f2ff';
-    ctx.shadowBlur = 22;
     ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#38f2ff';
     ctx.fillText('AETHER DRIFT', cx, cy - panelH / 2 + 54);
-    ctx.shadowBlur = 0;
 
     ctx.font = `600 ${isNarrow ? 9.5 : 12}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#9bb8d8';

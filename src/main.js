@@ -96,20 +96,31 @@ input.bindTouchControls({
   dashBtn: document.getElementById('btnTouchDash'),
 });
 
-// Show touch controls automatically on coarse-pointer / touch devices
-const isCoarsePointer =
-  window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-let touchVisible = isCoarsePointer;
-if (touchControls) {
-  touchControls.classList.toggle('hidden', !touchVisible);
-  touchControls.setAttribute('aria-hidden', String(!touchVisible));
-}
+// Robust detection for touch devices, mobile viewports, or coarse pointers
+const isTouchOrMobile =
+  (typeof window !== 'undefined' && (
+    (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 920px)').matches)) ||
+    ('ontouchstart' in window) ||
+    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
+    window.innerWidth <= 920
+  )) || false;
+
+let touchVisible = isTouchOrMobile;
 if (touchOverlay) {
   touchOverlay.classList.toggle('hidden', !touchVisible);
 }
 
+// Ensure on any real touch event the virtual joystick and action cluster are immediately active
+if (typeof window !== 'undefined') {
+  window.addEventListener('touchstart', () => {
+    if (touchOverlay && touchOverlay.classList.contains('hidden')) {
+      touchOverlay.classList.remove('hidden');
+    }
+  }, { passive: true });
+}
+
 // First-time touch tutorial overlay initiation
-if (isCoarsePointer && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
+if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
   touchTutorialModal.classList.remove('hidden');
 }
 if (btnDismissTouchTutorial && touchTutorialModal) {

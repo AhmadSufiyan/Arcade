@@ -13,6 +13,10 @@ export class WaveManager {
     this._spawnQueue = [];
     this._spawnTimer = 0;
     this._bossSpawned = false;
+
+    this.pressureSpikePending = false;
+    this.pressureSpikeAlert = 0;
+    this.waveTimer = 0;
   }
 
   reset() {
@@ -24,6 +28,9 @@ export class WaveManager {
     this._spawnQueue = [];
     this._spawnTimer = 0;
     this._bossSpawned = false;
+    this.pressureSpikePending = false;
+    this.pressureSpikeAlert = 0;
+    this.waveTimer = 0;
   }
 
   startWave(waveNumber) {
@@ -35,6 +42,9 @@ export class WaveManager {
     this._spawnQueue = [];
     this._spawnTimer = waveNumber === 1 ? 0.8 : 0.55;
     this._bossSpawned = false;
+    this.pressureSpikePending = waveNumber >= 3 && !this.isBossWave;
+    this.pressureSpikeAlert = 0;
+    this.waveTimer = 0;
 
     // Boss Wave: Dreadnought encounter with light escort support
     if (this.isBossWave) {
@@ -55,73 +65,109 @@ export class WaveManager {
       return;
     }
 
-    // Wave 2: Gentle Sector Patrol - softly paced Scouts & light Swarmers
+    // Wave 2: Sector Patrol - introduces formation squadron wall & V-shape swarmers
     if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.2, topOnly: true });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.5 });
+      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 1.2, topOnly: true });
+      this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 1.5 });
       this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.5 });
+      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.4 });
       return;
     }
 
-    // Wave 3: Tactical Threat - Chargers & Crystalline Splitters
+    // Wave 3: Tactical Threat - First Elite Mini-Boss (Elite Charger) & Crystalline Splitters
     if (waveNumber === 3) {
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.1 });
       this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 1.8 });
+      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 1.2 });
       this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.4 });
       return;
     }
 
-    // Wave 4: High Alert - Snipers, Asteroid Cover & Plasma Orbiters
+    // Wave 4: High Alert - Snipers, Asteroid Cover & Pincer Formations
     if (waveNumber === 4) {
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
       this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'orbiter', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.5 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.6 });
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.5 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.2 });
       return;
     }
 
-    // Wave 6+: Escalated Combat with Armored Heavy Cruisers, Snipers, Splitters, and Asteroid hazards
-    const budget = 16 + (waveNumber - 5) * 4;
+    // Wave 6: Armored Incursion - Shielded Vanguard Debut & Heavy Cruisers
+    if (waveNumber === 6) {
+      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.2 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.5 });
+      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 1.2 });
+      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.4 });
+      return;
+    }
+
+    // Wave 7: Nebula Ambush - Elite Shielded Vanguard & Circle Formations
+    if (waveNumber === 7) {
+      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.8 });
+      this._spawnQueue.push({ type: 'orbiter', count: 4, formation: 'circle', delay: 1.6 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.4 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.3 });
+      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.2 });
+      return;
+    }
+
+    // Wave 8+: Escalated Combat with Armored Heavy Cruisers, Shielded Vanguards, Formations & Asteroids
+    const budget = 14 + Math.round(waveNumber * 1.8);
     let remaining = budget;
 
-    // Add 1-2 floating asteroids as tactical battle cover in higher waves
-    if (Math.random() < 0.65) {
+    // Tactical cover asteroids
+    if (Math.random() < 0.7) {
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
+    }
+
+    // Every 3 waves (e.g. 9, 12), spawn an Elite Dread Cruiser
+    if (waveNumber % 3 === 0) {
+      this._spawnQueue.push({
+        type: 'heavy',
+        isElite: true,
+        eliteTitle: 'DREAD CRADLE',
+        count: 1,
+        delay: 1.8,
+      });
+      remaining -= 5;
     }
 
     while (remaining > 0) {
       const roll = Math.random();
-      if (waveNumber >= 6 && remaining >= 4 && roll < 0.24) {
+      if (remaining >= 5 && roll < 0.22) {
+        // Shielded Vanguard Cruiser
+        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.35 });
+        remaining -= 4;
+      } else if (remaining >= 4 && roll < 0.40) {
         // Armored Heavy Cruiser
         this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
         remaining -= 4;
-      } else if (remaining >= 3 && roll < 0.46) {
+      } else if (remaining >= 4 && roll < 0.58) {
+        // Pincer or Circle formation
+        const form = Math.random() < 0.5 ? 'pincer' : 'circle';
+        const fCount = form === 'pincer' ? 2 : 4;
+        const fType = form === 'pincer' ? 'charger' : 'orbiter';
+        this._spawnQueue.push({ type: fType, count: fCount, formation: form, delay: 1.5 });
+        remaining -= fCount;
+      } else if (remaining >= 3 && roll < 0.72) {
         // Long-range Sniper Marksman
         this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
         remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.66) {
+      } else if (remaining >= 3 && roll < 0.85) {
         // Crystalline Splitter
         this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.2 });
         remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.82) {
-        // Plasma Orbiter
-        this._spawnQueue.push({ type: 'orbiter', count: 1, delay: 1.0 });
-        remaining -= 3;
-      } else if (remaining >= 2 && roll < 0.92) {
-        // Dashing Charger
-        this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.85 });
-        remaining -= 2;
       } else {
-        // Swarmer Formation Cluster
-        const groupSize = Math.min(remaining, 3 + Math.floor(Math.random() * 2));
-        this._spawnQueue.push({ type: 'swarmer', count: groupSize, delay: 0.95 });
+        // Swarmer Formation Cluster (V-Shape or Wall)
+        const form = Math.random() < 0.6 ? 'v-shape' : 'wall';
+        const groupSize = Math.min(remaining, 3 + Math.floor(Math.random() * 3));
+        this._spawnQueue.push({ type: 'swarmer', count: groupSize, formation: form, delay: 1.1 });
         remaining -= groupSize;
       }
     }
@@ -145,13 +191,13 @@ export class WaveManager {
     }
     const titles = {
       1: 'TRAINING RECON — EASY TARGETS',
-      2: 'SECTOR PATROL — LIGHT SWARM',
-      3: 'TACTICAL THREAT — SPLITTERS & CHARGERS',
-      4: 'SNIPER SIGHTS & ASTEROID FIELD',
-      6: 'ARMORED INCURSION — HEAVY CRUISERS',
-      7: 'NEBULA AMBUSH — SNIPERS & FLANKERS',
+      2: 'SECTOR PATROL — SQUADRON WALL',
+      3: 'TACTICAL THREAT — ELITE CHARGER',
+      4: 'SNIPER SIGHTS & PINCER AMBUSH',
+      6: 'ARMORED INCURSION — SHIELDED VANGUARDS',
+      7: 'NEBULA AMBUSH — AEGIS COMMODORE',
       8: 'ASTEROID BELT HAZARD — DENSE ROCK',
-      9: 'NIGHTMARE SQUADRON — MAXIMUM SECTOR BREACH',
+      9: 'NIGHTMARE SQUADRON — MAXIMUM BREACH',
     };
     return titles[targetWave] || `SECTOR HAZARD LEVEL ${targetWave}`;
   }
@@ -165,8 +211,8 @@ export class WaveManager {
       1: 'EASY RECON',
       2: 'PATROL',
       3: 'TACTICAL',
-      4: 'SNIPERS',
-      6: 'HEAVY ARMOR',
+      4: 'PINCER',
+      6: 'SHIELDED',
       7: 'AMBUSH',
       8: 'ASTEROIDS',
       9: 'NIGHTMARE',
@@ -179,12 +225,34 @@ export class WaveManager {
    * @param {number} dt
    * @param {number} activeEnemyCount
    * @param {boolean} activeBossAlive
-   * @param {(entry: {type: string, count?: number}) => void} onSpawn
+   * @param {(entry: {type: string, count?: number, formation?: string, isElite?: boolean, eliteTitle?: string}) => void} onSpawn
    * @param {(nextWave: number, healBonus?: number) => void} onWaveCleared
    */
   update(dt, activeEnemyCount, activeBossAlive, onSpawn, onWaveCleared) {
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    }
+    if (this.pressureSpikeAlert > 0) {
+      this.pressureSpikeAlert = Math.max(0, this.pressureSpikeAlert - dt);
+    }
+    this.waveTimer += dt;
+
+    // Mid-Wave Sudden Pressure Spike (Ambush burst when queue is thinning and player feels safe)
+    if (
+      this.pressureSpikePending &&
+      this.waveTimer >= 8.5 &&
+      this._spawnQueue.length <= 3 &&
+      activeEnemyCount <= 4 &&
+      !this.isBossWave
+    ) {
+      this.pressureSpikePending = false;
+      this.pressureSpikeAlert = 2.4;
+      const spikeAmbush = [
+        { type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.5 },
+        { type: 'charger', count: 2, formation: 'pincer', delay: 0.7 },
+      ];
+      this._spawnQueue.unshift(...spikeAmbush);
+      this._spawnTimer = 0.3;
     }
 
     if (this._spawnQueue.length > 0) {
@@ -219,14 +287,23 @@ export class WaveManager {
     // Queue empty: check if arena cleared
     if (activeEnemyCount === 0 && !activeBossAlive) {
       if (this.intermissionTimer <= 0) {
-        // Start 2.4s victory intermission with +25 HP overshield regen
+        // Tapered overshield recovery: generous early on, leaner in deep waves
+        let healBonus = 25;
+        if (this.wave >= 11) {
+          healBonus = 5;
+        } else if (this.wave >= 8) {
+          healBonus = 10;
+        } else if (this.wave >= 5) {
+          healBonus = 18;
+        }
+
         this.intermissionTimer = 2.4;
         const nextWave = this.wave + 1;
         this.waveClearedData = {
           wave: this.wave,
           nextWave,
           nextSubtitle: this.getWaveSubtitle(nextWave),
-          healBonus: 25,
+          healBonus,
           timer: 2.4,
           maxTimer: 2.4,
         };
@@ -236,7 +313,7 @@ export class WaveManager {
           this.waveClearedData.timer = this.intermissionTimer;
         }
         if (this.intermissionTimer <= 0) {
-          const bonus = this.waveClearedData?.healBonus || 25;
+          const bonus = this.waveClearedData?.healBonus ?? 25;
           this.waveClearedData = null;
           onWaveCleared(this.wave + 1, bonus);
         }

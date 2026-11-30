@@ -42,6 +42,7 @@ globalThis.innerWidth = 1280;
 globalThis.innerHeight = 720;
 globalThis.devicePixelRatio = 1;
 globalThis.location = { protocol: 'https:' };
+globalThis.navigator = { maxTouchPoints: 0 };
 globalThis.addEventListener = noop;
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame = () => 1;
@@ -540,5 +541,70 @@ game._handleGlobalInputs();
 game.renderer.hitTestButton = () => 'shareIntel';
 game.input.pointerJustClicked = true;
 game._handleGlobalInputs();
+
+// Verify Shielded Vanguard frontal deflection and rear damage
+const shieldedEnemy = new Enemy('shielded', 500, 300, 6);
+shieldedEnemy.angle = 0; // Facing EAST (+X)
+// Hit from EAST travelling WEST (hitAngle = PI) -> frontal hit
+const frontHit = shieldedEnemy.takeDamage(20, Math.PI);
+if (!frontHit.shieldDeflected || frontHit.killed) {
+  throw new Error('Expected frontal hit on Shielded Vanguard to be absorbed by shield barrier');
+}
+// Hit from WEST travelling EAST (hitAngle = 0) -> rear hit bypassing shield
+const rearHit = shieldedEnemy.takeDamage(20, 0);
+if (rearHit.shieldDeflected) {
+  throw new Error('Expected rear hit on Shielded Vanguard to damage hull directly without deflection');
+}
+
+// Verify Elite modifier properties
+const eliteEnemy = new Enemy('charger', 400, 400, 3, { isElite: true, eliteTitle: 'ELITE CHARGER' });
+if (!eliteEnemy.isElite || eliteEnemy.eliteTitle !== 'ELITE CHARGER' || eliteEnemy.maxHp < 100) {
+  throw new Error('Expected Elite Charger to have isElite true, custom title, and boosted HP');
+}
+
+// Verify Formation spawning logic
+game.enemies = [];
+game._spawnWaveEntry({ type: 'swarmer', count: 5, formation: 'v-shape', topOnly: true }, 1280, 720);
+if (game.enemies.length !== 5) {
+  throw new Error(`Expected V-shape formation to spawn 5 swarmers, got ${game.enemies.length}`);
+}
+game.enemies = [];
+game._spawnWaveEntry({ type: 'charger', count: 2, formation: 'pincer' }, 1280, 720);
+if (game.enemies.length !== 2) {
+  throw new Error(`Expected pincer formation to spawn 2 chargers, got ${game.enemies.length}`);
+}
+
+// Verify WaveManager pressure spike alert and scaling
+game.waveManager.reset();
+game.waveManager.startWave(3);
+if (!game.waveManager.pressureSpikePending) {
+  throw new Error('Expected pressureSpikePending to be true on Wave 3');
+}
+game.waveManager.waveTimer = 10;
+game.waveManager._spawnQueue.length = 2;
+game.waveManager.update(0.1, 2, false, noop, noop);
+if (game.waveManager.pressureSpikeAlert <= 0) {
+  throw new Error('Expected pressureSpikeAlert to trigger during mid-wave pressure spike');
+}
+
+// Verify Player power multiplier cap and decay
+pl.reset(640, 480);
+for (let i = 0; i < 15; i++) pl.applyPowerUp('spread');
+if (pl.powerMultiplier > 2.75) {
+  throw new Error(`Expected powerMultiplier to be capped at 2.75x, got ${pl.powerMultiplier}`);
+}
+const preDecay = pl.powerMultiplier;
+pl.update(5.0, { moveX: 0, moveY: 0, hasMove: false, fireHeld: false, dashPressed: false }, 1280, 720, { onShoot: noop, onDash: noop, onAfterimage: noop });
+if (pl.powerMultiplier >= preDecay) {
+  throw new Error('Expected excess power multiplier (>2.0x) to decay over time');
+}
+
+// Verify Desperation Dash recovery boost when HP <= 30
+pl.hp = 25;
+pl.dashCooldown = 1.0;
+pl.update(0.5, { moveX: 0, moveY: 0, hasMove: false, fireHeld: false, dashPressed: false }, 1280, 720, { onShoot: noop, onDash: noop, onAfterimage: noop });
+if (pl.dashCooldown >= 0.5) {
+  throw new Error(`Expected faster dash cooldown recovery during desperation (got ${pl.dashCooldown})`);
+}
 
 console.log('ALL SMOKE TESTS PASSED');

@@ -82,7 +82,9 @@ export class Player {
   update(dt, input, width, height, callbacks) {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    // Desperation mode: if HP <= 30, dash cooldown recovers 25% faster for urgent survival evasion
+    const dashDt = this.hp <= 30 ? dt * 1.25 : dt;
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dashDt);
     if (this.fireTimer > 0) this.fireTimer = Math.max(0, this.fireTimer - dt);
     if (this.doubleFireTimer > 0) {
       this.doubleFireTimer = Math.max(0, this.doubleFireTimer - dt);
@@ -95,6 +97,11 @@ export class Player {
     }
     if (this.laserTimer > 0) {
       this.laserTimer = Math.max(0, this.laserTimer - dt);
+    }
+
+    // Power balancing: permanent power capped at 2.0x; temporary overdrive spikes decay slowly (0.04/s)
+    if (this.powerMultiplier > 2.0) {
+      this.powerMultiplier = Math.max(2.0, this.powerMultiplier - 0.04 * dt);
     }
 
     const { moveX, moveY } = input;
@@ -118,25 +125,16 @@ export class Player {
         this._afterimageTimer = 0.028;
         callbacks.onAfterimage(this);
       }
-    } else if (input.hasTouchTarget) {
-      const dx = input.touchTargetX - this.x;
-      const dy = input.touchTargetY - this.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > 1.2) {
-        const maxFollowSpeed = 820;
-        const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
-        this.vx = (dx / dist) * speed;
-        this.vy = (dy / dist) * speed;
-        this.thrustIntensity = Math.min(1, speed / 360);
-        this.isMoving = true;
-        this.moveAngle = Math.atan2(dy, dx);
-      } else {
-        this.vx = 0;
-        this.vy = 0;
-        this.thrustIntensity = 0;
-        this.isMoving = false;
-      }
+    } else if (hasMove) {
+      // User is actively moving Virtual Joystick, WASD, or Arrow keys:
+      // Direct, crisp, instant velocity - ship moves strictly on user action
+      this.bankAngle *= Math.max(0, 1 - dt * 8);
+      const moveSpeed = 380;
+      this.vx = moveX * moveSpeed;
+      this.vy = moveY * moveSpeed;
+      this.thrustIntensity = 1.0;
+      this.isMoving = true;
+      this.moveAngle = Math.atan2(this.vy, this.vx);
     } else if (input.isTiltActive) {
       // Motion tilt steering (active ONLY when user explicitly enabled tilt and tilts past deadzone)
       const tiltSens = input.tiltSensitivity || 1.5;
@@ -163,16 +161,25 @@ export class Player {
         this.thrustIntensity = 0;
         this.isMoving = false;
       }
-    } else if (hasMove) {
-      // User is actively pressing WASD, Arrow keys, or touch joystick:
-      // Direct, crisp, instant velocity - ship moves strictly on user action
-      this.bankAngle *= Math.max(0, 1 - dt * 8);
-      const moveSpeed = 380;
-      this.vx = moveX * moveSpeed;
-      this.vy = moveY * moveSpeed;
-      this.thrustIntensity = 1.0;
-      this.isMoving = true;
-      this.moveAngle = Math.atan2(this.vy, this.vx);
+    } else if (input.hasTouchTarget) {
+      const dx = input.touchTargetX - this.x;
+      const dy = input.touchTargetY - this.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 1.2) {
+        const maxFollowSpeed = 820;
+        const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
+        this.vx = (dx / dist) * speed;
+        this.vy = (dy / dist) * speed;
+        this.thrustIntensity = Math.min(1, speed / 360);
+        this.isMoving = true;
+        this.moveAngle = Math.atan2(dy, dx);
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+        this.thrustIntensity = 0;
+        this.isMoving = false;
+      }
     } else {
       // ZERO AUTOMATION: User takes no action -> ship STOPS ON A DIME!
       // No residual inertia, no ice sliding, no phantom drift
@@ -405,7 +412,7 @@ export class Player {
    * @returns {{label: string, bonusScore: number, triggerBomb?: boolean}}
    */
   applyPowerUp(type) {
-    this.powerMultiplier = Math.round((this.powerMultiplier + 0.25) * 100) / 100;
+    this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
     const pwrTag = `+25% PWR`;
 
     if (type === 'spread') {

@@ -834,9 +834,10 @@ export class Game {
       }
     );
 
-    // Update Enemies (slow-motion during blast)
+    // Update Enemies (slow-motion during blast, +15% aggressive surge when combo >= 5)
+    const enemyDt = this.combo >= 5 ? worldDt * 1.15 : worldDt;
     for (const e of this.enemies) {
-      e.update(worldDt, this.player.x, this.player.y, w, h, (projOpts) => {
+      e.update(enemyDt, this.player.x, this.player.y, w, h, (projOpts) => {
         const p = this.projectiles.acquire();
         initProjectile(p, projOpts);
       });
@@ -926,20 +927,102 @@ export class Game {
       return;
     }
 
+    const count = entry.count || 1;
+    const isElite = Boolean(entry.isElite);
+    const eliteTitle = entry.eliteTitle;
+
+    // Tactical formation spawns
+    if (entry.formation === 'v-shape') {
+      const anchor = this._randomEdgePos(w, h, entry.topOnly);
+      const angle = Math.atan2(this.player.y - anchor.y, this.player.x - anchor.x);
+      const perpX = -Math.sin(angle);
+      const perpY = Math.cos(angle);
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle);
+
+      for (let i = 0; i < count; i++) {
+        const wingDist = Math.abs(i - (count - 1) / 2);
+        const wingSide = i < (count - 1) / 2 ? -1 : 1;
+        const forwardOffset = -wingDist * 28;
+        const sideOffset = wingDist * wingSide * 34;
+        const sx = anchor.x + dirX * forwardOffset + perpX * sideOffset;
+        const sy = anchor.y + dirY * forwardOffset + perpY * sideOffset;
+        this.enemies.push(
+          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+            phase: i * 0.85,
+            isElite: i === 0 && isElite,
+            eliteTitle,
+          })
+        );
+      }
+      return;
+    }
+
+    if (entry.formation === 'wall') {
+      const topOnly = entry.topOnly !== undefined ? entry.topOnly : true;
+      const anchor = this._randomEdgePos(w, h, topOnly);
+      const span = Math.min(w * 0.75, count * 48);
+      for (let i = 0; i < count; i++) {
+        const offset = (i - (count - 1) / 2) * (span / Math.max(1, count - 1));
+        const sx = anchor.x + offset;
+        const sy = anchor.y;
+        this.enemies.push(
+          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+            phase: i * 0.5,
+            isElite: i === 0 && isElite,
+            eliteTitle,
+          })
+        );
+      }
+      return;
+    }
+
+    if (entry.formation === 'pincer') {
+      const half = Math.ceil(count / 2);
+      for (let i = 0; i < count; i++) {
+        const isLeft = i < half;
+        const sx = isLeft ? -28 : w + 28;
+        const sy = 80 + Math.random() * (h * 0.65);
+        this.enemies.push(
+          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+            isElite: i === 0 && isElite,
+            eliteTitle,
+          })
+        );
+      }
+      return;
+    }
+
+    if (entry.formation === 'circle') {
+      const cx = w * 0.5;
+      const cy = h * 0.45;
+      const r = Math.max(w, h) * 0.55;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const sx = cx + Math.cos(a) * r;
+        const sy = cy + Math.sin(a) * r;
+        this.enemies.push(
+          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+            isElite: i === 0 && isElite,
+            eliteTitle,
+          })
+        );
+      }
+      return;
+    }
+
     if (entry.type === 'scout') {
-      const count = entry.count || 1;
       const anchor = this._randomEdgePos(w, h, entry.topOnly);
       for (let i = 0; i < count; i++) {
         const ox = (i - (count - 1) / 2) * 44;
         this.enemies.push(
-          new Enemy('scout', anchor.x + ox, anchor.y, this.waveManager.wave)
+          new Enemy('scout', anchor.x + ox, anchor.y, this.waveManager.wave, { isElite, eliteTitle })
         );
       }
       return;
     }
 
     if (entry.type === 'swarmer') {
-      const count = entry.count || 3;
       const anchor = this._randomEdgePos(w, h, entry.topOnly);
       for (let i = 0; i < count; i++) {
         const ox = (i - (count - 1) / 2) * 30;
@@ -947,14 +1030,23 @@ export class Game {
         this.enemies.push(
           new Enemy('swarmer', anchor.x + ox, anchor.y + oy, this.waveManager.wave, {
             phase: i * 0.85,
+            isElite: i === 0 && isElite,
+            eliteTitle,
           })
         );
       }
       return;
     }
 
-    const pos = this._randomEdgePos(w, h, entry.topOnly);
-    this.enemies.push(new Enemy(entry.type, pos.x, pos.y, this.waveManager.wave));
+    for (let i = 0; i < count; i++) {
+      const pos = this._randomEdgePos(w, h, entry.topOnly);
+      this.enemies.push(
+        new Enemy(entry.type, pos.x, pos.y, this.waveManager.wave, {
+          isElite: i === 0 && isElite,
+          eliteTitle,
+        })
+      );
+    }
   }
 
   _randomEdgePos(w, h, topOnly = false) {
@@ -1049,8 +1141,21 @@ export class Game {
             this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
             if (p.kind === 'missile') {
               this._applyMissileSplash(p.x, p.y, p.damage);
-            } else if (e.takeDamage(p.damage)) {
-              this._handleEnemyKilled(i);
+            } else {
+              const hitAngle = Math.atan2(p.vy, p.vx);
+              const res = e.takeDamage(p.damage, hitAngle);
+              if (res.shieldDeflected) {
+                this.particles.spawnSparks(p.x, p.y, '#38bdf8', 8, 220, 2.5);
+                this.particles.spawnPopup(e.x, e.y - 18, 'SHIELD DEFLECT', '#38bdf8', 0.9);
+                this.sound.playShieldDeflect?.();
+              }
+              if (res.shieldBroke) {
+                this.particles.spawnShockwave(e.x, e.y, '#38bdf8', 45, 2.2);
+                this.particles.spawnPopup(e.x, e.y - 24, 'SHIELD BROKEN!', '#38bdf8', 1.1);
+              }
+              if (res.killed || (typeof res === 'boolean' && res)) {
+                this._handleEnemyKilled(i);
+              }
             }
             break;
           }
@@ -1064,7 +1169,8 @@ export class Game {
             p.life = 0;
             absorbed = true;
             this.particles.spawnSparks(p.x, p.y, e.color, 4, 140);
-            if (e.takeDamage(p.damage)) {
+            const res = e.takeDamage(p.damage);
+            if (res.killed || (typeof res === 'boolean' && res)) {
               this._handleEnemyKilled(i);
             }
             break;
@@ -1173,7 +1279,8 @@ export class Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (distSq(x, y, e.x, e.y) <= (splashRadius + e.radius) ** 2) {
-        if (e.takeDamage(damage)) {
+        const res = e.takeDamage(damage);
+        if (res.killed || (typeof res === 'boolean' && res)) {
           this._handleEnemyKilled(i);
         }
       }
@@ -1216,7 +1323,8 @@ export class Game {
       const e = this.enemies[i];
       if (pointToSegDistSq(e.x, e.y, startX, startY, endX, endY) <= (beamRadius + e.radius) ** 2) {
         if (emitSparks) this.particles.spawnSparks(e.x, e.y, '#00ffe5', 3, 150);
-        if (e.takeDamage(dmg)) {
+        const res = e.takeDamage(dmg);
+        if (res.killed || (typeof res === 'boolean' && res)) {
           this._handleEnemyKilled(i);
         }
       }
@@ -1352,21 +1460,31 @@ export class Game {
       }
     }
 
-    const scale = e.type === 'swarmer' ? 0.85 : e.type === 'asteroid' ? 1.4 : 1.25;
+    const scale = e.isElite
+      ? 1.85
+      : e.type === 'swarmer'
+        ? 0.85
+        : e.type === 'asteroid'
+          ? 1.4
+          : 1.25;
     this.particles.spawnExplosion(e.x, e.y, e.color, scale);
-    this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, 4.5 * scale);
-    if (e.type !== 'swarmer' && allowDrop) {
-      this.loop.triggerHitStop(2);
+    this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, (e.isElite ? 7.5 : 4.5) * scale);
+    if ((e.type !== 'swarmer' || e.isElite) && allowDrop) {
+      this.loop.triggerHitStop(e.isElite ? 4 : 2);
     }
     if (allowDrop) {
       this.sound.playExplosion(scale);
     }
 
+    if (e.isElite) {
+      this.particles.spawnPopup(e.x, e.y - 30, `⚠ ${e.eliteTitle} CRUSHED ⚠`, '#facc15', 1.4);
+    }
+
     this._awardPoints(e.score, e.x, e.y);
 
-    // Power-up drop roll (capped at 5 floating power-ups to prevent clutter)
+    // Power-up drop roll (capped at 5 floating power-ups to prevent clutter; Elites always drop!)
     if (!allowDrop || this.powerUps.length >= 5) return;
-    const dropChance = e.type === 'swarmer' ? 0.16 : e.type === 'asteroid' ? 0.45 : 0.34;
+    const dropChance = e.isElite ? 1.0 : e.type === 'swarmer' ? 0.16 : e.type === 'asteroid' ? 0.45 : 0.34;
     if (Math.random() < dropChance) {
       this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
     }

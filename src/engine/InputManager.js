@@ -297,6 +297,7 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         movePointerId = e.pointerId;
         try {
           moveZone.setPointerCapture(e.pointerId);
@@ -306,14 +307,23 @@ export class InputManager {
 
       moveZone.addEventListener('pointermove', (e) => {
         if (e.pointerId === movePointerId) {
+          e.preventDefault();
+          e.stopPropagation();
           updateMoveStick(e.clientX, e.clientY);
         }
       });
 
       moveZone.addEventListener('pointerup', (e) => {
-        if (e.pointerId === movePointerId) resetMoveStick();
+        if (e.pointerId === movePointerId) {
+          e.preventDefault();
+          e.stopPropagation();
+          resetMoveStick();
+        }
       });
-      moveZone.addEventListener('pointercancel', resetMoveStick);
+      moveZone.addEventListener('pointercancel', (e) => {
+        e.stopPropagation();
+        resetMoveStick();
+      });
     }
 
     // 2. Aim & Fire Joystick (Optional / Twin-stick)
@@ -350,6 +360,7 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         aimPointerId = e.pointerId;
         try {
           aimZone.setPointerCapture(e.pointerId);
@@ -359,14 +370,23 @@ export class InputManager {
 
       aimZone.addEventListener('pointermove', (e) => {
         if (e.pointerId === aimPointerId) {
+          e.preventDefault();
+          e.stopPropagation();
           updateAimStick(e.clientX, e.clientY);
         }
       });
 
       aimZone.addEventListener('pointerup', (e) => {
-        if (e.pointerId === aimPointerId) resetAimStick();
+        if (e.pointerId === aimPointerId) {
+          e.preventDefault();
+          e.stopPropagation();
+          resetAimStick();
+        }
       });
-      aimZone.addEventListener('pointercancel', resetAimStick);
+      aimZone.addEventListener('pointercancel', (e) => {
+        e.stopPropagation();
+        resetAimStick();
+      });
     }
 
     // 3. Quick Fire Button
@@ -375,10 +395,12 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         this.touchFire = true;
         fireBtn.classList.add('active');
       });
-      const endFire = () => {
+      const endFire = (e) => {
+        if (e) e.stopPropagation();
         this.touchFire = false;
         fireBtn.classList.remove('active');
       };
@@ -393,10 +415,14 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         this.dashJustTriggered = true;
         dashBtn.classList.add('active');
       });
-      const endDash = () => dashBtn.classList.remove('active');
+      const endDash = (e) => {
+        if (e) e.stopPropagation();
+        dashBtn.classList.remove('active');
+      };
       dashBtn.addEventListener('pointerup', endDash);
       dashBtn.addEventListener('pointercancel', endDash);
     }
@@ -407,10 +433,14 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         this.bombJustTriggered = true;
         atomBtn.classList.add('active');
       });
-      const endAtom = () => atomBtn.classList.remove('active');
+      const endAtom = (e) => {
+        if (e) e.stopPropagation();
+        atomBtn.classList.remove('active');
+      };
       atomBtn.addEventListener('pointerup', endAtom);
       atomBtn.addEventListener('pointercancel', endAtom);
     }
@@ -421,10 +451,14 @@ export class InputManager {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
+        e.stopPropagation();
         this.weaponSwitchJustTriggered = true;
         weaponBtn.classList.add('active');
       });
-      const endWeapon = () => weaponBtn.classList.remove('active');
+      const endWeapon = (e) => {
+        if (e) e.stopPropagation();
+        weaponBtn.classList.remove('active');
+      };
       weaponBtn.addEventListener('pointerup', endWeapon);
       weaponBtn.addEventListener('pointercancel', endWeapon);
     }
