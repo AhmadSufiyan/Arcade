@@ -1881,10 +1881,13 @@ export class Renderer {
     // Top-Left: Transparent Holographic Glass ScoreCard Panel
     // Safe-area aware offset to prevent notch / Dynamic Island clipping
     const isMobile = this.width < 640;
-    const cardX = 14;
-    const cardY = isMobile ? 34 : 16;
-    const cardW = isMobile ? Math.min(235, Math.max(180, this.width - 200)) : 255;
-    const cardH = isMobile ? 66 : 72;
+    const cardX = isMobile ? 10 : 14;
+    const cardY = isMobile ? 8 : 14;
+    // Reserved width for top-right toolbar: 100px on mobile (icon-only), 235px on desktop
+    const reservedRight = isMobile ? 100 : 235;
+    const maxAvailableW = this.width - cardX - reservedRight;
+    const cardW = isMobile ? Math.min(210, Math.max(150, maxAvailableW)) : 255;
+    const cardH = isMobile ? 60 : 70;
 
     // 1. Transparent Glass ScoreCard Base
     ctx.fillStyle = 'rgba(8, 14, 32, 0.48)';
@@ -1899,22 +1902,22 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = isMobile
-      ? '800 18px "JetBrains Mono", Consolas, monospace'
+      ? '800 17px "JetBrains Mono", Consolas, monospace'
       : '800 21px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(game.score.toLocaleString(), cardX + 10, cardY + 7);
+    ctx.fillText(game.score.toLocaleString(), cardX + 8, cardY + (isMobile ? 6 : 7));
 
     // 3. Mini Threat / Wave Tag inside the ScoreCard
     ctx.textAlign = 'right';
     ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-    ctx.fillText(`W${waveManager.wave}`, cardX + cardW - 10, cardY + 11);
+    ctx.fillText(`W${waveManager.wave}`, cardX + cardW - 8, cardY + (isMobile ? 9 : 11));
 
     // 4. Shield / Health Bar inside ScoreCard
-    const hpX = cardX + 10;
-    const hpY = cardY + (isMobile ? 31 : 35);
-    const hpW = cardW - 20;
-    const hpH = isMobile ? 7 : 8;
+    const hpX = cardX + 8;
+    const hpY = cardY + (isMobile ? 28 : 34);
+    const hpW = cardW - 16;
+    const hpH = isMobile ? 6 : 7;
     const hpRatio = Math.max(0, player.hp / player.maxHp);
 
     ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
@@ -1930,27 +1933,28 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#9bb8d8';
-    ctx.fillText(`SHD ${Math.ceil(player.hp)}/${player.maxHp}`, hpX, hpY + (isMobile ? 10 : 12));
+    ctx.fillText(`SHD ${Math.ceil(player.hp)}/${player.maxHp}`, hpX, hpY + (isMobile ? 9 : 11));
 
     ctx.fillStyle = '#ffe638';
     ctx.fillText(
       `PWR ${Math.round(player.powerMultiplier * 100)}%`,
-      hpX + Math.floor(hpW * 0.45),
-      hpY + (isMobile ? 10 : 12)
+      hpX + Math.floor(hpW * 0.44),
+      hpY + (isMobile ? 9 : 11)
     );
 
     const totalUpgrades = player.spreadTier + player.overdriveTier;
-    if (totalUpgrades > 0) {
+    if (totalUpgrades > 0 && cardW >= 175) {
+      ctx.textAlign = 'right';
       ctx.fillStyle = '#ff3df2';
       ctx.fillText(
         `UPG L${totalUpgrades + 1}`,
-        hpX + Math.floor(hpW * 0.8),
-        hpY + (isMobile ? 10 : 12)
+        hpX + hpW,
+        hpY + (isMobile ? 9 : 11)
       );
     }
 
     // Active Bonus Timers (2X Bullets, Homing Missiles, Mega Laser)
-    let bonusY = cardY + cardH + 8;
+    let bonusY = cardY + cardH + 7;
     const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
 
     // Stored Atomic Bomb Alert Indicator
@@ -2100,7 +2104,7 @@ export class Renderer {
       const bannerW = Math.min(this.width - 32, 440);
       const bannerH = 42;
       const bx = (this.width - bannerW) / 2;
-      const by = 54;
+      const by = isMobile ? cardY + cardH + 8 : 86;
 
       ctx.fillStyle = 'rgba(8, 20, 38, 0.92)';
       ctx.strokeStyle = '#42ff9e';
