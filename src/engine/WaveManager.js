@@ -46,17 +46,27 @@ export class WaveManager {
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
 
-    // Boss Wave: Dreadnought encounter with light escort support
+    // Boss Wave: Dreadnought encounter with escorts scaled by tier
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
-      const escortCount = Math.min(8, 2 + Math.floor(waveNumber / 5) * 2);
-      for (let i = 0; i < escortCount; i++) {
-        this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 4.5 });
+      if (waveNumber === 5) {
+        // Tier 2 Apex Encounter: 65% Swarmers, 15% Chargers
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 3.5 });
+        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.5 });
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 5.0 });
+      } else {
+        // Tier 4+ Deca Titan Encounter: 50% Swarmers, 15% Chargers, 10% Shielded, 10% Heavies, 5% Splitters
+        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.2 });
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 3.8 });
+        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 4.2 });
+        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.8 });
+        this._spawnQueue.push({ type: 'splitter', count: 1, delay: 4.2 });
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 4.5 });
       }
       return;
     }
 
-    // Wave 1: Immediate engagement - brisk scout formations (learn combat without sluggish delays)
+    // Wave 1 (Tier 1: 100% Scouts - 12 ships)
     if (waveNumber === 1) {
       this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.35, topOnly: true });
       this._spawnQueue.push({ type: 'scout', count: 3, formation: 'echelon', delay: 0.55, topOnly: true });
@@ -65,60 +75,101 @@ export class WaveManager {
       return;
     }
 
-    // Wave 2: Sector Patrol - introduces formation wall, V-shape swarmers & Charger
+    // Wave 2 (Tier 1: 46% Scouts, 46% Swarmers, 8% Chargers - 13 ships)
     if (waveNumber === 2) {
       this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
       this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 0.85 });
       this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 0.9 });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.8 });
+      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 0.85 });
+      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.75 });
       return;
     }
 
-    // Wave 3: Tactical Threat - First Elite Mini-Boss (Elite Charger) & Crystalline Splitters
+    // Wave 3 (Tier 2: 36% Swarmers, 21% Chargers, 14% Splitters, 14% Orbiters, 14% Scouts - 14 ships)
     if (waveNumber === 3) {
       this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.0 });
-      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 0.9 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.95 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.0 });
+      this._spawnQueue.push({ type: 'scout', count: 2, formation: 'wall', delay: 0.85 });
+      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 0.9 });
       return;
     }
 
-    // Wave 4: High Alert - Snipers, Asteroid Cover & Pincer Formations
+    // Wave 4 (Tier 2: 35% Swarmers, 18% Chargers, 18% Orbiters, 12% Snipers, 12% Splitters - 17 ships + asteroid)
     if (waveNumber === 4) {
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.5 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.6 });
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.2 });
-      return;
-    }
-
-    // Wave 6: Armored Incursion - Shielded Vanguard Debut & Heavy Cruisers
-    if (waveNumber === 6) {
-      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.2 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.5 });
-      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 1.2 });
-      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
       this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.4 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.0 });
+      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 0.9 });
       return;
     }
 
-    // Wave 7: Nebula Ambush - Elite Shielded Vanguard & Circle Formations
+    // Wave 6 (Tier 3: 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Heavies - 20 ships)
+    if (waveNumber === 6) {
+      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.0 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
+      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
+      return;
+    }
+
+    // Wave 7 (Tier 3: Elite Shielded Vanguard + 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Splitters/Heavies)
     if (waveNumber === 7) {
-      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.8 });
-      this._spawnQueue.push({ type: 'orbiter', count: 4, formation: 'circle', delay: 1.6 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.4 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.3 });
-      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.2 });
+      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.6 });
+      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'v-shape', delay: 1.0 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.3 });
+      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
+      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.1 });
       return;
     }
 
-    // Wave 8+: Escalated Combat with Armored Heavy Cruisers, Shielded Vanguards, Formations & Asteroids
-    const budget = 14 + Math.round(waveNumber * 1.8);
+    // Wave 8 (Tier 3: Asteroid Belt Hazard - dense rock cover + Tier 3 armored composition)
+    if (waveNumber === 8) {
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.0 });
+      this._spawnQueue.push({ type: 'shielded', count: 3, delay: 1.2 });
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
+      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.2 });
+      this._spawnQueue.push({ type: 'sniper', count: 3, delay: 1.3 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
+      return;
+    }
+
+    // Wave 9 (Tier 4: Nightmare Squadron - 25% Swarmers, 20% Shielded, 15% Heavies, 15% Chargers, 15% Snipers, 10% Splitters - 20 ships)
+    if (waveNumber === 9) {
+      this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'DREAD CRADLE', count: 1, delay: 1.6 });
+      this._spawnQueue.push({ type: 'shielded', count: 4, delay: 1.2 });
+      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.95 });
+      this._spawnQueue.push({ type: 'heavy', count: 2, delay: 1.35 });
+      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.2 });
+      this._spawnQueue.push({ type: 'sniper', count: 3, delay: 1.25 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.1 });
+      return;
+    }
+
+    // Tier 5: Wave 11+ Deep Space Nightmare
+    // Exact composition shares: 25% Swarmers, 20% Shielded, 18% Heavies, 15% Snipers, 12% Chargers, 10% Orbiters/Splitters
+    const budget = 16 + Math.round(waveNumber * 1.8);
     let remaining = budget;
 
     // Tactical cover asteroids
@@ -126,48 +177,49 @@ export class WaveManager {
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
     }
 
-    // Every 3 waves (e.g. 9, 12), spawn an Elite Dread Cruiser
-    if (waveNumber % 3 === 0) {
+    // Every 3 non-boss waves (e.g. 11, 14), spawn an Elite Dread Cruiser
+    if (waveNumber % 3 === 2) {
       this._spawnQueue.push({
         type: 'heavy',
         isElite: true,
         eliteTitle: 'DREAD CRADLE',
         count: 1,
-        delay: 1.8,
+        delay: 1.7,
       });
       remaining -= 5;
     }
 
     while (remaining > 0) {
       const roll = Math.random();
-      if (remaining >= 5 && roll < 0.22) {
-        // Shielded Vanguard Cruiser
-        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.35 });
+      if (remaining >= 4 && roll < 0.20) {
+        // 20% Shielded Vanguard Cruiser
+        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.3 });
         remaining -= 4;
-      } else if (remaining >= 4 && roll < 0.40) {
-        // Armored Heavy Cruiser
-        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
+      } else if (remaining >= 4 && roll < 0.38) {
+        // 18% Armored Heavy Cruiser
+        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.35 });
         remaining -= 4;
-      } else if (remaining >= 4 && roll < 0.58) {
-        // Pincer or Circle formation
-        const form = Math.random() < 0.5 ? 'pincer' : 'circle';
-        const fCount = form === 'pincer' ? 2 : 4;
-        const fType = form === 'pincer' ? 'charger' : 'orbiter';
-        this._spawnQueue.push({ type: fType, count: fCount, formation: form, delay: 1.5 });
-        remaining -= fCount;
-      } else if (remaining >= 3 && roll < 0.72) {
-        // Long-range Sniper Marksman
-        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
+      } else if (remaining >= 3 && roll < 0.53) {
+        // 15% Long-range Sniper Marksman
+        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.25 });
         remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.85) {
-        // Crystalline Splitter
-        this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.2 });
+      } else if (remaining >= 3 && roll < 0.65) {
+        // 12% Charger Pincer Rush
+        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
+        remaining -= 3;
+      } else if (remaining >= 3 && roll < 0.75) {
+        // 10% Orbiters or Splitters
+        if (Math.random() < 0.5) {
+          this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
+        } else {
+          this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
+        }
         remaining -= 3;
       } else {
-        // Swarmer Formation Cluster (V-Shape or Wall)
+        // 25% Swarmer Formation Cluster (V-Shape or Wall with revenge bursts)
         const form = Math.random() < 0.6 ? 'v-shape' : 'wall';
         const groupSize = Math.min(remaining, 3 + Math.floor(Math.random() * 3));
-        this._spawnQueue.push({ type: 'swarmer', count: groupSize, formation: form, delay: 1.1 });
+        this._spawnQueue.push({ type: 'swarmer', count: groupSize, formation: form, delay: 1.0 });
         remaining -= groupSize;
       }
     }
