@@ -571,6 +571,48 @@ if (!eliteEnemy.isElite || eliteEnemy.eliteTitle !== 'ELITE CHARGER' || eliteEne
   throw new Error('Expected Elite Charger to have isElite true, custom title, and boosted HP');
 }
 
+// Verify Enemy onTelegraph callback
+let telegraphFired = false;
+const testCharger = new Enemy('charger', 400, 400, 1);
+testCharger.state = 'approach';
+testCharger.stateTimer = 0;
+testCharger.update(1 / 60, 400, 450, 1280, 720, () => {}, (e) => {
+  telegraphFired = true;
+});
+if (!telegraphFired || testCharger.state !== 'telegraph') {
+  throw new Error('Expected charger to trigger onTelegraph callback when entering telegraph state');
+}
+
+// Verify Chassis Passives
+pl.setSkin('crimson');
+if (pl.maxHp !== 115) throw new Error(`Expected Crimson Titan Max HP to be 115, got ${pl.maxHp}`);
+pl.hp = 115;
+pl.storedHp = 0;
+pl.invulnTimer = 0;
+pl.takeDamage(20); // 10% resistance => 18 dmg taken => 97 hp
+if (pl.hp !== 97) throw new Error(`Expected Titan 10% damage reduction (took 18 dmg, hp=${pl.hp})`);
+
+pl.setSkin('void');
+if (pl.dashCooldownMax !== 1.45) throw new Error('Expected Void Phantom dashCooldownMax to be 1.45');
+
+pl.setSkin('gold');
+if (pl.scoreMultiplier !== 1.15 || pl.magnetMultiplier !== 1.25) {
+  throw new Error('Expected Gold Apex score multiplier 1.15 and magnet multiplier 1.25');
+}
+
+// Verify Low Health Danger Vignette and Projectile visual rendering
+pl.hp = 20;
+game.state = 'PLAYING';
+game.renderer._renderLowHealthVignette(game.renderer.ctx, game);
+
+const dummyProjectiles = [
+  { x: 100, y: 100, angle: 0, isPlayer: true, kind: 'shotgun', color: '#ff8822' },
+  { x: 150, y: 100, angle: 0, isPlayer: true, kind: 'seeker', color: '#c084fc' },
+  { x: 200, y: 100, angle: 0, isPlayer: true, kind: 'laser', color: '#00ffe5' },
+  { x: 250, y: 100, angle: 0, isPlayer: true, kind: 'bullet', color: '#ffb703' },
+];
+game.renderer._renderProjectiles(game.renderer.ctx, dummyProjectiles);
+
 // Verify Formation spawning logic via spawn warning portals
 game.state = 'PLAYING';
 game.bossArrivalTimer = 0;

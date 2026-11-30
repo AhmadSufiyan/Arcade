@@ -1021,6 +1021,123 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  /**
+   * Urgent low-health cardiac / alarm pulse (lub-dub rhythm).
+   * @param {number} urgency 1.0 = warning (<30% HP), 1.5 = critical (<15% HP)
+   */
+  playHeartbeat(urgency = 1.0) {
+    if (!this.ctx || this.muted) return;
+    try {
+      const t = this.ctx.currentTime;
+      // Lub (primary beat)
+      const osc1 = this.ctx.createOscillator();
+      const gain1 = this.ctx.createGain();
+      const filter1 = this.ctx.createBiquadFilter();
+
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(urgency > 1.2 ? 68 : 55, t);
+      osc1.frequency.exponentialRampToValueAtTime(32, t + 0.12);
+
+      filter1.type = 'lowpass';
+      filter1.frequency.value = 110;
+
+      gain1.gain.setValueAtTime(0.001, t);
+      gain1.gain.linearRampToValueAtTime(0.38 * Math.min(1.4, urgency), t + 0.02);
+      gain1.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+
+      osc1.connect(filter1);
+      filter1.connect(gain1);
+      gain1.connect(this.masterGain);
+
+      osc1.start(t);
+      osc1.stop(t + 0.18);
+
+      // Dub (secondary beat, slightly softer, 0.14s later)
+      const tDub = t + 0.13;
+      const osc2 = this.ctx.createOscillator();
+      const gain2 = this.ctx.createGain();
+      const filter2 = this.ctx.createBiquadFilter();
+
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(urgency > 1.2 ? 78 : 62, tDub);
+      osc2.frequency.exponentialRampToValueAtTime(36, tDub + 0.1);
+
+      filter2.type = 'lowpass';
+      filter2.frequency.value = 120;
+
+      gain2.gain.setValueAtTime(0.001, tDub);
+      gain2.gain.linearRampToValueAtTime(0.24 * Math.min(1.4, urgency), tDub + 0.02);
+      gain2.gain.exponentialRampToValueAtTime(0.001, tDub + 0.14);
+
+      osc2.connect(filter2);
+      filter2.connect(gain2);
+      gain2.connect(this.masterGain);
+
+      osc2.start(tDub);
+      osc2.stop(tDub + 0.16);
+    } catch (_) {}
+  }
+
+  /**
+   * High-contrast audio telegraph chirp when Charger or Sniper locks on.
+   */
+  playTelegraphWarning(type = 'charger') {
+    if (!this.ctx || this.muted) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = type === 'sniper' ? 'sawtooth' : 'triangle';
+      const startFreq = type === 'sniper' ? 520 : 380;
+      const endFreq = type === 'sniper' ? 1650 : 1200;
+
+      osc.frequency.setValueAtTime(startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.22);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(startFreq * 1.2, t);
+      filter.frequency.exponentialRampToValueAtTime(endFreq * 1.1, t + 0.22);
+      filter.Q.value = 4.0;
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.25);
+    } catch (_) {}
+  }
+
+  /**
+   * Punchy, resonant hit confirmation for Elite enemies.
+   */
+  playEliteHit() {
+    if (!this.ctx || this.muted) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(140, t);
+      osc.frequency.exponentialRampToValueAtTime(45, t + 0.08);
+
+      gain.gain.setValueAtTime(0.28, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.1);
+    } catch (_) {}
+  }
+
   dispose() {
     if (this._bassTimerId) {
       clearInterval(this._bassTimerId);

@@ -30,7 +30,8 @@ export class Game {
     this.particles = new ParticleSystem();
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
-    this.player = new Player(renderer.width / 2, renderer.height * 0.72, currentSkin);
+    this.player = new Player(renderer.width / 2, renderer.height * 0.72);
+    this.player.setSkin(currentSkin);
 
     this.enemies = [];
     this.boss = null;
@@ -50,6 +51,9 @@ export class Game {
     this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
+
+    this.lowHpAlarmTimer = 0;
+    this.desktopControlsTimer = 8.0;
 
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
@@ -137,9 +141,11 @@ export class Game {
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
+    this.lowHpAlarmTimer = 0;
+    this.desktopControlsTimer = 8.0;
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
-    this.player.skin = Storage.getShipSkin?.() || 'cyan';
+    this.player.setSkin(Storage.getShipSkin?.() || 'cyan');
 
     this.dailyChallenge = Storage.getDailyChallenge?.() || null;
     if (this.dailyChallenge) {
@@ -397,7 +403,7 @@ export class Game {
           );
           return;
         }
-        this.player.skin = skinName;
+        this.player.setSkin(skinName);
         Storage.setShipSkin?.(skinName);
         this.particles.spawnPopup(
           this.renderer.width / 2,
@@ -642,6 +648,12 @@ export class Game {
       this.activeTutorialHint = null;
     }
 
+    if (move.hasMove || this.input.isFireHeld()) {
+      this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt * 2.5);
+    } else {
+      this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt);
+    }
+
     this.player.update(
       playerDt,
       {
@@ -755,6 +767,18 @@ export class Game {
         },
       }
     );
+
+    // Low-health urgent warning alarm / cardiac heartbeat pulse
+    if (this.player.hp > 0 && this.player.hp <= 30) {
+      this.lowHpAlarmTimer -= playerDt;
+      if (this.lowHpAlarmTimer <= 0) {
+        const isCritical = this.player.hp <= 15;
+        this.lowHpAlarmTimer = isCritical ? 0.55 : 0.95;
+        this.sound.playHeartbeat?.(isCritical ? 1.5 : 1.0);
+      }
+    } else {
+      this.lowHpAlarmTimer = 0;
+    }
 
     // Update Nuclear Missile flight in slow motion
     if (this.nuclearMissile) {
@@ -894,10 +918,21 @@ export class Game {
     // Update Enemies (slow-motion during blast, +15% aggressive surge when combo >= 5)
     const enemyDt = this.combo >= 5 ? worldDt * 1.15 : worldDt;
     for (const e of this.enemies) {
-      e.update(enemyDt, this.player.x, this.player.y, w, h, (projOpts) => {
-        const p = this.projectiles.acquire();
-        initProjectile(p, projOpts);
-      });
+      e.update(
+        enemyDt,
+        this.player.x,
+        this.player.y,
+        w,
+        h,
+        (projOpts) => {
+          const p = this.projectiles.acquire();
+          initProjectile(p, projOpts);
+        },
+        (enemy) => {
+          this.sound.playTelegraphWarning?.(enemy.type);
+          this.particles.spawnSparks(enemy.x, enemy.y, '#ff385c', 8, 140, 1.4);
+        }
+      );
     }
 
     // Update Boss
@@ -934,7 +969,7 @@ export class Game {
 
     // Update PowerUps
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
-      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y)) {
+      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, this.player.magnetMultiplier || 1.0)) {
         this.powerUps.splice(i, 1);
       }
     }
@@ -1259,6 +1294,11 @@ export class Game {
             p.life = 0;
             this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
             this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
+            if (e.isElite) {
+              this.sound.playEliteHit?.();
+              this.renderer.addShake(0, 1, 1.8);
+              this.particles.spawnSparks(p.x, p.y, '#facc15', 7, 200, 1.8);
+            }
             if (p.kind === 'missile') {
               this._applyMissileSplash(p.x, p.y, p.damage);
             } else {
@@ -1666,16 +1706,18 @@ export class Game {
           ? 1.4
           : 1.25;
     this.particles.spawnExplosion(e.x, e.y, e.color, scale);
-    this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, (e.isElite ? 7.5 : 4.5) * scale);
+    const shakeIntensity = e.isElite ? 14 : (4.5 * scale);
+    this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, shakeIntensity);
     if ((e.type !== 'swarmer' || e.isElite) && allowDrop) {
-      this.loop.triggerHitStop(e.isElite ? 4 : 2);
+      this.loop.triggerHitStop(e.isElite ? 5 : 2);
     }
     if (allowDrop) {
-      this.sound.playExplosion(scale);
+      this.sound.playExplosion(e.isElite ? 2.2 : scale);
     }
 
     if (e.isElite) {
-      this.particles.spawnPopup(e.x, e.y - 30, `⚠ ${e.eliteTitle} CRUSHED ⚠`, '#facc15', 1.4);
+      this.particles.spawnShockwave(e.x, e.y, '#facc15', 85, 2.8);
+      this.particles.spawnPopup(e.x, e.y - 30, `★ ${e.eliteTitle} CRUSHED ★`, '#fde047', 1.45);
     }
 
     // Bullet cancel shockwave around defeated elite or heavy threat
@@ -1741,6 +1783,9 @@ export class Game {
     }
 
     let gained = basePoints * this.combo;
+    if (this.player.scoreMultiplier && this.player.scoreMultiplier > 1) {
+      gained = Math.round(gained * this.player.scoreMultiplier);
+    }
     if (this.dailyChallenge && this.dailyChallenge.scoreMult) {
       gained = Math.round(gained * this.dailyChallenge.scoreMult);
     }
@@ -1774,7 +1819,8 @@ export class Game {
     this.comboTimer = 0;
     this.player.isHyperOverdrive = false;
 
-    this.renderer.addShake(dirX, dirY, 14);
+    const shakeMag = Math.min(26, Math.max(10, 8 + (amount / 20) * 12));
+    this.renderer.addShake(dirX, dirY, shakeMag);
     this.loop.triggerHitStop(3);
 
     if (hadShield) {

@@ -23,8 +23,9 @@ export class Player {
     this.hitboxRadius = 5.5; // Precision core hitbox for true bullet hell dodging
     this.grazeRadius = 22; // Graze boundary for near-miss rewards
 
-    this.maxHp = 100;
-    this.hp = 100;
+    this.skin = this.skin || 'cyan';
+    this.setSkin(this.skin);
+    this.hp = this.maxHp;
     this.storedHp = 0; // Held reserve life when HP is at 100% capacity
     this.lastRedeemedHp = 0;
 
@@ -83,13 +84,43 @@ export class Player {
     return redeemed;
   }
 
+  setSkin(skinName) {
+    this.skin = skinName || 'cyan';
+    if (this.skin === 'crimson') {
+      // Titan Chassis: Heavy armor plating (+15 Max Shield HP, 10% kinetic damage reduction)
+      this.maxHp = 115;
+      this.dashCooldownMax = Player.DASH_COOLDOWN;
+      this.scoreMultiplier = 1.0;
+      this.magnetMultiplier = 1.0;
+    } else if (this.skin === 'void') {
+      // Phantom Chassis: Stealth phase thrusters (+20% dash distance & 15% faster cooldown)
+      this.maxHp = 100;
+      this.dashCooldownMax = 1.45;
+      this.scoreMultiplier = 1.0;
+      this.magnetMultiplier = 1.0;
+    } else if (this.skin === 'gold') {
+      // Apex Gold Chassis: High-roller (+15% score multiplier & +25% magnet pull radius)
+      this.maxHp = 100;
+      this.dashCooldownMax = Player.DASH_COOLDOWN;
+      this.scoreMultiplier = 1.15;
+      this.magnetMultiplier = 1.25;
+    } else {
+      // Drifter (Cyan): Standard balanced interceptor
+      this.maxHp = 100;
+      this.dashCooldownMax = Player.DASH_COOLDOWN;
+      this.scoreMultiplier = 1.0;
+      this.magnetMultiplier = 1.0;
+    }
+    this.hp = Math.min(this.hp, this.maxHp);
+  }
+
   get isInvulnerable() {
     return this.dashTimer > 0 || this.invulnTimer > 0;
   }
 
   get dashReadyRatio() {
     if (this.dashCooldown <= 0) return 1;
-    return Math.max(0, 1 - this.dashCooldown / Player.DASH_COOLDOWN);
+    return Math.max(0, 1 - this.dashCooldown / (this.dashCooldownMax || Player.DASH_COOLDOWN));
   }
 
   /**
@@ -257,7 +288,7 @@ export class Player {
     // 3. Trigger Phase Dash
     if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
       this.dashTimer = Player.DASH_DURATION;
-      this.dashCooldown = Player.DASH_COOLDOWN;
+      this.dashCooldown = this.dashCooldownMax || Player.DASH_COOLDOWN;
       this._afterimageTimer = 0;
       if (Math.hypot(this.vx, this.vy) > 20) {
         const len = Math.hypot(this.vx, this.vy);
@@ -271,8 +302,9 @@ export class Player {
         this.dashDirX = Math.cos(this.angle);
         this.dashDirY = Math.sin(this.angle);
       }
-      this.vx = this.dashDirX * Player.DASH_SPEED;
-      this.vy = this.dashDirY * Player.DASH_SPEED;
+      const dashSpd = this.skin === 'void' ? Player.DASH_SPEED * 1.2 : Player.DASH_SPEED;
+      this.vx = this.dashDirX * dashSpd;
+      this.vy = this.dashDirY * dashSpd;
       callbacks.onDash();
     }
 
@@ -420,7 +452,11 @@ export class Player {
    */
   takeDamage(amount) {
     if (this.isInvulnerable) return false;
-    this.hp = Math.max(0, this.hp - amount);
+    let effDamage = amount;
+    if (this.skin === 'crimson') {
+      effDamage = Math.max(1, Math.round(amount * 0.9)); // Titan 10% kinetic damage reduction
+    }
+    this.hp = Math.max(0, this.hp - effDamage);
     this.invulnTimer = Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
 

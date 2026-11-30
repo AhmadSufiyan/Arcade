@@ -199,8 +199,9 @@ export class Enemy {
    * @param {number} width
    * @param {number} height
    * @param {(projOpts: object) => void} onFire
+   * @param {(enemy: Enemy) => void} [onTelegraph]
    */
-  update(dt, playerX, playerY, width, height, onFire) {
+  update(dt, playerX, playerY, width, height, onFire, onTelegraph) {
     this.age += dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
@@ -332,6 +333,7 @@ export class Enemy {
           this.aimAngle = Math.atan2(dy, dx);
           this.vx = 0;
           this.vy = 0;
+          onTelegraph?.(this);
         } else if (this.state === 'cooldown' && this.stateTimer <= 0) {
           this.state = 'approach';
           this.stateTimer = 1.0 + Math.random() * 0.5;
@@ -424,6 +426,7 @@ export class Enemy {
           this.angle = this.chargeAngle;
           this.vx = 0;
           this.vy = 0;
+          onTelegraph?.(this);
         }
       } else if (this.state === 'telegraph') {
         this.stateTimer -= dt;

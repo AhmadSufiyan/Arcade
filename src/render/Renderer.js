@@ -158,7 +158,10 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 4. Diegetic HUD & State Overlays (screen-space)
+    // 4. Low-Health Danger Vignette (screen-space)
+    this._renderLowHealthVignette(ctx, game);
+
+    // 5. Diegetic HUD & State Overlays (screen-space)
     if (game.state === 'PLAYING' || game.state === 'PAUSED') {
       this._renderHUD(ctx, game, fps);
     }
@@ -170,6 +173,41 @@ export class Renderer {
     } else if (game.state === 'GAME_OVER') {
       this._renderGameOverOverlay(ctx, game);
     }
+  }
+
+  _renderLowHealthVignette(ctx, game) {
+    if (game.state !== 'PLAYING') return;
+    const player = game.player;
+    if (!player || player.hp <= 0 || player.hp > 35) return;
+
+    ctx.save();
+    const dangerRatio = (35 - player.hp) / 35; // 0..1
+    const isCritical = player.hp <= 15;
+    const pulseSpeed = isCritical ? 0.012 : 0.007;
+    const pulse = 0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed);
+    const maxAlpha = (0.28 + dangerRatio * 0.45) * (0.65 + 0.35 * pulse);
+
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const innerR = Math.min(this.width, this.height) * (0.35 - dangerRatio * 0.12);
+    const outerR = Math.hypot(cx, cy);
+
+    const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+    grad.addColorStop(0, 'rgba(220, 20, 40, 0)');
+    grad.addColorStop(0.5, `rgba(220, 20, 40, ${maxAlpha * 0.4})`);
+    grad.addColorStop(1, `rgba(235, 10, 30, ${maxAlpha})`);
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Critical Warning Alarm Banner in top-center when HP <= 15
+    if (isCritical && pulse > 0.3) {
+      ctx.textAlign = 'center';
+      ctx.font = '900 12px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ff2b4c';
+      ctx.fillText('⚠ CRITICAL SHIELD INTEGRITY ⚠', cx, this.height * 0.14);
+    }
+    ctx.restore();
   }
 
   _renderPlayer(ctx, player, isDemo) {
@@ -351,17 +389,38 @@ export class Renderer {
       if (e.type === 'charger' && e.state === 'telegraph') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const pulse = 0.45 + 0.55 * Math.sin(e.age * 36);
-        ctx.strokeStyle = `rgba(255, 56, 92, ${0.4 + 0.5 * pulse})`;
-        ctx.lineWidth = 1.6 + pulse * 1.4;
-        ctx.setLineDash([10, 7]);
+        const pulse = 0.5 + 0.5 * Math.sin(e.age * 36);
+        const warnProg = Math.max(0, 1 - e.stateTimer / (e.telegraphDuration || 0.8));
+
+        // Expanding concentric charging warning rings at muzzle
+        const ringR = 8 + warnProg * 26;
+        ctx.strokeStyle = `rgba(255, 56, 92, ${0.4 + 0.6 * (1 - warnProg)})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pulsing directional attack beam
+        ctx.strokeStyle = `rgba(255, 56, 92, ${0.45 + 0.55 * pulse})`;
+        ctx.lineWidth = 2.2 + warnProg * 2.4;
+        ctx.setLineDash([12, 6]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
-        ctx.lineTo(
-          e.x + Math.cos(e.chargeAngle) * 1400,
-          e.y + Math.sin(e.chargeAngle) * 1400
-        );
+        const ex = e.x + Math.cos(e.chargeAngle) * 1400;
+        const ey = e.y + Math.sin(e.chargeAngle) * 1400;
+        ctx.lineTo(ex, ey);
         ctx.stroke();
+
+        // Locked laser core in final 0.35s
+        if (e.stateTimer <= 0.35) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -370,16 +429,37 @@ export class Renderer {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const pulse = 0.5 + 0.5 * Math.sin(e.age * 38);
-        ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + 0.55 * pulse})`;
-        ctx.lineWidth = 1.8 + pulse * 1.6;
-        ctx.setLineDash([12, 6]);
+        const warnProg = Math.max(0, 1 - e.stateTimer / (e.telegraphDuration || 1.0));
+
+        // Converging reticle warning ring
+        const ringR = Math.max(8, 38 * (1 - warnProg));
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.6 + 0.4 * pulse})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pulsing warning rail ray
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + 0.5 * pulse})`;
+        ctx.lineWidth = 2.0 + warnProg * 2.2;
+        ctx.setLineDash([14, 5]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
-        ctx.lineTo(
-          e.x + Math.cos(e.aimAngle) * 1600,
-          e.y + Math.sin(e.aimAngle) * 1600
-        );
+        const ex = e.x + Math.cos(e.aimAngle) * 1600;
+        const ey = e.y + Math.sin(e.aimAngle) * 1600;
+        ctx.lineTo(ex, ey);
         ctx.stroke();
+
+        // Locked rail core in final 0.4s
+        if (e.stateTimer <= 0.4) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -582,26 +662,57 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // Elite Mini-Boss visual indicator: Crown brackets + glowing hazard tag
+      // Elite Mini-Boss visual indicator: Hexagonal energy shield + golden crown & title badge
       if (e.isElite) {
         ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(e.age * 6);
+
+        // 1. Glowing outer energy corona / aura
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.45 + 0.35 * pulse})`;
+        ctx.lineWidth = 2.2;
+        const hexR = e.radius + 8;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3 + e.age * 1.5;
+          const hx = Math.cos(a) * hexR;
+          const hy = Math.sin(a) * hexR;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // 2. Corner diamond spurs
+        ctx.fillStyle = '#fde047';
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3 + e.age * 1.5;
+          const hx = Math.cos(a) * hexR;
+          const hy = Math.sin(a) * hexR;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. Mini HP Bar above Elite
+        const barW = Math.max(34, e.radius * 2 + 8);
+        const barH = 3.5;
+        const barX = -barW / 2;
+        const barY = -e.radius - 16;
+        const hpPct = Math.max(0, Math.min(1, e.hp / (e.maxHp || e.hp)));
+
+        ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
+        ctx.fillRect(barX, barY, barW, barH);
+        ctx.fillStyle = hpPct > 0.4 ? '#facc15' : '#ef4444';
+        ctx.fillRect(barX, barY, barW * hpPct, barH);
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(-e.radius - 4, -e.radius - 4, (e.radius + 4) * 2, (e.radius + 4) * 2);
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(barX, barY, barW, barH);
 
-        // Rotating crown spurs
-        ctx.rotate(e.age * 2.2);
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(-e.radius - 8, -e.radius - 8, (e.radius + 8) * 2, (e.radius + 8) * 2);
-        ctx.restore();
-
-        // Elite title banner above hull
-        ctx.save();
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 8.5px "JetBrains Mono", Consolas, monospace';
+        // 4. Elite title badge
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 9px "JetBrains Mono", Consolas, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(e.eliteTitle || 'ELITE', 0, -e.radius - 10);
+        ctx.fillText(`★ ${e.eliteTitle || 'ELITE'} ★`, 0, barY - 4);
         ctx.restore();
       }
       ctx.restore();
@@ -1501,6 +1612,53 @@ export class Renderer {
         ctx.fill();
 
         ctx.restore();
+      } else if (p.isPlayer && p.kind === 'shotgun') {
+        // High-Impact Heavy Scatter Pellet
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        // Outer fiery spread glow
+        ctx.fillStyle = 'rgba(255, 120, 20, 0.4)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Inner dense molten slug
+        ctx.fillStyle = '#ff7b00';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // White-hot core
+        ctx.fillStyle = '#fff4cc';
+        ctx.beginPath();
+        ctx.ellipse(1, 0, 3.5, 1.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.isPlayer && p.kind === 'seeker') {
+        // High-Tech Micro-Seeker Dart with Ion Plasma Trail
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        // Ion exhaust flare
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-16, 0);
+        ctx.lineTo(-4, -2.5);
+        ctx.lineTo(-4, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        // Sleek dart hull
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(-5, -4);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-5, 4);
+        ctx.closePath();
+        ctx.fill();
+        // Glowing cyan guidance optic
+        ctx.fillStyle = '#38f2ff';
+        ctx.fillRect(1, -1.2, 4, 2.4);
+        ctx.restore();
       } else if (p.isPlayer) {
         // Kinetic High-Caliber Machine Gun Bullet with Tracer Wake (Optimized for 60-120fps)
         ctx.save();
@@ -2160,6 +2318,33 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Transient Desktop Controls Legend Pill (appears on launch / wave 1 for keyboard users)
+    if (game.desktopControlsTimer > 0 && !isMobile) {
+      ctx.save();
+      const alpha = Math.min(1, game.desktopControlsTimer * 0.8);
+      ctx.globalAlpha = alpha;
+      const legW = Math.min(this.width - 32, 570);
+      const legX = (this.width - legW) / 2;
+      const legY = this.height - 48;
+      ctx.fillStyle = 'rgba(10, 18, 38, 0.88)';
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
+      ctx.lineWidth = 1.2;
+      this._drawRoundedRect(ctx, legX, legY, legW, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(
+        '[WASD / ARROWS] Move   •   [SHIFT / R-CLICK] Dash   •   [SPACE] Atom   •   [Q] Switch Gun',
+        this.width / 2,
+        legY + 14
+      );
+      ctx.restore();
+    }
+
     // Bottom-Left subtle FPS readout
     ctx.textAlign = 'left';
     ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
@@ -2318,6 +2503,20 @@ export class Renderer {
         isUnlocked ? s.color : '#64748b'
       );
     }
+
+    // Display equipped chassis unique passive perk
+    curY += 28;
+    ctx.textAlign = 'center';
+    ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+    const passives = {
+      cyan: 'PASSIVE: BALANCED INTERCEPTOR // STANDARD AGILITY',
+      gold: 'PASSIVE: HIGH-ROLLER // +15% SCORE MULTIPLIER & EXTENDED MAGNET REACH',
+      crimson: 'PASSIVE: TITAN ARMOR // +15 MAX SHIELD & 10% KINETIC RESISTANCE',
+      void: 'PASSIVE: PHANTOM JETS // +20% DASH SPEED & 15% FASTER DASH RECHARGE',
+    };
+    const equippedChassis = game.player.skin || 'cyan';
+    ctx.fillStyle = skins.find((s) => s.key === equippedChassis)?.color || '#38f2ff';
+    ctx.fillText(passives[equippedChassis] || passives.cyan, cx, curY);
 
     // System & Control Settings Panel (Settings moved into Pause panel)
     curY += isShort ? 32 : 38;

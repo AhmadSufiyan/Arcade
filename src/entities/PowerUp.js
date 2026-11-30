@@ -42,7 +42,7 @@ export class PowerUp {
    * @param {number} playerY
    * @returns {boolean} false when expired
    */
-  update(dt, playerX, playerY) {
+  update(dt, playerX, playerY, magnetMult = 1.0) {
     this.life -= dt;
     this.pulse += dt * 4.5;
 
@@ -50,12 +50,13 @@ export class PowerUp {
     this.vx *= Math.exp(-2.2 * dt);
     this.vy *= Math.exp(-2.2 * dt);
 
-    // Magnetic attraction when player approaches
+    // Magnetic attraction when player approaches (Apex Gold chassis extends reach)
     const dx = playerX - this.x;
     const dy = playerY - this.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 150 && dist > 0.01) {
-      const pull = (1 - dist / 150) * 420;
+    const magnetRadius = 150 * (magnetMult || 1.0);
+    if (dist < magnetRadius && dist > 0.01) {
+      const pull = (1 - dist / magnetRadius) * 420;
       this.vx += (dx / dist) * pull * dt;
       this.vy += (dy / dist) * pull * dt;
     }
