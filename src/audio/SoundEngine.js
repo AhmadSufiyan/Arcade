@@ -622,6 +622,24 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  playAtomShieldActivate() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(180, t);
+      osc.frequency.exponentialRampToValueAtTime(840, t + 0.35);
+      gain.gain.setValueAtTime(0.28, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    } catch (_) {}
+  }
+
   playGraze() {
     if (!this._ready()) return;
     try {

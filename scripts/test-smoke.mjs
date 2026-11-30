@@ -172,8 +172,48 @@ if (game.nuclearMissile !== null || !game.mushroomBlast) {
   throw new Error('Expected nuclear missile to detonate into mushroom blast after flight reaches apex');
 }
 
+if (!game.player.atomShieldActive || !game.player.isInvulnerable) {
+  throw new Error('Expected player atomShieldActive and isInvulnerable to be true during Atom detonation');
+}
+
+// Verify user cannot take damage under Atom Shield
+const initialHp = game.player.hp;
+game._damagePlayer(50, 0, 1, 'ENEMY CRITICAL FIRE');
+if (game.player.hp !== initialHp) {
+  throw new Error('Expected player to be completely protected from damage under Atom Shield');
+}
+
+// Verify all types of villains wiped out on using Atom (Apex Boss, Splitter without child swarmers, Carrier, Artillery, Portals)
+game.boss = new Boss(1280, 10, 'dreadnought');
+game.boss.entering = false;
+game.enemies = [
+  new Enemy('splitter', 640, 200, 3),
+  new Enemy('carrier', 600, 220, 4),
+  new Enemy('artillery', 680, 180, 5)
+];
+game.spawnPortals = [{ x: 640, y: 150, timer: 0.8 }];
+
+// Advance frames to let the blast shockwave expand across the entire arena
+for (let i = 0; i < 200; i++) {
+  game._fixedUpdate(1 / 60);
+}
+
+if (game.boss !== null) {
+  throw new Error('Expected Boss to be completely wiped out by Atom');
+}
+if (game.enemies.length !== 0) {
+  throw new Error(`Expected all villains (including splitter and carrier) to be wiped out by Atom, got ${game.enemies.length}`);
+}
+if (game.spawnPortals.length !== 0) {
+  throw new Error(`Expected spawn portals to be vaporized by Atom, got ${game.spawnPortals.length}`);
+}
+
 // Clean up mushroom blast for subsequent tests
 game.mushroomBlast = null;
+game.player.atomShieldActive = false;
+game.player.atomShieldTimer = 0;
+game.enemiesKilledThisRun = 0;
+game.bossKillsThisRun = 0;
 
 // Verify weapon switch between bullets and laser
 pl.weaponMode = 'bullet';
@@ -505,6 +545,7 @@ if (pl.hp !== 90 || pl.storedHp !== 0) {
 
 // Verify Career Stats & Skin Selection persistence
 const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
+localStorage.removeItem(Storage.CAREER_KEY);
 Storage.setShipSkin('gold');
 if (Storage.getShipSkin() !== 'gold') {
   throw new Error('Expected ship skin to be set to gold');

@@ -150,6 +150,7 @@ export class Renderer {
     }
     if (game.state !== 'GAME_OVER') {
       this._renderPlayer(ctx, game.player, game.state === 'TITLE');
+      this._renderAtomShield(ctx, game.player, game);
     }
     game.particles.render(ctx);
 
@@ -1656,6 +1657,168 @@ export class Renderer {
       ctx.fillText('⚠ CRITICAL OVERLOAD ⚠', 0, -boss.radius - 14);
       ctx.restore();
     }
+
+    ctx.restore();
+  }
+
+  /**
+   * Render impenetrable Atom Protection Barrier around user ship during nuclear sequence.
+   * Features:
+   * - High-energy spherical containment dome with glowing multi-stop plasma matrix
+   * - Dual concentric deflector rings with counter-rotating phase alignments
+   * - Orbiting containment satellite nodes around the barrier perimeter
+   * - Hexagonal geodesic energy lattices deflecting blast heat and radiation
+   * - Prominent tactical readout: [ ⚛ ATOM SHIELD // PROTECTED ⚛ ]
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Player} player
+   * @param {Game} game
+   */
+  _renderAtomShield(ctx, player, game) {
+    if (!player) return;
+    const isShielded = Boolean(
+      player.atomShieldActive ||
+      player.atomShieldTimer > 0 ||
+      (game && (game.nuclearMissile || game.mushroomBlast))
+    );
+    if (!isShielded) return;
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    const time = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+    const shieldR = 36 + Math.sin(time * 6) * 1.6;
+    const isDetonating = Boolean(
+      game && (game.nukeFlashTimer > 0 || (game.mushroomBlast && game.mushroomBlast.age < 3.2))
+    );
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Radiant Multi-Stop Plasma Dome Interior Fill
+    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, shieldR);
+    grad.addColorStop(0, 'rgba(0, 255, 255, 0.06)');
+    grad.addColorStop(0.55, 'rgba(0, 255, 255, 0.20)');
+    grad.addColorStop(0.85, 'rgba(255, 215, 0, 0.30)');
+    grad.addColorStop(1.0, isDetonating ? 'rgba(255, 255, 255, 0.75)' : 'rgba(0, 255, 255, 0.65)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Geodesic Hexagonal Forcefield Lattice (diffuses blast impact)
+    ctx.strokeStyle = isDetonating ? 'rgba(255, 255, 255, 0.6)' : 'rgba(56, 242, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    for (let layer = 0; layer < 2; layer++) {
+      const hexR = shieldR * (layer === 0 ? 0.62 : 0.36);
+      const hexRot = time * (layer === 0 ? 0.8 : -1.2);
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = hexRot + (i * Math.PI) / 3;
+        const hx = Math.cos(a) * hexR;
+        const hy = Math.sin(a) * hexR;
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 3. Primary Glowing Outer Barrier Perimeter
+    ctx.strokeStyle = isDetonating ? '#ffffff' : '#00ffff';
+    ctx.lineWidth = 2.4 + pulse * 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4. Secondary Counter-Rotating Dashed Deflector Ring
+    ctx.save();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 1.6;
+    if (ctx.setLineDash) {
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -time * 26;
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR - 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+    ctx.restore();
+
+    // 5. Orbiting Harmonic Deflector Containment Nodes
+    for (let i = 0; i < 3; i++) {
+      const nodeAngle = time * 2.6 + (i * Math.PI * 2) / 3;
+      const nx = Math.cos(nodeAngle) * shieldR;
+      const ny = Math.sin(nodeAngle) * shieldR;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#00ffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 5.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 6. Surface Micro Electric Arcs (crackling radiation absorption)
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const arcBase = time * 3.5 + i * 1.57;
+      const arcX1 = Math.cos(arcBase) * shieldR;
+      const arcY1 = Math.sin(arcBase) * shieldR;
+      const arcMidX = Math.cos(arcBase + 0.18) * (shieldR + 3.5);
+      const arcMidY = Math.sin(arcBase + 0.18) * (shieldR + 3.5);
+      const arcX2 = Math.cos(arcBase + 0.35) * shieldR;
+      const arcY2 = Math.sin(arcBase + 0.35) * shieldR;
+
+      ctx.beginPath();
+      ctx.moveTo(arcX1, arcY1);
+      ctx.lineTo(arcMidX, arcMidY);
+      ctx.lineTo(arcX2, arcY2);
+      ctx.stroke();
+    }
+
+    // 7. Radiant Blast Corona during Detonation
+    if (isDetonating) {
+      const coronaR = shieldR + 8 + Math.sin(time * 16) * 4;
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.7)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, coronaR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 8. Tactical Floating Protection HUD Badge
+    ctx.restore(); // Back to world-space coordinates
+    ctx.save();
+    const tagText = '⚛ ATOM SHIELD // PROTECTED ⚛';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tagW = (ctx.measureText ? ctx.measureText(tagText).width : tagText.length * 7) + 16;
+    const tagH = 18;
+    const tagX = player.x - tagW / 2;
+    const tagY = player.y - shieldR - 16;
+
+    // Badge Backdrop
+    ctx.fillStyle = 'rgba(4, 15, 30, 0.88)';
+    ctx.strokeStyle = '#00ffff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(tagX, tagY, tagW, tagH, 4);
+    } else {
+      ctx.rect(tagX, tagY, tagW, tagH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Badge Text
+    ctx.fillStyle = pulse > 0.4 ? '#00ffff' : '#ffd700';
+    ctx.fillText(tagText, player.x, tagY + tagH / 2);
 
     ctx.restore();
   }

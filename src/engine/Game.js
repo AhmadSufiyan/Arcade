@@ -1040,7 +1040,9 @@ export class Game {
 
       if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
         this.mushroomBlast = null;
-    this.nuclearMissile = null;
+        this.nuclearMissile = null;
+        this.player.atomShieldActive = false;
+        this.player.atomShieldTimer = 1.0;
       }
     }
 
@@ -1629,6 +1631,11 @@ export class Game {
           const hitR = p.radius + (pl.hitboxRadius || 5.5);
           if (dSq <= hitR * hitR) {
             p.life = 0;
+            if (pl.atomShieldActive || pl.atomShieldTimer > 0) {
+              this.particles.spawnSparks(p.x, p.y, '#00ffff', 6, 160, 1.6);
+              this.sound.playShieldDeflect?.();
+              continue;
+            }
             const src =
               p.sourceName ||
               (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
@@ -1658,6 +1665,14 @@ export class Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (distSq(e.x, e.y, pl.x, pl.y) <= (e.radius + pl.radius - 2) ** 2) {
+        if (pl.atomShieldActive || pl.atomShieldTimer > 0) {
+          // Atom barrier vaporizes colliding enemy on impact
+          this.particles.spawnSparks(e.x, e.y, '#00ffff', 14, 260, 2.4);
+          this.particles.spawnShockwave(e.x, e.y, '#ffd700', 50, 1.8);
+          this.sound.playShieldDeflect?.();
+          this._handleEnemyKilled(i, false);
+          continue;
+        }
         const src =
           e.type === 'charger' ? 'CHARGER DOCKING RAM' : `${e.type.toUpperCase()} HULL IMPACT`;
         const contactDmg = e.contactDamage || 16;
@@ -1886,7 +1901,12 @@ export class Game {
       duration: 1.5,
     };
 
+    // Activate impenetrable Atom Shield protecting player throughout missile flight & detonation
+    this.player.activateAtomShield(7.5);
+    this.sound.playAtomShieldActivate?.();
     this.sound.playNukeLaunch();
+    this.particles.spawnPopup(startX, startY - 44, '⚛ ATOM SHIELD // PROTECTED ⚛', '#00ffff', 1.8);
+    this.particles.spawnShockwave(startX, startY, '#00ffff', 90, 2.5);
     this.particles.spawnPopup(startX, startY - 26, '☢ NUCLEAR LAUNCH ☢', '#ffd700', 1.3);
     this.renderer.addShake(0, 1, 6);
 
@@ -1901,6 +1921,10 @@ export class Game {
 
     const blastX = customX !== null ? customX : w * 0.5;
     const blastY = customY !== null ? customY : h * 0.96;
+
+    // Ensure player is completely shielded during blast
+    this.player.activateAtomShield(6.0);
+    this.sound.playAtomShieldActivate?.();
 
     this.nukeFlashTimer = 0.65;
     this.mushroomBlast = {
@@ -1926,6 +1950,9 @@ export class Game {
     if (!b) return;
     const r = b.waveRadius;
 
+    // Keep atom barrier active while shockwave runs
+    this.player.atomShieldActive = true;
+
     // Vaporize enemy projectiles sequentially as the shockwave front reaches them
     for (const p of this.projectiles.active) {
       if (p.isPlayer || p.life <= 0) continue;
@@ -1935,9 +1962,19 @@ export class Game {
       }
     }
 
+    // Vaporize active spawn portals touched by shockwave so no enemies emerge
+    for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
+      const sp = this.spawnPortals[i];
+      if (distSq(sp.x, sp.y, b.x, b.y) <= (r + 50) ** 2) {
+        this.particles.spawnSparks(sp.x, sp.y, '#ffd700', 8, 200, 2);
+        this.spawnPortals.splice(i, 1);
+      }
+    }
+
     // Sweep-kill enemies like a wave as the blast radius crosses each enemy
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
+      if (!e) continue;
       if (distSq(e.x, e.y, b.x, b.y) <= (r + e.radius) ** 2) {
         const dx = e.x - b.x;
         const dy = e.y - b.y;
@@ -1964,27 +2001,44 @@ export class Game {
       }
     }
 
-    // Strike Boss when shockwave front reaches it
+    // Obliterate Boss when shockwave front reaches it — all villains wiped out by Atom
     if (this.boss && !b.bossHit) {
       if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
         b.bossHit = true;
         for (const node of this.boss.shieldNodes) {
-          if (node.alive) this._damageBossNode(node, node.maxHp + 999);
+          node.alive = false;
+          node.hp = 0;
         }
-        if (this.boss) {
-          this._damageBossCore(Math.ceil(this.boss.maxHp * 0.55));
-        }
+        this.boss.isPhased = false;
+        this.bossArrivalTimer = 0;
+        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 320, 5);
+        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 3.2);
+        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ APEX BOSS WIPED OUT ⚛', '#ffd700', 2.0);
+        this._handleBossKilled();
       }
+    }
+
+    // Full blast wave extent sweep (b.age >= 3.0s) guaranteeing 100% elimination of all villains
+    if (b.age >= 3.0) {
+      if (this.boss) {
+        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 320, 5);
+        this._handleBossKilled();
+      }
+      while (this.enemies.length > 0) {
+        this._handleEnemyKilled(this.enemies.length - 1, false);
+      }
+      this.spawnPortals.length = 0;
     }
   }
 
   _handleEnemyKilled(index, allowDrop = true) {
     const e = this.enemies[index];
+    if (!e) return;
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
 
-    // Splitter archetype splits into 2 mini-swarmers upon destruction
-    if (e.type === 'splitter') {
+    // Splitter archetype splits into 2 mini-swarmers upon destruction (unless vaporized by Atom)
+    if (e.type === 'splitter' && !this.mushroomBlast) {
       for (const side of [-15, 15]) {
         const mini = new Enemy('swarmer', e.x + side, e.y, this.waveManager.wave, {
           isChild: true,
@@ -1994,8 +2048,8 @@ export class Game {
       }
     }
 
-    // Volatile Mine / Carrier chain-reaction detonation
-    if (e.detonatesOnDeath) {
+    // Volatile Mine / Carrier chain-reaction detonation (unless vaporized by Atom)
+    if (e.detonatesOnDeath && !this.mushroomBlast) {
       const expRadius = e.explosionRadius || 160;
       const expDmg = e.explosionDamage || 65;
       this.particles.spawnShockwave(e.x, e.y, '#f59e0b', expRadius, 2.6);
@@ -2156,6 +2210,12 @@ export class Game {
   }
 
   _damagePlayer(amount, dirX, dirY, sourceName = 'HOSTILE FIRE') {
+    if (this.player.atomShieldActive || this.player.atomShieldTimer > 0) {
+      this.particles.spawnSparks(this.player.x, this.player.y, '#00ffff', 6, 180, 2);
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#ffd700', 36, 1.2);
+      this.sound.playShieldDeflect?.();
+      return false;
+    }
     this.lastDamageSource = sourceName;
     const hadShield = this.player.hp > 30;
     if (!this.player.takeDamage(amount)) return false;

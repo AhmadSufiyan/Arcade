@@ -31,6 +31,8 @@ export class Player {
     this.hp = this.maxHp;
     this.storedHp = 0; // Held reserve life when HP is at 100% capacity
     this.lastRedeemedHp = 0;
+    this.atomShieldActive = false;
+    this.atomShieldTimer = 0;
 
     this.fireTimer = 0;
     this.spreadTier = 0; // 0..4 (1 to 5 laser streams)
@@ -58,6 +60,9 @@ export class Player {
     this.dashDirX = 0;
     this.dashDirY = -1;
     this._afterimageTimer = 0;
+
+    this.atomShieldActive = false; // Impenetrable energy shield protecting player from Atom detonation
+    this.atomShieldTimer = 0;
 
     this.invulnTimer = 0;
     this.hitFlashTimer = 0;
@@ -139,7 +144,22 @@ export class Player {
   }
 
   get isInvulnerable() {
-    return this.dashTimer > 0 || this.dashGraceTimer > 0 || this.invulnTimer > 0;
+    return (
+      this.dashTimer > 0 ||
+      this.dashGraceTimer > 0 ||
+      this.invulnTimer > 0 ||
+      this.atomShieldActive ||
+      this.atomShieldTimer > 0
+    );
+  }
+
+  /**
+   * Activate impenetrable atomic barrier protecting ship from nuclear detonation.
+   * @param {number} [duration]
+   */
+  activateAtomShield(duration = 7.5) {
+    this.atomShieldActive = true;
+    this.atomShieldTimer = Math.max(this.atomShieldTimer, duration);
   }
 
   get dashReadyRatio() {
@@ -169,6 +189,12 @@ export class Player {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.dashGraceTimer > 0) this.dashGraceTimer = Math.max(0, this.dashGraceTimer - dt);
+    if (this.atomShieldTimer > 0) {
+      this.atomShieldTimer = Math.max(0, this.atomShieldTimer - dt);
+      if (this.atomShieldTimer <= 0) {
+        this.atomShieldActive = false;
+      }
+    }
 
     // Smart Micro-Missiles Pod: fires homing darts every 3.2s to clean up wave stragglers
     if (input.hasStragglers) {
