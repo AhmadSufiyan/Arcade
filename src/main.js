@@ -49,7 +49,9 @@ if (
 
 const audioPrefs = Storage.getAudioPrefs();
 const sound = new SoundEngine(audioPrefs.muted, audioPrefs.volume);
-volumeSlider.value = String(audioPrefs.volume);
+if (volumeSlider) {
+  volumeSlider.value = String(audioPrefs.volume);
+}
 
 const renderer = new Renderer(canvas);
 const input = new InputManager(canvas, () => sound.unlock());
@@ -315,17 +317,21 @@ if (btnTouch) {
   });
 }
 
-btnPause.addEventListener('click', () => {
-  sound.unlock();
-  game.togglePause();
-  btnPause.blur();
-});
+if (btnPause) {
+  btnPause.addEventListener('click', () => {
+    sound.unlock();
+    game.togglePause();
+    btnPause.blur();
+  });
+}
 
-btnMute.addEventListener('click', () => {
-  sound.unlock();
-  game.toggleMute();
-  btnMute.blur();
-});
+if (btnMute) {
+  btnMute.addEventListener('click', () => {
+    sound.unlock();
+    game.toggleMute();
+    btnMute.blur();
+  });
+}
 
 if (volumeSlider) {
   volumeSlider.addEventListener('input', (e) => {

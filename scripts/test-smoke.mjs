@@ -569,6 +569,7 @@ game.boss = null;
 game.mushroomBlast = null;
 game.nuclearMissile = null;
 game.waveManager._spawnQueue = [];
+game.waveManager.intermissionTimer = 999;
 game.enemies = [];
 game.spawnPortals = [];
 game._spawnWaveEntry({ type: 'swarmer', count: 5, formation: 'v-shape', topOnly: true }, 1280, 720);
