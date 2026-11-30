@@ -356,7 +356,7 @@ export class Enemy {
             isPlayer: false,
             damage: 32,
             color: '#ef4444',
-            kind: 'plasma',
+            kind: 'rail',
             radius: 6,
             maxLife: 3.2,
           });

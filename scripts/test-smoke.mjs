@@ -681,4 +681,55 @@ if (pl.dashCooldown >= 0.5) {
   throw new Error(`Expected faster dash cooldown recovery during desperation (got ${pl.dashCooldown})`);
 }
 
+// Verify Pilot Ranks and XP progression
+Storage.addPilotXp(0);
+const initialRank = Storage.getPilotRank(0);
+if (initialRank.rank !== 1 || initialRank.name !== 'CADET') {
+  throw new Error(`Expected rank 1 CADET, got ${JSON.stringify(initialRank)}`);
+}
+const corsairRank = Storage.getPilotRank(4500);
+if (corsairRank.rank !== 2 || corsairRank.name !== 'CORSAIR') {
+  throw new Error(`Expected rank 2 CORSAIR, got ${JSON.stringify(corsairRank)}`);
+}
+const marshalRank = Storage.getPilotRank(75000);
+if (marshalRank.rank !== 5 || marshalRank.name !== 'FLEET MARSHAL') {
+  throw new Error(`Expected rank 5 FLEET MARSHAL, got ${JSON.stringify(marshalRank)}`);
+}
+
+// Verify Daily Challenge seeded generator
+const challengeToday = Storage.getDailyChallenge('2026-11-30');
+if (!challengeToday || !challengeToday.name || !challengeToday.desc) {
+  throw new Error('Expected valid date-seeded daily challenge');
+}
+
+// Verify Unlocked Skins requirements
+const skinsList = Storage.getUnlockedSkins();
+if (!skinsList.find((s) => s.id === 'cyan').unlocked) {
+  throw new Error('Expected default CYAN skin to be unlocked');
+}
+
+// Verify Brisk Wave Intermission Pacing (1.1s, non-blocking)
+game.waveManager.reset();
+game.waveManager.startWave(1);
+if (game.waveManager._spawnTimer > 0.4) {
+  throw new Error(`Expected Wave 1 spawn timer to start promptly (<= 0.4s), got ${game.waveManager._spawnTimer}`);
+}
+game.waveManager.update(0.1, 0, false, noop, noop);
+if (game.waveManager.waveClearedData && game.waveManager.waveClearedData.maxTimer !== 1.1) {
+  throw new Error(`Expected wave intermission timer to be 1.1s, got ${game.waveManager.waveClearedData?.maxTimer}`);
+}
+
+// Verify Bullet-Hell Readability Render Paths
+const testProjectiles = [
+  { kind: 'droplet', x: 200, y: 200, vx: 50, vy: 50, radius: 6, color: '#ffffff', isPlayer: false },
+  { kind: 'rail', x: 250, y: 250, vx: 500, vy: 0, radius: 6, color: '#ef4444', isPlayer: false, damage: 32 },
+  { kind: 'plasma', x: 300, y: 300, vx: 100, vy: 100, radius: 5, color: '#ffb838', isPlayer: false },
+  { kind: 'plasma', x: 350, y: 350, vx: 100, vy: 100, radius: 5.5, color: '#c084fc', isPlayer: false },
+  { kind: 'plasma', x: 400, y: 400, vx: 100, vy: 100, radius: 4.5, color: '#ff385c', isPlayer: false },
+];
+game.renderer._renderProjectiles(mockCtx, testProjectiles);
+
+// Verify Audio Player Hit visceral kick
+game.sound.playPlayerHit();
+
 console.log('ALL SMOKE TESTS PASSED');

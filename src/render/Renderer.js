@@ -1,4 +1,5 @@
 import { PowerUp } from '../entities/PowerUp.js';
+import { Storage } from '../engine/Storage.js';
 
 /**
  * Full-viewport HiDPI Canvas renderer with additive neon blending,
@@ -1550,7 +1551,7 @@ export class Renderer {
 
         ctx.restore();
       } else if (p.kind === 'droplet' || p.color === '#ffffff') {
-        // Radiant White Drop Bullet (Teardrop Danmaku projectile thrown by Giant Boss)
+        // Radiant White Drop Bullet with Electric Cyan Aura (Boss Danmaku)
         ctx.save();
         ctx.translate(p.x, p.y);
         const bulletAngle = Math.atan2(p.vy, p.vx);
@@ -1559,15 +1560,26 @@ export class Renderer {
         const r = p.radius || 6.5;
         const tailLen = r * 2.8;
 
-        // 1. Luminous outer white corona / halo
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        // 1. High-contrast dark outline backing (instant readability over explosions)
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = 'rgba(10, 18, 32, 0.9)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 1, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(-tailLen - 1.5, 0);
+        ctx.closePath();
+        ctx.stroke();
+
+        // 2. Electric Cyan outer glow aura
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(56, 242, 255, 0.45)';
         ctx.beginPath();
         ctx.arc(0, 0, r * 1.45, -Math.PI / 2, Math.PI / 2);
         ctx.lineTo(-tailLen * 1.25, 0);
         ctx.closePath();
         ctx.fill();
 
-        // 2. Teardrop / droplet fluid body (rounded head leading forward, tapering tail trailing)
+        // 3. Teardrop fluid body (pure radiant white)
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
@@ -1575,21 +1587,134 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // 3. Incandescent white-hot droplet pearl highlight
+        // 4. White-hot diamond core highlight
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(r * 0.25, 0, r * 0.52, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
-      } else {
+      } else if (p.kind === 'rail' || (!p.isPlayer && p.damage >= 25)) {
+        // High-velocity Piercing Sniper Rail Needle Bolt
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const bulletAngle = Math.atan2(p.vy, p.vx);
+        ctx.rotate(bulletAngle);
+
+        const length = 26;
+        const halfWidth = 3.5;
+
+        // 1. Red trailing energy wake
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(-length * 1.4, 0);
+        ctx.lineTo(-length * 0.4, -halfWidth * 1.8);
+        ctx.lineTo(-length * 0.4, halfWidth * 1.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. High-contrast dark outer needle contour
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(15, 20, 30, 0.95)';
+        ctx.beginPath();
+        ctx.moveTo(length * 0.6, 0);
+        ctx.lineTo(-length * 0.5, -halfWidth - 1);
+        ctx.lineTo(-length * 0.7, 0);
+        ctx.lineTo(-length * 0.5, halfWidth + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. Incandescent crimson rail needle body
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(length * 0.5, 0);
+        ctx.lineTo(-length * 0.45, -halfWidth);
+        ctx.lineTo(-length * 0.6, 0);
+        ctx.lineTo(-length * 0.45, halfWidth);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4. Pure white ionization core line
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-length * 0.35, 0);
+        ctx.lineTo(length * 0.4, 0);
+        ctx.stroke();
+
+        ctx.restore();
+      } else if (p.color === '#ffb838' || p.color === '#facc15') {
+        // Solar Gold Orbiter / Expanding Ring Plasma Orb
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(12, 18, 30, 0.92)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 184, 56, 0.5)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 1.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffb838';
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.color === '#c084fc' || p.color === '#a855f7') {
+        // Void Violet Heavy Cruiser / Elite Orb
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(10, 12, 28, 0.92)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.45)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        // Standard Enemy Plasma Pellets (Swarmers / Splitters / Shielded)
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = p.color || '#ff385c';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -1968,40 +2093,36 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Wave Cleared Intermission Card
+    // Sleek Non-Blocking Wave Cleared Top Banner
     if (waveManager.waveClearedData) {
       ctx.save();
       const d = waveManager.waveClearedData;
-      const cardW = Math.min(this.width - 32, 480);
-      const cardH = 96;
-      const bx = (this.width - cardW) / 2;
-      const by = this.height * 0.28;
+      const bannerW = Math.min(this.width - 32, 440);
+      const bannerH = 42;
+      const bx = (this.width - bannerW) / 2;
+      const by = 54;
 
-      ctx.fillStyle = 'rgba(8, 20, 38, 0.94)';
+      ctx.fillStyle = 'rgba(8, 20, 38, 0.92)';
       ctx.strokeStyle = '#42ff9e';
-      ctx.lineWidth = 2;
-      this._drawRoundedRect(ctx, bx, by, cardW, cardH, 10);
+      ctx.lineWidth = 1.6;
+      this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 8);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 20px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '900 13.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#42ff9e';
-      ctx.fillText(`WAVE ${d.wave} CLEARED`, this.width / 2, by + 24);
+      ctx.fillText(`WAVE ${d.wave} CLEARED  //  +${d.healBonus} HP REPAIR`, this.width / 2, by + 14);
 
-      ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillText(`SYSTEMS REPAIRED +${d.healBonus} HP OVERSHIELD`, this.width / 2, by + 48);
-
-      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ffb838';
-      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 70);
+      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 30);
 
-      // Countdown timer line
+      // Compact Countdown timer line
       const prog = Math.max(0, d.timer / d.maxTimer);
       ctx.fillStyle = '#42ff9e';
-      ctx.fillRect(bx + 14, by + cardH - 5, (cardW - 28) * prog, 3.5);
+      ctx.fillRect(bx + 12, by + bannerH - 2.5, (bannerW - 24) * prog, 2.5);
       ctx.restore();
     }
 
@@ -2128,24 +2249,29 @@ export class Renderer {
       curY
     );
 
-    // Career Stats
+    // Career Stats & Pilot Rank Readout
     curY += isShort ? 16 : 20;
-    let career = { totalRuns: 0, totalKills: 0, highestWave: 1 };
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        career = JSON.parse(window.localStorage.getItem('aether_career_stats_v1') || '{}');
-      }
-    } catch (_) {}
+    const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1 };
+    const rank = Storage.getPilotRank?.() || { rank: 1, name: 'CADET', badge: '⭐', currentXp: 0 };
+    const daily = Storage.getDailyChallenge?.();
+
     ctx.fillStyle = '#42ff9e';
     ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillText(
-      `CAREER: ${career.totalKills || 0} KILLS  •  BEST W${career.highestWave || 1}  •  ${career.totalRuns || 0} RUNS`,
+      `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString()} XP)  •  BEST W${career.highestWave || 1}  •  ${career.totalKills || 0} KILLS`,
       cx,
       curY
     );
 
+    if (daily) {
+      curY += 13;
+      ctx.fillStyle = '#facc15';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(`DAILY OPERATION: ${daily.name} — ${daily.desc}`, cx, curY);
+    }
+
     // Ship Skin Selector
-    curY += isShort ? 18 : 24;
+    curY += isShort ? 16 : 22;
     ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffd700';
     ctx.fillText('SELECT SHIP CHASSIS / SKIN:', cx, curY);
@@ -2157,13 +2283,17 @@ export class Renderer {
       { id: 'skin_crimson', name: 'CRIMSON', color: '#ff385c', key: 'crimson' },
       { id: 'skin_void', name: 'VOID', color: '#a855f7', key: 'void' },
     ];
+    const unlockedList = Storage.getUnlockedSkins?.() || [];
     const skinBtnW = Math.floor((panelW - 44) / 4);
     const skinStartX = cx - (panelW - 44) / 2;
     for (let i = 0; i < skins.length; i++) {
       const s = skins[i];
+      const unl = unlockedList.find((u) => u.id === s.key);
+      const isUnlocked = unl ? unl.unlocked : true;
       const bx = skinStartX + i * skinBtnW + 2;
       const bw = skinBtnW - 4;
       const isEquipped = game.player.skin === s.key;
+      const label = isEquipped ? `✓ ${s.name}` : isUnlocked ? s.name : `🔒 ${s.name}`;
       this._drawButton(
         ctx,
         s.id,
@@ -2171,8 +2301,8 @@ export class Renderer {
         curY,
         bw,
         26,
-        isEquipped ? `✓ ${s.name}` : s.name,
-        s.color
+        label,
+        isUnlocked ? s.color : '#64748b'
       );
     }
 

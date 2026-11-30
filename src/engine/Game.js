@@ -140,6 +140,18 @@ export class Game {
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
     this.player.skin = Storage.getShipSkin?.() || 'cyan';
+
+    this.dailyChallenge = Storage.getDailyChallenge?.() || null;
+    if (this.dailyChallenge) {
+      if (this.dailyChallenge.speedMult) {
+        this.player.speedMultiplier = this.dailyChallenge.speedMult;
+      }
+      if (this.dailyChallenge.id === 'glass_cannon') {
+        this.player.maxHp = 50;
+        this.player.hp = 50;
+        this.player.powerMultiplier = 1.5;
+      }
+    }
     if (isValid && saved.upgrades) {
       if (typeof saved.upgrades.spreadTier === 'number') {
         this.player.spreadTier = saved.upgrades.spreadTier;
@@ -373,6 +385,18 @@ export class Game {
       }
       if (hitId && hitId.startsWith('skin_')) {
         const skinName = hitId.replace('skin_', '');
+        const unlockedSkins = Storage.getUnlockedSkins?.() || [];
+        const target = unlockedSkins.find((s) => s.id === skinName);
+        if (target && !target.unlocked) {
+          this.particles.spawnPopup(
+            this.renderer.width / 2,
+            this.renderer.height * 0.48,
+            `🔒 ${target.desc}`,
+            '#ff385c',
+            1.2
+          );
+          return;
+        }
         this.player.skin = skinName;
         Storage.setShipSkin?.(skinName);
         this.particles.spawnPopup(
@@ -829,6 +853,15 @@ export class Game {
           this.enemiesKilledThisRun || 0,
           this.bossKillsThisRun || 0
         );
+        const xpEarned = 250 + (nextWave - 1) * 100;
+        Storage.addPilotXp?.(xpEarned);
+        this.particles.spawnPopup(
+          this.player.x,
+          this.player.y - 42,
+          `+${xpEarned} PILOT XP`,
+          '#facc15',
+          1.1
+        );
         if (nextWave > 1 && !this.tutorialCompleted) {
           Storage.setTutorialCompleted?.(true);
           this.tutorialCompleted = true;
@@ -1267,9 +1300,17 @@ export class Game {
           } else if (!p.grazed && dSq <= (p.radius + (pl.grazeRadius || 22)) ** 2) {
             // Bullet hell graze system: near-miss grazes award points and boost combo!
             p.grazed = true;
-            this.score += 50 * this.combo;
+            const grazePts = 50 * this.combo;
+            this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
-            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 2, 70, 1.2);
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 4, 110, 1.4);
+            this.particles.spawnPopup(
+              pl.x + (p.x - pl.x) * 0.4,
+              pl.y - 12,
+              this.combo > 1 ? `GRAZE +${grazePts}` : 'GRAZE +50',
+              '#38f2ff',
+              0.85
+            );
             this.sound.playGraze?.();
           }
         }
@@ -1691,8 +1732,12 @@ export class Game {
       this.renderer.addShake(0, 1, 7);
     }
 
-    const gained = basePoints * this.combo;
+    let gained = basePoints * this.combo;
+    if (this.dailyChallenge && this.dailyChallenge.scoreMult) {
+      gained = Math.round(gained * this.dailyChallenge.scoreMult);
+    }
     this.score += gained;
+    Storage.addPilotXp?.(Math.max(1, Math.floor(gained * 0.15)));
 
     const scaledSize = popupScale * (1 + Math.min(1.4, (this.combo - 1) * 0.12));
     const label = this.combo > 1 ? `+${gained} x${this.combo}` : `+${gained}`;
@@ -1761,6 +1806,10 @@ export class Game {
       this.bossKillsThisRun || 0
     );
     Storage.recordRunCompleted?.();
+    const finalRunXp = Math.floor(this.score * 0.1);
+    if (finalRunXp > 0) {
+      Storage.addPilotXp?.(finalRunXp);
+    }
 
     // Multi-stage catastrophic death explosion
     this.particles.spawnExplosion(this.player.x, this.player.y, '#38f2ff', 2.6);

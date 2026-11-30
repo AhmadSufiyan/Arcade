@@ -411,17 +411,32 @@ export class SoundEngine {
   playPlayerHit() {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
+
+    // Layer 1: Tearing hull puncture sawtooth
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(190, t);
-    osc.frequency.exponentialRampToValueAtTime(48, t + 0.26);
-    gain.gain.setValueAtTime(0.24, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(45, t + 0.28);
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
     osc.connect(gain);
     gain.connect(this.masterGain);
     osc.start(t);
-    osc.stop(t + 0.29);
+    osc.stop(t + 0.31);
+
+    // Layer 2: Visceral low-end sub-thud (punchy 140Hz -> 38Hz impact kick)
+    const kick = this.ctx.createOscillator();
+    const kickGain = this.ctx.createGain();
+    kick.type = 'sine';
+    kick.frequency.setValueAtTime(140, t);
+    kick.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+    kickGain.gain.setValueAtTime(0.35, t);
+    kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    kick.connect(kickGain);
+    kickGain.connect(this.masterGain);
+    kick.start(t);
+    kick.stop(t + 0.25);
   }
 
   playShotgun(overdriveTier = 0) {

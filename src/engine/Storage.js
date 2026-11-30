@@ -138,18 +138,122 @@ export class Storage {
   static HANDEDNESS_KEY = 'aether_drift_handedness_v1';
   static PERF_KEY = 'aether_drift_perf_mode_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
+  static XP_KEY = 'aether_drift_pilot_xp_v1';
+
+  static PILOT_RANKS = [
+    { rank: 1, name: 'CADET', minXp: 0, nextXp: 3000, badge: '⭐' },
+    { rank: 2, name: 'CORSAIR', minXp: 3000, nextXp: 10000, badge: '⭐⭐' },
+    { rank: 3, name: 'VANGUARD', minXp: 10000, nextXp: 25000, badge: '⭐⭐⭐' },
+    { rank: 4, name: 'STAR ACE', minXp: 25000, nextXp: 50000, badge: '🎖️' },
+    { rank: 5, name: 'FLEET MARSHAL', minXp: 50000, nextXp: 100000, badge: '👑' },
+  ];
+
+  static getPilotXp() {
+    try {
+      const val = localStorage.getItem(Storage.XP_KEY);
+      return Math.max(0, parseInt(val, 10) || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  static addPilotXp(amount) {
+    try {
+      const cur = Storage.getPilotXp();
+      const next = cur + Math.max(0, Math.floor(amount || 0));
+      localStorage.setItem(Storage.XP_KEY, String(next));
+      return next;
+    } catch {
+      return 0;
+    }
+  }
+
+  static getPilotRank(xp = null) {
+    const curXp = xp !== null ? xp : Storage.getPilotXp();
+    const ranks = Storage.PILOT_RANKS;
+    let current = ranks[0];
+    for (const r of ranks) {
+      if (curXp >= r.minXp) {
+        current = r;
+      }
+    }
+    const range = current.nextXp - current.minXp;
+    const progress = Math.max(0, Math.min(1, (curXp - current.minXp) / range));
+    return {
+      rank: current.rank,
+      name: current.name,
+      badge: current.badge,
+      currentXp: curXp,
+      minXp: current.minXp,
+      nextXp: current.nextXp,
+      progress,
+    };
+  }
+
+  static getUnlockedSkins() {
+    const career = Storage.getCareerStats();
+    const rank = Storage.getPilotRank();
+    const bestWave = career.highestWave || 1;
+    return [
+      { id: 'cyan', name: 'CYAN', color: '#38f2ff', unlocked: true, desc: 'STANDARD FLEET INTERCEPTOR' },
+      { id: 'crimson', name: 'CRIMSON', color: '#ff385c', unlocked: bestWave >= 3 || rank.rank >= 2, desc: 'UNLOCK: WAVE 3 OR CORSAIR RANK' },
+      { id: 'gold', name: 'GOLD', color: '#ffd700', unlocked: bestWave >= 6 || rank.rank >= 3, desc: 'UNLOCK: WAVE 6 OR VANGUARD RANK' },
+      { id: 'void', name: 'VOID', color: '#a855f7', unlocked: bestWave >= 10 || rank.rank >= 4, desc: 'UNLOCK: WAVE 10 OR STAR ACE RANK' },
+    ];
+  }
+
+  static getDailyChallenge(dateStr = null) {
+    let dayInt = 0;
+    if (dateStr) {
+      for (let i = 0; i < dateStr.length; i++) dayInt = (dayInt * 31 + dateStr.charCodeAt(i)) >>> 0;
+    } else {
+      const d = new Date();
+      dayInt = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    }
+    const challenges = [
+      {
+        id: 'hyperspace',
+        name: 'HYPERSPACE SURGE',
+        desc: '+25% Thruster Output, +50% Mission Score Multiplier',
+        scoreMult: 1.5,
+        speedMult: 1.25,
+      },
+      {
+        id: 'swarm',
+        name: 'SWARM INCURSION',
+        desc: '+35% Interceptor Density, +40% Mission Score Multiplier',
+        scoreMult: 1.4,
+        speedMult: 1.0,
+      },
+      {
+        id: 'heavy_metal',
+        name: 'HEAVY METAL',
+        desc: '+25% Armored Hull Plates, +60% Mission Score Multiplier',
+        scoreMult: 1.6,
+        speedMult: 1.0,
+      },
+      {
+        id: 'glass_cannon',
+        name: 'GLASS CANNON',
+        desc: 'Overclocked Laser Capacitors, 50% Hull Integrity, +75% Score',
+        scoreMult: 1.75,
+        speedMult: 1.1,
+      },
+    ];
+    return challenges[dayInt % challenges.length];
+  }
 
   static getHandedness() {
     try {
-      return localStorage.getItem(Storage.HANDEDNESS_KEY) || 'right'; // 'right' (stick left, buttons right) | 'left' (mirrored)
+      return localStorage.getItem(Storage.HANDEDNESS_KEY) || 'normal';
     } catch {
-      return 'right';
+      return 'normal';
     }
   }
 
   static setHandedness(val) {
     try {
-      localStorage.setItem(Storage.HANDEDNESS_KEY, val === 'left' ? 'left' : 'right');
+      localStorage.setItem(Storage.HANDEDNESS_KEY, String(val));
     } catch (_) {}
   }
 
@@ -250,48 +354,6 @@ export class Storage {
   static setTutorialCompleted(val = true) {
     try {
       localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
-    } catch (_) {}
-  }
-
-  static getHandedness() {
-    try {
-      return localStorage.getItem(Storage.HANDEDNESS_KEY) || 'normal'; // 'normal' | 'mirrored'
-    } catch {
-      return 'normal';
-    }
-  }
-
-  static setHandedness(val) {
-    try {
-      localStorage.setItem(Storage.HANDEDNESS_KEY, val);
-    } catch (_) {}
-  }
-
-  static getPerformanceMode() {
-    try {
-      return localStorage.getItem(Storage.PERF_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  }
-
-  static setPerformanceMode(val) {
-    try {
-      localStorage.setItem(Storage.PERF_KEY, String(val));
-    } catch (_) {}
-  }
-
-  static hasSeenTouchOverlay() {
-    try {
-      return localStorage.getItem(Storage.TOUCH_OVERLAY_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  }
-
-  static setSeenTouchOverlay(val = true) {
-    try {
-      localStorage.setItem(Storage.TOUCH_OVERLAY_KEY, String(val));
     } catch (_) {}
   }
 

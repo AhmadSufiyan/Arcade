@@ -36,11 +36,11 @@ export class WaveManager {
   startWave(waveNumber) {
     this.wave = waveNumber;
     this.isBossWave = waveNumber % 5 === 0;
-    this.bannerTimer = this.isBossWave ? 2.8 : 2.0;
+    this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
-    this._spawnTimer = waveNumber === 1 ? 0.8 : 0.55;
+    this._spawnTimer = waveNumber === 1 ? 0.35 : 0.45;
     this._bossSpawned = false;
     this.pressureSpikePending = waveNumber >= 3 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
@@ -48,39 +48,39 @@ export class WaveManager {
 
     // Boss Wave: Dreadnought encounter with light escort support
     if (this.isBossWave) {
-      this._spawnQueue.push({ type: 'boss', delay: 1.0 });
+      this._spawnQueue.push({ type: 'boss', delay: 0.9 });
       const escortCount = Math.min(8, 2 + Math.floor(waveNumber / 5) * 2);
       for (let i = 0; i < escortCount; i++) {
-        this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 4.8 });
+        this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 4.5 });
       }
       return;
     }
 
-    // Wave 1: Gentle introductory training - 100% Easy Scouts with low HP, slow speed, no shooting
+    // Wave 1: Immediate engagement - brisk scout formations (learn combat without sluggish delays)
     if (waveNumber === 1) {
-      this._spawnQueue.push({ type: 'scout', count: 1, delay: 0.9, topOnly: true });
-      this._spawnQueue.push({ type: 'scout', count: 1, delay: 1.4, topOnly: true });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.6, topOnly: true });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.6, topOnly: true });
+      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.35, topOnly: true });
+      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'echelon', delay: 0.55, topOnly: true });
+      this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
+      this._spawnQueue.push({ type: 'scout', count: 3, delay: 0.6, topOnly: true });
       return;
     }
 
-    // Wave 2: Sector Patrol - introduces formation squadron wall & V-shape swarmers
+    // Wave 2: Sector Patrol - introduces formation wall, V-shape swarmers & Charger
     if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 1.2, topOnly: true });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 1.5 });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 1.4 });
+      this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
+      this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 0.85 });
+      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.0 });
+      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 0.9 });
+      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.8 });
       return;
     }
 
     // Wave 3: Tactical Threat - First Elite Mini-Boss (Elite Charger) & Crystalline Splitters
     if (waveNumber === 3) {
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.1 });
-      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 1.8 });
-      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 1.2 });
-      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.0 });
+      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'wall', delay: 0.9 });
       return;
     }
 
@@ -297,15 +297,15 @@ export class WaveManager {
           healBonus = 18;
         }
 
-        this.intermissionTimer = 2.4;
+        this.intermissionTimer = 1.1;
         const nextWave = this.wave + 1;
         this.waveClearedData = {
           wave: this.wave,
           nextWave,
           nextSubtitle: this.getWaveSubtitle(nextWave),
           healBonus,
-          timer: 2.4,
-          maxTimer: 2.4,
+          timer: 1.1,
+          maxTimer: 1.1,
         };
       } else {
         this.intermissionTimer -= dt;
