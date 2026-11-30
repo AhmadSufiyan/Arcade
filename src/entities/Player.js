@@ -25,6 +25,8 @@ export class Player {
 
     this.maxHp = 100;
     this.hp = 100;
+    this.storedHp = 0; // Held reserve life when HP is at 100% capacity
+    this.lastRedeemedHp = 0;
 
     this.fireTimer = 0;
     this.spreadTier = 0; // 0..4 (1 to 5 laser streams)
@@ -59,10 +61,26 @@ export class Player {
   }
 
   heal(amount) {
-    const oldHp = this.hp;
-    // Allow up to +25 overshield (max 125) on wave clear / repair
-    this.hp = Math.min(this.maxHp + 25, this.hp + amount);
-    return this.hp - oldHp;
+    if (amount <= 0) return 0;
+    const oldTotal = this.hp + (this.storedHp || 0);
+    const needed = Math.max(0, this.maxHp - this.hp);
+    const direct = Math.min(needed, amount);
+    this.hp += direct;
+    const excess = amount - direct;
+    if (excess > 0) {
+      // Hold extra life in reserve when already at 100% capacity (capped at maxHp)
+      this.storedHp = Math.min(this.maxHp, (this.storedHp || 0) + excess);
+    }
+    return (this.hp + (this.storedHp || 0)) - oldTotal;
+  }
+
+  redeemStoredHp() {
+    if ((this.storedHp || 0) <= 0 || this.hp >= this.maxHp) return 0;
+    const needed = this.maxHp - this.hp;
+    const redeemed = Math.min(this.storedHp, needed);
+    this.hp += redeemed;
+    this.storedHp -= redeemed;
+    return redeemed;
   }
 
   get isInvulnerable() {
@@ -405,6 +423,13 @@ export class Player {
     this.hp = Math.max(0, this.hp - amount);
     this.invulnTimer = Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
+
+    // Automatically redeem held life when HP drops below 100% capacity
+    let redeemed = 0;
+    if ((this.storedHp || 0) > 0 && this.hp < this.maxHp) {
+      redeemed = this.redeemStoredHp();
+    }
+    this.lastRedeemedHp = redeemed;
     return true;
   }
 
@@ -432,19 +457,19 @@ export class Player {
       return { label: `OVERDRIVE MAX (${pwrTag})`, bonusScore: 300 };
     }
     if (type === 'shield') {
-      if (this.hp < this.maxHp) {
-        this.hp = Math.min(this.maxHp, this.hp + 30);
-        return { label: `SHIELD +30 (${pwrTag})`, bonusScore: 75 };
+      this.heal(30);
+      if (this.storedHp > 0 && this.hp >= this.maxHp) {
+        return { label: `SHIELD HELD +30 (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 100 };
       }
-      return { label: `SHIELD FULL (${pwrTag})`, bonusScore: 250 };
+      return { label: `SHIELD +30 (${pwrTag})`, bonusScore: 75 };
     }
     if (type === 'health') {
       const healAmount = Math.round(this.maxHp * 0.5);
-      if (this.hp < this.maxHp) {
-        this.hp = Math.min(this.maxHp, this.hp + healAmount);
-        return { label: `LIFE +50% (${pwrTag})`, bonusScore: 150 };
+      this.heal(healAmount);
+      if (this.storedHp > 0 && this.hp >= this.maxHp) {
+        return { label: `LIFE HELD +${healAmount} (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 150 };
       }
-      return { label: `LIFE FULL (${pwrTag})`, bonusScore: 250 };
+      return { label: `LIFE +50% (${pwrTag})`, bonusScore: 150 };
     }
     if (type === 'double') {
       this.doubleFireTimer = Math.min(10, this.doubleFireTimer + 5.0);

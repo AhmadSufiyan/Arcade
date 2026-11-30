@@ -836,11 +836,19 @@ export class Game {
       (entry) => this._spawnWaveEntry(entry, w, h),
       (nextWave, healBonus = 25) => {
         const healed = this.player.heal(healBonus);
-        if (healed > 0) {
+        if (this.player.storedHp > 0 && this.player.hp >= this.player.maxHp) {
           this.particles.spawnPopup(
             this.player.x,
             this.player.y - 25,
-            `+${healed} REPAIR / OVERSHIELD`,
+            `+${healBonus} LIFE HELD IN RESERVE`,
+            '#42ff9e',
+            1.2
+          );
+        } else if (healed > 0) {
+          this.particles.spawnPopup(
+            this.player.x,
+            this.player.y - 25,
+            `+${healed} REPAIR`,
             '#38f2ff',
             1.2
           );
@@ -1787,6 +1795,19 @@ export class Game {
       hadShield ? '#38f2ff' : '#ff385c',
       1.2
     );
+
+    if (this.player.lastRedeemedHp > 0) {
+      const red = this.player.lastRedeemedHp;
+      this.player.lastRedeemedHp = 0;
+      this.particles.spawnPopup(
+        this.player.x,
+        this.player.y - 38,
+        `💚 REDEEMED +${Math.round(red)} HP`,
+        '#42ff9e',
+        1.25
+      );
+      this.particles.spawnSparks(this.player.x, this.player.y, '#42ff9e', 8, 160, 1.5);
+    }
 
     if (this.player.hp <= 0) {
       this._triggerGameOver();

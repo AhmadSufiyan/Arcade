@@ -478,8 +478,17 @@ if (pl.toggleWeapon() !== 'bullet') throw new Error('Expected toggleWeapon to cy
 
 pl.hp = 100;
 pl.heal(25);
-if (pl.hp !== 125) {
-  throw new Error(`Expected overshield heal to boost HP to 125, got ${pl.hp}`);
+if (pl.hp !== 100 || pl.storedHp !== 25) {
+  throw new Error(`Expected HP to stay capped at 100 with 25 in reserve, got hp=${pl.hp}, stored=${pl.storedHp}`);
+}
+pl.takeDamage(20);
+if (pl.hp !== 100 || pl.storedHp !== 5) {
+  throw new Error(`Expected held life to redeem up to 100% on damage, got hp=${pl.hp}, stored=${pl.storedHp}`);
+}
+pl.invulnTimer = 0;
+pl.takeDamage(15);
+if (pl.hp !== 90 || pl.storedHp !== 0) {
+  throw new Error(`Expected remaining 5 held life to be exhausted leaving 90 HP, got hp=${pl.hp}, stored=${pl.storedHp}`);
 }
 
 // Verify Career Stats & Skin Selection persistence

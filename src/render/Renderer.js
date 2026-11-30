@@ -1880,14 +1880,21 @@ export class Renderer {
 
     // Top-Left: Transparent Holographic Glass ScoreCard Panel
     // Safe-area aware offset to prevent notch / Dynamic Island clipping
+    let hudTop = 10;
+    let hudLeft = this.width - 95;
+    if (typeof document !== 'undefined') {
+      const hudEl = document.getElementById('hudControls');
+      if (hudEl) {
+        const rect = hudEl.getBoundingClientRect();
+        if (rect && rect.top > 0) hudTop = rect.top;
+        if (rect && rect.left > 0) hudLeft = rect.left;
+      }
+    }
     const isMobile = this.width < 640;
     const cardX = isMobile ? 10 : 14;
-    const cardY = isMobile ? 8 : 12;
-    // Reserved width for top-right toolbar: 95px (compact 34px icon buttons)
-    const reservedRight = 95;
-    const maxAvailableW = this.width - cardX - reservedRight;
-    const cardW = isMobile ? Math.min(205, Math.max(140, maxAvailableW)) : 245;
-    const cardH = isMobile ? 58 : 68;
+    const cardY = Math.max(isMobile ? 10 : 14, Math.floor(hudTop));
+    const cardW = isMobile ? Math.min(210, Math.max(140, hudLeft - cardX - 12)) : 250;
+    const cardH = isMobile ? 64 : 70;
 
     // 1. Transparent Glass ScoreCard Base
     ctx.fillStyle = 'rgba(8, 14, 32, 0.48)';
@@ -1915,113 +1922,113 @@ export class Renderer {
 
     // 4. Shield / Health Bar inside ScoreCard
     const hpX = cardX + 8;
-    const hpY = cardY + (isMobile ? 28 : 34);
+    const hpY = cardY + (isMobile ? 29 : 34);
     const hpW = cardW - 16;
-    const hpH = isMobile ? 6 : 7;
-    const hpRatio = Math.max(0, player.hp / player.maxHp);
+    const hpH = isMobile ? 6.5 : 7.5;
+    const hpRatio = Math.max(0, Math.min(1, player.hp / player.maxHp));
 
     ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
     ctx.fillRect(hpX, hpY, hpW, hpH);
     ctx.fillStyle =
       hpRatio > 0.45 ? '#42ff9e' : hpRatio > 0.22 ? '#ffb838' : '#ff385c';
     ctx.fillRect(hpX, hpY, hpW * hpRatio, hpH);
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.4)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = (player.storedHp > 0) ? '#42ff9e' : 'rgba(56, 242, 255, 0.4)';
+    ctx.lineWidth = (player.storedHp > 0) ? 1.4 : 1;
     ctx.strokeRect(hpX, hpY, hpW, hpH);
 
     // 5. Shield, Power & Upgrade Indicators in ScoreCard footer
     ctx.textAlign = 'left';
     ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#9bb8d8';
-    ctx.fillText(`SHD ${Math.ceil(player.hp)}/${player.maxHp}`, hpX, hpY + (isMobile ? 9 : 11));
+    ctx.fillStyle = (player.storedHp > 0) ? '#42ff9e' : '#9bb8d8';
+    const storedTxt = (player.storedHp > 0) ? ` [+${Math.ceil(player.storedHp)} HOLD]` : '';
+    ctx.fillText(`SHD ${Math.ceil(player.hp)}%${storedTxt}`, hpX, hpY + (isMobile ? 10 : 12));
 
     ctx.fillStyle = '#ffe638';
     ctx.fillText(
       `PWR ${Math.round(player.powerMultiplier * 100)}%`,
-      hpX + Math.floor(hpW * 0.44),
-      hpY + (isMobile ? 9 : 11)
+      hpX + Math.floor(hpW * (player.storedHp > 0 ? 0.60 : 0.46)),
+      hpY + (isMobile ? 10 : 12)
     );
 
     const totalUpgrades = player.spreadTier + player.overdriveTier;
-    if (totalUpgrades > 0 && cardW >= 175) {
+    if (totalUpgrades > 0 && !player.storedHp && cardW >= 175) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ff3df2';
       ctx.fillText(
         `UPG L${totalUpgrades + 1}`,
         hpX + hpW,
-        hpY + (isMobile ? 9 : 11)
+        hpY + (isMobile ? 10 : 12)
       );
     }
 
     // Active Bonus Timers (2X Bullets, Homing Missiles, Mega Laser)
-    let bonusY = cardY + cardH + 7;
+    let bonusY = cardY + cardH + 8;
     const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
 
-    // Stored Atomic Bomb Alert Indicator
+    // Stored Atomic Bomb Badge
     if (player.nukeCount > 0) {
       const nukePulse = (Math.sin(performance.now() * 0.009) + 1) * 0.5;
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
-      ctx.fillText(`⚛ ATOM: x${player.nukeCount} [SPACE / TAP ATOM]`, hpX, bonusY);
-      bonusY += 18;
+      ctx.fillText(`⚛ ATOM x${player.nukeCount}`, hpX, bonusY);
+      bonusY += 16;
     }
 
+    const miniBarW = Math.min(100, hpW);
     if (player.doubleFireTimer > 0) {
       const warn = player.doubleFireTimer < 1.5;
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
       ctx.fillText(`2X BULLETS ${player.doubleFireTimer.toFixed(1)}s`, hpX, bonusY);
       const ratio = Math.max(0, player.doubleFireTimer / 5.0);
-      ctx.fillStyle = 'rgba(255, 230, 56, 0.15)';
-      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = 'rgba(255, 230, 56, 0.2)';
+      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
-      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
-      bonusY += 21;
-    } else {
-      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
+      bonusY += 19;
+    } else if (!player.missileTimer && !player.laserTimer) {
+      ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = 'rgba(255, 230, 56, 0.72)';
       ctx.fillText(`2X BONUS IN ${Math.max(0, game.doubleBonusTimer).toFixed(1)}s`, hpX, bonusY);
-      bonusY += 15;
+      bonusY += 14;
     }
 
     if (player.missileTimer > 0) {
       const warn = player.missileTimer < 1.5;
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
       ctx.fillText(`MISSILES ${player.missileTimer.toFixed(1)}s`, hpX, bonusY);
       const ratio = Math.max(0, player.missileTimer / 8.0);
-      ctx.fillStyle = 'rgba(255, 123, 41, 0.15)';
-      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = 'rgba(255, 123, 41, 0.2)';
+      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
-      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
-      bonusY += 21;
+      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
+      bonusY += 19;
     }
 
     if (player.laserTimer > 0) {
       const warn = player.laserTimer < 1.5;
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
       ctx.fillText(`MEGA LASER ${player.laserTimer.toFixed(1)}s`, hpX, bonusY);
       const ratio = Math.max(0, player.laserTimer / 6.0);
-      ctx.fillStyle = 'rgba(0, 255, 229, 0.15)';
-      ctx.fillRect(hpX, bonusY + 14, 110, 3);
+      ctx.fillStyle = 'rgba(0, 255, 229, 0.2)';
+      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
       ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
-      ctx.fillRect(hpX, bonusY + 14, 110 * ratio, 3);
-      bonusY += 21;
+      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
+      bonusY += 19;
     }
 
     // Combo Multiplier Meter
     if (game.combo > 1) {
-      const comboY = bonusY + 4;
-      ctx.font = '800 14px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillText(`COMBO x${game.combo}`, hpX, comboY);
-
+      ctx.fillText(`COMBO x${game.combo}`, hpX, bonusY);
       const decayRatio = Math.max(0, game.comboTimer / game.comboMaxTime);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.fillRect(hpX, comboY + 16, 100, 3.5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(hpX, bonusY + 14, Math.min(90, hpW), 3);
       ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillRect(hpX, comboY + 16, 100 * decayRatio, 3.5);
+      ctx.fillRect(hpX, bonusY + 14, Math.min(90, hpW) * decayRatio, 3);
     }
 
     // Top-Center: Wave Indicator & Dynamic Threat Readout (Safe Area aware)
@@ -2097,16 +2104,16 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Sleek Non-Blocking Wave Cleared Top Banner
+    // Sleek Non-Blocking Wave Cleared Center-Arena Banner
     if (waveManager.waveClearedData) {
       ctx.save();
       const d = waveManager.waveClearedData;
-      const bannerW = Math.min(this.width - 32, 440);
-      const bannerH = 42;
+      const bannerW = Math.min(this.width - 32, 420);
+      const bannerH = 44;
       const bx = (this.width - bannerW) / 2;
-      const by = isMobile ? cardY + cardH + 8 : 86;
+      const by = Math.floor(this.height * 0.36);
 
-      ctx.fillStyle = 'rgba(8, 20, 38, 0.92)';
+      ctx.fillStyle = 'rgba(8, 20, 38, 0.94)';
       ctx.strokeStyle = '#42ff9e';
       ctx.lineWidth = 1.6;
       this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 8);
@@ -2115,13 +2122,15 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 13.5px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#42ff9e';
-      ctx.fillText(`WAVE ${d.wave} CLEARED  //  +${d.healBonus} HP REPAIR`, this.width / 2, by + 14);
+      const isHpFull = player.hp >= player.maxHp;
+      const bonusText = isHpFull ? `+${d.healBonus} RESERVE LIFE` : `+${d.healBonus} HP REPAIR`;
+      ctx.fillText(`WAVE ${d.wave} CLEARED  //  ${bonusText}`, this.width / 2, by + 15);
 
       ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ffb838';
-      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 30);
+      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 31);
 
       // Compact Countdown timer line
       const prog = Math.max(0, d.timer / d.maxTimer);
