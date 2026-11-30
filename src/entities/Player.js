@@ -42,6 +42,11 @@ export class Player {
     this.nukeCount = 0; // Stored atomic bombs inventory
     this.isHyperOverdrive = false;
 
+    this.perks = [];
+    this.nanoRepairTimer = 0;
+    this.overchargeTimer = 0;
+    this.empTriggered = false;
+
     this.dashTimer = 0;
     this.dashCooldown = 0;
     this.dashDirX = 0;
@@ -114,6 +119,17 @@ export class Player {
     this.hp = Math.min(this.hp, this.maxHp);
   }
 
+  hasPerk(id) {
+    return Array.isArray(this.perks) && this.perks.includes(id);
+  }
+
+  addPerk(id) {
+    if (!Array.isArray(this.perks)) this.perks = [];
+    if (!this.perks.includes(id)) {
+      this.perks.push(id);
+    }
+  }
+
   get isInvulnerable() {
     return this.dashTimer > 0 || this.invulnTimer > 0;
   }
@@ -133,6 +149,20 @@ export class Player {
   update(dt, input, width, height, callbacks) {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+
+    // Roguelite Perk: Nano-Repair tick (+1 Shield HP every 4 seconds)
+    if (this.hasPerk('nano_repair')) {
+      this.nanoRepairTimer += dt;
+      if (this.nanoRepairTimer >= 4.0) {
+        this.nanoRepairTimer = 0;
+        if (this.hp < this.maxHp) {
+          this.hp = Math.min(this.maxHp, this.hp + 1);
+        }
+      }
+    }
+    if (this.overchargeTimer > 0) {
+      this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
+    }
     // Desperation mode: if HP <= 30, dash cooldown recovers 25% faster for urgent survival evasion
     const dashDt = this.hp <= 30 ? dt * 1.25 : dt;
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dashDt);
@@ -305,6 +335,15 @@ export class Player {
       const dashSpd = this.skin === 'void' ? Player.DASH_SPEED * 1.2 : Player.DASH_SPEED;
       this.vx = this.dashDirX * dashSpd;
       this.vy = this.dashDirY * dashSpd;
+
+      // Roguelite Perks on Dash
+      if (this.hasPerk('overcharge')) {
+        this.overchargeTimer = 4.0;
+      }
+      if (this.hasPerk('dash_emp')) {
+        this.empTriggered = true;
+      }
+
       callbacks.onDash();
     }
 
@@ -333,6 +372,7 @@ export class Player {
     if (input.fireHeld && this.fireTimer <= 0) {
       let fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
+      if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       this.fireTimer = fireInterval;
       callbacks.onShoot(this._buildShotPattern());
     }
@@ -403,25 +443,56 @@ export class Player {
           isLaser,
         });
       }
-      return shots;
+    } else {
+      for (let i = 0; i < bulletCount; i++) {
+        const offsetIndex = i - (bulletCount - 1) / 2;
+        const shotAngle = this.angle + offsetIndex * spreadStep;
+        const perpX = -Math.sin(this.angle) * offsetIndex * 5;
+        const perpY = Math.cos(this.angle) * offsetIndex * 5;
+        shots.push({
+          x: this.x + Math.cos(this.angle) * noseOffset + perpX,
+          y: this.y + Math.sin(this.angle) * noseOffset + perpY,
+          vx: Math.cos(shotAngle) * boltSpeed,
+          vy: Math.sin(shotAngle) * boltSpeed,
+          angle: shotAngle,
+          damage,
+          kind,
+          isLaser,
+        });
+      }
     }
 
-    for (let i = 0; i < bulletCount; i++) {
-      const offsetIndex = i - (bulletCount - 1) / 2;
-      const shotAngle = this.angle + offsetIndex * spreadStep;
-      const perpX = -Math.sin(this.angle) * offsetIndex * 5;
-      const perpY = Math.cos(this.angle) * offsetIndex * 5;
-      shots.push({
-        x: this.x + Math.cos(this.angle) * noseOffset + perpX,
-        y: this.y + Math.sin(this.angle) * noseOffset + perpY,
-        vx: Math.cos(shotAngle) * boltSpeed,
-        vy: Math.sin(shotAngle) * boltSpeed,
-        angle: shotAngle,
-        damage,
-        kind,
-        isLaser,
-      });
+    // Roguelite Perk: Split Shot adds angled side-pellets
+    if (this.hasPerk('split_shot')) {
+      const splitDmg = Math.max(6, Math.round(damage * 0.55));
+      for (const offset of [-0.28, 0.28]) {
+        const splitAngle = this.angle + offset;
+        shots.push({
+          x: this.x + Math.cos(this.angle) * noseOffset,
+          y: this.y + Math.sin(this.angle) * noseOffset,
+          vx: Math.cos(splitAngle) * (boltSpeed * 0.95),
+          vy: Math.sin(splitAngle) * (boltSpeed * 0.95),
+          angle: splitAngle,
+          damage: splitDmg,
+          kind: 'bullet',
+          isLaser: false,
+        });
+      }
     }
+
+    // Apply Piercing Core & Crit Matrix perk traits
+    const hasPierce = this.hasPerk('piercing_core');
+    const hasCrit = this.hasPerk('crit_matrix');
+    for (const s of shots) {
+      if (hasPierce && !s.isLaser) {
+        s.pierce = 1;
+      }
+      if (hasCrit && Math.random() < 0.18) {
+        s.damage = Math.round(s.damage * 2.5);
+        s.isCrit = true;
+      }
+    }
+
     return shots;
   }
 

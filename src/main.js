@@ -197,7 +197,8 @@ function syncHudUI() {
   if (btnMobileAtom && mobileAtomBadge && game.player) {
     const count = game.player.nukeCount || 0;
     mobileAtomBadge.textContent = String(count);
-    btnMobileAtom.style.display = count > 0 ? 'flex' : 'none';
+    btnMobileAtom.style.display = 'flex';
+    btnMobileAtom.classList.toggle('empty', count === 0);
   }
 
   if (mobileWeaponText && game.player) {

@@ -62,17 +62,17 @@ body {
 }
 
 .top-icon-btn {
-  min-height: 34px !important;
-  min-width: 34px !important;
-  width: 34px;
-  height: 34px;
+  min-height: 44px !important;
+  min-width: 44px !important;
+  width: 44px;
+  height: 44px;
   padding: 0 !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 18px;
   line-height: 1;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(15, 25, 52, 0.85);
   border: 1px solid rgba(56, 242, 255, 0.35);
   color: var(--text-primary);
@@ -533,6 +533,19 @@ body {
   animation: nukePulse 1.6s infinite ease-in-out;
 }
 
+.mobile-atom-btn.empty {
+  animation: none;
+  opacity: 0.45;
+  box-shadow: none;
+  border-color: rgba(255, 56, 92, 0.35);
+}
+
+.mobile-atom-btn.empty .mobile-atom-badge {
+  background: #64748b;
+  color: #fff;
+  box-shadow: none;
+}
+
 .mobile-atom-btn .atom-icon {
   font-size: 22px;
   line-height: 1;
@@ -805,12 +818,12 @@ body {
   }
 
   .top-icon-btn {
-    min-height: 34px !important;
-    min-width: 34px !important;
-    width: 34px !important;
-    height: 34px !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
     padding: 0 !important;
-    font-size: 15px !important;
+    font-size: 18px !important;
   }
 
   .hud-btn {

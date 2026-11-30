@@ -19,6 +19,58 @@ import { ParticleSystem } from '../render/ParticleSystem.js';
  * TITLE (with animated demo) | PLAYING | PAUSED | GAME_OVER
  */
 export class Game {
+  static PERK_CATALOG = [
+    {
+      id: 'split_shot',
+      title: 'SPLIT SHOT',
+      icon: '⑂',
+      desc: 'Kinetic cannon fires 2 outward branching sub-pellets for swarm control.',
+      color: '#38f2ff',
+    },
+    {
+      id: 'dash_emp',
+      title: 'DASH EMP',
+      icon: '⚡',
+      desc: 'Phase Dash discharges an electric shockwave that damages minor hostiles.',
+      color: '#ff3df2',
+    },
+    {
+      id: 'shield_leech',
+      title: 'SHIELD LEECH',
+      icon: '🛡',
+      desc: 'Defeating elites or bosses siphons +15 Shield repair.',
+      color: '#42ff9e',
+    },
+    {
+      id: 'nano_repair',
+      title: 'NANO-REPAIR',
+      icon: '✚',
+      desc: 'Onboard nanites passively regenerate +1 Shield HP every 4 seconds.',
+      color: '#ffe638',
+    },
+    {
+      id: 'overcharge',
+      title: 'OVERCHARGE',
+      icon: '🔥',
+      desc: 'Phase Dashing grants +25% rapid-fire overdrive for 4 seconds.',
+      color: '#ff9f1c',
+    },
+    {
+      id: 'piercing_core',
+      title: 'PIERCE CORE',
+      icon: '➔',
+      desc: 'Kinetic bullets punch straight through an additional hostile.',
+      color: '#f43f5e',
+    },
+    {
+      id: 'crit_matrix',
+      title: 'CRIT MATRIX',
+      icon: '✦',
+      desc: '18% chance for kinetic rounds to score a 2.5x critical strike.',
+      color: '#ffd700',
+    },
+  ];
+
   constructor({ renderer, input, sound, onHudSync }) {
     this.renderer = renderer;
     this.input = input;
@@ -32,6 +84,11 @@ export class Game {
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
     this.player.setSkin(currentSkin);
+    this.player.perks = Storage.getActivePerks?.() || [];
+
+    this.activeToast = null;
+    this.activePerkChoices = null;
+    this.pendingNextWave = null;
 
     this.enemies = [];
     this.boss = null;
@@ -167,6 +224,13 @@ export class Game {
       }
     }
 
+    if (resume) {
+      this.player.perks = Storage.getActivePerks?.() || [];
+    } else {
+      this.player.perks = [];
+      Storage.clearActivePerks?.();
+    }
+
     const startWave = isValid ? saved.wave : 1;
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
@@ -175,6 +239,34 @@ export class Game {
 
     this._syncAudioState();
     this.onHudSync?.();
+  }
+
+  showToast(text, color = '#ffd700', duration = 1.6) {
+    this.activeToast = { text, color, timer: duration, maxTimer: duration };
+  }
+
+  openPerkDraft(nextWave) {
+    this.pendingNextWave = nextWave;
+    this.state = 'PERK_DRAFT';
+
+    const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
+    const pool = available.length >= 3 ? available : Game.PERK_CATALOG;
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    this.activePerkChoices = shuffled.slice(0, 3);
+  }
+
+  selectPerk(perkId) {
+    const perk = Game.PERK_CATALOG.find((p) => p.id === perkId);
+    if (perk) {
+      this.player.addPerk(perk.id);
+      Storage.setActivePerks?.(this.player.perks);
+      this.showToast(`PERK EQUIPPED: ${perk.title}`, perk.color, 2.0);
+      this.sound.playComboChime?.(6);
+    }
+    this.state = 'PLAYING';
+    const nextWave = this.pendingNextWave || (this.waveManager.wave + 1);
+    this.waveManager.startWave(nextWave);
+    this._syncAudioState();
   }
 
   _saveSession() {
@@ -254,12 +346,18 @@ export class Game {
 
   _fixedUpdate(dt) {
     this.input.updateMotion?.(dt);
+    if (this.activeToast && this.activeToast.timer > 0) {
+      this.activeToast.timer = Math.max(0, this.activeToast.timer - dt);
+    }
     this._handleGlobalInputs();
 
     if (this.state === 'TITLE') {
       this._updateTitleDemo(dt);
     } else if (this.state === 'PLAYING') {
       this._updatePlaying(dt);
+    } else if (this.state === 'PERK_DRAFT') {
+      this.background.update(dt, 0, -25);
+      this.renderer.updateShake(dt);
     } else if (this.state === 'GAME_OVER') {
       this.background.update(dt, 0, -35);
       this.particles.update(dt);
@@ -271,6 +369,40 @@ export class Game {
   }
 
   _handleGlobalInputs() {
+    // Perk Draft modal input handling
+    if (this.state === 'PERK_DRAFT') {
+      if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) {
+        if (this.activePerkChoices?.[0]) {
+          this.selectPerk(this.activePerkChoices[0].id);
+          return;
+        }
+      }
+      if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) {
+        if (this.activePerkChoices?.[1]) {
+          this.selectPerk(this.activePerkChoices[1].id);
+          return;
+        }
+      }
+      if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) {
+        if (this.activePerkChoices?.[2]) {
+          this.selectPerk(this.activePerkChoices[2].id);
+          return;
+        }
+      }
+      if (this.input.pointerJustClicked) {
+        const hitId = this.renderer.hitTestButton(
+          this.input.mouseX,
+          this.input.mouseY
+        );
+        if (hitId && hitId.startsWith('perk_')) {
+          const perkId = hitId.replace('perk_', '');
+          this.selectPerk(perkId);
+          return;
+        }
+      }
+      return;
+    }
+
     const typingInitials = this.state === 'GAME_OVER' && this.enteringInitials;
 
     if (!typingInitials) {
@@ -315,6 +447,7 @@ export class Game {
         const next = this.input.toggleTilt();
         if (next) this.input.requestMotionPermission();
         Storage.saveTiltPrefs(this.input.tiltEnabled, this.input.tiltSensitivity);
+        this.showToast(`GYRO TILT: ${next ? 'ACTIVATED' : 'DISABLED'}`, next ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -326,6 +459,14 @@ export class Game {
         if (cur > 3.0) cur = 1.0;
         this.input.setTiltSensitivity(cur);
         Storage.saveTiltPrefs(this.input.tiltEnabled, this.input.tiltSensitivity);
+        this.showToast(`TILT SENSITIVITY: ${cur.toFixed(1)}x`, '#ffe638');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'recalibrate_tilt') {
+        this.input.calibrateTilt();
+        this.showToast('NEUTRAL TILT CALIBRATED', '#42ff9e');
         this.onHudSync?.();
         return;
       }
@@ -336,22 +477,24 @@ export class Game {
         Storage.setHandedness?.(nextHand);
         const overlay = document.getElementById('touchOverlay');
         if (overlay) overlay.classList.toggle('controls-mirrored', nextHand === 'mirrored');
+        this.showToast(nextHand === 'mirrored' ? 'HAND: LEFT (MIRRORED)' : 'HAND: RIGHT (STANDARD)', '#ff3df2');
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_perf') {
-        const curPerf = Storage.getPerformanceMode?.() || false;
-        const nextPerf = !curPerf;
-        Storage.setPerformanceMode?.(nextPerf);
-        this.background.setPerformanceMode?.(nextPerf);
-        this.particles.setPerformanceMode?.(nextPerf);
+        const nextTier = Storage.cycleVfxTier?.() || 'MED';
+        this.background.setPerformanceMode?.(nextTier === 'LOW');
+        this.particles.setPerformanceMode?.(nextTier === 'LOW');
+        this.renderer.setVfxTier?.(nextTier);
+        this.showToast(`VFX QUALITY: ${nextTier}`, nextTier === 'ULTRA' ? '#42ff9e' : nextTier === 'MED' ? '#ffe638' : '#ff9f1c');
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_sfx') {
         this.toggleMute();
+        this.showToast(this.sound.muted ? 'AUDIO: MUTED' : 'AUDIO: ON', this.sound.muted ? '#ff385c' : '#42ff9e');
         return;
       }
 
@@ -380,13 +523,7 @@ export class Game {
           navigator.clipboard.writeText(challenge).catch(() => {});
         }
 
-        this.particles.spawnPopup(
-          this.renderer.width / 2,
-          this.renderer.height * 0.45,
-          '📋 CHALLENGE COPIED / SHARED!',
-          '#42ff9e',
-          1.25
-        );
+        this.showToast('📋 CHALLENGE COPIED / SHARED!', '#42ff9e', 1.8);
         return;
       }
       if (hitId && hitId.startsWith('skin_')) {
@@ -394,24 +531,12 @@ export class Game {
         const unlockedSkins = Storage.getUnlockedSkins?.() || [];
         const target = unlockedSkins.find((s) => s.id === skinName);
         if (target && !target.unlocked) {
-          this.particles.spawnPopup(
-            this.renderer.width / 2,
-            this.renderer.height * 0.48,
-            `🔒 ${target.desc}`,
-            '#ff385c',
-            1.2
-          );
+          this.showToast(`🔒 ${target.desc}`, '#ff385c', 1.8);
           return;
         }
         this.player.setSkin(skinName);
         Storage.setShipSkin?.(skinName);
-        this.particles.spawnPopup(
-          this.renderer.width / 2,
-          this.renderer.height * 0.48,
-          `SKIN EQUIPPED: ${skinName.toUpperCase()}`,
-          '#ffd700',
-          1.2
-        );
+        this.showToast(`CHASSIS EQUIPPED: ${skinName.toUpperCase()}`, '#ffd700', 1.8);
         return;
       }
 
@@ -768,6 +893,24 @@ export class Game {
       }
     );
 
+    // Roguelite Perk: Dash EMP Nova Discharge
+    if (this.player.empTriggered) {
+      this.player.empTriggered = false;
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 130, 2.4);
+      this.sound.playShieldDeflect?.();
+      this.renderer.addShake(0, 1, 3.5);
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (distSq(this.player.x, this.player.y, e.x, e.y) <= 140 ** 2) {
+          const res = e.takeDamage(40, Math.atan2(e.y - this.player.y, e.x - this.player.x));
+          this.particles.spawnSparks(e.x, e.y, '#38f2ff', 8, 220, 2.2);
+          if (res.killed || (typeof res === 'boolean' && res)) {
+            this._handleEnemyKilled(i);
+          }
+        }
+      }
+    }
+
     // Low-health urgent warning alarm / cardiac heartbeat pulse
     if (this.player.hp > 0 && this.player.hp <= 30) {
       this.lowHpAlarmTimer -= playerDt;
@@ -878,8 +1021,13 @@ export class Game {
           );
         }
         this.sound.playWaveCleared?.();
-        this.waveManager.startWave(nextWave);
-        this._syncAudioState();
+        // Roguelite Upgrade Draft occurs every 2 waves (e.g. entering Wave 3, 5, 7, 9...)
+        if (nextWave > 1 && (nextWave % 2 === 1)) {
+          this.openPerkDraft(nextWave);
+        } else {
+          this.waveManager.startWave(nextWave);
+          this._syncAudioState();
+        }
         Storage.recordCareerProgress?.(
           nextWave - 1,
           this.enemiesKilledThisRun || 0,
@@ -1372,9 +1520,19 @@ export class Game {
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
           if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
-            p.life = 0;
-            this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
-            this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
+            if (p.pierce && p.pierce > 0) {
+              p.pierce -= 1;
+            } else {
+              p.life = 0;
+            }
+            if (p.isCrit) {
+              this.particles.spawnSparks(p.x, p.y, '#ffd700', 9, 230, 2.2);
+              this.particles.spawnPopup(e.x, e.y - 18, `★ CRIT -${p.damage} ★`, '#ffd700', 1.15);
+              this.loop.triggerHitStop(1);
+            } else {
+              this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
+              this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
+            }
             if (e.isElite) {
               this.sound.playEliteHit?.();
               this.renderer.addShake(0, 1, 1.8);
@@ -1826,6 +1984,10 @@ export class Game {
     if (e.isElite) {
       this.particles.spawnShockwave(e.x, e.y, '#facc15', 85, 2.8);
       this.particles.spawnPopup(e.x, e.y - 30, `★ ${e.eliteTitle} CRUSHED ★`, '#fde047', 1.45);
+      if (this.player.hasPerk('shield_leech')) {
+        this.player.heal(15);
+        this.particles.spawnPopup(this.player.x, this.player.y - 28, '+15 SHIELD LEECH', '#42ff9e', 1.25);
+      }
     }
 
     // Bullet cancel shockwave around defeated elite or heavy threat
@@ -1863,6 +2025,11 @@ export class Game {
     this.sound.playExplosion(2.5);
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
+
+    if (this.player.hasPerk('shield_leech')) {
+      this.player.heal(25);
+      this.particles.spawnPopup(this.player.x, this.player.y - 28, '+25 BOSS DRAIN', '#42ff9e', 1.35);
+    }
 
     // Guaranteed celebratory power-up drops
     for (let i = 0; i < 2; i++) {

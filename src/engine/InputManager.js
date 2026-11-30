@@ -141,6 +141,16 @@ export class InputManager {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this._notifyGesture();
+
+      // iOS Safari explicit permission trigger inside direct user gesture context
+      if (
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function' &&
+        !this.motionPermissionRequested
+      ) {
+        this.requestMotionPermission();
+      }
+
       const rect = this.canvas.getBoundingClientRect();
       this.mouseX = e.clientX - rect.left;
       this.mouseY = e.clientY - rect.top;
@@ -152,6 +162,9 @@ export class InputManager {
         this.pointerJustClicked = true;
         if (e.pointerType === 'mouse') {
           this.useMouseAim = true;
+          this.isTouchDrag = false;
+        } else {
+          this.isTouchDrag = true;
         }
 
         // Double-tap detection for instant Phase Dash gesture on touch
@@ -499,7 +512,9 @@ export class InputManager {
     const deltaY = this.touchCurrentClientY - this.touchStartClientY;
 
     let targetX = this.touchPlayerStartX + deltaX;
-    let targetY = this.touchPlayerStartY + deltaY;
+    // Thumb Occlusion fix: ship sits 68px above the touch point on mobile screens
+    const verticalTouchOffset = this.isTouchDrag ? 68 : 0;
+    let targetY = this.touchPlayerStartY + deltaY - verticalTouchOffset;
 
     // Prevent desync when ship is clamped against top/bottom/left/right boundary
     // so reversing finger direction immediately responds and triggers responsive U-turns
@@ -545,8 +560,8 @@ export class InputManager {
     if (this.keysDown.has('KeyS')) y += 1;
 
     // Fallback: If player is NOT using WASD and right stick is not actively aiming,
-    // allow Arrow keys to move the ship (backward-compatible desktop control)
-    if (!hasWASD && !this.touchAimActive && !this.useMouseAim) {
+    // allow Arrow keys to move the ship (clean twin-stick strafe separation with mouse aim)
+    if (!hasWASD && !this.touchAimActive) {
       if (this.keysDown.has('ArrowLeft')) x -= 1;
       if (this.keysDown.has('ArrowRight')) x += 1;
       if (this.keysDown.has('ArrowUp')) y -= 1;

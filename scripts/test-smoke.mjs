@@ -26,6 +26,7 @@ const mockCtx = {
   bezierCurveTo: noop, quadraticCurveTo: noop, clip: noop, arc: noop, ellipse: noop,
   fill: noop, stroke: noop, save: noop, restore: noop, translate: noop, rotate: noop, scale: noop,
   setLineDash: noop, fillText: noop,
+  measureText: (str = '') => ({ width: String(str).length * 8 }),
   createRadialGradient: () => ({ addColorStop: noop }),
   createLinearGradient: () => ({ addColorStop: noop }),
 };
@@ -823,5 +824,54 @@ game.renderer._renderProjectiles(mockCtx, testProjectiles);
 
 // Verify Audio Player Hit visceral kick
 game.sound.playPlayerHit();
+
+// Verify VFX Tier Storage cycling (LOW -> MED -> ULTRA)
+Storage.setVfxTier('LOW');
+if (Storage.getVfxTier() !== 'LOW') throw new Error('Expected VFX tier to be LOW');
+const nextVfx = Storage.cycleVfxTier();
+if (nextVfx !== 'MED') throw new Error(`Expected VFX tier to cycle to MED, got ${nextVfx}`);
+const ultraVfx = Storage.cycleVfxTier();
+if (ultraVfx !== 'ULTRA') throw new Error(`Expected VFX tier to cycle to ULTRA, got ${ultraVfx}`);
+
+// Verify Toast Notification System
+game.showToast('TEST TOAST BANNER', '#42ff9e', 2.0);
+if (!game.activeToast || game.activeToast.text !== 'TEST TOAST BANNER') {
+  throw new Error('Expected activeToast to be populated');
+}
+game.renderer._renderToast(mockCtx, game);
+
+// Verify Roguelite In-Run Perk Draft
+game.openPerkDraft(3);
+if (game.state !== 'PERK_DRAFT') throw new Error('Expected state to be PERK_DRAFT');
+if (!Array.isArray(game.activePerkChoices) || game.activePerkChoices.length !== 3) {
+  throw new Error('Expected 3 active perk choices');
+}
+game.renderer._renderPerkDraftOverlay(mockCtx, game);
+const chosenPerk = game.activePerkChoices[0];
+game.selectPerk(chosenPerk.id);
+if (!game.player.hasPerk(chosenPerk.id)) {
+  throw new Error(`Expected player to equip perk ${chosenPerk.id}`);
+}
+if (game.state !== 'PLAYING') {
+  throw new Error('Expected state to resume PLAYING after choosing perk');
+}
+
+// Verify Mobile Touch vertical offset (~68px above finger)
+game.input.touchDragging = true;
+game.input.isTouchDrag = true;
+game.input.touchStartClientX = 100;
+game.input.touchStartClientY = 200;
+game.input.touchCurrentClientX = 100;
+game.input.touchCurrentClientY = 200;
+game.input._touchNeedsAnchor = true;
+const touchTarget = game.input.getTouchTarget(100, 200, 800, 600);
+if (touchTarget.targetY !== 200 - 68) {
+  throw new Error(`Expected touchTarget.targetY to have vertical offset 68px (132), got ${touchTarget.targetY}`);
+}
+game.input.touchDragging = false;
+
+// Verify PC keycap badges and HUD perks rendering
+game.renderer._drawKeyBadge(mockCtx, 100, 500, 'Q', 'GUN: BULLET', '#38f2ff', 1);
+game.renderer._renderHUD(mockCtx, game, 60);
 
 console.log('ALL SMOKE TESTS PASSED');

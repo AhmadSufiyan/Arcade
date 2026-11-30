@@ -137,6 +137,8 @@ export class Storage {
   static SKIN_KEY = 'aether_drift_skin_v1';
   static HANDEDNESS_KEY = 'aether_drift_handedness_v1';
   static PERF_KEY = 'aether_drift_perf_mode_v1';
+  static VFX_TIER_KEY = 'aether_drift_vfx_tier_v1';
+  static PERKS_KEY = 'aether_drift_perks_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
@@ -258,25 +260,65 @@ export class Storage {
   }
 
   static getPerformanceMode() {
-    try {
-      const stored = localStorage.getItem(Storage.PERF_KEY);
-      if (stored !== null) return stored === 'true';
-      // Default: auto-enable on coarse pointer / mobile screens for smooth 60fps
-      if (typeof window !== 'undefined') {
-        return Boolean(
-          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-          window.innerWidth < 640
-        );
-      }
-      return false;
-    } catch {
-      return false;
-    }
+    return Storage.getVfxTier() === 'LOW';
   }
 
   static setPerformanceMode(val) {
+    Storage.setVfxTier(val ? 'LOW' : 'ULTRA');
+  }
+
+  static getVfxTier() {
     try {
-      localStorage.setItem(Storage.PERF_KEY, String(Boolean(val)));
+      const stored = localStorage.getItem(Storage.VFX_TIER_KEY);
+      if (stored === 'LOW' || stored === 'MED' || stored === 'ULTRA') return stored;
+      const perf = localStorage.getItem(Storage.PERF_KEY);
+      if (perf !== null) return perf === 'true' ? 'LOW' : 'ULTRA';
+      if (typeof window !== 'undefined') {
+        const isMobile = Boolean(
+          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+          window.innerWidth < 640
+        );
+        return isMobile ? 'MED' : 'ULTRA';
+      }
+      return 'ULTRA';
+    } catch {
+      return 'MED';
+    }
+  }
+
+  static setVfxTier(tier) {
+    try {
+      const normalized = tier === 'LOW' ? 'LOW' : tier === 'MED' ? 'MED' : 'ULTRA';
+      localStorage.setItem(Storage.VFX_TIER_KEY, normalized);
+      localStorage.setItem(Storage.PERF_KEY, String(normalized === 'LOW'));
+    } catch (_) {}
+  }
+
+  static cycleVfxTier() {
+    const cur = Storage.getVfxTier();
+    const next = cur === 'LOW' ? 'MED' : cur === 'MED' ? 'ULTRA' : 'LOW';
+    Storage.setVfxTier(next);
+    return next;
+  }
+
+  static getActivePerks() {
+    try {
+      const raw = localStorage.getItem(Storage.PERKS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static setActivePerks(perks) {
+    try {
+      localStorage.setItem(Storage.PERKS_KEY, JSON.stringify(perks || []));
+    } catch (_) {}
+  }
+
+  static clearActivePerks() {
+    try {
+      localStorage.removeItem(Storage.PERKS_KEY);
     } catch (_) {}
   }
 
