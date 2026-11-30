@@ -154,9 +154,15 @@ function syncHudUI() {
     tiltSensValue.textContent = `${input.tiltSensitivity.toFixed(1)}x`;
   }
 
-  btnMute.textContent = sound.muted ? 'SFX: MUTED' : 'SFX: ON';
-  btnMute.classList.toggle('muted', sound.muted);
-  volumeSlider.value = String(sound.volume);
+  if (btnMute) {
+    btnMute.textContent = sound.muted ? '🔇' : '🔊';
+    btnMute.title = sound.muted ? 'Unmute Audio (M)' : 'Mute Audio (M)';
+    btnMute.setAttribute('aria-label', btnMute.title);
+    btnMute.classList.toggle('muted', sound.muted);
+  }
+  if (volumeSlider) {
+    volumeSlider.value = String(sound.volume);
+  }
 
   if (btnTouch) {
     btnTouch.classList.toggle('active', touchVisible);
@@ -197,18 +203,26 @@ function syncHudUI() {
     mobileWeaponText.textContent = isLaser ? 'LASER' : 'BULLET';
   }
 
-  if (game.state === 'PAUSED') {
-    btnPause.textContent = 'RESUME';
-    btnPause.classList.add('active');
-    btnPause.disabled = false;
-  } else if (game.state === 'PLAYING') {
-    btnPause.textContent = 'PAUSE';
-    btnPause.classList.remove('active');
-    btnPause.disabled = false;
-  } else {
-    btnPause.textContent = 'PAUSE';
-    btnPause.classList.remove('active');
-    btnPause.disabled = true;
+  if (btnPause) {
+    if (game.state === 'PAUSED') {
+      btnPause.textContent = '▶';
+      btnPause.title = 'Resume Game (P / Esc)';
+      btnPause.setAttribute('aria-label', 'Resume Game');
+      btnPause.classList.add('active');
+      btnPause.disabled = false;
+    } else if (game.state === 'PLAYING') {
+      btnPause.textContent = '⏸';
+      btnPause.title = 'Pause Game (P / Esc)';
+      btnPause.setAttribute('aria-label', 'Pause Game');
+      btnPause.classList.remove('active');
+      btnPause.disabled = false;
+    } else {
+      btnPause.textContent = '⏸';
+      btnPause.title = 'Pause Game (P / Esc)';
+      btnPause.setAttribute('aria-label', 'Pause Game');
+      btnPause.classList.remove('active');
+      btnPause.disabled = true;
+    }
   }
 }
 
@@ -313,10 +327,12 @@ btnMute.addEventListener('click', () => {
   btnMute.blur();
 });
 
-volumeSlider.addEventListener('input', (e) => {
-  sound.unlock();
-  game.setVolume(parseFloat(e.target.value));
-});
+if (volumeSlider) {
+  volumeSlider.addEventListener('input', (e) => {
+    sound.unlock();
+    game.setVolume(parseFloat(e.target.value));
+  });
+}
 
 window.addEventListener('resize', () => game.resize());
 window.addEventListener('orientationchange', () => {

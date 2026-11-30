@@ -1882,12 +1882,12 @@ export class Renderer {
     // Safe-area aware offset to prevent notch / Dynamic Island clipping
     const isMobile = this.width < 640;
     const cardX = isMobile ? 10 : 14;
-    const cardY = isMobile ? 8 : 14;
-    // Reserved width for top-right toolbar: 100px on mobile (icon-only), 235px on desktop
-    const reservedRight = isMobile ? 100 : 235;
+    const cardY = isMobile ? 8 : 12;
+    // Reserved width for top-right toolbar: 95px (compact 34px icon buttons)
+    const reservedRight = 95;
     const maxAvailableW = this.width - cardX - reservedRight;
-    const cardW = isMobile ? Math.min(210, Math.max(150, maxAvailableW)) : 255;
-    const cardH = isMobile ? 60 : 70;
+    const cardW = isMobile ? Math.min(205, Math.max(140, maxAvailableW)) : 245;
+    const cardH = isMobile ? 58 : 68;
 
     // 1. Transparent Glass ScoreCard Base
     ctx.fillStyle = 'rgba(8, 14, 32, 0.48)';
