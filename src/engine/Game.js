@@ -13,6 +13,7 @@ import {
 } from '../entities/Projectile.js';
 import { Background } from '../render/Background.js';
 import { ParticleSystem } from '../render/ParticleSystem.js';
+import { Analytics } from './Analytics.js';
 
 /**
  * Central game coordinator and state machine:
@@ -85,6 +86,9 @@ export class Game {
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
     this.player.setSkin(currentSkin);
     this.player.perks = Storage.getActivePerks?.() || [];
+
+    this.analytics = new Analytics();
+    this.analytics.init();
 
     this.activeToast = null;
     this.activePerkChoices = null;
@@ -237,6 +241,7 @@ export class Game {
 
     Storage.clearActiveSession();
 
+    this.analytics?.onGameStart?.();
     this._syncAudioState();
     this.onHudSync?.();
   }
@@ -2271,6 +2276,18 @@ export class Game {
     this.state = 'GAME_OVER';
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
+
+    // Telemetry: record run score and duration
+    this.analytics?.onGameOver?.({
+      score: this.score,
+      wave: this.waveManager.wave,
+      maxCombo: this.maxCombo,
+      enemiesKilled: this.enemiesKilledThisRun || 0,
+      bossKills: this.bossKillsThisRun || 0,
+      skin: this.player?.skin || 'cyan',
+      perks: this.player?.perks || [],
+      reason: this.terminatedBy,
+    });
 
     // Persist meta-progression career achievements
     Storage.recordCareerProgress?.(

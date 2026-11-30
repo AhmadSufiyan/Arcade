@@ -29,8 +29,11 @@
   <div id="errorToast" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:rgba(220,20,60,0.92);color:#fff;padding:8px 12px;font-size:11px;font-family:monospace;border-radius:6px;word-break:break-all;pointer-events:none;"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
-  <!-- Top-Right Toolbar: Compact Icon Toggle Buttons (Pause & Sound) -->
+  <!-- Top-Right Toolbar: Compact Icon Toggle Buttons (Admin, Pause & Sound) -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
+    <a id="btnAdmin" href="admin/" class="hud-btn top-icon-btn" title="Admin Analytics & Telemetry Command Center" aria-label="Admin Panel" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 14px;">
+      📊
+    </a>
     <button id="btnPause" class="hud-btn top-icon-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
       ⏸
     </button>

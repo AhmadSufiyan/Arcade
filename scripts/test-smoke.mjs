@@ -214,6 +214,9 @@ game.player.atomShieldActive = false;
 game.player.atomShieldTimer = 0;
 game.enemiesKilledThisRun = 0;
 game.bossKillsThisRun = 0;
+game.powerUps = [];
+game.projectiles.clear();
+pl.reset(640, 480);
 
 // Verify weapon switch between bullets and laser
 pl.weaponMode = 'bullet';
@@ -668,6 +671,9 @@ game.renderer._renderProjectiles(game.renderer.ctx, dummyProjectiles);
 
 // Verify Formation spawning logic via spawn warning portals
 game.state = 'PLAYING';
+game.player.reset(640, 480);
+game.powerUps = [];
+game.projectiles.clear();
 game.bossArrivalTimer = 0;
 game.boss = null;
 game.mushroomBlast = null;
