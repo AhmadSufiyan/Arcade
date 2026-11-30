@@ -67,6 +67,9 @@ export class Renderer {
    * Trigger directional camera impulse scaled by impact magnitude.
    */
   addShake(dirX, dirY, magnitude) {
+    const shakeScale = Storage.getScreenShake?.() ?? 1.0;
+    if (shakeScale <= 0) return;
+    const effMag = magnitude * shakeScale;
     const len = Math.hypot(dirX, dirY);
     if (len > 0.001) {
       this._shakeDirX = dirX / len;
@@ -76,8 +79,8 @@ export class Renderer {
       this._shakeDirX = Math.cos(a);
       this._shakeDirY = Math.sin(a);
     }
-    this._shakeMag = Math.min(24, Math.max(this._shakeMag, magnitude));
-    this._shakeMaxTime = 0.18 + Math.min(0.25, magnitude * 0.012);
+    this._shakeMag = Math.min(24, Math.max(this._shakeMag, effMag));
+    this._shakeMaxTime = 0.18 + Math.min(0.25, effMag * 0.012);
     this._shakeTime = this._shakeMaxTime;
   }
 
@@ -178,6 +181,7 @@ export class Renderer {
 
     // 5. Diegetic HUD & State Overlays (screen-space)
     if (game.state === 'PLAYING' || game.state === 'PAUSED' || game.state === 'PERK_DRAFT') {
+      this._renderOffscreenThreats(ctx, game);
       this._renderHUD(ctx, game, fps);
     }
 
@@ -193,6 +197,60 @@ export class Renderer {
 
     // Always render active Toast banner on top (diegetic centered glass pill)
     this._renderToast(ctx, game);
+  }
+
+  _renderOffscreenThreats(ctx, game) {
+    if (game.state !== 'PLAYING' || !game.player) return;
+    const pad = 18;
+    const threats = [...(game.enemies || [])];
+    if (game.boss && game.boss.hp > 0) threats.push(game.boss);
+
+    for (let i = 0; i < threats.length; i++) {
+      const t = threats[i];
+      if (!t || t.hp <= 0) continue;
+      // Only render chevrons for targets that are off-screen
+      if (t.x >= 0 && t.x <= this.width && t.y >= 0 && t.y <= this.height) continue;
+
+      const screenMidX = this.width / 2;
+      const screenMidY = this.height / 2;
+      const relX = t.x - screenMidX;
+      const relY = t.y - screenMidY;
+
+      const halfW = (this.width - pad * 2) / 2;
+      const halfH = (this.height - pad * 2) / 2;
+
+      const scaleX = halfW / Math.max(0.001, Math.abs(relX));
+      const scaleY = halfH / Math.max(0.001, Math.abs(relY));
+      const s = Math.min(scaleX, scaleY);
+
+      const edgeX = screenMidX + relX * s;
+      const edgeY = screenMidY + relY * s;
+      const angle = Math.atan2(t.y - game.player.y, t.x - game.player.x);
+
+      const col = t.isBoss ? '#ff385c' : t.isElite ? '#facc15' : t.color || '#ff385c';
+
+      ctx.save();
+      ctx.translate(edgeX, edgeY);
+      ctx.rotate(angle);
+      ctx.globalCompositeOperation = 'lighter';
+
+      const pulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.012);
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-4, -6);
+      ctx.lineTo(-1, 0);
+      ctx.lineTo(-4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
   }
 
   _renderLowHealthVignette(ctx, game) {
@@ -231,19 +289,20 @@ export class Renderer {
   }
 
   _renderPlayer(ctx, player, isDemo) {
-    // Diegetic Phase Dash cooldown arc tightly orbiting the ship
     if (!isDemo) {
       ctx.save();
-      const ringRadius = 25;
+      const ringRadius = 24;
       const ready = player.dashReadyRatio;
-      ctx.lineWidth = 2.5;
+
+      // 1. Diegetic Under-Ship Dash Readiness Ring
+      ctx.lineWidth = 2.0;
       ctx.strokeStyle = 'rgba(56, 242, 255, 0.16)';
       ctx.beginPath();
       ctx.arc(player.x, player.y, ringRadius, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = ready >= 1 ? '#42ff9e' : '#38f2ff';
-      ctx.globalAlpha = ready >= 1 ? 0.55 : 0.85;
+      ctx.globalAlpha = ready >= 1 ? 0.6 : 0.85;
       ctx.beginPath();
       ctx.arc(
         player.x,
@@ -253,6 +312,62 @@ export class Renderer {
         -Math.PI / 2 + Math.PI * 2 * ready
       );
       ctx.stroke();
+
+      // 2. Diegetic Left Arc: Shield HP (pulses red when < 25%)
+      const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
+      const isLowHp = player.hp <= 25;
+      const gaugeR = 32;
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, gaugeR, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+
+      const pulseAlpha = isLowHp ? 0.35 + 0.65 * Math.sin(Date.now() * 0.015) : 0.9;
+      ctx.strokeStyle = isLowHp ? `rgba(255, 56, 92, ${pulseAlpha})` : hpRatio > 0.45 ? '#42ff9e' : '#ffe638';
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, gaugeR, Math.PI * 1.35 - (Math.PI * 0.7 * hpRatio), Math.PI * 1.35);
+      ctx.stroke();
+
+      // 3. Diegetic Right Arc: Weapon Heat / Overdrive
+      const odRatio = Math.min(1, (player.overdriveTier + (player.overchargeTimer > 0 ? 1 : 0)) / 5);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, gaugeR, -Math.PI * 0.35, Math.PI * 0.35);
+      ctx.stroke();
+
+      if (odRatio > 0) {
+        ctx.strokeStyle = player.overchargeTimer > 0 ? '#ff3df2' : '#ffd700';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, gaugeR, -Math.PI * 0.35, -Math.PI * 0.35 + Math.PI * 0.7 * odRatio);
+        ctx.stroke();
+      }
+
+      // 4. Precision Focus Mode Core Hitbox Reticle
+      if (player.isFocused) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.hitboxRadius || 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#38f2ff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, (player.hitboxRadius || 5.5) + 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 5. Electric Screen Edge Ripple
+      if (player.isAtEdge) {
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.restore();
     }
 
@@ -563,6 +678,56 @@ export class Renderer {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(-2, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'artillery') {
+        // Artillery Node: Rotating Diamond Turret with satellite ring
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(0, -18);
+        ctx.lineTo(-18, 0);
+        ctx.lineTo(0, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(e.ringRot || 0);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * 13, Math.sin(a) * 13, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.type === 'carrier' || e.type === 'mine') {
+        // Volatile Carrier Mine: Pulsing amber orb with warning spikes
+        const pulse = 1 + 0.14 * Math.sin(e.pulsePhase || (e.age * 4));
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 13 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.0;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + (e.age * 1.5);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 11, Math.sin(a) * 11);
+          ctx.lineTo(Math.cos(a) * (17 * pulse), Math.sin(a) * (17 * pulse));
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'splitter') {
         // Crystalline Splitter: twin-pod violet hull with central crackling energy core
@@ -2633,6 +2798,13 @@ export class Renderer {
     ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
     ctx.fillText(waveHeader, this.width / 2, isMobile ? 36 : 18);
 
+    // Sector Anomaly Alert Subtitle
+    if (waveManager.anomaly && (waveManager.anomalyAlertTimer > 0 || waveManager.bannerTimer > 0)) {
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
+      ctx.fillText(`⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`, this.width / 2, (isMobile ? 36 : 18) + 15);
+    }
+
     if (game.boss) {
       const bw = Math.min(360, this.width * 0.45);
       const bx = (this.width - bw) / 2;
@@ -2882,7 +3054,7 @@ export class Renderer {
     const isNarrow = this.width < 600;
     const isShort = this.height < 580;
     const panelW = Math.min(500, this.width - 20);
-    const panelH = Math.min(this.height - 20, isNarrow ? (isShort ? 520 : 580) : (isShort ? 440 : 520));
+    const panelH = Math.min(this.height - 20, isNarrow ? (isShort ? 540 : 640) : (isShort ? 470 : 560));
     const topY = cy - panelH / 2;
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
@@ -2999,15 +3171,18 @@ export class Renderer {
     const curVfx = Storage.getVfxTier?.() || 'MED';
     const perfText = `VFX: ${curVfx}`;
     const sfxText = game.sound.muted ? 'SFX: MUTED' : 'SFX: ON';
-    const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
-    const gunText = isLaser ? 'GUN: LASER' : 'GUN: BULLET';
+    const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
+    const aimText = `AIM: ${aimMode} [C]`;
+    const shakeVal = Math.round((Storage.getScreenShake?.() ?? 1.0) * 100);
+    const shakeText = `SHAKE: ${shakeVal}%`;
+    const gunText = `GUN: ${game.player.weaponModeLabel || 'KINETIC VULCAN'} [Q/E]`;
 
     if (isNarrow) {
       // 1-column stack below 600px viewport width
       const setW = panelW - 44;
       const setX = cx - setW / 2;
-      const setH = 24;
-      const gap = 5;
+      const setH = 22;
+      const gap = 4;
 
       this._drawButton(ctx, 'toggle_tilt', setX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
       curY += setH + gap;
@@ -3021,7 +3196,11 @@ export class Renderer {
       curY += setH + gap;
       this._drawButton(ctx, 'toggle_sfx', setX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
       curY += setH + gap;
-      this._drawButton(ctx, 'toggle_gun', setX, curY, setW, setH, gunText, isLaser ? '#ff3df2' : '#38f2ff');
+      this._drawButton(ctx, 'toggle_aim_mode', setX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
+      curY += setH + gap;
+      this._drawButton(ctx, 'cycle_shake', setX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
+      curY += setH + gap;
+      this._drawButton(ctx, 'toggle_gun', setX, curY, setW, setH, gunText, '#ffd700');
       curY += setH + gap;
     } else {
       // 2-column grid on standard viewport
@@ -3044,9 +3223,14 @@ export class Renderer {
       this._drawButton(ctx, 'toggle_perf', setLeftX, curY, setW, setH, perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c');
       this._drawButton(ctx, 'toggle_sfx', setRightX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
 
-      // Row 4: Gun Mode
+      // Row 4: Aim Mode / Screen Shake
       curY += setH + 6;
-      this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW * 2 + 8, setH, gunText, isLaser ? '#ff3df2' : '#38f2ff');
+      this._drawButton(ctx, 'toggle_aim_mode', setLeftX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
+      this._drawButton(ctx, 'cycle_shake', setRightX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
+
+      // Row 5: Gun Mode
+      curY += setH + 6;
+      this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW * 2 + 8, setH, gunText, '#ffd700');
       curY += setH;
     }
 
@@ -3379,6 +3563,7 @@ export class Renderer {
       let cardY = topY + 70;
       for (let i = 0; i < choices.length; i++) {
         const perk = choices[i];
+        const tag = perk.category || (perk.id.includes('dash') ? 'DASH' : perk.id.includes('shield') || perk.id.includes('repair') ? 'DEFENSE' : perk.id.includes('shot') || perk.id.includes('pierc') || perk.id.includes('crit') ? 'KINETIC' : 'TACTICAL');
         const cardX = cx - cardW / 2;
         this._drawButton(
           ctx,
@@ -3392,9 +3577,9 @@ export class Renderer {
         );
 
         ctx.textAlign = 'left';
-        ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
+        ctx.font = '900 12.5px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = perk.color;
-        ctx.fillText(`[${i + 1}] ${perk.icon} ${perk.title}`, cardX + 14, cardY + 20);
+        ctx.fillText(`[${i + 1}] [${tag}] ${perk.icon} ${perk.title}`, cardX + 14, cardY + 20);
 
         ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#cbd5e1';
@@ -3410,6 +3595,7 @@ export class Renderer {
 
       for (let i = 0; i < choices.length; i++) {
         const perk = choices[i];
+        const tag = perk.category || (perk.id.includes('dash') ? 'DASH' : perk.id.includes('shield') || perk.id.includes('repair') ? 'DEFENSE' : perk.id.includes('shot') || perk.id.includes('pierc') || perk.id.includes('crit') ? 'KINETIC' : 'TACTICAL');
         const bx = startX + i * (cardW + 10);
 
         this._drawButton(
@@ -3426,19 +3612,23 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.font = '900 11px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(`KEY [${i + 1}]`, bx + cardW / 2, cardY + 24);
+        ctx.fillText(`KEY [${i + 1}]`, bx + cardW / 2, cardY + 22);
 
-        ctx.font = '900 36px "JetBrains Mono", Consolas, monospace';
+        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = perk.color;
-        ctx.fillText(perk.icon, bx + cardW / 2, cardY + 68);
+        ctx.fillText(`[${tag}]`, bx + cardW / 2, cardY + 38);
+
+        ctx.font = '900 34px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = perk.color;
+        ctx.fillText(perk.icon, bx + cardW / 2, cardY + 76);
 
         ctx.font = '900 14px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(perk.title, bx + cardW / 2, cardY + 108);
+        ctx.fillText(perk.title, bx + cardW / 2, cardY + 112);
 
         ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#94a3b8';
-        this._renderWrappedText(ctx, perk.desc, bx + cardW / 2, cardY + 138, cardW - 24, 16, 'center');
+        this._renderWrappedText(ctx, perk.desc, bx + cardW / 2, cardY + 140, cardW - 24, 16, 'center');
 
         ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = perk.color;

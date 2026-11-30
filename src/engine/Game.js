@@ -345,7 +345,11 @@ export class Game {
   }
 
   _fixedUpdate(dt) {
-    this.input.updateMotion?.(dt);
+    if (this.input.update) {
+      this.input.update(dt);
+    } else {
+      this.input.updateMotion?.(dt);
+    }
     if (this.activeToast && this.activeToast.timer > 0) {
       this.activeToast.timer = Math.max(0, this.activeToast.timer - dt);
     }
@@ -495,6 +499,21 @@ export class Game {
       if (hitId === 'toggle_sfx') {
         this.toggleMute();
         this.showToast(this.sound.muted ? 'AUDIO: MUTED' : 'AUDIO: ON', this.sound.muted ? '#ff385c' : '#42ff9e');
+        return;
+      }
+
+      if (hitId === 'toggle_aim_mode') {
+        const nextMode = this.input.toggleAimMode?.() || '360';
+        this.showToast(nextMode === 'classic' ? 'AIM: CLASSIC (VERTICAL)' : 'AIM: 360° (OMNI-AIM)', '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_shake') {
+        const nextVal = Storage.cycleScreenShake?.() ?? 1.0;
+        const pct = Math.round(nextVal * 100);
+        this.showToast(`SCREEN SHAKE: ${pct}%`, pct > 0 ? '#42ff9e' : '#ff385c');
+        this.onHudSync?.();
         return;
       }
 
@@ -796,6 +815,9 @@ export class Game {
         fireHeld: aim.isFiring || this.input.isFireHeld(),
         dashPressed: this.input.wasDashPressed(),
         useMouseAim: this.input.useMouseAim,
+        isFocused: this.input.isFocusHeld?.() || false,
+        hasStragglers: Boolean(this.enemies.length > 0 && this.enemies.length <= 3 && this.waveManager._spawnQueue.length === 0),
+        combo: this.combo,
         mouseX: this.input.mouseX,
         mouseY: this.input.mouseY,
       },
@@ -806,7 +828,11 @@ export class Game {
           const firstShot = shots[0];
           if (!firstShot) return;
           if (firstShot.kind === 'laser') {
-            this.sound.playLaser(this.player.overdriveTier);
+            if (this.sound.playRailShot) {
+              this.sound.playRailShot(this.player.overdriveTier);
+            } else {
+              this.sound.playLaser(this.player.overdriveTier);
+            }
           } else if (firstShot.kind === 'shotgun') {
             this.sound.playShotgun?.(this.player.overdriveTier);
           } else if (firstShot.kind === 'seeker') {
@@ -867,8 +893,31 @@ export class Game {
           );
           if (this.tutorialStep === 2) this.tutorialStep = 3;
         },
+        onDashRecharged: () => {
+          this.sound.playDashRecharge?.();
+        },
         onAfterimage: (pl) => {
           this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
+        },
+        onMicroMissiles: (missiles) => {
+          this.sound.playMicroMissile?.();
+          for (const m of missiles) {
+            const p = this.projectiles.acquire();
+            initProjectile(p, {
+              x: m.x,
+              y: m.y,
+              vx: m.vx,
+              vy: m.vy,
+              angle: m.angle,
+              speed: m.speed,
+              damage: m.damage,
+              radius: 4.5,
+              maxLife: 3.2,
+              isPlayer: true,
+              color: '#38bdf8',
+              kind: 'missile',
+            });
+          }
         },
         onMissile: (missiles) => {
           this.sound.playMissileLaunch();
@@ -1587,6 +1636,7 @@ export class Game {
           } else if (!p.grazed && dSq <= (p.radius + (pl.grazeRadius || 22)) ** 2) {
             // Bullet hell graze system: near-miss grazes award points and boost combo!
             p.grazed = true;
+            pl.refundDashCooldown?.(0.5); // 50% dash cooldown refund on near-miss graze!
             const grazePts = 50 * this.combo;
             this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
@@ -1941,6 +1991,27 @@ export class Game {
           phase: Math.random() * Math.PI,
         });
         this.enemies.push(mini);
+      }
+    }
+
+    // Volatile Mine / Carrier chain-reaction detonation
+    if (e.detonatesOnDeath) {
+      const expRadius = e.explosionRadius || 160;
+      const expDmg = e.explosionDamage || 65;
+      this.particles.spawnShockwave(e.x, e.y, '#f59e0b', expRadius, 2.6);
+      this.particles.spawnExplosion(e.x, e.y, '#fbbf24', 2.2);
+      this.sound.playExplosion(2.2);
+      this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, 10.0);
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const other = this.enemies[i];
+        if (distSq(e.x, e.y, other.x, other.y) <= expRadius * expRadius) {
+          const res = other.takeDamage(expDmg);
+          this.particles.spawnSparks(other.x, other.y, '#f59e0b', 6, 200, 2.0);
+          if (res.killed || (typeof res === 'boolean' && res)) {
+            this._handleEnemyKilled(i, true);
+          }
+        }
       }
     }
 

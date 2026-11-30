@@ -139,6 +139,8 @@ export class Storage {
   static PERF_KEY = 'aether_drift_perf_mode_v1';
   static VFX_TIER_KEY = 'aether_drift_vfx_tier_v1';
   static PERKS_KEY = 'aether_drift_perks_v1';
+  static AIM_MODE_KEY = 'aether_drift_aim_mode_v1';
+  static SCREEN_SHAKE_KEY = 'aether_drift_screen_shake_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
@@ -320,6 +322,49 @@ export class Storage {
     try {
       localStorage.removeItem(Storage.PERKS_KEY);
     } catch (_) {}
+  }
+
+  static getAimMode() {
+    try {
+      return localStorage.getItem(Storage.AIM_MODE_KEY) || '360';
+    } catch {
+      return '360';
+    }
+  }
+
+  static setAimMode(mode) {
+    try {
+      localStorage.setItem(Storage.AIM_MODE_KEY, mode === 'classic' ? 'classic' : '360');
+    } catch (_) {}
+  }
+
+  static toggleAimMode() {
+    const next = Storage.getAimMode() === 'classic' ? '360' : 'classic';
+    Storage.setAimMode(next);
+    return next;
+  }
+
+  static getScreenShake() {
+    try {
+      const val = localStorage.getItem(Storage.SCREEN_SHAKE_KEY);
+      if (val !== null) return Number(val);
+      return 1.0;
+    } catch {
+      return 1.0;
+    }
+  }
+
+  static setScreenShake(val) {
+    try {
+      localStorage.setItem(Storage.SCREEN_SHAKE_KEY, String(val));
+    } catch (_) {}
+  }
+
+  static cycleScreenShake() {
+    const cur = Storage.getScreenShake();
+    const next = cur >= 0.99 ? 0.75 : cur >= 0.7 ? 0.5 : cur >= 0.4 ? 0 : 1.0;
+    Storage.setScreenShake(next);
+    return next;
   }
 
   static hasSeenTouchOverlay() {

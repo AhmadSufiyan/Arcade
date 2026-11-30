@@ -874,4 +874,61 @@ game.input.touchDragging = false;
 game.renderer._drawKeyBadge(mockCtx, 100, 500, 'Q', 'GUN: BULLET', '#38f2ff', 1);
 game.renderer._renderHUD(mockCtx, game, 60);
 
+// Verify Aim Mode, Screen Shake, and Focus Mode
+if (Storage.getAimMode() !== '360') throw new Error('Expected initial aim mode to be 360');
+const toggledAim = Storage.toggleAimMode();
+if (toggledAim !== 'classic') throw new Error(`Expected aim mode to toggle to classic, got ${toggledAim}`);
+game.input.aimMode = 'classic';
+const classicAim = game.input.getAimState(100, 100);
+if (classicAim.aimAngle !== -Math.PI / 2) throw new Error(`Expected classic aim angle -PI/2, got ${classicAim.aimAngle}`);
+Storage.toggleAimMode(); // restore 360
+
+if (Storage.getScreenShake() !== 1.0) throw new Error('Expected initial screen shake to be 1.0');
+const shake75 = Storage.cycleScreenShake();
+if (shake75 !== 0.75) throw new Error(`Expected screen shake to cycle to 0.75, got ${shake75}`);
+Storage.setScreenShake(1.0); // restore 1.0
+
+game.input.keysDown.add('ControlLeft');
+if (!game.input.isFocusHeld()) throw new Error('Expected isFocusHeld to be true when Ctrl is down');
+game.input.keysDown.delete('ControlLeft');
+if (game.input.isFocusHeld()) throw new Error('Expected isFocusHeld to be false when Ctrl is released');
+
+// Verify Weapon Modes & Micro-Missiles
+const testPlayer = game.player;
+testPlayer.weaponMode = 'vulcan';
+if (!testPlayer.weaponModeLabel.includes('VULCAN')) throw new Error('Expected Vulcan weapon mode label');
+testPlayer.weaponMode = 'flak';
+if (!testPlayer.weaponModeLabel.includes('FLAK')) throw new Error('Expected Flak weapon mode label');
+testPlayer.weaponMode = 'rail';
+if (!testPlayer.weaponModeLabel.includes('RAIL')) throw new Error('Expected Rail weapon mode label');
+const microSalvo = testPlayer._buildMicroMissiles();
+if (microSalvo.length !== 2 || !microSalvo[0].isMicro) {
+  throw new Error('Expected 2 micro-darts from secondary pod');
+}
+
+// Verify Dash Cooldown Graze Refund
+testPlayer.dashCooldown = 1.0;
+testPlayer.refundDashCooldown(0.5);
+if (testPlayer.dashCooldown >= 1.0) throw new Error('Expected dashCooldown to be reduced by graze refund');
+
+// Verify New Enemy Archetypes (Artillery & Volatile Mine)
+const artillery = new Enemy('artillery', 200, 200, 4);
+if (artillery.score !== 700 || artillery.type !== 'artillery') {
+  throw new Error('Expected artillery archetype with score 700');
+}
+const mine = new Enemy('carrier', 200, 200, 4);
+if (!mine.detonatesOnDeath || mine.explosionRadius !== 160) {
+  throw new Error('Expected carrier/mine with 160px detonation blast');
+}
+
+// Verify Sector Anomalies in WaveManager
+game.waveManager.startWave(4);
+if (!game.waveManager.anomaly) {
+  throw new Error('Expected Sector Anomaly on Wave 4');
+}
+
+// Verify Pause menu settings buttons & Off-screen threat chevrons rendering
+game.renderer._renderPausedOverlay(mockCtx, game);
+game.renderer._renderOffscreenThreats(mockCtx, game);
+
 console.log('ALL SMOKE TESTS PASSED');

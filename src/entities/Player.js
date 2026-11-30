@@ -3,7 +3,8 @@
  * and invulnerable Phase Dash with afterimage trail.
  */
 export class Player {
-  static DASH_DURATION = 0.2;
+  static DASH_DURATION = 0.20;
+  static DASH_GRACE = 0.05; // 0.05s grace window following dash
   static DASH_COOLDOWN = 1.8;
   static DASH_SPEED = 940;
   static HIT_INVULN_DURATION = 1.35; // Generous 1.35s i-frame buffer with holographic blinking
@@ -18,6 +19,8 @@ export class Player {
     this.y = y;
     this.vx = 0;
     this.vy = 0;
+    this.recoilVx = 0;
+    this.recoilVy = 0;
     this.angle = -Math.PI / 2;
     this.radius = 14;
     this.hitboxRadius = 5.5; // Precision core hitbox for true bullet hell dodging
@@ -36,9 +39,10 @@ export class Player {
     this.doubleFireTimer = 0; // Timed 2x bullets bonus
     this.missileTimer = 0; // Timed homing missiles bonus
     this.missileCooldown = 0;
+    this.microMissileTimer = 3.2; // Passive homing micro-darts pod
     this.laserTimer = 0; // Timed piercing mega laser beam bonus
     this.laserActive = false;
-    this.weaponMode = 'bullet'; // 'bullet' | 'laser' | 'shotgun' | 'seeker'
+    this.weaponMode = 'bullet'; // 'bullet' (Kinetic Vulcan) | 'laser' (Arc Rail Beam) | 'shotgun' (Plasma Flak)
     this.nukeCount = 0; // Stored atomic bombs inventory
     this.isHyperOverdrive = false;
 
@@ -48,7 +52,9 @@ export class Player {
     this.empTriggered = false;
 
     this.dashTimer = 0;
+    this.dashGraceTimer = 0;
     this.dashCooldown = 0;
+    this.dashJustRecharged = false;
     this.dashDirX = 0;
     this.dashDirY = -1;
     this._afterimageTimer = 0;
@@ -62,6 +68,8 @@ export class Player {
     this.bankAngle = 0; // Aerodynamic roll angle for stable sensor flight
     this.isAiming = false;
     this.isMoving = false;
+    this.isFocused = false;
+    this.isAtEdge = false;
     this.moveX = 0;
     this.moveY = 0;
   }
@@ -131,12 +139,23 @@ export class Player {
   }
 
   get isInvulnerable() {
-    return this.dashTimer > 0 || this.invulnTimer > 0;
+    return this.dashTimer > 0 || this.dashGraceTimer > 0 || this.invulnTimer > 0;
   }
 
   get dashReadyRatio() {
     if (this.dashCooldown <= 0) return 1;
     return Math.max(0, 1 - this.dashCooldown / (this.dashCooldownMax || Player.DASH_COOLDOWN));
+  }
+
+  /**
+   * Refund 50% dash cooldown upon near-miss grazing or EMP phase shifts.
+   * @param {number} [factor]
+   */
+  refundDashCooldown(factor = 0.5) {
+    if (this.dashCooldown > 0) {
+      const reduction = (this.dashCooldownMax || Player.DASH_COOLDOWN) * factor;
+      this.dashCooldown = Math.max(0, this.dashCooldown - reduction);
+    }
   }
 
   /**
@@ -149,6 +168,18 @@ export class Player {
   update(dt, input, width, height, callbacks) {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.dashGraceTimer > 0) this.dashGraceTimer = Math.max(0, this.dashGraceTimer - dt);
+
+    // Smart Micro-Missiles Pod: fires homing darts every 3.2s to clean up wave stragglers
+    if (input.hasStragglers) {
+      this.microMissileTimer -= dt;
+      if (this.microMissileTimer <= 0) {
+        this.microMissileTimer = 3.2;
+        callbacks.onMicroMissiles?.(this._buildMicroMissiles());
+      }
+    } else {
+      this.microMissileTimer = 3.2;
+    }
 
     // Roguelite Perk: Nano-Repair tick (+1 Shield HP every 4 seconds)
     if (this.hasPerk('nano_repair')) {
@@ -165,7 +196,14 @@ export class Player {
     }
     // Desperation mode: if HP <= 30, dash cooldown recovers 25% faster for urgent survival evasion
     const dashDt = this.hp <= 30 ? dt * 1.25 : dt;
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dashDt);
+    const prevDashCd = this.dashCooldown;
+    if (this.dashCooldown > 0) {
+      this.dashCooldown = Math.max(0, this.dashCooldown - dashDt);
+      if (this.dashCooldown === 0 && prevDashCd > 0) {
+        this.dashJustRecharged = true;
+        callbacks.onDashRecharged?.();
+      }
+    }
     if (this.fireTimer > 0) this.fireTimer = Math.max(0, this.fireTimer - dt);
     if (this.doubleFireTimer > 0) {
       this.doubleFireTimer = Math.max(0, this.doubleFireTimer - dt);
@@ -184,6 +222,10 @@ export class Player {
     if (this.powerMultiplier > 2.0) {
       this.powerMultiplier = Math.max(2.0, this.powerMultiplier - 0.04 * dt);
     }
+
+    // Precision Focus Mode (40% speed reduction for bullet hell micro-weaving)
+    this.isFocused = Boolean(input.isFocused);
+    const focusSpeedMult = this.isFocused ? 0.60 : 1.0;
 
     const { moveX, moveY } = input;
     const hasMove = Math.hypot(moveX, moveY) > 0.05;
@@ -207,19 +249,18 @@ export class Player {
         callbacks.onAfterimage(this);
       }
     } else if (hasMove) {
-      // User is actively moving Virtual Joystick, WASD, or Arrow keys:
-      // Direct, crisp, instant velocity - ship moves strictly on user action
+      // Direct, crisp, instant velocity scaled by Focus mode
       this.bankAngle *= Math.max(0, 1 - dt * 8);
-      const moveSpeed = 380;
+      const moveSpeed = 380 * focusSpeedMult;
       this.vx = moveX * moveSpeed;
       this.vy = moveY * moveSpeed;
       this.thrustIntensity = 1.0;
       this.isMoving = true;
       this.moveAngle = Math.atan2(this.vy, this.vx);
     } else if (input.isTiltActive) {
-      // Motion tilt steering (active ONLY when user explicitly enabled tilt and tilts past deadzone)
+      // Motion tilt steering
       const tiltSens = input.tiltSensitivity || 1.5;
-      const maxTiltSpeed = 380 * Math.min(1.25, 0.8 + tiltSens * 0.18);
+      const maxTiltSpeed = 380 * focusSpeedMult * Math.min(1.25, 0.8 + tiltSens * 0.18);
       const targetSpeedX = moveX * maxTiltSpeed;
       const targetSpeedY = moveY * maxTiltSpeed;
 
@@ -248,7 +289,7 @@ export class Player {
       const dist = Math.hypot(dx, dy);
 
       if (dist > 1.2) {
-        const maxFollowSpeed = 820;
+        const maxFollowSpeed = 820 * focusSpeedMult;
         const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
         this.vx = (dx / dist) * speed;
         this.vy = (dy / dist) * speed;
@@ -262,14 +303,19 @@ export class Player {
         this.isMoving = false;
       }
     } else {
-      // ZERO AUTOMATION: User takes no action -> ship STOPS ON A DIME!
-      // No residual inertia, no ice sliding, no phantom drift
       this.vx = 0;
       this.vy = 0;
       this.thrustIntensity = 0;
       this.isMoving = false;
       this.bankAngle *= Math.max(0, 1 - dt * 10);
     }
+
+    // Apply weapon recoil kicks
+    const recoilDecay = Math.max(0, 1 - dt * 10);
+    this.recoilVx *= recoilDecay;
+    this.recoilVy *= recoilDecay;
+    this.vx += this.recoilVx;
+    this.vy += this.recoilVy;
 
     // 2. Facing & Aiming: Free 360° heading, fluid U-turns, and rock-steady AIM relative to enemy during sensor flight
     if (input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
@@ -282,17 +328,11 @@ export class Player {
       this.aimAngle = targetAngle;
       this.angle = lerpAngle(this.angle, targetAngle, Math.min(1, dt * 26));
     } else if (input.isTiltActive) {
-      // SENSOR AIM STABILIZATION:
-      // When maneuvering with the motion sensor, keep the weapon AIM STILL and steady
-      // in respect of the enemy! Ship's guns stay locked on the target ahead (or straight up -Math.PI/2)
-      // rather than whipping left and right and spraying bullets off-screen.
       const enemyAngle =
         input.targetEnemyAngle !== null && input.targetEnemyAngle !== undefined
           ? input.targetEnemyAngle
           : -Math.PI / 2;
 
-      // If user deliberately maneuvers down for a strong backward retreat / U-turn (moveY > 0.68),
-      // allow facing downwards away from top border, otherwise keep AIM solidly locked towards enemies!
       if (input.moveY > 0.68) {
         this.isAiming = false;
         this.aimAngle = this.moveAngle;
@@ -303,9 +343,6 @@ export class Player {
         this.angle = lerpAngle(this.angle, enemyAngle, Math.min(1, dt * 20));
       }
     } else if (this.isMoving && Math.hypot(this.vx, this.vy) > 18) {
-      // Dynamic flight heading: when moving via touch-drag or keyboard,
-      // ship smoothly rotates along its flight velocity vector.
-      // Reversing direction from the top or sides produces a sleek, fluid 180° U-turn!
       this.isAiming = false;
       this.aimAngle = this.moveAngle;
       this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
@@ -315,19 +352,24 @@ export class Player {
       this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
     }
 
-    // 3. Trigger Phase Dash
+    // 3. Trigger Phase Dash (Direction Priority: movement vector > aim direction > heading)
     if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
       this.dashTimer = Player.DASH_DURATION;
+      this.dashGraceTimer = Player.DASH_GRACE;
       this.dashCooldown = this.dashCooldownMax || Player.DASH_COOLDOWN;
       this._afterimageTimer = 0;
-      if (Math.hypot(this.vx, this.vy) > 20) {
-        const len = Math.hypot(this.vx, this.vy);
-        this.dashDirX = this.vx / len;
-        this.dashDirY = this.vy / len;
+
+      if (Math.hypot(this.vx - this.recoilVx, this.vy - this.recoilVy) > 20) {
+        const len = Math.hypot(this.vx - this.recoilVx, this.vy - this.recoilVy);
+        this.dashDirX = (this.vx - this.recoilVx) / len;
+        this.dashDirY = (this.vy - this.recoilVy) / len;
       } else if (hasMove) {
         const len = Math.hypot(moveX, moveY);
         this.dashDirX = moveX / len;
         this.dashDirY = moveY / len;
+      } else if (this.isAiming && input.hasAim && input.aimAngle !== null && input.aimAngle !== undefined) {
+        this.dashDirX = Math.cos(input.aimAngle);
+        this.dashDirY = Math.sin(input.aimAngle);
       } else {
         this.dashDirX = Math.cos(this.angle);
         this.dashDirY = Math.sin(this.angle);
@@ -351,30 +393,46 @@ export class Player {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // Arena boundary clamp with soft velocity zeroing
+    // Arena boundary clamp with soft velocity zeroing & edge contact ripple
     const margin = 22;
+    let hitEdge = false;
     if (this.x < margin) {
       this.x = margin;
       if (this.vx < 0) this.vx = 0;
+      hitEdge = true;
     } else if (this.x > width - margin) {
       this.x = width - margin;
       if (this.vx > 0) this.vx = 0;
+      hitEdge = true;
     }
     if (this.y < margin) {
       this.y = margin;
       if (this.vy < 0) this.vy = 0;
+      hitEdge = true;
     } else if (this.y > height - margin) {
       this.y = height - margin;
       if (this.vy > 0) this.vy = 0;
+      hitEdge = true;
     }
+    this.isAtEdge = hitEdge;
 
-    // Primary weapon firing (max 5 bullets per shot)
+    // Primary weapon firing with weapon-specific recoil kick
     if (input.fireHeld && this.fireTimer <= 0) {
       let fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       this.fireTimer = fireInterval;
-      callbacks.onShoot(this._buildShotPattern());
+
+      const activeGun = this.laserTimer > 0 ? 'rail' : (this.weaponMode === 'shotgun' || this.weaponMode === 'flak' ? 'flak' : this.weaponMode === 'laser' || this.weaponMode === 'rail' ? 'rail' : 'vulcan');
+      if (activeGun === 'flak') {
+        this.recoilVx -= Math.cos(this.angle) * 75;
+        this.recoilVy -= Math.sin(this.angle) * 75;
+      } else if (activeGun === 'rail') {
+        this.recoilVx -= Math.cos(this.angle) * 45;
+        this.recoilVy -= Math.sin(this.angle) * 45;
+      }
+
+      callbacks.onShoot(this._buildShotPattern(input.combo || 0));
     }
 
     // Homing missiles salvo while missile bonus is active
@@ -389,19 +447,63 @@ export class Player {
 
   toggleWeapon() {
     const modes = ['bullet', 'laser', 'shotgun', 'seeker'];
-    const curIdx = modes.indexOf(this.weaponMode);
+    let cur = this.weaponMode;
+    if (cur === 'vulcan') cur = 'bullet';
+    if (cur === 'rail') cur = 'laser';
+    if (cur === 'flak') cur = 'shotgun';
+    const curIdx = modes.indexOf(cur);
     this.weaponMode = modes[(curIdx + 1) % modes.length];
     return this.weaponMode;
   }
 
-  _buildShotPattern() {
-    const mode = this.laserTimer > 0 ? 'laser' : this.weaponMode;
-    const isLaser = mode === 'laser';
-    const isShotgun = mode === 'shotgun';
-    const isSeeker = mode === 'seeker';
-    const kind = isLaser ? 'laser' : isShotgun ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
+  get weaponModeLabel() {
+    if (this.laserTimer > 0) return 'MEGA LASER';
+    if (this.weaponMode === 'flak' || this.weaponMode === 'shotgun') return 'PLASMA FLAK';
+    if (this.weaponMode === 'rail' || this.weaponMode === 'laser') return 'ARC RAIL BEAM';
+    if (this.weaponMode === 'seeker') return 'PLASMA SEEKER';
+    return 'KINETIC VULCAN';
+  }
 
-    const baseCount = 1 + this.spreadTier; // 1..5
+  _buildMicroMissiles() {
+    const missileSpeed = 480;
+    const damage = Math.round(22 * this.powerMultiplier);
+    const missiles = [];
+    for (const side of [-1, 1]) {
+      const launchAngle = this.angle + side * 0.52;
+      const wingX = -Math.sin(this.angle) * side * 13;
+      const wingY = Math.cos(this.angle) * side * 13;
+      missiles.push({
+        x: this.x + wingX,
+        y: this.y + wingY,
+        vx: Math.cos(launchAngle) * missileSpeed,
+        vy: Math.sin(launchAngle) * missileSpeed,
+        angle: launchAngle,
+        speed: missileSpeed,
+        damage,
+        isMicro: true,
+      });
+    }
+    return missiles;
+  }
+
+  _buildShotPattern(combo = 0) {
+    let mode = this.laserTimer > 0 ? 'laser' : this.weaponMode;
+    if (mode === 'vulcan') mode = 'bullet';
+    if (mode === 'rail') mode = 'laser';
+    if (mode === 'flak') mode = 'shotgun';
+
+    const isRail = mode === 'laser';
+    const isFlak = mode === 'shotgun';
+    const isSeeker = mode === 'seeker';
+    const kind = isRail ? 'laser' : isFlak ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
+
+    let baseCount = 1 + this.spreadTier; // 1..5
+    if (combo >= 20) {
+      baseCount += 2;
+    } else if (combo >= 10) {
+      baseCount += 1;
+    }
+
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 
@@ -409,14 +511,14 @@ export class Player {
     let baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
     let spreadStep = 0.115;
 
-    if (isLaser) {
+    if (isRail) {
       boltSpeed = 890 + this.overdriveTier * 80;
       baseDamage = 18 + Math.floor(this.overdriveTier * 2);
-      spreadStep = 0.095;
-    } else if (isShotgun) {
-      boltSpeed = 760 + this.overdriveTier * 60;
+      spreadStep = 0.085;
+    } else if (isFlak) {
+      boltSpeed = 740 + this.overdriveTier * 60;
       baseDamage = 20 + Math.floor(this.overdriveTier * 2.5);
-      spreadStep = 0.18; // Wide conical scatter
+      spreadStep = 0.19; // Wide conical scatter
     } else if (isSeeker) {
       boltSpeed = 680 + this.overdriveTier * 60;
       baseDamage = 16 + Math.floor(this.overdriveTier * 2);
@@ -427,8 +529,8 @@ export class Player {
     const noseOffset = 18;
     const shots = [];
 
-    // Twin parallel bolts when exactly 2 bullets (bullet/laser); spread fan for others
-    if (bulletCount === 2 && !isShotgun) {
+    // Twin parallel bolts when exactly 2 bullets (vulcan/rail); spread fan for others
+    if (bulletCount === 2 && !isFlak) {
       for (const side of [-6, 6]) {
         const perpX = -Math.sin(this.angle) * side;
         const perpY = Math.cos(this.angle) * side;
@@ -440,7 +542,7 @@ export class Player {
           angle: this.angle,
           damage,
           kind,
-          isLaser,
+          isLaser: isRail,
         });
       }
     } else {
@@ -457,7 +559,7 @@ export class Player {
           angle: shotAngle,
           damage,
           kind,
-          isLaser,
+          isLaser: isRail,
         });
       }
     }

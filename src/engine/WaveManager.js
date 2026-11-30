@@ -17,6 +17,8 @@ export class WaveManager {
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
+    this.anomaly = null;
+    this.anomalyAlertTimer = 0;
   }
 
   reset() {
@@ -31,6 +33,8 @@ export class WaveManager {
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
+    this.anomaly = null;
+    this.anomalyAlertTimer = 0;
   }
 
   startWave(waveNumber) {
@@ -45,6 +49,38 @@ export class WaveManager {
     this.pressureSpikePending = waveNumber >= 4 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
+
+    // Sector Anomalies (Waves 4+, non-boss encounters)
+    this.anomaly = null;
+    this.anomalyAlertTimer = 0;
+    if (waveNumber >= 4 && !this.isBossWave) {
+      const anomalyRoll = waveNumber % 3;
+      if (anomalyRoll === 1) {
+        this.anomaly = {
+          id: 'solar_flare',
+          name: 'SOLAR FLARE',
+          desc: 'RADIATION SURGE // ENEMY SPEED +15%, SCORE +25%',
+          color: '#f97316',
+        };
+        this.anomalyAlertTimer = 2.4;
+      } else if (anomalyRoll === 2) {
+        this.anomaly = {
+          id: 'emp_nebula',
+          name: 'EMP NEBULA',
+          desc: 'IONIZED NEBULA // SHIELD SLOWER, DASH COOLDOWN -20%',
+          color: '#a855f7',
+        };
+        this.anomalyAlertTimer = 2.4;
+      } else {
+        this.anomaly = {
+          id: 'swarm_breach',
+          name: 'SWARM BREACH',
+          desc: 'SUBSPACE RIFT // HIGH-DENSITY FORMATIONS, POWER ORBS +30%',
+          color: '#38f2ff',
+        };
+        this.anomalyAlertTimer = 2.4;
+      }
+    }
 
     // Boss / Mini-Boss Wave: Custom encounters per archetype
     if (this.isBossWave) {
@@ -96,9 +132,10 @@ export class WaveManager {
       return;
     }
 
-    // Wave 4 (Tier 2: 35% Swarmers, 18% Chargers, 18% Orbiters, 12% Snipers, 12% Splitters - 17 ships + asteroid)
+    // Wave 4 (Tier 2: 35% Swarmers, 18% Chargers, 18% Orbiters, 12% Snipers, 12% Splitters - 17 ships + asteroid + volatile mine)
     if (waveNumber === 4) {
       this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
+      this._spawnQueue.push({ type: 'carrier', count: 1, delay: 0.9 });
       this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
       this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
       this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
@@ -110,8 +147,9 @@ export class WaveManager {
       return;
     }
 
-    // Wave 6 (Tier 3: 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Heavies - 20 ships)
+    // Wave 6 (Tier 3: 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Heavies/Artillery - 20 ships)
     if (waveNumber === 6) {
+      this._spawnQueue.push({ type: 'artillery', count: 1, delay: 1.2 });
       this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.1 });
       this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
       this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.0 });
@@ -190,24 +228,32 @@ export class WaveManager {
 
     while (remaining > 0) {
       const roll = Math.random();
-      if (remaining >= 4 && roll < 0.20) {
-        // 20% Shielded Vanguard Cruiser
+      if (remaining >= 4 && roll < 0.18) {
+        // Shielded Vanguard Cruiser
         this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.3 });
         remaining -= 4;
-      } else if (remaining >= 4 && roll < 0.38) {
-        // 18% Armored Heavy Cruiser
+      } else if (remaining >= 4 && roll < 0.32) {
+        // Armored Heavy Cruiser
         this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.35 });
         remaining -= 4;
-      } else if (remaining >= 3 && roll < 0.53) {
-        // 15% Long-range Sniper Marksman
+      } else if (remaining >= 3 && roll < 0.44) {
+        // Artillery Node (Bullet Hell Turret)
+        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 1.3 });
+        remaining -= 3;
+      } else if (remaining >= 2 && roll < 0.54) {
+        // Volatile Carrier Mine
+        this._spawnQueue.push({ type: 'carrier', count: 1, delay: 1.1 });
+        remaining -= 2;
+      } else if (remaining >= 3 && roll < 0.65) {
+        // Long-range Sniper Marksman
         this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.25 });
         remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.65) {
-        // 12% Charger Pincer Rush
+      } else if (remaining >= 3 && roll < 0.74) {
+        // Charger Pincer Rush
         this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
         remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.75) {
-        // 10% Orbiters or Splitters
+      } else if (remaining >= 3 && roll < 0.82) {
+        // Orbiters or Splitters
         if (Math.random() < 0.5) {
           this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
         } else {
@@ -215,7 +261,7 @@ export class WaveManager {
         }
         remaining -= 3;
       } else {
-        // 25% Swarmer Formation Cluster (V-Shape or Wall with revenge bursts)
+        // Swarmer Formation Cluster (V-Shape or Wall with revenge bursts)
         const form = Math.random() < 0.6 ? 'v-shape' : 'wall';
         const groupSize = Math.min(remaining, 3 + Math.floor(Math.random() * 3));
         this._spawnQueue.push({ type: 'swarmer', count: groupSize, formation: form, delay: 1.0 });
@@ -287,6 +333,9 @@ export class WaveManager {
     }
     if (this.pressureSpikeAlert > 0) {
       this.pressureSpikeAlert = Math.max(0, this.pressureSpikeAlert - dt);
+    }
+    if (this.anomalyAlertTimer > 0) {
+      this.anomalyAlertTimer = Math.max(0, this.anomalyAlertTimer - dt);
     }
     this.waveTimer += dt;
 

@@ -1,5 +1,7 @@
+import { Storage } from './Storage.js';
+
 /**
- * Manages keyboard, mouse/pointer, and dual-stick touch controls.
+ * Manages keyboard, mouse/pointer, dual-stick touch controls, and Gamepad API.
  * Supports complete independent control of ship flight direction and weapon fire direction.
  * Edge-triggered queries (`wasPressed`) are consumed cleanly once per fixed tick.
  */
@@ -16,6 +18,9 @@ export class InputManager {
     this.keysDown = new Set();
     this.keysJustPressed = new Set();
 
+    // Aim Mode: '360' (default 360° twin-stick / cursor aim) or 'classic' (fixed forward vertical aim)
+    this.aimMode = Storage.getAimMode?.() || '360';
+
     // Pointer / Mouse state in logical CSS pixels
     this.mouseX = 0;
     this.mouseY = 0;
@@ -24,8 +29,19 @@ export class InputManager {
     this.useMouseAim = false;
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
+    this.dashBufferTimer = 0; // 100ms dash input buffering window
     this.bombJustTriggered = false;
     this.weaponSwitchJustTriggered = false;
+
+    // Gamepad controller state
+    this.gamepadConnected = false;
+    this.gamepadMoveX = 0;
+    this.gamepadMoveY = 0;
+    this.gamepadAimX = 0;
+    this.gamepadAimY = 0;
+    this.gamepadAimActive = false;
+    this.gamepadFire = false;
+    this.prevGamepadButtons = new Set();
 
     // Motion capture & Device Orientation / Tilt steering state
     // Disabled by default: ship only moves on explicit user actions (touch drag, keys, or when user turns tilt on)
@@ -98,6 +114,13 @@ export class InputManager {
         this.keysJustPressed.add(e.code);
       }
       this.keysDown.add(e.code);
+
+      if (e.code === 'KeyC') {
+        this.toggleAimMode();
+      }
+      if (e.code === 'KeyE') {
+        this.weaponSwitchJustTriggered = true;
+      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -157,6 +180,11 @@ export class InputManager {
 
       if (e.button === 2) {
         this.dashJustTriggered = true;
+        this.dashBufferTimer = 0.1;
+      } else if (e.button === 1) {
+        // Middle click weapon switch
+        this.weaponSwitchJustTriggered = true;
+        e.preventDefault();
       } else {
         this.mouseDown = true;
         this.pointerJustClicked = true;
@@ -171,6 +199,7 @@ export class InputManager {
         const now = performance.now();
         if (now - this._lastTapTime < 290) {
           this.dashJustTriggered = true;
+          this.dashBufferTimer = 0.1;
         }
         this._lastTapTime = now;
 
@@ -542,11 +571,11 @@ export class InputManager {
 
   /**
    * Normalized 8-directional movement vector (Flight heading).
-   * WASD, Left Joystick, and Motion Capture / Tilt control ship movement.
+   * WASD, Left Joystick, Gamepad stick, and Motion Capture / Tilt control ship movement.
    */
   getMoveVector() {
-    let x = this.touchMoveX;
-    let y = this.touchMoveY;
+    let x = this.touchMoveX + this.gamepadMoveX;
+    let y = this.touchMoveY + this.gamepadMoveY;
 
     const hasWASD =
       this.keysDown.has('KeyA') ||
@@ -561,7 +590,7 @@ export class InputManager {
 
     // Fallback: If player is NOT using WASD and right stick is not actively aiming,
     // allow Arrow keys to move the ship (clean twin-stick strafe separation with mouse aim)
-    if (!hasWASD && !this.touchAimActive) {
+    if (!hasWASD && !this.touchAimActive && !this.gamepadAimActive) {
       if (this.keysDown.has('ArrowLeft')) x -= 1;
       if (this.keysDown.has('ArrowRight')) x += 1;
       if (this.keysDown.has('ArrowUp')) y -= 1;
@@ -589,14 +618,26 @@ export class InputManager {
 
   /**
    * Weapon Aim & Fire state, computed separately from movement.
+   * Supports 360° twin-stick/cursor aiming or classic fixed forward vertical aiming.
    * @param {number} playerX
    * @param {number} playerY
+   * @param {Array<object>} [enemies]
    * @returns {{ hasAim: boolean, aimAngle: number|null, isFiring: boolean }}
    */
-  getAimState(playerX, playerY) {
+  getAimState(playerX, playerY, enemies = []) {
+    // If classic aim mode is active, strictly aim straight up towards top of screen (-Math.PI / 2)
+    if (this.aimMode === 'classic') {
+      return {
+        hasAim: true,
+        aimAngle: -Math.PI / 2,
+        isFiring: this.isFireHeld(),
+      };
+    }
+
     // 1. Right Joystick has highest priority on mobile
     if (this.touchAimActive) {
-      const angle = Math.atan2(this.touchAimY, this.touchAimX);
+      let angle = Math.atan2(this.touchAimY, this.touchAimX);
+      angle = this._applyAimAssist(angle, playerX, playerY, enemies);
       return {
         hasAim: true,
         aimAngle: angle,
@@ -604,7 +645,18 @@ export class InputManager {
       };
     }
 
-    // 2. Keyboard Arrow Keys (Twin-stick keyboard control)
+    // 2. Gamepad Right Stick
+    if (this.gamepadAimActive) {
+      let angle = Math.atan2(this.gamepadAimY, this.gamepadAimX);
+      angle = this._applyAimAssist(angle, playerX, playerY, enemies);
+      return {
+        hasAim: true,
+        aimAngle: angle,
+        isFiring: true,
+      };
+    }
+
+    // 3. Keyboard Arrow Keys (Twin-stick keyboard control)
     let ax = 0;
     let ay = 0;
     if (this.keysDown.has('ArrowLeft')) ax -= 1;
@@ -619,7 +671,8 @@ export class InputManager {
       this.keysDown.has('KeyS');
 
     if (Math.hypot(ax, ay) > 0 && (hasWASD || this.touchMoveActive || this.keysDown.has('Space'))) {
-      const angle = Math.atan2(ay, ax);
+      let angle = Math.atan2(ay, ax);
+      angle = this._applyAimAssist(angle, playerX, playerY, enemies);
       return {
         hasAim: true,
         aimAngle: angle,
@@ -627,7 +680,7 @@ export class InputManager {
       };
     }
 
-    // 3. Mouse Aim in 360 degrees
+    // 4. Mouse Aim in 360 degrees
     if (this.useMouseAim) {
       const angle = Math.atan2(this.mouseY - playerY, this.mouseX - playerX);
       return {
@@ -637,12 +690,159 @@ export class InputManager {
       };
     }
 
-    // 4. Default: No independent aim vector active
+    // 5. Default: No independent aim vector active
     return {
       hasAim: false,
       aimAngle: null,
       isFiring: this.isFireHeld(),
     };
+  }
+
+  _applyAimAssist(angle, playerX, playerY, enemies) {
+    if (!enemies || enemies.length === 0) return angle;
+    let bestDist = 360;
+    let bestDiff = 0.28; // ~16 degree cone
+    let targetAngle = null;
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.hp <= 0) continue;
+      const dx = e.x - playerX;
+      const dy = e.y - playerY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 360) continue;
+
+      const toEnemy = Math.atan2(dy, dx);
+      let diff = toEnemy - angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const absDiff = Math.abs(diff);
+
+      if (absDiff < bestDiff && dist < bestDist) {
+        bestDiff = absDiff;
+        bestDist = dist;
+        targetAngle = toEnemy;
+      }
+    }
+
+    if (targetAngle !== null) {
+      // Gentle 35% gimbal assist magnetic pull towards target
+      let diff = targetAngle - angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return angle + diff * 0.35;
+    }
+    return angle;
+  }
+
+  isFocusHeld() {
+    return Boolean(
+      this.keysDown.has('ControlLeft') ||
+      this.keysDown.has('ControlRight') ||
+      this.keysDown.has('AltLeft') ||
+      this.keysDown.has('AltRight') ||
+      this.keysDown.has('KeyZ')
+    );
+  }
+
+  toggleAimMode() {
+    this.aimMode = Storage.toggleAimMode?.() || (this.aimMode === 'classic' ? '360' : 'classic');
+    return this.aimMode;
+  }
+
+  pollGamepad() {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    const gamepads = navigator.getGamepads();
+    if (!gamepads) return;
+    let pad = null;
+    for (let i = 0; i < gamepads.length; i++) {
+      if (gamepads[i] && gamepads[i].connected) {
+        pad = gamepads[i];
+        break;
+      }
+    }
+    if (!pad) {
+      this.gamepadConnected = false;
+      this.gamepadMoveX = 0;
+      this.gamepadMoveY = 0;
+      this.gamepadAimX = 0;
+      this.gamepadAimY = 0;
+      this.gamepadAimActive = false;
+      this.gamepadFire = false;
+      return;
+    }
+
+    this.gamepadConnected = true;
+    this._notifyGesture();
+
+    // Left Stick (Axes 0, 1) - Movement with 0.15 deadzone
+    const lx = pad.axes[0] || 0;
+    const ly = pad.axes[1] || 0;
+    const lLen = Math.hypot(lx, ly);
+    if (lLen > 0.15) {
+      this.gamepadMoveX = lx;
+      this.gamepadMoveY = ly;
+    } else {
+      this.gamepadMoveX = 0;
+      this.gamepadMoveY = 0;
+    }
+
+    // Right Stick (Axes 2, 3) - Weapon Aim with 0.15 deadzone
+    const rx = pad.axes[2] || 0;
+    const ry = pad.axes[3] || 0;
+    const rLen = Math.hypot(rx, ry);
+    if (rLen > 0.15) {
+      this.gamepadAimX = rx;
+      this.gamepadAimY = ry;
+      this.gamepadAimActive = true;
+    } else {
+      this.gamepadAimX = 0;
+      this.gamepadAimY = 0;
+      this.gamepadAimActive = false;
+    }
+
+    const isBtnPressed = (idx) => Boolean(pad.buttons[idx] && (pad.buttons[idx].pressed || pad.buttons[idx].value > 0.5));
+    const checkJustPressed = (idx) => {
+      const pressed = isBtnPressed(idx);
+      const wasPressed = this.prevGamepadButtons.has(idx);
+      return pressed && !wasPressed;
+    };
+
+    // A (0) or Right Trigger (7) = Fire
+    this.gamepadFire = isBtnPressed(0) || isBtnPressed(7);
+
+    // B (1) or LB (4) = Dash
+    if (checkJustPressed(1) || checkJustPressed(4)) {
+      this.dashJustTriggered = true;
+      this.dashBufferTimer = 0.1;
+    }
+
+    // X (2) or RB (5) = Weapon Switch
+    if (checkJustPressed(2) || checkJustPressed(5)) {
+      this.weaponSwitchJustTriggered = true;
+    }
+
+    // Y (3) or LT (6) = Atom Bomb
+    if (checkJustPressed(3) || checkJustPressed(6)) {
+      this.bombJustTriggered = true;
+    }
+
+    // Start (9) = Pause
+    if (checkJustPressed(9)) {
+      this.keysJustPressed.add('KeyP');
+    }
+
+    // Select / Back (8) = Toggle Aim Mode
+    if (checkJustPressed(8)) {
+      this.toggleAimMode();
+    }
+
+    this.prevGamepadButtons.clear();
+    for (let i = 0; i < pad.buttons.length; i++) {
+      if (isBtnPressed(i)) {
+        this.prevGamepadButtons.add(i);
+      }
+    }
   }
 
   isFireHeld() {
@@ -652,6 +852,7 @@ export class InputManager {
       this.mouseDown ||
       this.touchFire ||
       this.touchAimActive ||
+      this.gamepadFire ||
       (this._hasAimKeysDown() &&
         (this.keysDown.has('KeyW') ||
           this.keysDown.has('KeyA') ||
@@ -667,6 +868,7 @@ export class InputManager {
   wasDashPressed() {
     return (
       this.dashJustTriggered ||
+      this.dashBufferTimer > 0 ||
       this.keysJustPressed.has('ShiftLeft') ||
       this.keysJustPressed.has('ShiftRight')
     );
@@ -686,8 +888,7 @@ export class InputManager {
     return (
       this.bombJustTriggered ||
       this.keysJustPressed.has('Space') ||
-      this.keysJustPressed.has('KeyB') ||
-      this.keysJustPressed.has('KeyE')
+      this.keysJustPressed.has('KeyB')
     );
   }
 
@@ -699,6 +900,7 @@ export class InputManager {
     return (
       this.weaponSwitchJustTriggered ||
       this.keysJustPressed.has('KeyQ') ||
+      this.keysJustPressed.has('KeyE') ||
       this.keysJustPressed.has('KeyX')
     );
   }
@@ -790,6 +992,19 @@ export class InputManager {
     };
 
     window.addEventListener('deviceorientation', onOrientation, { passive: true });
+  }
+
+  /**
+   * Called every fixed 60Hz tick to smoothly interpolate tilt without sensor jitter or lag,
+   * poll gamepad controllers, and update input buffer timers.
+   * @param {number} dt
+   */
+  update(dt) {
+    if (this.dashBufferTimer > 0) {
+      this.dashBufferTimer = Math.max(0, this.dashBufferTimer - dt);
+    }
+    this.pollGamepad();
+    this.updateMotion(dt);
   }
 
   /**

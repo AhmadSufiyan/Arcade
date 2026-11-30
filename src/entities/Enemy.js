@@ -141,6 +141,33 @@ export class Enemy {
       this.fireCooldown = Math.max(1.8, 2.5 - wave * 0.05);
       this.fireTimer = 1.0 + Math.random() * 0.6;
       this.boltSpeed = Math.min(300, 210 + wave * 8);
+    } else if (type === 'artillery') {
+      // Artillery Node: Rotating diamond turret, approaches to mid-distance, fires geometric bullet-hell rings
+      this.radius = 22;
+      this.maxHp = Math.round(55 + Math.min(25, (wave - 1) * 2.2));
+      this.hp = this.maxHp;
+      this.score = 700;
+      this.contactDamage = 16;
+      this.boltDamage = 14;
+      this.color = '#38bdf8';
+      this.speed = Math.min(125, 75 + wave * 5);
+      this.preferredDist = 280;
+      this.fireTimer = 1.6 + Math.random() * 0.8;
+      this.fireCooldown = Math.max(2.4, 3.4 - wave * 0.08);
+      this.ringRot = 0;
+    } else if (type === 'carrier' || type === 'mine') {
+      // Volatile Mine / Carrier: Pulsing amber orb, drifts slowly towards player, triggers 160px chain blast on death
+      this.radius = 18;
+      this.maxHp = Math.round(28 + Math.min(12, (wave - 1) * 1.2));
+      this.hp = this.maxHp;
+      this.score = 350;
+      this.contactDamage = 25;
+      this.color = '#f59e0b';
+      this.speed = Math.min(115, 65 + wave * 6);
+      this.detonatesOnDeath = true;
+      this.explosionRadius = 160;
+      this.explosionDamage = 65;
+      this.pulsePhase = Math.random() * Math.PI * 2;
     } else {
       // Orbiters: 20-30 HP, 12 contact damage, 8-10 slow projectile damage
       this.radius = 16;
@@ -221,6 +248,58 @@ export class Enemy {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(this.vy, this.vx);
+      return;
+    }
+
+    if (this.type === 'artillery') {
+      this.ringRot = (this.ringRot || 0) + dt * 1.8;
+      const targetDist = this.preferredDist || 280;
+      const distError = dist - targetDist;
+      const moveSpd = distError > 25 ? this.speed : distError < -25 ? -this.speed * 0.5 : 0;
+      this.vx = dirX * moveSpd;
+      this.vy = dirY * moveSpd;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx);
+
+      const pad = 26;
+      this.x = Math.max(pad, Math.min(width - pad, this.x));
+      this.y = Math.max(pad, Math.min(height - pad, this.y));
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown || 2.8;
+        // 8-way geometric bullet hell radial burst
+        const spokes = 8;
+        const baseRot = this.ringRot;
+        for (let s = 0; s < spokes; s++) {
+          const spokeAngle = baseRot + (s / spokes) * Math.PI * 2;
+          const spokeSpd = 160;
+          onFire({
+            x: this.x + Math.cos(spokeAngle) * (this.radius + 4),
+            y: this.y + Math.sin(spokeAngle) * (this.radius + 4),
+            vx: Math.cos(spokeAngle) * spokeSpd,
+            vy: Math.sin(spokeAngle) * spokeSpd,
+            isPlayer: false,
+            damage: this.boltDamage || 14,
+            color: '#38bdf8',
+            kind: 'orb',
+            radius: 5.5,
+            maxLife: 4.2,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'carrier' || this.type === 'mine') {
+      // Volatile Mine: drifts towards player with pulsing amber aura
+      this.pulsePhase = (this.pulsePhase || 0) + dt * 4;
+      this.vx = dirX * this.speed;
+      this.vy = dirY * this.speed;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx);
       return;
     }
 

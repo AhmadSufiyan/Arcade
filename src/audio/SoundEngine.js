@@ -324,13 +324,29 @@ export class SoundEngine {
   }
 
   /**
-   * High-pass noise whoosh + pitch-shifted harmonic chime for Phase Dash.
+   * High-pass noise whoosh + sub-bass thump + pitch-shifted harmonic chime for Phase Dash.
    */
   playDash() {
     if (!this._ready()) return;
     this.triggerHaptic('medium');
     const t = this.ctx.currentTime;
 
+    // 1. Sub-bass thump
+    try {
+      const subOsc = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(130, t);
+      subOsc.frequency.exponentialRampToValueAtTime(38, t + 0.16);
+      subGain.gain.setValueAtTime(0.28, t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      subOsc.connect(subGain);
+      subGain.connect(this.masterGain);
+      subOsc.start(t);
+      subOsc.stop(t + 0.19);
+    } catch (_) {}
+
+    // 2. High-pass noise whoosh
     if (this.noiseBuffer) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -340,7 +356,7 @@ export class SoundEngine {
       hp.frequency.exponentialRampToValueAtTime(3400, t + 0.18);
 
       const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(0.18, t);
+      nGain.gain.setValueAtTime(0.22, t);
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
 
       src.connect(hp);
@@ -350,6 +366,7 @@ export class SoundEngine {
       src.stop(t + 0.22);
     }
 
+    // 3. Phase chime
     const osc = this.ctx.createOscillator();
     const oGain = this.ctx.createGain();
     osc.type = 'triangle';
@@ -361,6 +378,117 @@ export class SoundEngine {
     oGain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + 0.19);
+  }
+
+  /**
+   * Subtle high-pitched chirp when Phase Dash recharges to 100%.
+   */
+  playDashRecharge() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1400, t);
+      osc.frequency.exponentialRampToValueAtTime(2200, t + 0.06);
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    } catch (_) {}
+  }
+
+  /**
+   * Plasma Flak / Scatter cannon shot (wide cone shotgun burst).
+   */
+  playShotgun(overdriveTier = 0) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      // Low punchy chamber pop
+      const sub = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(180 + overdriveTier * 20, t);
+      sub.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      sGain.gain.setValueAtTime(0.26, t);
+      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      sub.connect(sGain);
+      sGain.connect(this.masterGain);
+      sub.start(t);
+      sub.stop(t + 0.15);
+
+      if (this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1800 + overdriveTier * 200, t);
+        filter.frequency.exponentialRampToValueAtTime(400, t + 0.1);
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.28, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        src.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.masterGain);
+        src.start(t);
+        src.stop(t + 0.13);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Arc Rail Beam discharge (penetrating electric linear shot).
+   */
+  playRailShot(overdriveTier = 0) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(3200 + overdriveTier * 300, t);
+      osc.frequency.exponentialRampToValueAtTime(160, t + 0.18);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2800, t);
+      filter.frequency.exponentialRampToValueAtTime(360, t + 0.18);
+      filter.Q.value = 6.0;
+
+      gain.gain.setValueAtTime(0.3, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.21);
+    } catch (_) {}
+  }
+
+  /**
+   * Smart Micro-Missile launch dart.
+   */
+  playMicroMissile() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(600, t);
+      osc.frequency.exponentialRampToValueAtTime(1800, t + 0.08);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    } catch (_) {}
   }
 
   /**
