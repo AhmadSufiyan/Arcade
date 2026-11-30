@@ -35,33 +35,32 @@ export class WaveManager {
 
   startWave(waveNumber) {
     this.wave = waveNumber;
-    this.isBossWave = waveNumber % 5 === 0;
+    this.isBossWave = (waveNumber % 10 === 3 || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0);
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
     this._spawnTimer = waveNumber === 1 ? 0.35 : 0.45;
     this._bossSpawned = false;
-    this.pressureSpikePending = waveNumber >= 3 && !this.isBossWave;
+    this.pressureSpikePending = waveNumber >= 4 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
 
-    // Boss Wave: Dreadnought encounter with escorts scaled by tier
+    // Boss / Mini-Boss Wave: Custom encounters per archetype
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
-      if (waveNumber === 5) {
-        // Tier 2 Apex Encounter: 65% Swarmers, 15% Chargers
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 3.5 });
+      if (waveNumber % 10 === 3) {
+        // Wave 3: Fractal Warden Mini-Boss (solo with 2 crystal shards)
+      } else if (waveNumber % 10 === 5) {
+        // Wave 5: Vesper The Phase Weaver with light swarmer flank
+        this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 4.2 });
+      } else if (waveNumber % 10 === 7) {
+        // Wave 7: Helix The Swarm Core
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'circle', delay: 3.8 });
+      } else if (waveNumber % 10 === 0) {
+        // Wave 10: Oblivion Rail The Siege Platform (heavy escorts)
+        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.5 });
         this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.5 });
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 5.0 });
-      } else {
-        // Tier 4+ Deca Titan Encounter: 50% Swarmers, 15% Chargers, 10% Shielded, 10% Heavies, 5% Splitters
-        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.2 });
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 3.8 });
-        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 4.2 });
-        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.8 });
-        this._spawnQueue.push({ type: 'splitter', count: 1, delay: 4.2 });
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 4.5 });
       }
       return;
     }
@@ -230,24 +229,22 @@ export class WaveManager {
    * @param {number} [targetWave]
    */
   getWaveSubtitle(targetWave = this.wave) {
-    const isBoss = targetWave % 5 === 0;
+    const isBoss = (targetWave % 10 === 3 || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0);
     if (isBoss) {
+      if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN DETECTED';
+      if (targetWave % 10 === 5) return 'WARNING: APEX BOSS // VESPER THE PHASE WEAVER';
+      if (targetWave % 10 === 7) return 'WARNING: APEX HIVE // HELIX THE SWARM CORE';
       if (targetWave % 10 === 0) {
         const mult = Math.pow(5, Math.floor(targetWave / 10));
-        return `WARNING: TITAN CLASS BOSS ENCOUNTER (${mult}X POWER)`;
+        return `WARNING: OBLIVION RAIL // APEX SIEGE PLATFORM (${mult}X POWER)`;
       }
-      const tier = Math.max(1, Math.floor(targetWave / 5));
-      const names = ['AEGIS DREADNOUGHT', 'VOID CARRIER', 'CHRONO BEHEMOTH'];
-      const name = names[Math.min(names.length - 1, tier - 1)] || `OVERLORD TIER ${tier}`;
-      return `WARNING: ${name} DETECTED`;
+      return 'WARNING: APEX DREADNOUGHT DETECTED';
     }
     const titles = {
       1: 'TRAINING RECON — EASY TARGETS',
       2: 'SECTOR PATROL — SQUADRON WALL',
-      3: 'TACTICAL THREAT — ELITE CHARGER',
       4: 'SNIPER SIGHTS & PINCER AMBUSH',
       6: 'ARMORED INCURSION — SHIELDED VANGUARDS',
-      7: 'NEBULA AMBUSH — AEGIS COMMODORE',
       8: 'ASTEROID BELT HAZARD — DENSE ROCK',
       9: 'NIGHTMARE SQUADRON — MAXIMUM BREACH',
     };
@@ -258,14 +255,18 @@ export class WaveManager {
    * Short label for HUD top-center readout.
    */
   getWaveShortLabel() {
-    if (this.isBossWave) return 'BOSS FIGHT';
+    if (this.isBossWave) {
+      if (this.wave % 10 === 3) return 'MINI-BOSS';
+      if (this.wave % 10 === 5) return 'PHASE WEAVER';
+      if (this.wave % 10 === 7) return 'SWARM CORE';
+      if (this.wave % 10 === 0) return 'APEX SIEGE';
+      return 'BOSS FIGHT';
+    }
     const labels = {
       1: 'EASY RECON',
       2: 'PATROL',
-      3: 'TACTICAL',
       4: 'PINCER',
       6: 'SHIELDED',
-      7: 'AMBUSH',
       8: 'ASTEROIDS',
       9: 'NIGHTMARE',
     };

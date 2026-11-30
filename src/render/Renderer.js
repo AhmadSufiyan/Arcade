@@ -814,7 +814,404 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 3. Giant Spacecraft: Two Spheres attached to one Cylinder with Cut Top
+    // 3. Dispatch to Specific Boss Archetype Hull Renderer
+    if (boss.bossType === 'fractal_warden') {
+      this._renderBossFractalWarden(ctx, boss);
+    } else if (boss.bossType === 'vesper') {
+      this._renderBossVesper(ctx, boss);
+    } else if (boss.bossType === 'helix') {
+      this._renderBossHelix(ctx, boss);
+    } else if (boss.bossType === 'oblivion_rail') {
+      this._renderBossOblivionRail(ctx, boss);
+    } else {
+      this._renderBossDreadnought(ctx, boss);
+    }
+
+    ctx.restore();
+  }
+
+  _renderBossFractalWarden(ctx, boss) {
+    const isFlashing = boss.hitFlash > 0;
+    const isRaging = boss.rageTimer > 0;
+    const coreColor = isFlashing ? '#ffffff' : isRaging ? '#ff9f1c' : '#00ffe5';
+
+    // 1. Shard laser tether beams
+    for (const node of boss.shieldNodes) {
+      if (!node.alive) continue;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 255, 229, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.lineTo(node.x, node.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Self-destruct expanding warning ring
+    if (boss.isSelfDestructing) {
+      const prog = Math.max(0, 1 - boss.selfDestructTimer / 1.4);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 56, 92, ${0.4 + 0.6 * prog})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, 20 + prog * 160, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff385c';
+      ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ CRITICAL SELF-DESTRUCT ⚠', boss.x, boss.y - boss.radius - 16);
+      ctx.restore();
+    }
+
+    // 3. Central Prismatic Octagon Crystal
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    ctx.rotate(boss.age * (isRaging ? 3.0 : 1.2));
+
+    ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(0, 255, 229, 0.18)';
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = 2.5;
+    const r = boss.radius;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner refraction facets
+    ctx.rotate(-boss.age * 2.0);
+    ctx.strokeStyle = isRaging ? '#ffd700' : 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * (r * 0.55);
+      const py = Math.sin(a) * (r * 0.55);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _renderBossVesper(ctx, boss) {
+    const isFlashing = boss.hitFlash > 0;
+    const isPhased = boss.isPhased;
+
+    // 1. Lingering Slow Trails (Violet electrical corridors)
+    if (boss.slowTrails && boss.slowTrails.length > 0) {
+      for (const st of boss.slowTrails) {
+        ctx.save();
+        const alpha = Math.min(1, st.life / 3.2);
+        ctx.strokeStyle = `rgba(192, 132, 252, ${alpha * 0.8})`;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(st.x1, st.y1);
+        ctx.lineTo(st.x2, st.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.9})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Phase Mines
+    if (boss.phaseMines && boss.phaseMines.length > 0) {
+      for (const m of boss.phaseMines) {
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(boss.age * 4);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-8, -8, 16, 16);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 3. Echo Clones (Translucent Decoy copies)
+    if (boss.echoClones && boss.echoClones.length > 0) {
+      for (const c of boss.echoClones) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.globalAlpha = 0.42;
+        this._drawVesperHull(ctx, boss.radius * 0.85, false, true);
+        ctx.restore();
+      }
+    }
+
+    // 4. Real Vesper Body
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    if (isPhased) {
+      ctx.globalAlpha = 0.28;
+    }
+    this._drawVesperHull(ctx, boss.radius, isFlashing, false);
+    ctx.restore();
+  }
+
+  _drawVesperHull(ctx, r, isFlashing, isClone) {
+    const color = isFlashing ? '#ffffff' : isClone ? '#c084fc' : '#a855f7';
+    ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(15, 10, 30, 0.85)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+
+    // Needle stealth dart hull
+    ctx.beginPath();
+    ctx.moveTo(0, r);
+    ctx.lineTo(-r * 0.85, -r * 0.4);
+    ctx.lineTo(-r * 0.35, -r * 0.1);
+    ctx.lineTo(0, -r);
+    ctx.lineTo(r * 0.35, -r * 0.1);
+    ctx.lineTo(r * 0.85, -r * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Twin forward sniper pylons
+    ctx.strokeStyle = isClone ? '#c084fc' : '#00ffe5';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, 0);
+    ctx.lineTo(-r * 0.4, r * 0.8);
+    ctx.moveTo(r * 0.4, 0);
+    ctx.lineTo(r * 0.4, r * 0.8);
+    ctx.stroke();
+
+    // Incandescent Optic Core
+    ctx.fillStyle = isClone ? 'rgba(192, 132, 252, 0.6)' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, r * 0.15, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  _renderBossHelix(ctx, boss) {
+    const isFlashing = boss.hitFlash > 0;
+    const accentColor = isFlashing ? '#ffffff' : '#f59e0b';
+
+    // 1. Rotating Segmented Shield Arcs with distinct gaps
+    if (boss.shieldSegments) {
+      ctx.save();
+      for (const seg of boss.shieldSegments) {
+        ctx.strokeStyle = isFlashing ? '#ffffff' : '#f59e0b';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(
+          boss.x,
+          boss.y,
+          boss.shieldOrbitRadius,
+          seg.angle - seg.arc / 2,
+          seg.angle + seg.arc / 2
+        );
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+        ctx.lineWidth = 9;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Homing Plasma Orb
+    if (boss.homingOrb) {
+      const o = boss.homingOrb;
+      ctx.save();
+      ctx.translate(o.x, o.y);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.3)';
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Central Hive Biomechanical Sphere
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    ctx.rotate(boss.age * 0.8);
+
+    ctx.fillStyle = isFlashing ? '#ffffff' : '#1a1005';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, boss.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Honeycomb hive vents
+    ctx.rotate(-boss.age * 1.6);
+    ctx.fillStyle = '#f59e0b';
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const hx = Math.cos(a) * (boss.radius * 0.55);
+      const hy = Math.sin(a) * (boss.radius * 0.55);
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _renderBossOblivionRail(ctx, boss) {
+    const isFlashing = boss.hitFlash > 0;
+    const accentColor = isFlashing ? '#ffffff' : '#ff385c';
+
+    // 1. Mortar Targets on Arena Ground
+    if (boss.mortarTargets && boss.mortarTargets.length > 0) {
+      for (const mt of boss.mortarTargets) {
+        ctx.save();
+        const prog = Math.max(0, mt.timer / 1.2);
+        ctx.strokeStyle = `rgba(255, 159, 28, ${0.4 + 0.6 * (1 - prog)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mt.x, mt.y, mt.radius * prog, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(mt.x - 14, mt.y);
+        ctx.lineTo(mt.x + 14, mt.y);
+        ctx.moveTo(mt.x, mt.y - 14);
+        ctx.lineTo(mt.x, mt.y + 14);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Destructible Side Turrets
+    if (boss.turrets) {
+      for (const t of boss.turrets) {
+        ctx.save();
+        const tx = boss.x + t.xOffset;
+        const ty = boss.y + t.yOffset;
+        ctx.translate(tx, ty);
+
+        if (!t.alive) {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
+
+        const tColor = t.hitFlash > 0 ? '#ffffff' : '#ff385c';
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = tColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = tColor;
+        ctx.fillRect(-6, 8, 4, 16);
+        ctx.fillRect(2, 8, 4, 16);
+
+        const hpPct = Math.max(0, t.hp / t.maxHp);
+        ctx.fillStyle = 'rgba(10, 15, 30, 0.8)';
+        ctx.fillRect(-14, -22, 28, 3.5);
+        ctx.fillStyle = '#ff385c';
+        ctx.fillRect(-14, -22, 28 * hpPct, 3.5);
+
+        ctx.restore();
+      }
+    }
+
+    // 3. Main Rectangular Dreadnought Fortress
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    const halfW = (boss.rectW || 180) / 2;
+    const halfH = (boss.rectH || 76) / 2;
+
+    ctx.fillStyle = isFlashing ? '#ffffff' : '#090d16';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2.5;
+
+    ctx.beginPath();
+    ctx.moveTo(-halfW, -halfH);
+    ctx.lineTo(halfW, -halfH);
+    ctx.lineTo(halfW - 20, halfH);
+    ctx.lineTo(-halfW + 20, halfH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Hazard chevrons on armor wings
+    ctx.strokeStyle = 'rgba(255, 56, 92, 0.5)';
+    ctx.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      const bx = side * (halfW - 35);
+      ctx.beginPath();
+      ctx.moveTo(bx, -halfH + 8);
+      ctx.lineTo(bx + side * 15, 0);
+      ctx.lineTo(bx, halfH - 8);
+      ctx.stroke();
+    }
+
+    // Exposed Reactor Core when Emergency Protocol is active
+    if (boss.emergencyProtocol) {
+      const pulse = 0.5 + 0.5 * Math.sin(boss.age * 12);
+      ctx.fillStyle = isFlashing ? '#ffffff' : `rgba(255, 0, 85, ${0.4 + 0.5 * pulse})`;
+      ctx.strokeStyle = '#ff0055';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 8.5px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('CRITICAL CORE', 0, 4);
+    } else {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-22, -14, 44, 28);
+      ctx.strokeStyle = '#475569';
+      ctx.strokeRect(-22, -14, 44, 28);
+    }
+    ctx.restore();
+  }
+
+  _renderBossDreadnought(ctx, boss) {
     ctx.save();
     ctx.translate(boss.x, boss.y);
 
@@ -1075,7 +1472,6 @@ export class Renderer {
       ctx.restore();
     }
 
-    ctx.restore();
     ctx.restore();
   }
 

@@ -1260,26 +1260,107 @@ export class Game {
         const effectiveBossDamage = p.kind === 'laser' ? p.damage * 1.35 : p.damage;
 
         if (this.boss) {
-          for (const node of this.boss.shieldNodes) {
-            if (!node.alive) continue;
-            if (distSq(p.x, p.y, node.x, node.y) <= (p.radius + node.radius) ** 2) {
-              p.life = 0;
-              consumed = true;
-              this.particles.spawnSparks(p.x, p.y, '#38f2ff', 6, 170);
-              this._damageBossNode(node, effectiveBossDamage);
-              if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
-              break;
+          const b = this.boss;
+
+          // A. Oblivion Rail Destructible Side Turrets
+          if (b.turrets) {
+            for (const t of b.turrets) {
+              if (!t.alive) continue;
+              const tx = b.x + t.xOffset;
+              const ty = b.y + t.yOffset;
+              if (distSq(p.x, p.y, tx, ty) <= (p.radius + 18) ** 2) {
+                p.life = 0;
+                consumed = true;
+                t.hp -= effectiveBossDamage;
+                t.hitFlash = 0.08;
+                this.particles.spawnSparks(p.x, p.y, '#ff385c', 6, 180);
+                if (t.hp <= 0) {
+                  t.alive = false;
+                  this.particles.spawnExplosion(tx, ty, '#ff385c', 1.6);
+                  this.particles.spawnPopup(tx, ty - 20, 'TURRET DESTROYED!', '#ff9f1c', 1.25);
+                  this.sound.playExplosion(1.5);
+                  this._damageBossCore(200);
+                }
+                break;
+              }
             }
           }
 
+          // B. Helix Homing Plasma Orb
+          if (!consumed && b.homingOrb) {
+            const orb = b.homingOrb;
+            if (distSq(p.x, p.y, orb.x, orb.y) <= (p.radius + orb.radius) ** 2) {
+              p.life = 0;
+              consumed = true;
+              orb.hp -= effectiveBossDamage;
+              this.particles.spawnSparks(p.x, p.y, '#f59e0b', 5, 160);
+              if (orb.hp <= 0) {
+                this.particles.spawnExplosion(orb.x, orb.y, '#f59e0b', 1.8);
+                this.particles.spawnPopup(orb.x, orb.y - 20, 'ORB DESTROYED!', '#42ff9e', 1.2);
+                this.sound.playExplosion(1.6);
+                b.homingOrb = null;
+              }
+            }
+          }
+
+          // C. Vesper Echo Clones
+          if (!consumed && b.echoClones && b.echoClones.length > 0) {
+            for (let i = b.echoClones.length - 1; i >= 0; i--) {
+              const clone = b.echoClones[i];
+              if (distSq(p.x, p.y, clone.x, clone.y) <= (p.radius + 32) ** 2) {
+                p.life = 0;
+                consumed = true;
+                this.particles.spawnSparks(p.x, p.y, '#c084fc', 8, 200);
+                this.particles.spawnPopup(clone.x, clone.y - 15, 'DECOY DISSIPATED', '#c084fc', 1.1);
+                b.echoClones.splice(i, 1);
+                break;
+              }
+            }
+          }
+
+          // D. Rotating Shield Nodes (Fractal Warden & Dreadnought)
+          if (!consumed) {
+            for (const node of b.shieldNodes) {
+              if (!node.alive) continue;
+              if (distSq(p.x, p.y, node.x, node.y) <= (p.radius + node.radius) ** 2) {
+                p.life = 0;
+                consumed = true;
+                this.particles.spawnSparks(p.x, p.y, '#38f2ff', 6, 170);
+                this._damageBossNode(node, effectiveBossDamage);
+                if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+                break;
+              }
+            }
+          }
+
+          // E. Helix Segmented Curved Arc Shields
+          if (!consumed && b.bossType === 'helix' && b.shieldSegments) {
+            const hitAngle = Math.atan2(p.y - b.y, p.x - b.x);
+            const hitDist = Math.hypot(p.x - b.x, p.y - b.y);
+            if (hitDist <= b.shieldOrbitRadius + 14 && hitDist >= b.shieldOrbitRadius - 14) {
+              for (const seg of b.shieldSegments) {
+                const diff = Math.atan2(Math.sin(hitAngle - seg.angle), Math.cos(hitAngle - seg.angle));
+                if (Math.abs(diff) <= seg.arc / 2) {
+                  p.life = 0;
+                  consumed = true;
+                  this.particles.spawnSparks(p.x, p.y, '#f59e0b', 8, 220);
+                  this.sound.playShieldDeflect?.();
+                  b.shieldBoostTimer = 1.2;
+                  break;
+                }
+              }
+            }
+          }
+
+          // F. Boss Core
           if (
             !consumed &&
-            distSq(p.x, p.y, this.boss.x, this.boss.y) <=
-              (p.radius + this.boss.radius) ** 2
+            distSq(p.x, p.y, b.x, b.y) <=
+              (p.radius + b.radius) ** 2
           ) {
             p.life = 0;
             consumed = true;
-            this.particles.spawnSparks(p.x, p.y, '#ff3df2', 5, 160);
+            this.particles.spawnSparks(p.x, p.y, b.accentColor || '#ff3df2', 5, 160);
             this._damageBossCore(effectiveBossDamage);
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
@@ -1410,6 +1491,33 @@ export class Game {
         const ringDist = Math.hypot(pl.x - b.x, pl.y - b.y);
         if (Math.abs(ringDist - b.expandingRing.radius) <= 14) {
           this._damagePlayer(22, pl.x - b.x, pl.y - b.y, 'OVERLORD EXPANDING RING');
+        }
+      }
+
+      // Boss Vesper Slow Trail vs Player
+      if (b.slowTrails && b.slowTrails.length > 0) {
+        for (const st of b.slowTrails) {
+          if (pointToSegDistSq(pl.x, pl.y, st.x1, st.y1, st.x2, st.y2) <= (pl.radius + 12) ** 2) {
+            pl.speedMultiplier = 0.55;
+            this.particles.spawnSparks(pl.x, pl.y, '#c084fc', 2, 80);
+            break;
+          }
+        }
+      }
+
+      // Boss Helix Homing Orb vs Player
+      if (b.homingOrb && !pl.isInvulnerable) {
+        if (distSq(pl.x, pl.y, b.homingOrb.x, b.homingOrb.y) <= (pl.radius + b.homingOrb.radius) ** 2) {
+          this._damagePlayer(28, b.homingOrb.x - pl.x, b.homingOrb.y - pl.y, 'HELIX OVERCHARGE ORB');
+          this.particles.spawnExplosion(b.homingOrb.x, b.homingOrb.y, '#f59e0b', 1.8);
+          b.homingOrb = null;
+        }
+      }
+
+      // Boss Oblivion Rail Sweeping Charge Beam vs Player
+      if (b.chargeBeam && b.chargeBeam.state === 'firing' && !pl.isInvulnerable) {
+        if (Math.abs(pl.x - b.chargeBeam.x) <= b.chargeBeam.width / 2 + 5 && pl.y >= b.y + 20) {
+          this._damagePlayer(30, 0, 1, 'OBLIVION SWEEPING CHARGE BEAM');
         }
       }
     }

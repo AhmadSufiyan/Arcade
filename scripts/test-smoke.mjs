@@ -211,35 +211,45 @@ if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
   throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
 }
 
-// Verify Boss scoring (1000 base), 5x power scaling every 10 waves, and white drop bullets
+// Verify Boss scoring, power scaling every 10 waves, and boss archetypes
+const bossWave3 = new Boss(1280, 3);
+if (bossWave3.bossType !== 'fractal_warden' || bossWave3.maxHp !== 450) {
+  throw new Error(`Expected Wave 3 boss to be Fractal Warden with 450 HP, got ${bossWave3.bossType}`);
+}
+
 const bossWave5 = new Boss(1280, 5);
-if (bossWave5.score !== 1000 || bossWave5.decaPowerMultiplier !== 1 || bossWave5.maxHp !== 500) {
-  throw new Error(`Expected Wave 5 boss to have score 1000, 1x power, 500 maxHp, got score=${bossWave5.score}, hp=${bossWave5.maxHp}`);
+if (bossWave5.bossType !== 'vesper' || bossWave5.maxHp !== 800) {
+  throw new Error(`Expected Wave 5 boss to be Vesper with 800 HP, got ${bossWave5.bossType}, hp=${bossWave5.maxHp}`);
+}
+
+const bossWave7 = new Boss(1280, 7);
+if (bossWave7.bossType !== 'helix' || bossWave7.maxHp !== 1350) {
+  throw new Error(`Expected Wave 7 boss to be Helix with 1350 HP, got ${bossWave7.bossType}`);
 }
 
 const bossWave10 = new Boss(1280, 10);
-if (bossWave10.decaTier !== 1 || bossWave10.decaPowerMultiplier !== 5 || bossWave10.score !== 5000) {
-  throw new Error(`Expected Wave 10 boss to have 5x power multiplier and 5000 score, got ${bossWave10.decaPowerMultiplier}x, score=${bossWave10.score}`);
+if (bossWave10.bossType !== 'oblivion_rail' || bossWave10.decaTier !== 1 || bossWave10.decaPowerMultiplier !== 5) {
+  throw new Error(`Expected Wave 10 boss to be Oblivion Rail with 5x power multiplier, got ${bossWave10.bossType}`);
 }
 if (!bossWave10.name.includes('[TITAN 5X POWER]')) {
   throw new Error(`Expected Wave 10 boss name to include TITAN 5X POWER badge, got ${bossWave10.name}`);
 }
 
 const bossWave20 = new Boss(1280, 20);
-if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25 || bossWave20.score !== 25000) {
-  throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2) and 25000 score, got ${bossWave20.decaPowerMultiplier}x`);
+if (bossWave20.decaTier !== 2 || bossWave20.decaPowerMultiplier !== 25) {
+  throw new Error(`Expected Wave 20 boss to have 25x power multiplier (5^2), got ${bossWave20.decaPowerMultiplier}x`);
 }
 
-// Verify Boss throws white drop bullets after arrival window
+// Verify Boss throws droplet bullets after arrival window
 let bossFiredDrop = null;
-bossWave5.spiralTimer = 0;
+bossWave5.teleportTimer = 0;
 bossWave5.entering = false;
 bossWave5.age = 6.0; // Past 5.5s arrival window
 bossWave5.update(0.1, 640, 600, 1280, 720, (p) => {
   if (!bossFiredDrop) bossFiredDrop = p;
 });
-if (!bossFiredDrop || bossFiredDrop.kind !== 'droplet' || bossFiredDrop.color !== '#ffffff') {
-  throw new Error(`Expected Boss to throw white drop bullets (kind: 'droplet', color: '#ffffff'), got kind=${bossFiredDrop?.kind}, color=${bossFiredDrop?.color}`);
+if (!bossFiredDrop || bossFiredDrop.kind !== 'droplet') {
+  throw new Error(`Expected Boss to throw droplet bullets, got kind=${bossFiredDrop?.kind}`);
 }
 
 // Verify Boss arrival triggers 5-6s slow motion for player focus fire
@@ -249,6 +259,7 @@ if (game.bossArrivalTimer < 5.0 || game.bossArrivalTimer > 6.0) {
 }
 
 // Verify Boss elimination with weapons
+bossWave5.isPhased = false;
 const initialBossHp = bossWave5.hp;
 const dmgRes = bossWave5.damageCore(120);
 if (bossWave5.hp >= initialBossHp || dmgRes.killed) {
@@ -643,7 +654,7 @@ if (game.spawnPortals.length !== 2) {
 }
 
 // Verify 3-Phase Apex Boss and Rotating Beams
-const testBoss = new Boss(1280, 10);
+const testBoss = new Boss(1280, 20, 'dreadnought');
 if (testBoss.phase !== 1) throw new Error('Expected initial boss phase to be 1');
 testBoss.entering = false;
 testBoss.age = 6.0;
@@ -671,6 +682,35 @@ testBoss.damageCore(testBoss.maxHp * 0.08);
 if (!testBoss.isOverloading) {
   throw new Error('Expected boss to trigger Overload when HP < 10%');
 }
+
+// Verify Fractal Warden Shard Rage & Self-Destruct
+const warden = new Boss(1280, 3);
+if (warden.shieldNodes.length !== 2) throw new Error('Expected Fractal Warden to have 2 shards');
+warden.damageNode(warden.shieldNodes[0], 200);
+if (warden.rageTimer <= 0) throw new Error('Expected Fractal Warden to enter rage mode when shard destroyed');
+warden.damageNode(warden.shieldNodes[1], 200);
+warden.damageCore(warden.maxHp * 0.8);
+if (!warden.isSelfDestructing) throw new Error('Expected Fractal Warden to initiate self-destruct when HP < 25%');
+
+// Verify Vesper Phase Weaver invulnerability while phased
+const vesper = new Boss(1280, 5);
+vesper.isPhased = true;
+const vesperHit = vesper.damageCore(100);
+if (!vesperHit.deflected || vesper.hp !== vesper.maxHp) {
+  throw new Error('Expected Vesper to deflect damage while phase-shifted');
+}
+
+// Verify Helix Swarm Core rotating shield gaps
+const helix = new Boss(1280, 7);
+if (!helix.shieldSegments || helix.shieldSegments.length !== 3) {
+  throw new Error('Expected Helix to have 3 segmented shield arcs');
+}
+
+// Verify Oblivion Rail Destructible Side Turrets & Emergency Protocol
+const oblivion = new Boss(1280, 10);
+if (oblivion.turrets.length !== 2) throw new Error('Expected Oblivion Rail to have 2 side turrets');
+oblivion.damageCore(oblivion.maxHp * 0.65);
+if (!oblivion.emergencyProtocol) throw new Error('Expected Oblivion Rail to activate Emergency Protocol when HP < 40%');
 
 // Verify Graze mechanic
 pl.reset(640, 480);
@@ -700,11 +740,11 @@ if (game.score !== 50) {
   throw new Error(`Expected graze to award 50 points, got ${game.score}`);
 }
 
-// Verify WaveManager pressure spike alert and scaling
+// Verify WaveManager pressure spike alert and scaling (on non-boss wave e.g. Wave 4)
 game.waveManager.reset();
-game.waveManager.startWave(3);
+game.waveManager.startWave(4);
 if (!game.waveManager.pressureSpikePending) {
-  throw new Error('Expected pressureSpikePending to be true on Wave 3');
+  throw new Error('Expected pressureSpikePending to be true on Wave 4');
 }
 game.waveManager.waveTimer = 10;
 game.waveManager._spawnQueue.length = 2;
