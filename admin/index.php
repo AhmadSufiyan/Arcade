@@ -1,3 +1,14 @@
+<?php
+session_start();
+
+// Strict Server-Side Access Control: Redirect to standalone login portal if unauthenticated
+if (empty($_SESSION['admin_auth'])) {
+    header('Location: login.php');
+    exit;
+}
+
+$currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -48,7 +59,7 @@
     header {
       position: sticky;
       top: 0;
-      background: rgba(7, 13, 30, 0.88);
+      background: rgba(7, 13, 30, 0.92);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border-color);
       padding: 14px 28px;
@@ -86,14 +97,28 @@
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
+    }
+
+    .operator-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(0, 255, 255, 0.12);
+      border: 1px solid rgba(0, 255, 255, 0.35);
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 700;
+      font-family: monospace;
     }
 
     .live-badge {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
+      padding: 6px 12px;
       border-radius: 999px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
@@ -130,6 +155,7 @@
       align-items: center;
       gap: 6px;
       transition: all 0.2s ease;
+      text-decoration: none;
     }
 
     .btn:hover {
@@ -147,6 +173,17 @@
       background: rgba(255, 215, 0, 0.22);
       border-color: var(--gold);
       box-shadow: 0 0 12px rgba(255, 215, 0, 0.3);
+    }
+
+    .btn-logout {
+      background: rgba(255, 56, 92, 0.12);
+      border-color: rgba(255, 56, 92, 0.35);
+      color: var(--red);
+    }
+    .btn-logout:hover {
+      background: rgba(255, 56, 92, 0.25);
+      border-color: var(--red);
+      box-shadow: 0 0 12px rgba(255, 56, 92, 0.35);
     }
 
     .container {
@@ -315,7 +352,7 @@
     }
 
     th {
-      background: rgba(4, 9, 23, 0.9);
+      background: rgba(4, 9, 23, 0.95);
       color: var(--cyan);
       font-weight: 700;
       letter-spacing: 0.8px;
@@ -341,65 +378,10 @@
       justify-content: space-between;
       align-items: center;
       padding: 14px 20px;
-      background: rgba(7, 13, 30, 0.6);
+      background: rgba(7, 13, 30, 0.7);
       border-top: 1px solid var(--border-color);
       font-size: 13px;
       color: var(--text-muted);
-    }
-
-    /* Login Modal */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 8, 20, 0.85);
-      backdrop-filter: blur(8px);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 999;
-    }
-
-    .modal-card {
-      background: var(--bg-card);
-      border: 1px solid var(--cyan);
-      box-shadow: 0 0 30px rgba(0, 255, 255, 0.25);
-      border-radius: 12px;
-      padding: 32px;
-      width: 100%;
-      max-width: 400px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      text-align: center;
-    }
-
-    .modal-title {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 1px;
-      color: #fff;
-    }
-
-    .passcode-input {
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid var(--border-color);
-      color: #fff;
-      padding: 12px;
-      font-size: 16px;
-      border-radius: 8px;
-      text-align: center;
-      letter-spacing: 4px;
-      outline: none;
-    }
-    .passcode-input:focus {
-      border-color: var(--cyan);
-      box-shadow: 0 0 12px rgba(0, 255, 255, 0.4);
-    }
-
-    .error-msg {
-      color: var(--red);
-      font-size: 12px;
-      font-weight: 600;
     }
 
     footer {
@@ -426,13 +408,17 @@
       </div>
     </div>
     <div class="header-actions">
+      <div class="operator-badge">
+        <span>👤 OPERATOR:</span>
+        <strong style="color: #fff;"><?= $currentUser ?></strong>
+      </div>
       <div class="live-badge" id="liveUsersBadge">
         <div class="live-dot"></div>
         <span id="liveUsersCount">0 LIVE PLAYERS</span>
       </div>
       <button class="btn btn-gold" id="btnExportCsv">📥 EXPORT CSV</button>
       <button class="btn" id="btnRefresh">🔄 REFRESH</button>
-      <button class="btn" id="btnLogout" style="display: none;">🔒 LOGOUT</button>
+      <a href="logout.php" class="btn btn-logout" id="btnLogout">🔒 LOGOUT</a>
     </div>
   </header>
 
@@ -620,19 +606,6 @@
 
   </main>
 
-  <!-- Login Modal -->
-  <div class="modal-overlay" id="loginModal" style="display: none;">
-    <div class="modal-card">
-      <div style="font-size: 38px;">🔒</div>
-      <div class="modal-title">COMMAND CENTER ACCESS</div>
-      <div style="font-size: 13px; color: var(--text-muted);">Enter admin passcode to view real-time database analytics.</div>
-      <input type="password" id="passcodeInput" class="passcode-input" placeholder="••••••••" autofocus>
-      <div class="error-msg" id="loginError" style="display: none;">Invalid Passcode. Access Denied.</div>
-      <button class="btn" id="btnLogin" style="justify-content: center; background: var(--cyan); color: #000; font-weight: 800;">ENTER COMMAND CENTER</button>
-      <div style="font-size: 11px; color: var(--text-muted);">Default: admin2026</div>
-    </div>
-  </div>
-
   <footer>
     <div>AETHER DRIFT ARCADE // SECURE DATABASE TELEMETRY SYSTEM</div>
     <div>APACHE 2.4 • PHP 8.2 • MYSQL / MARIADB</div>
@@ -640,17 +613,11 @@
 
   <script>
     let activeTab = 'visitors';
-    let adminPasscode = localStorage.getItem('aether_admin_passcode') || 'admin2026';
     let currentOffset = 0;
     const pageLimit = 25;
     let autoRefreshTimer = null;
 
     // Elements
-    const loginModal = document.getElementById('loginModal');
-    const passcodeInput = document.getElementById('passcodeInput');
-    const btnLogin = document.getElementById('btnLogin');
-    const loginError = document.getElementById('loginError');
-    const btnLogout = document.getElementById('btnLogout');
     const btnRefresh = document.getElementById('btnRefresh');
     const btnExportCsv = document.getElementById('btnExportCsv');
     const searchInput = document.getElementById('searchInput');
@@ -673,55 +640,19 @@
 
     async function apiRequest(endpoint, params = {}) {
       const url = new URL('../api/admin_api.php', window.location.href);
-      url.searchParams.set('passcode', adminPasscode);
       for (const [k, v] of Object.entries(params)) {
         if (v !== undefined && v !== '') url.searchParams.set(k, v);
       }
 
       const res = await fetch(url.toString(), {
-        headers: { 'X-Admin-Passcode': adminPasscode }
+        credentials: 'same-origin'
       });
 
       if (res.status === 401) {
-        showLogin();
+        window.location.href = 'login.php';
         throw new Error('Unauthorized');
       }
       return res.json();
-    }
-
-    function showLogin() {
-      loginModal.style.display = 'flex';
-      loginError.style.display = 'none';
-      passcodeInput.value = '';
-      passcodeInput.focus();
-    }
-
-    function hideLogin() {
-      loginModal.style.display = 'none';
-      btnLogout.style.display = 'inline-flex';
-    }
-
-    async function submitLogin() {
-      const entered = passcodeInput.value.trim();
-      if (!entered) return;
-      try {
-        const res = await fetch('../api/admin_api.php?action=login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ passcode: entered })
-        });
-        const data = await res.json();
-        if (data.success) {
-          adminPasscode = entered;
-          localStorage.setItem('aether_admin_passcode', entered);
-          hideLogin();
-          loadAllData();
-        } else {
-          loginError.style.display = 'block';
-        }
-      } catch (_) {
-        loginError.style.display = 'block';
-      }
     }
 
     async function loadSummary() {
@@ -911,19 +842,7 @@
 
     btnExportCsv.addEventListener('click', () => {
       const target = activeTab === 'scores' ? 'scores' : 'visitors';
-      window.location.href = `../api/admin_api.php?action=export_csv&target=${target}&passcode=${encodeURIComponent(adminPasscode)}`;
-    });
-
-    btnLogin.addEventListener('click', submitLogin);
-    passcodeInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitLogin();
-    });
-
-    btnLogout.addEventListener('click', async () => {
-      localStorage.removeItem('aether_admin_passcode');
-      adminPasscode = '';
-      try { await fetch('../api/admin_api.php?action=logout'); } catch (_) {}
-      showLogin();
+      window.location.href = `../api/admin_api.php?action=export_csv&target=${target}`;
     });
 
     // Auto-refresh every 15 seconds

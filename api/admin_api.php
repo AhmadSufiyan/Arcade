@@ -10,37 +10,53 @@ require_once __DIR__ . '/db.php';
 header('Content-Type: application/json');
 
 // Configuration
+$ADMIN_USER = getenv('ADMIN_USER') ?: 'admin';
 $ADMIN_PASSCODE = getenv('ADMIN_PASSCODE') ?: 'admin2026';
 
 // Check Auth
-$authPasscode = $_SERVER['HTTP_X_ADMIN_PASSCODE'] ?? $_POST['passcode'] ?? $_GET['passcode'] ?? $_SESSION['admin_authenticated'] ?? '';
+$authPasscode = $_SERVER['HTTP_X_ADMIN_PASSCODE'] ?? $_POST['passcode'] ?? $_GET['passcode'] ?? '';
+$sessionAuth = !empty($_SESSION['admin_auth']) || (!empty($_SESSION['admin_authenticated']) && $_SESSION['admin_authenticated'] === $ADMIN_PASSCODE);
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'summary';
 
 if ($action === 'login') {
-    $submitted = $_POST['passcode'] ?? json_decode(file_get_contents('php://input'), true)['passcode'] ?? '';
-    if ($submitted === $ADMIN_PASSCODE) {
+    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
+    $submittedUser = trim($_POST['username'] ?? $raw['username'] ?? '');
+    $submittedPass = trim($_POST['password'] ?? $_POST['passcode'] ?? $raw['password'] ?? $raw['passcode'] ?? '');
+
+    $valid = false;
+    if (!empty($submittedUser)) {
+        if ($submittedUser === $ADMIN_USER && $submittedPass === $ADMIN_PASSCODE) {
+            $valid = true;
+        }
+    } else if ($submittedPass === $ADMIN_PASSCODE) {
+        $valid = true;
+    }
+
+    if ($valid) {
+        $_SESSION['admin_auth'] = true;
+        $_SESSION['admin_user'] = !empty($submittedUser) ? $submittedUser : $ADMIN_USER;
         $_SESSION['admin_authenticated'] = $ADMIN_PASSCODE;
-        echo json_encode(['success' => true, 'authenticated' => true]);
+        echo json_encode(['success' => true, 'authenticated' => true, 'user' => $_SESSION['admin_user']]);
     } else {
         http_response_code(401);
-        echo json_encode(['success' => false, 'error' => 'Invalid admin passcode']);
+        echo json_encode(['success' => false, 'error' => 'Invalid admin username or password']);
     }
     exit;
 }
 
 if ($action === 'logout') {
-    unset($_SESSION['admin_authenticated']);
+    unset($_SESSION['admin_auth'], $_SESSION['admin_authenticated'], $_SESSION['admin_user']);
     session_destroy();
     echo json_encode(['success' => true]);
     exit;
 }
 
-// Simple authentication check
-$isAuthenticated = ($authPasscode === $ADMIN_PASSCODE);
+// Authentication verification
+$isAuthenticated = $sessionAuth || ($authPasscode === $ADMIN_PASSCODE);
 if (!$isAuthenticated) {
     http_response_code(401);
-    echo json_encode(['success' => false, 'error' => 'Unauthorized. Please provide valid admin passcode.']);
+    echo json_encode(['success' => false, 'error' => 'Unauthorized. Please login to the Admin Portal.']);
     exit;
 }
 
