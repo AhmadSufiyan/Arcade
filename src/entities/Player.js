@@ -20,6 +20,8 @@ export class Player {
     this.vy = 0;
     this.angle = -Math.PI / 2;
     this.radius = 14;
+    this.hitboxRadius = 5.5; // Precision core hitbox for true bullet hell dodging
+    this.grazeRadius = 22; // Graze boundary for near-miss rewards
 
     this.maxHp = 100;
     this.hp = 100;

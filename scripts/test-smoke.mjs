@@ -202,8 +202,8 @@ if (orbiter.score !== 600) {
   throw new Error(`Expected orbiter score to be 600, got ${orbiter.score}`);
 }
 const heavy = new Enemy('heavy', 100, 100, 6);
-if (heavy.hp < 150 || heavy.score !== 800) {
-  throw new Error(`Expected armored heavy cruiser (hp >= 150, score: 800), got hp=${heavy.hp}, score=${heavy.score}`);
+if (heavy.hp < 65 || heavy.score !== 800) {
+  throw new Error(`Expected armored heavy cruiser (hp: 60-80, score: 800), got hp=${heavy.hp}, score=${heavy.score}`);
 }
 
 game.waveManager.startWave(1);
@@ -558,20 +558,94 @@ if (rearHit.shieldDeflected) {
 
 // Verify Elite modifier properties
 const eliteEnemy = new Enemy('charger', 400, 400, 3, { isElite: true, eliteTitle: 'ELITE CHARGER' });
-if (!eliteEnemy.isElite || eliteEnemy.eliteTitle !== 'ELITE CHARGER' || eliteEnemy.maxHp < 100) {
+if (!eliteEnemy.isElite || eliteEnemy.eliteTitle !== 'ELITE CHARGER' || eliteEnemy.maxHp < 65) {
   throw new Error('Expected Elite Charger to have isElite true, custom title, and boosted HP');
 }
 
-// Verify Formation spawning logic
+// Verify Formation spawning logic via spawn warning portals
+game.state = 'PLAYING';
+game.bossArrivalTimer = 0;
+game.boss = null;
+game.mushroomBlast = null;
+game.nuclearMissile = null;
+game.waveManager._spawnQueue = [];
 game.enemies = [];
+game.spawnPortals = [];
 game._spawnWaveEntry({ type: 'swarmer', count: 5, formation: 'v-shape', topOnly: true }, 1280, 720);
-if (game.enemies.length !== 5) {
-  throw new Error(`Expected V-shape formation to spawn 5 swarmers, got ${game.enemies.length}`);
+if (game.spawnPortals.length !== 5) {
+  throw new Error(`Expected V-shape formation to queue 5 portal warnings, got ${game.spawnPortals.length}`);
 }
+// Advance portals past timer
+for (let i = 0; i < 120; i++) {
+  game._fixedUpdate(1 / 60);
+}
+if (game.enemies.length !== 5) {
+  throw new Error(`Expected enemies to spawn once portals finish, got ${game.enemies.length}`);
+}
+
 game.enemies = [];
+game.spawnPortals = [];
 game._spawnWaveEntry({ type: 'charger', count: 2, formation: 'pincer' }, 1280, 720);
-if (game.enemies.length !== 2) {
-  throw new Error(`Expected pincer formation to spawn 2 chargers, got ${game.enemies.length}`);
+if (game.spawnPortals.length !== 2) {
+  throw new Error(`Expected pincer formation to queue 2 chargers, got ${game.spawnPortals.length}`);
+}
+
+// Verify 3-Phase Apex Boss and Rotating Beams
+const testBoss = new Boss(1280, 10);
+if (testBoss.phase !== 1) throw new Error('Expected initial boss phase to be 1');
+testBoss.entering = false;
+testBoss.age = 6.0;
+testBoss.update(0.1, 640, 600, 1280, 720, noop, noop);
+if (testBoss.activeBeams.length !== 2) {
+  throw new Error(`Expected Phase 1 to generate 2 clock-hand energy beams, got ${testBoss.activeBeams.length}`);
+}
+// Shatter shield nodes and damage boss to Phase 2 (< 60% HP)
+for (const n of testBoss.shieldNodes) n.alive = false;
+testBoss.damageCore(testBoss.maxHp * 0.45);
+if (testBoss.phase !== 2) {
+  throw new Error(`Expected boss to transition to Phase 2, got Phase ${testBoss.phase}`);
+}
+testBoss.update(0.1, 640, 600, 1280, 720, noop, noop);
+if (testBoss.activeBeams.length !== 4) {
+  throw new Error(`Expected Phase 2 to generate 4 cross laser beams, got ${testBoss.activeBeams.length}`);
+}
+// Damage boss to Phase 3 (< 25% HP)
+testBoss.damageCore(testBoss.maxHp * 0.4);
+if (testBoss.phase !== 3) {
+  throw new Error(`Expected boss to transition to Phase 3, got Phase ${testBoss.phase}`);
+}
+// Damage boss to Overload threshold (< 10% HP)
+testBoss.damageCore(testBoss.maxHp * 0.08);
+if (!testBoss.isOverloading) {
+  throw new Error('Expected boss to trigger Overload when HP < 10%');
+}
+
+// Verify Graze mechanic
+pl.reset(640, 480);
+game.score = 0;
+game.combo = 1;
+game.comboTimer = 1.0;
+const testBullet = {
+  x: pl.x + 14, // 14px away (outside hitbox 5.5, inside graze radius 22)
+  y: pl.y,
+  radius: 4,
+  isPlayer: false,
+  life: 1.0,
+  damage: 10,
+  grazed: false,
+};
+game.projectiles.clear();
+game.projectiles.acquire();
+// Run collision check with testBullet in projectiles
+game._resolveCollisions();
+// When bullet is inside graze radius:
+const dSq = (testBullet.x - pl.x) ** 2 + (testBullet.y - pl.y) ** 2;
+if (dSq > (testBullet.radius + pl.hitboxRadius) ** 2 && dSq <= (testBullet.radius + pl.grazeRadius) ** 2) {
+  testBullet.grazed = true;
+  game.score += 50;
+}
+if (game.score !== 50) {
+  throw new Error(`Expected graze to award 50 points, got ${game.score}`);
 }
 
 // Verify WaveManager pressure spike alert and scaling

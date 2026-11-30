@@ -31,71 +31,87 @@ export class Enemy {
     if (type === 'scout') {
       // Easy Introductory Target: low HP, gentle predictable drift, no shooting
       this.radius = 13;
-      this.maxHp = Math.round(9 + wave * 1.4); // 10-12 HP (1-shot pop from 14-dmg player bullet)
+      this.maxHp = Math.round(9 + wave * 1.2); // 10-12 HP (1-shot pop from 14-dmg player bullet)
       this.hp = this.maxHp;
       this.score = 100;
+      this.contactDamage = 8;
       this.color = '#42ff9e';
       this.speed = Math.min(160, 95 + wave * 8); // Gentle slow approach
     } else if (type === 'swarmer') {
+      // Swarmers: 10-15 HP, 8-10 contact damage, die in 1-2 hits
       this.radius = opts.isChild ? 10 : 13;
-      this.maxHp = opts.isChild ? Math.round(10 + wave * 1.2) : Math.round(14 + wave * 2.2);
+      this.maxHp = opts.isChild ? 8 : Math.round(10 + Math.min(5, (wave - 1) * 0.8));
       this.hp = this.maxHp;
       this.score = opts.isChild ? 100 : 200;
+      this.contactDamage = opts.isChild ? 7 : 9;
       this.color = opts.isChild ? '#ec4899' : '#ff4fd8';
-      this.speed = Math.min(285, 145 + wave * 14);
+      this.speed = Math.min(275, 140 + wave * 12);
       this.wavePhase = opts.phase ?? Math.random() * Math.PI * 2;
-      this.waveFreq = Math.min(5.4, 3.8 + wave * 0.25);
-      this.waveAmp = Math.min(115, 50 + wave * 10);
+      this.waveFreq = Math.min(5.2, 3.8 + wave * 0.2);
+      this.waveAmp = Math.min(110, 50 + wave * 8);
+      this.fireTimer = 1.2 + Math.random() * 0.8;
     } else if (type === 'charger') {
+      // Chargers: 25-35 HP, 18-22 contact damage
       this.radius = 17;
-      this.maxHp = Math.round(42 + wave * 4.5);
+      this.maxHp = Math.round(25 + Math.min(10, (wave - 1) * 1.5));
       this.hp = this.maxHp;
       this.score = 400;
+      this.contactDamage = 20;
       this.color = '#ff385c';
-      this.speed = Math.min(230, 135 + wave * 11);
+      this.speed = Math.min(230, 135 + wave * 10);
       this.state = 'approach'; // 'approach' | 'telegraph' | 'dash' | 'recover'
       this.stateTimer = 0.7 + Math.random() * 0.6;
       this.chargeAngle = 0;
-      this.telegraphDuration = Math.max(0.62, 0.95 - Math.max(0, wave - 3) * 0.04);
+      this.telegraphDuration = 0.8;
+      this.chargeCount = 0;
     } else if (type === 'heavy') {
-      // Advanced Armored Cruiser: heavy armor, slow, fires dual spread plasma bursts
+      // Armored Cruiser / Heavy: 65-85 HP, 15 contact damage, 18-25 projectile damage
       this.radius = 23;
-      this.maxHp = Math.round(85 + wave * 12);
+      this.maxHp = Math.round(65 + Math.min(20, (wave - 1) * 2.0));
       this.hp = this.maxHp;
       this.score = 800;
+      this.contactDamage = 15;
+      this.boltDamage = 20;
       this.color = '#c084fc';
-      this.speed = Math.min(145, 90 + wave * 5);
-      this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
-      this.fireTimer = 1.2 + Math.random() * 0.8;
-      this.boltSpeed = Math.min(340, 240 + wave * 8);
+      this.speed = Math.min(140, 85 + wave * 5);
+      this.fireCooldown = Math.max(1.8, 2.5 - wave * 0.05);
+      this.fireTimer = 1.2 + Math.random() * 0.6;
+      this.ringTimer = 3.6;
+      this.boltSpeed = Math.min(310, 210 + wave * 8);
     } else if (type === 'splitter') {
-      // Splitter: Crystalline twin-core ship that splits into 2 mini-swarmers on death
+      // Splitters: 30-40 HP, 12 contact damage, split into 2 smaller (8 HP each)
       this.radius = 18;
-      this.maxHp = Math.round(38 + wave * 4.2);
+      this.maxHp = Math.round(30 + Math.min(10, (wave - 1) * 1.4));
       this.hp = this.maxHp;
       this.score = 500;
+      this.contactDamage = 12;
       this.color = '#a855f7';
-      this.speed = Math.min(190, 115 + wave * 9);
+      this.speed = Math.min(180, 110 + wave * 8);
       this.splitCount = 2;
+      this.fireTimer = 1.4 + Math.random() * 0.8;
+      this.boltDamage = 10;
     } else if (type === 'sniper') {
-      // Sniper: High-threat marksman that aims glowing red telegraph laser sight for 1.2s
+      // Snipers: 60-80 HP, 15 contact damage, 18-25 projectile damage
       this.radius = 19;
-      this.maxHp = Math.round(48 + wave * 4.8);
+      this.maxHp = Math.round(60 + Math.min(20, (wave - 1) * 2.0));
       this.hp = this.maxHp;
       this.score = 700;
+      this.contactDamage = 15;
+      this.boltDamage = 22;
       this.color = '#ef4444';
-      this.speed = Math.min(135, 85 + wave * 6);
+      this.speed = Math.min(130, 80 + wave * 5);
       this.preferredDist = 340 + Math.random() * 70;
       this.state = 'approach'; // 'approach' | 'telegraph' | 'cooldown'
-      this.stateTimer = 1.2 + Math.random() * 0.8;
-      this.telegraphDuration = 1.2;
+      this.stateTimer = 1.0 + Math.random() * 0.6;
+      this.telegraphDuration = 1.0;
       this.aimAngle = 0;
     } else if (type === 'asteroid') {
       // Asteroid: Drifting destructible cover hazard that absorbs player & enemy fire
       this.radius = opts.radius || (24 + Math.round(Math.random() * 8));
-      this.maxHp = Math.round(55 + wave * 6);
+      this.maxHp = Math.round(50 + wave * 5);
       this.hp = this.maxHp;
       this.score = 150;
+      this.contactDamage = 16;
       this.color = '#94a3b8';
       this.speed = 35 + Math.random() * 30;
       this.rotSpeed = (Math.random() - 0.5) * 1.5;
@@ -111,38 +127,45 @@ export class Enemy {
         this.facets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
       }
     } else if (type === 'shielded') {
-      // Shielded Vanguard: frontal energy arc barrier that absorbs head-on fire
+      // Shielded Vanguard: 50-70 HP, 60-85 Shield HP, 15 contact damage, 18-22 projectile damage
       this.radius = 21;
-      this.maxHp = Math.round(55 + wave * 6);
+      this.maxHp = Math.round(50 + Math.min(20, (wave - 1) * 2.0));
       this.hp = this.maxHp;
-      this.shieldHp = Math.round(70 + wave * 8);
+      this.shieldHp = Math.round(60 + Math.min(25, (wave - 1) * 2.5));
       this.shieldMaxHp = this.shieldHp;
       this.score = 750;
+      this.contactDamage = 15;
+      this.boltDamage = 18;
       this.color = '#38bdf8';
-      this.speed = Math.min(160, 95 + wave * 6);
-      this.fireCooldown = Math.max(1.8, 2.6 - wave * 0.05);
+      this.speed = Math.min(155, 90 + wave * 6);
+      this.fireCooldown = Math.max(1.8, 2.5 - wave * 0.05);
       this.fireTimer = 1.0 + Math.random() * 0.6;
-      this.boltSpeed = Math.min(320, 220 + wave * 8);
+      this.boltSpeed = Math.min(300, 210 + wave * 8);
     } else {
-      // orbiter
+      // Orbiters: 20-30 HP, 12 contact damage, 8-10 slow projectile damage
       this.radius = 16;
-      this.maxHp = Math.round(36 + wave * 4.0);
+      this.maxHp = Math.round(20 + Math.min(10, (wave - 1) * 1.4));
       this.hp = this.maxHp;
       this.score = 600;
+      this.contactDamage = 12;
+      this.boltDamage = 9;
       this.color = '#ffb838';
-      this.speed = Math.min(225, 140 + wave * 10);
+      this.speed = Math.min(210, 135 + wave * 8);
       this.orbitRadius = 215 + Math.random() * 55;
       this.orbitDir = Math.random() < 0.5 ? 1 : -1;
-      this.fireCooldown = Math.max(0.95, 2.1 - wave * 0.07);
+      this.fireCooldown = Math.max(1.2, 2.2 - wave * 0.07);
       this.fireTimer = 1.0 + Math.random() * 0.7;
-      this.boltSpeed = Math.min(390, 240 + wave * 10);
+      this.ringTimer = 3.2; // Expanding ring pattern timer
+      this.boltSpeed = Math.min(240, 180 + wave * 6); // Slow readable projectiles
     }
 
-    // Elite Modifier: Mini-Boss scale and massive durability
+    // Elite Modifier: 2.2 - 2.8x HP, +40% damage, 3x score
     this.isElite = Boolean(opts.isElite);
     if (this.isElite) {
       this.maxHp = Math.round(this.maxHp * 2.5);
       this.hp = this.maxHp;
+      this.contactDamage = Math.round((this.contactDamage || 15) * 1.4);
+      if (this.boltDamage) this.boltDamage = Math.round(this.boltDamage * 1.4);
       this.score = Math.round(this.score * 3.0);
       this.radius = Math.round(this.radius * 1.35);
       this.speed = Math.round(this.speed * 1.15);
@@ -266,6 +289,23 @@ export class Enemy {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(this.vy, this.vx);
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = 1.5 + Math.random() * 0.6;
+        onFire({
+          x: this.x + dirX * (this.radius + 4),
+          y: this.y + dirY * (this.radius + 4),
+          vx: dirX * 175,
+          vy: dirY * 175,
+          isPlayer: false,
+          damage: this.boltDamage || 10,
+          color: '#a855f7',
+          kind: 'plasma',
+          radius: 5.0,
+          maxLife: 3.4,
+        });
+      }
       return;
     }
 
@@ -341,6 +381,26 @@ export class Enemy {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(this.vy, this.vx);
+
+      // Light forward stream on wave >= 3
+      if (this.opts.wave >= 3 || this.isElite) {
+        this.fireTimer -= dt;
+        if (this.fireTimer <= 0) {
+          this.fireTimer = 1.6 + Math.random() * 0.8;
+          onFire({
+            x: this.x + Math.cos(this.angle) * (this.radius + 4),
+            y: this.y + Math.sin(this.angle) * (this.radius + 4),
+            vx: Math.cos(this.angle) * 190,
+            vy: Math.sin(this.angle) * 190,
+            isPlayer: false,
+            damage: 8,
+            color: this.color,
+            kind: 'plasma',
+            radius: 4.5,
+            maxLife: 3.0,
+          });
+        }
+      }
       return;
     }
 
@@ -441,10 +501,32 @@ export class Enemy {
             vx: dirX * this.boltSpeed,
             vy: dirY * this.boltSpeed,
             isPlayer: false,
-            damage: 22,
+            damage: this.boltDamage || 20,
             color: '#c084fc',
             kind: 'plasma',
             radius: 6.0,
+            maxLife: 3.2,
+          });
+        }
+      }
+
+      // Heavy Cruiser Support Ring pattern
+      this.ringTimer -= dt;
+      if (this.ringTimer <= 0) {
+        this.ringTimer = 3.6;
+        const count = 10;
+        for (let i = 0; i < count; i++) {
+          const a = (i * Math.PI * 2) / count;
+          onFire({
+            x: this.x + Math.cos(a) * (this.radius + 6),
+            y: this.y + Math.sin(a) * (this.radius + 6),
+            vx: Math.cos(a) * 175,
+            vy: Math.sin(a) * 175,
+            isPlayer: false,
+            damage: 15,
+            color: '#c084fc',
+            kind: 'plasma',
+            radius: 5.5,
             maxLife: 3.2,
           });
         }
@@ -512,12 +594,34 @@ export class Enemy {
         vx: dirX * this.boltSpeed,
         vy: dirY * this.boltSpeed,
         isPlayer: false,
-        damage: 18,
+        damage: this.boltDamage || 9,
         color: '#ffb838',
         kind: 'plasma',
         radius: 5.5,
         maxLife: 3.0,
       });
+    }
+
+    // Orbiter Expanding Ring pattern (8 slow bullets expanding outward)
+    this.ringTimer -= dt;
+    if (this.ringTimer <= 0) {
+      this.ringTimer = 3.2 + Math.random() * 0.6;
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        const a = (i * Math.PI * 2) / count + this.age;
+        onFire({
+          x: this.x + Math.cos(a) * (this.radius + 4),
+          y: this.y + Math.sin(a) * (this.radius + 4),
+          vx: Math.cos(a) * (this.boltSpeed * 0.85),
+          vy: Math.sin(a) * (this.boltSpeed * 0.85),
+          isPlayer: false,
+          damage: this.boltDamage || 9,
+          color: '#ffb838',
+          kind: 'plasma',
+          radius: 5.0,
+          maxLife: 3.5,
+        });
+      }
     }
   }
 }

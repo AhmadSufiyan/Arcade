@@ -119,6 +119,7 @@ export class Renderer {
     if (game.mushroomBlast) {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
+    this._renderSpawnPortals(ctx, game.spawnPortals);
     this._renderPowerUps(ctx, game.powerUps);
     if (game.state === 'PLAYING' && game.player.laserActive) {
       this._renderMegaLaser(ctx, game.player);
@@ -610,6 +611,62 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
+    // 0. Boss Rotating Energy Beams (Clock-hand sweeps in Phase 1, Cross lasers in Phase 2)
+    if (boss.activeBeams && boss.activeBeams.length > 0) {
+      for (const beam of boss.activeBeams) {
+        ctx.save();
+        ctx.strokeStyle = beam.color;
+        ctx.lineWidth = beam.width;
+        ctx.beginPath();
+        ctx.moveTo(beam.startX, beam.startY);
+        ctx.lineTo(beam.endX, beam.endY);
+        ctx.stroke();
+
+        // High-energy white laser core
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = beam.width * 0.38;
+        ctx.beginPath();
+        ctx.moveTo(beam.startX, beam.startY);
+        ctx.lineTo(beam.endX, beam.endY);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 0b. Boss Charge Rush Telegraph line
+    if (boss.chargeState === 'telegraph') {
+      ctx.save();
+      ctx.strokeStyle = '#ff385c';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.lineTo(boss.chargeTargetX, boss.chargeTargetY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target impact reticle
+      ctx.beginPath();
+      ctx.arc(boss.chargeTargetX, boss.chargeTargetY, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 0c. Phase 3 Expanding Energy Ring
+    if (boss.expandingRing && boss.expandingRing.active) {
+      ctx.save();
+      ctx.strokeStyle = '#ff0055';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(boss.expandingRing.x, boss.expandingRing.y, boss.expandingRing.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 0, 85, 0.35)';
+      ctx.lineWidth = 8.0;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 1. Shield tether ring when any shield node is alive
     if (boss.activeShieldCount > 0) {
       ctx.strokeStyle = 'rgba(56, 242, 255, 0.25)';
@@ -651,8 +708,20 @@ export class Renderer {
 
     const s = boss.radius / 48; // Proportional scale
     const isFlashing = boss.hitFlash > 0;
-    const accentColor = isFlashing ? '#ffffff' : boss.phase === 2 ? '#ff385c' : '#38f2ff';
-    const hullStroke = isFlashing ? '#ffffff' : boss.phase === 2 ? '#ff5577' : '#00e5ff';
+    const accentColor = isFlashing
+      ? '#ffffff'
+      : boss.phase === 3
+        ? '#ff0055'
+        : boss.phase === 2
+          ? '#ff385c'
+          : '#38f2ff';
+    const hullStroke = isFlashing
+      ? '#ffffff'
+      : boss.phase === 3
+        ? '#ff2277'
+        : boss.phase === 2
+          ? '#ff5577'
+          : '#00e5ff';
 
     // Subtle atmospheric hover sway
     const sway = Math.sin(boss.age * 2.2) * 1.5;
@@ -875,6 +944,23 @@ export class Renderer {
       ctx.ellipse(0, 0, 76 * s + pulse, 48 * s + pulse * 0.6, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Final Overload visual containment breach aura
+    if (boss.isOverloading) {
+      const pulse = 1 + Math.sin(boss.age * 16) * 0.15;
+      ctx.save();
+      ctx.strokeStyle = '#ff0055';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, (boss.radius + 12) * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff0055';
+      ctx.font = 'bold 9px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ CRITICAL OVERLOAD ⚠', 0, -boss.radius - 14);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -1505,6 +1591,45 @@ export class Renderer {
         ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+    ctx.restore();
+  }
+
+  _renderSpawnPortals(ctx, spawnPortals) {
+    if (!spawnPortals || spawnPortals.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of spawnPortals) {
+      const progress = Math.max(0, p.timer / p.maxTimer);
+      const currentR = p.radius * (1.1 + progress * 1.6);
+      const alpha = 0.35 + (1 - progress) * 0.65;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1.8;
+
+      // Contracting warp portal ring
+      ctx.beginPath();
+      ctx.arc(0, 0, currentR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating dashed targeting reticle
+      ctx.rotate((1 - progress) * Math.PI * 4);
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, currentR * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Center converging ember
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1, 3.5 * (1 - progress)), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     }
     ctx.restore();
   }

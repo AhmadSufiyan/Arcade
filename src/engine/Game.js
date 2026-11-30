@@ -49,6 +49,7 @@ export class Game {
     this.nuclearMissile = null;
     this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
+    this.spawnPortals = [];
 
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
@@ -123,6 +124,7 @@ export class Game {
     this.enemies.length = 0;
     this.boss = null;
     this.powerUps.length = 0;
+    this.spawnPortals.length = 0;
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -215,6 +217,7 @@ export class Game {
     this.enemies.length = 0;
     this.boss = null;
     this.powerUps.length = 0;
+    this.spawnPortals.length = 0;
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -804,7 +807,7 @@ export class Game {
     // Wave Director
     this.waveManager.update(
       worldDt,
-      this.enemies.length,
+      this.enemies.length + this.spawnPortals.length,
       Boolean(this.boss),
       (entry) => this._spawnWaveEntry(entry, w, h),
       (nextWave, healBonus = 25) => {
@@ -834,6 +837,19 @@ export class Game {
       }
     );
 
+    // Update Spawn Warning Portals (0.8 - 1.2s pre-spawn telegraph)
+    for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
+      const portal = this.spawnPortals[i];
+      portal.timer -= worldDt;
+      if (portal.timer <= 0) {
+        const d = portal.enemyData;
+        this.enemies.push(new Enemy(d.type, d.x, d.y, d.wave, d.opts));
+        this.particles.spawnShockwave(d.x, d.y, portal.color, 36, 2.2);
+        this.particles.spawnSparks(d.x, d.y, portal.color, 4, 120, 1.2);
+        this.spawnPortals.splice(i, 1);
+      }
+    }
+
     // Update Enemies (slow-motion during blast, +15% aggressive surge when combo >= 5)
     const enemyDt = this.combo >= 5 ? worldDt * 1.15 : worldDt;
     for (const e of this.enemies) {
@@ -845,10 +861,20 @@ export class Game {
 
     // Update Boss
     if (this.boss) {
-      this.boss.update(worldDt, this.player.x, this.player.y, w, h, (projOpts) => {
-        const p = this.projectiles.acquire();
-        initProjectile(p, projOpts);
-      });
+      this.boss.update(
+        worldDt,
+        this.player.x,
+        this.player.y,
+        w,
+        h,
+        (projOpts) => {
+          const p = this.projectiles.acquire();
+          initProjectile(p, projOpts);
+        },
+        (summonOpts) => {
+          this._spawnWaveEntry(summonOpts, w, h);
+        }
+      );
     }
 
     // Update Projectiles (passes targets for homing missiles)
@@ -906,6 +932,30 @@ export class Game {
     this.particles.spawnPopup(sx, sy - 16, '2X BONUS', '#ffe638', 1.0);
   }
 
+  _queueSpawnEnemy(type, x, y, opts = {}, warningDuration = 0.95) {
+    const colors = {
+      scout: '#42ff9e',
+      swarmer: '#ff4fd8',
+      charger: '#ff385c',
+      heavy: '#c084fc',
+      splitter: '#a855f7',
+      sniper: '#ef4444',
+      shielded: '#38bdf8',
+      asteroid: '#94a3b8',
+      orbiter: '#ffb838',
+    };
+    this.spawnPortals.push({
+      x,
+      y,
+      timer: warningDuration,
+      maxTimer: warningDuration,
+      type,
+      color: colors[type] || '#ff4fd8',
+      radius: 18,
+      enemyData: { type, x, y, wave: this.waveManager.wave, opts },
+    });
+  }
+
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
       this.boss = new Boss(w, this.waveManager.wave);
@@ -930,6 +980,7 @@ export class Game {
     const count = entry.count || 1;
     const isElite = Boolean(entry.isElite);
     const eliteTitle = entry.eliteTitle;
+    const warning = entry.warningDuration || (entry.formation ? 1.1 : 0.95);
 
     // Tactical formation spawns
     if (entry.formation === 'v-shape') {
@@ -947,12 +998,16 @@ export class Game {
         const sideOffset = wingDist * wingSide * 34;
         const sx = anchor.x + dirX * forwardOffset + perpX * sideOffset;
         const sy = anchor.y + dirY * forwardOffset + perpY * sideOffset;
-        this.enemies.push(
-          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+        this._queueSpawnEnemy(
+          entry.type,
+          sx,
+          sy,
+          {
             phase: i * 0.85,
             isElite: i === 0 && isElite,
             eliteTitle,
-          })
+          },
+          warning + i * 0.08
         );
       }
       return;
@@ -966,12 +1021,16 @@ export class Game {
         const offset = (i - (count - 1) / 2) * (span / Math.max(1, count - 1));
         const sx = anchor.x + offset;
         const sy = anchor.y;
-        this.enemies.push(
-          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+        this._queueSpawnEnemy(
+          entry.type,
+          sx,
+          sy,
+          {
             phase: i * 0.5,
             isElite: i === 0 && isElite,
             eliteTitle,
-          })
+          },
+          warning + i * 0.05
         );
       }
       return;
@@ -981,13 +1040,17 @@ export class Game {
       const half = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
         const isLeft = i < half;
-        const sx = isLeft ? -28 : w + 28;
-        const sy = 80 + Math.random() * (h * 0.65);
-        this.enemies.push(
-          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+        const sx = isLeft ? 35 : w - 35;
+        const sy = 90 + Math.random() * (h * 0.55);
+        this._queueSpawnEnemy(
+          entry.type,
+          sx,
+          sy,
+          {
             isElite: i === 0 && isElite,
             eliteTitle,
-          })
+          },
+          warning + i * 0.1
         );
       }
       return;
@@ -996,16 +1059,20 @@ export class Game {
     if (entry.formation === 'circle') {
       const cx = w * 0.5;
       const cy = h * 0.45;
-      const r = Math.max(w, h) * 0.55;
+      const r = Math.min(w, h) * 0.42;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const sx = cx + Math.cos(a) * r;
         const sy = cy + Math.sin(a) * r;
-        this.enemies.push(
-          new Enemy(entry.type, sx, sy, this.waveManager.wave, {
+        this._queueSpawnEnemy(
+          entry.type,
+          sx,
+          sy,
+          {
             isElite: i === 0 && isElite,
             eliteTitle,
-          })
+          },
+          warning + (i / count) * 0.2
         );
       }
       return;
@@ -1015,8 +1082,12 @@ export class Game {
       const anchor = this._randomEdgePos(w, h, entry.topOnly);
       for (let i = 0; i < count; i++) {
         const ox = (i - (count - 1) / 2) * 44;
-        this.enemies.push(
-          new Enemy('scout', anchor.x + ox, anchor.y, this.waveManager.wave, { isElite, eliteTitle })
+        this._queueSpawnEnemy(
+          'scout',
+          anchor.x + ox,
+          anchor.y,
+          { isElite, eliteTitle },
+          warning + i * 0.06
         );
       }
       return;
@@ -1027,12 +1098,16 @@ export class Game {
       for (let i = 0; i < count; i++) {
         const ox = (i - (count - 1) / 2) * 30;
         const oy = (i % 2 === 0 ? -1 : 1) * 16;
-        this.enemies.push(
-          new Enemy('swarmer', anchor.x + ox, anchor.y + oy, this.waveManager.wave, {
+        this._queueSpawnEnemy(
+          'swarmer',
+          anchor.x + ox,
+          anchor.y + oy,
+          {
             phase: i * 0.85,
             isElite: i === 0 && isElite,
             eliteTitle,
-          })
+          },
+          warning + i * 0.08
         );
       }
       return;
@@ -1040,11 +1115,15 @@ export class Game {
 
     for (let i = 0; i < count; i++) {
       const pos = this._randomEdgePos(w, h, entry.topOnly);
-      this.enemies.push(
-        new Enemy(entry.type, pos.x, pos.y, this.waveManager.wave, {
+      this._queueSpawnEnemy(
+        entry.type,
+        pos.x,
+        pos.y,
+        {
           isElite: i === 0 && isElite,
           eliteTitle,
-        })
+        },
+        warning + i * 0.08
       );
     }
   }
@@ -1176,12 +1255,23 @@ export class Game {
             break;
           }
         }
-        if (!absorbed && distSq(p.x, p.y, pl.x, pl.y) <= (p.radius + pl.radius - 2) ** 2) {
-          p.life = 0;
-          const src =
-            p.sourceName ||
-            (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
-          this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src);
+        if (!absorbed) {
+          const dSq = distSq(p.x, p.y, pl.x, pl.y);
+          const hitR = p.radius + (pl.hitboxRadius || 5.5);
+          if (dSq <= hitR * hitR) {
+            p.life = 0;
+            const src =
+              p.sourceName ||
+              (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
+            this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src);
+          } else if (!p.grazed && dSq <= (p.radius + (pl.grazeRadius || 22)) ** 2) {
+            // Bullet hell graze system: near-miss grazes award points and boost combo!
+            p.grazed = true;
+            this.score += 50 * this.combo;
+            this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 2, 70, 1.2);
+            this.sound.playGraze?.();
+          }
         }
       }
     }
@@ -1192,20 +1282,46 @@ export class Game {
       if (distSq(e.x, e.y, pl.x, pl.y) <= (e.radius + pl.radius - 2) ** 2) {
         const src =
           e.type === 'charger' ? 'CHARGER DOCKING RAM' : `${e.type.toUpperCase()} HULL IMPACT`;
-        if (this._damagePlayer(24, e.x - pl.x, e.y - pl.y, src)) {
+        const contactDmg = e.contactDamage || 16;
+        if (this._damagePlayer(contactDmg, e.x - pl.x, e.y - pl.y, src)) {
           this.particles.spawnExplosion(e.x, e.y, e.color, 0.9);
           this.enemies.splice(i, 1);
         }
       }
     }
 
-    // 3. Boss Body Collision vs Player
+    // 3. Boss Body, Beams & Ring Collisions vs Player
     if (this.boss) {
-      if (
-        distSq(this.boss.x, this.boss.y, pl.x, pl.y) <=
-        (this.boss.radius + pl.radius) ** 2
-      ) {
-        this._damagePlayer(30, this.boss.x - pl.x, this.boss.y - pl.y, 'DREADNOUGHT HULL RAM');
+      const b = this.boss;
+      // Boss Body ram
+      if (distSq(b.x, b.y, pl.x, pl.y) <= (b.radius + pl.radius) ** 2) {
+        const ramDmg = b.chargeState === 'dash' ? 38 : 28;
+        this._damagePlayer(
+          ramDmg,
+          b.x - pl.x,
+          b.y - pl.y,
+          b.chargeState === 'dash' ? 'TITAN CHARGE RUSH' : 'DREADNOUGHT HULL RAM'
+        );
+      }
+
+      // Boss Rotating Energy Beams vs Player
+      if (b.activeBeams && b.activeBeams.length > 0 && !pl.isInvulnerable) {
+        for (const beam of b.activeBeams) {
+          const dSq = pointToSegDistSq(pl.x, pl.y, beam.startX, beam.startY, beam.endX, beam.endY);
+          const hitR = beam.width / 2 + (pl.hitboxRadius || 5.5);
+          if (dSq <= hitR * hitR) {
+            this._damagePlayer(18, pl.x - b.x, pl.y - b.y, 'TITAN ENERGY SWEEP');
+            break;
+          }
+        }
+      }
+
+      // Boss Expanding Energy Ring vs Player (must Phase Dash through!)
+      if (b.expandingRing && b.expandingRing.active && !pl.isInvulnerable) {
+        const ringDist = Math.hypot(pl.x - b.x, pl.y - b.y);
+        if (Math.abs(ringDist - b.expandingRing.radius) <= 14) {
+          this._damagePlayer(22, pl.x - b.x, pl.y - b.y, 'OVERLORD EXPANDING RING');
+        }
       }
     }
 
@@ -1240,6 +1356,14 @@ export class Game {
       this.loop.triggerHitStop(2);
       this.sound.playExplosion(1.3);
       this._awardPoints(350, node.x, node.y);
+
+      // Bullet cancel shockwave around shattered node
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, node.x, node.y) <= 140 * 140) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, '#38f2ff', 3, 90, 1.5);
+        }
+      }
     }
   }
 
@@ -1247,9 +1371,14 @@ export class Game {
     if (!this.boss) return;
     const res = this.boss.damageCore(amount);
     if (res.phaseChanged) {
+      const phaseTitles = {
+        2: '⚠ PHASE 2: AGGRESSION // CROSS LASERS ⚠',
+        3: '⚠ PHASE 3: DESPERATION // SPIRAL STORM ⚠',
+      };
+      const title = phaseTitles[res.newPhase] || `PHASE ${res.newPhase}`;
       this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ff385c', 160, 4);
-      this.particles.spawnPopup(this.boss.x, this.boss.y - 54, 'PHASE 2!', '#ff385c', 1.35);
-      this.renderer.addShake(0, 1, 13);
+      this.particles.spawnPopup(this.boss.x, this.boss.y - 54, title, '#ff385c', 1.5);
+      this.renderer.addShake(0, 1, 14);
       this.loop.triggerHitStop(3);
       this.sound.playExplosion(1.6);
     }
@@ -1460,6 +1589,26 @@ export class Game {
       }
     }
 
+    // Swarmer death burst on wave 5+ (3 micro bullets in a small arc)
+    if (e.type === 'swarmer' && this.waveManager.wave >= 5 && !e.opts.isChild && allowDrop) {
+      for (let k = -1; k <= 1; k++) {
+        const a = e.angle + k * 0.45;
+        const p = this.projectiles.acquire();
+        initProjectile(p, {
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(a) * 170,
+          vy: Math.sin(a) * 170,
+          isPlayer: false,
+          damage: 8,
+          color: '#ff4fd8',
+          kind: 'plasma',
+          radius: 4.0,
+          maxLife: 2.0,
+        });
+      }
+    }
+
     const scale = e.isElite
       ? 1.85
       : e.type === 'swarmer'
@@ -1478,6 +1627,17 @@ export class Game {
 
     if (e.isElite) {
       this.particles.spawnPopup(e.x, e.y - 30, `⚠ ${e.eliteTitle} CRUSHED ⚠`, '#facc15', 1.4);
+    }
+
+    // Bullet cancel shockwave around defeated elite or heavy threat
+    const cancelRadius = e.isElite ? 220 : e.type === 'heavy' ? 140 : 0;
+    if (cancelRadius > 0) {
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, e.x, e.y) <= cancelRadius * cancelRadius) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, '#38f2ff', 3, 90, 1.5);
+        }
+      }
     }
 
     this._awardPoints(e.score, e.x, e.y);
