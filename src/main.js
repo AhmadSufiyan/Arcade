@@ -18,6 +18,7 @@ const nukeBadge = document.getElementById('nukeBadge');
 const btnTouch = document.getElementById('btnTouch');
 const btnPause = document.getElementById('btnPause');
 const btnMute = document.getElementById('btnMute');
+const btnFullscreen = document.getElementById('btnFullscreen');
 const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
@@ -30,7 +31,18 @@ if (
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update?.().catch(() => {});
+      })
+      .catch(() => {});
+    navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+      if (hadController) {
+        window.location.reload();
+      }
+    });
   });
 }
 
@@ -48,7 +60,12 @@ if (
 }
 
 const audioPrefs = Storage.getAudioPrefs();
-const sound = new SoundEngine(audioPrefs.muted, audioPrefs.volume);
+const sound = new SoundEngine(
+  audioPrefs.muted,
+  audioPrefs.volume,
+  audioPrefs.sfxVolume,
+  audioPrefs.musicVolume
+);
 if (volumeSlider) {
   volumeSlider.value = String(audioPrefs.volume);
 }
@@ -65,6 +82,7 @@ const btnMobileDash = document.getElementById('btnMobileDash');
 const dashCooldownRing = document.getElementById('dashCooldownRing');
 const btnMobileAtom = document.getElementById('btnMobileAtom');
 const mobileAtomBadge = document.getElementById('mobileAtomBadge');
+const btnMobileFire = document.getElementById('btnMobileFire');
 const btnMobileWeapon = document.getElementById('btnMobileWeapon');
 const mobileWeaponText = document.getElementById('mobileWeaponText');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
@@ -77,14 +95,20 @@ input.setTiltSensitivity(tiltPrefs.sensitivity);
 if (tiltSensSlider) tiltSensSlider.value = String(tiltPrefs.sensitivity);
 if (tiltSensValue) tiltSensValue.textContent = `${tiltPrefs.sensitivity.toFixed(1)}x`;
 
-// Restore control handedness (normal or mirrored)
+// Restore control handedness, button scale, and reduced-motion preferences
 const handedness = Storage.getHandedness?.() || 'normal';
 if (touchOverlay) {
   touchOverlay.classList.toggle('controls-mirrored', handedness === 'mirrored');
+  const btnSize = Storage.getTouchButtonSize?.() || 'M';
+  if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
+  touchOverlay.setAttribute?.('data-btn-size', btnSize);
+}
+if (typeof document !== 'undefined' && document.body?.classList) {
+  document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
 }
 
-// Default auto-fire active for seamless mobile and desktop arcade combat
-input.autoFire = true;
+// Auto-fire uses persisted preference (defaults to true for smooth arcade flow)
+input.autoFire = Storage.getAutoFire?.() ?? true;
 
 // Bind virtual joystick & action buttons for mobile touch
 input.bindTouchControls({
@@ -94,6 +118,7 @@ input.bindTouchControls({
   joystickKnob,
   btnMobileDash,
   btnMobileAtom,
+  btnMobileFire,
   btnMobileWeapon,
   dashBtn: document.getElementById('btnTouchDash'),
 });
@@ -121,15 +146,31 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
 }
 
-// First-time touch tutorial overlay initiation
-if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
+// First-time touch tutorial / universal How-To-Play initiation
+function openHowToPlay() {
+  if (!touchTutorialModal) return;
   touchTutorialModal.classList.remove('hidden');
+  if (btnDismissTouchTutorial) {
+    btnDismissTouchTutorial.textContent =
+      game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'CLOSE BRIEFING' : 'LAUNCH INTERCEPTOR';
+    btnDismissTouchTutorial.focus?.();
+  }
+}
+
+if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
+  openHowToPlay();
 }
 if (btnDismissTouchTutorial && touchTutorialModal) {
-  btnDismissTouchTutorial.addEventListener('click', () => {
+  const dismissTutorial = () => {
     touchTutorialModal.classList.add('hidden');
     Storage.setSeenTouchOverlay?.(true);
     sound.unlock();
+  };
+  btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
+  window.addEventListener('keydown', (e) => {
+    if (!touchTutorialModal.classList.contains('hidden') && (e.code === 'Escape' || e.code === 'Enter')) {
+      dismissTutorial();
+    }
   });
 }
 
@@ -206,6 +247,22 @@ function syncHudUI() {
     mobileWeaponText.textContent = isLaser ? 'LASER' : 'BULLET';
   }
 
+  if (btnMobileFire) {
+    btnMobileFire.classList.toggle('hidden', Boolean(input.autoFire));
+  }
+
+  if (touchOverlay) {
+    const btnSize = Storage.getTouchButtonSize?.() || 'M';
+    if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
+    touchOverlay.setAttribute?.('data-btn-size', btnSize);
+    const curHand = Storage.getHandedness?.() || 'normal';
+    touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
+  }
+
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
+  }
+
   if (btnPause) {
     if (game.state === 'PAUSED') {
       btnPause.textContent = '▶';
@@ -234,6 +291,7 @@ game = new Game({
   input,
   sound,
   onHudSync: syncHudUI,
+  onOpenHowToPlay: openHowToPlay,
 });
 
 // Restore performance mode setting
@@ -332,6 +390,36 @@ if (btnMute) {
     game.toggleMute();
     btnMute.blur();
   });
+}
+
+if (btnFullscreen) {
+  const canFullscreen = Boolean(
+    typeof document !== 'undefined' &&
+      (document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen)
+  );
+  if (!canFullscreen) {
+    btnFullscreen.classList.add('hidden');
+  } else {
+    const syncFsIcon = () => {
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      btnFullscreen.classList.toggle('active', isFs);
+      btnFullscreen.title = isFs ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+      btnFullscreen.setAttribute('aria-label', btnFullscreen.title);
+    };
+    btnFullscreen.addEventListener('click', () => {
+      sound.unlock();
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+      } else {
+        (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
+          ?.call(document.documentElement)
+          ?.catch?.(() => {});
+      }
+      btnFullscreen.blur();
+    });
+    document.addEventListener('fullscreenchange', syncFsIcon);
+    document.addEventListener('webkitfullscreenchange', syncFsIcon);
+  }
 }
 
 if (volumeSlider) {

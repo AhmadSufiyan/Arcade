@@ -24,61 +24,78 @@ export class Game {
     {
       id: 'split_shot',
       title: 'SPLIT SHOT',
+      keyword: '+2 Branching Pellets',
+      category: 'KINETIC',
       icon: '⑂',
-      desc: 'Kinetic cannon fires 2 outward branching sub-pellets for swarm control.',
+      desc: '+2 Branching sub-pellets for swarm control',
       color: '#38f2ff',
     },
     {
       id: 'dash_emp',
       title: 'DASH EMP',
+      keyword: 'EMP Shockwave on Dash',
+      category: 'DASH',
       icon: '⚡',
-      desc: 'Phase Dash discharges an electric shockwave that damages minor hostiles.',
+      desc: 'Discharges 100 EMP shockwave damage on dash',
       color: '#ff3df2',
     },
     {
       id: 'shield_leech',
       title: 'SHIELD LEECH',
+      keyword: '+15 Shield on Elite/Boss Kill',
+      category: 'DEFENSE',
       icon: '🛡',
-      desc: 'Defeating elites or bosses siphons +15 Shield repair.',
+      desc: '+15 Shield on elite or boss kill',
       color: '#42ff9e',
     },
     {
       id: 'nano_repair',
       title: 'NANO-REPAIR',
+      keyword: '+1 Shield / 4s',
+      category: 'DEFENSE',
       icon: '✚',
-      desc: 'Onboard nanites passively regenerate +1 Shield HP every 4 seconds.',
+      desc: 'Passively regenerates +1 Shield / 4s',
       color: '#ffe638',
     },
     {
       id: 'overcharge',
       title: 'OVERCHARGE',
+      keyword: '+25% Overdrive for 4s on Dash',
+      category: 'DASH',
       icon: '🔥',
-      desc: 'Phase Dashing grants +25% rapid-fire overdrive for 4 seconds.',
+      desc: '+25% Rapid-fire overdrive for 4s on dash',
       color: '#ff9f1c',
     },
     {
       id: 'piercing_core',
       title: 'PIERCE CORE',
+      keyword: '+1 Bullet Penetration',
+      category: 'KINETIC',
       icon: '➔',
-      desc: 'Kinetic bullets punch straight through an additional hostile.',
+      desc: '+1 Bullet penetration through hostiles',
       color: '#f43f5e',
     },
     {
       id: 'crit_matrix',
       title: 'CRIT MATRIX',
+      keyword: '+18% Crit Chance (2.5x)',
+      category: 'KINETIC',
       icon: '✦',
-      desc: '18% chance for kinetic rounds to score a 2.5x critical strike.',
+      desc: '18% Chance for 2.5x critical strike',
       color: '#ffd700',
     },
   ];
 
-  constructor({ renderer, input, sound, onHudSync }) {
+  constructor({ renderer, input, sound, onHudSync, onOpenHowToPlay }) {
     this.renderer = renderer;
     this.input = input;
     this.sound = sound;
     this.onHudSync = onHudSync;
+    this.onOpenHowToPlay = onOpenHowToPlay;
 
     this.state = 'TITLE';
+    this.titleSubscreen = null;
+    this.menuSelectedIndex = 0;
     this.background = new Background(renderer.width, renderer.height);
     this.particles = new ParticleSystem();
     this.waveManager = new WaveManager();
@@ -93,6 +110,11 @@ export class Game {
     this.activeToast = null;
     this.activePerkChoices = null;
     this.pendingNextWave = null;
+    this.perksReady = 0;
+    this.perkDraftInputTimer = 0;
+    this.perkResumeRampTimer = 0;
+    this.perkResumeRampDuration = 0.5;
+    this.perkRerollsLeft = 2;
 
     this.enemies = [];
     this.boss = null;
@@ -150,6 +172,11 @@ export class Game {
           this.togglePause();
         }
       });
+      window.addEventListener('blur', () => {
+        if (this.state === 'PLAYING') {
+          this.togglePause();
+        }
+      });
       window.addEventListener('beforeunload', () => {
         this._saveSession();
       });
@@ -173,6 +200,7 @@ export class Game {
     );
 
     this.state = 'PLAYING';
+    this.titleSubscreen = null;
     this.score = isValid ? saved.score : 0;
     this.combo = 1;
     this.maxCombo = isValid ? (saved.maxCombo || 1) : 1;
@@ -232,6 +260,10 @@ export class Game {
       this.player.perks = Storage.getActivePerks?.() || [];
     } else {
       this.player.perks = [];
+      this.perksReady = 0;
+      this.perkDraftInputTimer = 0;
+      this.perkResumeRampTimer = 0;
+      this.perkRerollsLeft = 2;
       Storage.clearActivePerks?.();
     }
 
@@ -250,14 +282,39 @@ export class Game {
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
   }
 
-  openPerkDraft(nextWave) {
-    this.pendingNextWave = nextWave;
+  queuePerkDraft() {
+    this.perksReady = (this.perksReady || 0) + 1;
+    this.showToast('PERK READY // PRESS [TAB] TO EQUIP', '#38f2ff', 2.2);
+    this.sound.playComboChime?.(4);
+    this.onHudSync?.();
+  }
+
+  openPerkDraft(nextWave = null) {
+    if (nextWave) {
+      this.pendingNextWave = nextWave;
+    }
     this.state = 'PERK_DRAFT';
+    this.perkDraftInputTimer = 0.4; // 0.4s input lockout buffer
 
     const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
     const pool = available.length >= 3 ? available : Game.PERK_CATALOG;
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     this.activePerkChoices = shuffled.slice(0, 3);
+    this._syncAudioState();
+  }
+
+  rerollPerkDraft() {
+    if (this.perkRerollsLeft <= 0) return;
+    this.perkRerollsLeft--;
+    this.perkDraftInputTimer = 0.25; // Brief 250ms buffer to prevent double-activation
+    const currentIds = new Set((this.activePerkChoices || []).map((p) => p.id));
+    const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id) && !currentIds.has(p.id));
+    const fallback = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
+    const pool = available.length >= 3 ? available : (fallback.length >= 3 ? fallback : Game.PERK_CATALOG);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    this.activePerkChoices = shuffled.slice(0, 3);
+    this.sound.playComboChime?.(5);
+    this.showToast(`PERKS REROLLED // ${this.perkRerollsLeft} LEFT`, '#38f2ff', 1.4);
   }
 
   selectPerk(perkId) {
@@ -268,10 +325,33 @@ export class Game {
       this.showToast(`PERK EQUIPPED: ${perk.title}`, perk.color, 2.0);
       this.sound.playComboChime?.(6);
     }
+    if (this.perksReady > 0) {
+      this.perksReady--;
+    }
     this.state = 'PLAYING';
-    const nextWave = this.pendingNextWave || (this.waveManager.wave + 1);
-    this.waveManager.startWave(nextWave);
+    this.titleSubscreen = null;
+
+    // Post-Selection Grace Period: 1 second invulnerability + 0.5s ramp back to 1.0x speed
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
+    this.player.hitFlashTimer = 0.5;
+    this.perkResumeRampTimer = 0.5;
+    this.perkResumeRampDuration = 0.5;
+
+    if (this.pendingNextWave && this.perksReady === 0) {
+      const nextWave = this.pendingNextWave;
+      this.pendingNextWave = null;
+      this.waveManager.startWave(nextWave);
+    }
     this._syncAudioState();
+  }
+
+  autoPickNextPerk() {
+    const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
+    const choice = available.length > 0 ? available[0] : Game.PERK_CATALOG[0];
+    if (choice) {
+      this.selectPerk(choice.id);
+      this.showToast(`AUTO-PICKED: ${choice.title}`, choice.color, 1.8);
+    }
   }
 
   _saveSession() {
@@ -294,6 +374,7 @@ export class Game {
       this._saveSession();
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
+    this.titleSubscreen = null;
     }
     this._syncAudioState();
     this.onHudSync?.();
@@ -317,11 +398,18 @@ export class Game {
 
   toggleAutoFire() {
     this.input.autoFire = !this.input.autoFire;
+    Storage.setAutoFire?.(this.input.autoFire);
+    this.showToast(
+      `AUTO-FIRE: ${this.input.autoFire ? 'ON' : 'OFF (MANUAL)'}`,
+      this.input.autoFire ? '#42ff9e' : '#ffb838'
+    );
     this.onHudSync?.();
   }
 
   returnToTitle() {
     this.state = 'TITLE';
+    this.titleSubscreen = null;
+    this.menuSelectedIndex = 0;
     Storage.clearActiveSession();
     this._setupTitleDemo();
     this._syncAudioState();
@@ -365,8 +453,11 @@ export class Game {
     } else if (this.state === 'PLAYING') {
       this._updatePlaying(dt);
     } else if (this.state === 'PERK_DRAFT') {
-      this.background.update(dt, 0, -25);
-      this.renderer.updateShake(dt);
+      if (this.perkDraftInputTimer > 0) {
+        this.perkDraftInputTimer = Math.max(0, this.perkDraftInputTimer - dt);
+      }
+      // Time Dilation: slow game world down to 10% speed (0.1x) to preserve spatial awareness
+      this._updatePlaying(dt * 0.1);
     } else if (this.state === 'GAME_OVER') {
       this.background.update(dt, 0, -35);
       this.particles.update(dt);
@@ -380,6 +471,10 @@ export class Game {
   _handleGlobalInputs() {
     // Perk Draft modal input handling
     if (this.state === 'PERK_DRAFT') {
+      if (this.perkDraftInputTimer > 0) {
+        // Buffer active: 300-400ms input lockout prevents frantic key misclicks
+        return;
+      }
       if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) {
         if (this.activePerkChoices?.[0]) {
           this.selectPerk(this.activePerkChoices[0].id);
@@ -398,18 +493,56 @@ export class Game {
           return;
         }
       }
+      if (this.input.wasPressed('KeyR')) {
+        this.rerollPerkDraft();
+        return;
+      }
+      if (this.input.wasPressed('Tab') || this.input.wasPressed('Escape')) {
+        // Toggle/close perk draft if opened during mid-combat breather
+        if (!this.pendingNextWave) {
+          this.state = 'PLAYING';
+    this.titleSubscreen = null;
+          this.showToast('PERK DRAFT DOCKED // [TAB] TO RESUME', '#38f2ff', 1.5);
+          return;
+        }
+      }
       if (this.input.pointerJustClicked) {
         const hitId = this.renderer.hitTestButton(
           this.input.mouseX,
           this.input.mouseY
         );
-        if (hitId && hitId.startsWith('perk_')) {
-          const perkId = hitId.replace('perk_', '');
-          this.selectPerk(perkId);
-          return;
+        if (hitId) {
+          if (hitId === 'perk_reroll') {
+            this.rerollPerkDraft();
+            return;
+          }
+          if (hitId.startsWith('perk_')) {
+            const perkId = hitId.replace('perk_', '');
+            this.selectPerk(perkId);
+            return;
+          }
         }
       }
       return;
+    }
+
+    if (this.state === 'PLAYING') {
+      if (this.input.wasPressed('Tab')) {
+        if (this.perksReady > 0) {
+          this.openPerkDraft();
+          return;
+        }
+      }
+      if (this.input.pointerJustClicked) {
+        const hitId = this.renderer.hitTestButton(
+          this.input.mouseX,
+          this.input.mouseY
+        );
+        if (hitId === 'btn_open_perk_token' && this.perksReady > 0) {
+          this.openPerkDraft();
+          return;
+        }
+      }
     }
 
     const typingInitials = this.state === 'GAME_OVER' && this.enteringInitials;
@@ -429,12 +562,19 @@ export class Game {
       }
     }
 
+    // Update hover feedback for Canvas UI buttons
+    const hoverHit = this.renderer.hitTestButton(this.input.mouseX, this.input.mouseY);
+    this.renderer.hoveredButtonId = hoverHit;
+    if (this.renderer.canvas?.style) {
+      this.renderer.canvas.style.cursor =
+        (this.state !== 'PLAYING' && hoverHit) || hoverHit === 'btn_open_perk_token'
+          ? 'pointer'
+          : 'crosshair';
+    }
+
     // Handle Canvas button clicks
     if (this.input.pointerJustClicked) {
-      const hitId = this.renderer.hitTestButton(
-        this.input.mouseX,
-        this.input.mouseY
-      );
+      const hitId = hoverHit;
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
         this.startGame(false);
         return;
@@ -445,6 +585,26 @@ export class Game {
       }
       if (hitId === 'title') {
         this.returnToTitle();
+        return;
+      }
+      if (hitId === 'open_howto') {
+        this.onOpenHowToPlay?.();
+        return;
+      }
+      if (hitId === 'open_settings') {
+        this.titleSubscreen = 'settings';
+        return;
+      }
+      if (hitId === 'open_hangar') {
+        this.titleSubscreen = 'hangar';
+        return;
+      }
+      if (hitId === 'open_scores') {
+        this.titleSubscreen = 'scores';
+        return;
+      }
+      if (hitId === 'close_settings') {
+        this.titleSubscreen = null;
         return;
       }
       if (hitId === 'saveScore') {
@@ -522,8 +682,58 @@ export class Game {
         return;
       }
 
+      if (hitId === 'toggle_autopick') {
+        const next = Storage.toggleAutoPickPerks?.();
+        this.showToast(`AUTO-PICK PERKS: ${next ? 'ACTIVATED' : 'DISABLED'}`, next ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
       if (hitId === 'toggle_gun') {
         this.input.triggerWeaponSwitchAction();
+        return;
+      }
+
+      if (hitId === 'toggle_autofire') {
+        this.toggleAutoFire();
+        return;
+      }
+
+      if (hitId === 'cycle_btn_size') {
+        const nextSize = Storage.cycleTouchButtonSize?.() || 'M';
+        this.showToast(`TOUCH BUTTON SIZE: ${nextSize}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_joy_sens') {
+        const nextSens = Storage.cycleJoystickSensitivity?.() || 1.0;
+        this.input.setJoystickSensitivity?.(nextSens);
+        this.showToast(`JOYSTICK SENSITIVITY: ${nextSens.toFixed(2)}x`, '#ffe638');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_music_vol') {
+        const cur = this.sound.musicVolume ?? 1.0;
+        const next = cur >= 0.99 ? 0.65 : cur >= 0.6 ? 0.3 : cur >= 0.25 ? 0 : 1.0;
+        this.sound.setMusicVolume?.(next);
+        Storage.saveAudioPrefs(this.sound.muted, this.sound.volume, this.sound.sfxVolume, next);
+        this.showToast(`MUSIC VOLUME: ${Math.round(next * 100)}%`, next > 0 ? '#38f2ff' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_reduced_motion') {
+        const reduced = Storage.toggleReducedMotion?.() || false;
+        if (reduced && (Storage.getScreenShake?.() ?? 1.0) > 0.25) {
+          Storage.setScreenShake?.(0.25);
+        }
+        this.showToast(
+          `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
+          reduced ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
         return;
       }
 
@@ -573,11 +783,37 @@ export class Game {
     }
 
     if (this.state === 'TITLE') {
+      if (this.titleSubscreen) {
+        if (this.input.wasPressed('Escape')) {
+          this.titleSubscreen = null;
+        }
+        return;
+      }
+      const menuActions = ['start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
+      if (this.input.wasPressed('ArrowUp') || this.input.wasPressed('KeyW')) {
+        this.menuSelectedIndex = (this.menuSelectedIndex - 1 + menuActions.length) % menuActions.length;
+        return;
+      }
+      if (this.input.wasPressed('ArrowDown') || this.input.wasPressed('KeyS')) {
+        this.menuSelectedIndex = (this.menuSelectedIndex + 1) % menuActions.length;
+        return;
+      }
       if (
         this.input.wasPressed('Enter') ||
         this.input.wasPressed('Space')
       ) {
-        this.startGame(false);
+        const chosen = menuActions[this.menuSelectedIndex] || 'start';
+        if (chosen === 'start') {
+          this.startGame(false);
+        } else if (chosen === 'open_howto') {
+          this.onOpenHowToPlay?.();
+        } else if (chosen === 'open_hangar') {
+          this.titleSubscreen = 'hangar';
+        } else if (chosen === 'open_scores') {
+          this.titleSubscreen = 'scores';
+        } else if (chosen === 'open_settings') {
+          this.titleSubscreen = 'settings';
+        }
       }
       return;
     }
@@ -728,6 +964,11 @@ export class Game {
       // 5-6 seconds of slow motion when Boss arrives so the user has time to aim and shoot
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
       timeScale = 0.32;
+    } else if (this.perkResumeRampTimer > 0) {
+      // Post-Selection 0.5s ramp back to 1.0x game speed
+      this.perkResumeRampTimer = Math.max(0, this.perkResumeRampTimer - dt);
+      const rampProgress = 1 - (this.perkResumeRampTimer / this.perkResumeRampDuration);
+      timeScale = 0.1 + 0.9 * rampProgress;
     }
     const worldDt = dt * timeScale;
     const playerDt = this.bossArrivalTimer > 0 ? dt : dt * Math.max(0.5, timeScale);
@@ -749,11 +990,16 @@ export class Game {
     }
 
     // Player update
-    const move = this.input.getMoveVector();
-    const aim = this.input.getAimState(this.player.x, this.player.y);
-    const touch = this.input.getTouchTarget(this.player.x, this.player.y, w, h);
+    const isDrafting = this.state === 'PERK_DRAFT';
+    const move = isDrafting ? { moveX: 0, moveY: 0, hasMove: false } : this.input.getMoveVector();
+    const aim = isDrafting ? { aimAngle: this.player.angle, fireHeld: false, hasAim: false } : this.input.getAimState(this.player.x, this.player.y);
+    const touch = isDrafting ? { hasTouchTarget: false } : this.input.getTouchTarget(this.player.x, this.player.y, w, h);
 
-    if (this.input.wasBombPressed()) {
+    if (isDrafting) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.2);
+    }
+
+    if (!isDrafting && this.input.wasBombPressed()) {
       this.detonateAtomicBomb();
       if (this.tutorialStep === 3) {
         this.tutorialStep = 4;
@@ -761,7 +1007,7 @@ export class Game {
         this.tutorialCompleted = true;
       }
     }
-    if (this.input.wasWeaponSwitchPressed()) {
+    if (!isDrafting && this.input.wasWeaponSwitchPressed()) {
       const mode = this.player.toggleWeapon();
       const labels = {
         bullet: 'BULLET VULCAN',
@@ -1079,7 +1325,16 @@ export class Game {
         this.sound.playWaveCleared?.();
         // Roguelite Upgrade Draft occurs every 2 waves (e.g. entering Wave 3, 5, 7, 9...)
         if (nextWave > 1 && (nextWave % 2 === 1)) {
-          this.openPerkDraft(nextWave);
+          this.perksReady = (this.perksReady || 0) + 1;
+        }
+        if (this.perksReady > 0) {
+          if (Storage.getAutoPickPerks?.()) {
+            this.autoPickNextPerk();
+            this.waveManager.startWave(nextWave);
+            this._syncAudioState();
+          } else {
+            this.openPerkDraft(nextWave);
+          }
         } else {
           this.waveManager.startWave(nextWave);
           this._syncAudioState();
@@ -1153,7 +1408,8 @@ export class Game {
         },
         (summonOpts) => {
           this._spawnWaveEntry(summonOpts, w, h);
-        }
+        },
+        (evt) => this._handleBossEvent(evt)
       );
     }
 
@@ -1483,6 +1739,10 @@ export class Game {
                   this.particles.spawnExplosion(tx, ty, '#ff385c', 1.6);
                   this.particles.spawnPopup(tx, ty - 20, 'TURRET DESTROYED!', '#ff9f1c', 1.25);
                   this.sound.playExplosion(1.5);
+                  if (b.turrets.every((other) => !other.alive)) {
+                    b.staggerTimer = Math.max(b.staggerTimer || 0, 1.2);
+                    this.particles.spawnPopup(b.x, b.y - 36, '⚡ CORE STAGGERED! ⚡', '#ffd700', 1.35);
+                  }
                   this._damageBossCore(200);
                 }
                 break;
@@ -1702,13 +1962,49 @@ export class Game {
         );
       }
 
-      // Boss Rotating Energy Beams vs Player
+      // Boss Rotating / Focused Energy Beams vs Player (skip non-damaging telegraphs)
       if (b.activeBeams && b.activeBeams.length > 0 && !pl.isInvulnerable) {
         for (const beam of b.activeBeams) {
+          if (beam.isTelegraph) continue;
           const dSq = pointToSegDistSq(pl.x, pl.y, beam.startX, beam.startY, beam.endX, beam.endY);
           const hitR = beam.width / 2 + (pl.hitboxRadius || 5.5);
           if (dSq <= hitR * hitR) {
             this._damagePlayer(18, pl.x - b.x, pl.y - b.y, 'TITAN ENERGY SWEEP');
+            break;
+          }
+        }
+      }
+
+      // Boss Vesper Fading Afterimages vs Player (light damage if touched)
+      if (b.afterimages && b.afterimages.length > 0 && !pl.isInvulnerable) {
+        for (const img of b.afterimages) {
+          if (distSq(pl.x, pl.y, img.x, img.y) <= (img.radius * 0.7 + pl.radius) ** 2) {
+            this._damagePlayer(10, img.x - pl.x, img.y - pl.y, 'VESPER PHASE AFTERIMAGE');
+            break;
+          }
+        }
+      }
+
+      // Boss Helix Residual Damaging Arcs vs Player
+      if (b.lingeringArcs && b.lingeringArcs.length > 0 && !pl.isInvulnerable) {
+        for (const la of b.lingeringArcs) {
+          const d = Math.hypot(pl.x - la.x, pl.y - la.y);
+          if (Math.abs(d - la.radius) <= 12) {
+            const pAngle = Math.atan2(pl.y - la.y, pl.x - la.x);
+            const diff = Math.atan2(Math.sin(pAngle - la.angle), Math.cos(pAngle - la.angle));
+            if (Math.abs(diff) <= la.arc / 2) {
+              this._damagePlayer(14, pl.x - la.x, pl.y - la.y, 'HELIX RESIDUAL PULSE ARC');
+              break;
+            }
+          }
+        }
+      }
+
+      // Boss Oblivion Rail Lingering Plasma Pools vs Player
+      if (b.plasmaPools && b.plasmaPools.length > 0 && !pl.isInvulnerable) {
+        for (const pool of b.plasmaPools) {
+          if (distSq(pl.x, pl.y, pool.x, pool.y) <= (pool.radius + (pl.hitboxRadius || 5.5)) ** 2) {
+            this._damagePlayer(8, pl.x - pool.x, pl.y - pool.y, 'OBLIVION PLASMA POOL');
             break;
           }
         }
@@ -1792,20 +2088,42 @@ export class Game {
     }
   }
 
+  _handleBossEvent(evt) {
+    if (!evt) return;
+    if (evt.type === 'telegraph') {
+      this.sound.playTelegraphWarning?.(evt.style || 'charger');
+    } else if (evt.type === 'laser_beam') {
+      this.sound.playLaserBeam?.();
+    } else if (evt.type === 'dash') {
+      this.sound.playDash?.();
+    } else if (evt.type === 'boss_nova') {
+      this.particles.spawnShockwave(evt.x, evt.y, '#00ffe5', 220, 4.5);
+      this.renderer.addShake(0, 1, 12);
+      this.sound.playExplosion?.(1.8);
+    } else if (evt.type === 'swarm_warning') {
+      this.showToast(evt.label || '⚠ SWARM INCOMING ⚠', '#f59e0b', 2.0);
+      this.sound.playTelegraphWarning?.('sniper');
+    }
+  }
+
   _damageBossCore(amount) {
     if (!this.boss) return;
     const res = this.boss.damageCore(amount);
+    if (res.deflected) {
+      this.particles.spawnSparks(this.boss.x, this.boss.y, '#c084fc', 3, 120, 1.2);
+      return;
+    }
     if (res.phaseChanged) {
-      const phaseTitles = {
-        2: '⚠ PHASE 2: AGGRESSION // CROSS LASERS ⚠',
-        3: '⚠ PHASE 3: DESPERATION // SPIRAL STORM ⚠',
-      };
-      const title = phaseTitles[res.newPhase] || `PHASE ${res.newPhase}`;
-      this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ff385c', 160, 4);
-      this.particles.spawnPopup(this.boss.x, this.boss.y - 54, title, '#ff385c', 1.5);
+      const title = this.boss.getPhaseTitle
+        ? this.boss.getPhaseTitle(res.newPhase)
+        : `⚠ PHASE ${res.newPhase} ⚠`;
+      const color = this.boss.accentColor || '#ff385c';
+      this.particles.spawnShockwave(this.boss.x, this.boss.y, color, 180, 4.5);
+      this.particles.spawnPopup(this.boss.x, this.boss.y - 54, title, color, 1.5);
       this.renderer.addShake(0, 1, 14);
       this.loop.triggerHitStop(3);
       this.sound.playExplosion(1.6);
+      this._syncAudioState();
     }
     if (res.killed) {
       this._handleBossKilled();

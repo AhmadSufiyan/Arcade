@@ -75,7 +75,7 @@ export class Storage {
   static getAudioPrefs() {
     try {
       const raw = localStorage.getItem(AUDIO_KEY);
-      if (!raw) return { muted: false, volume: 0.65 };
+      if (!raw) return { muted: false, volume: 0.65, sfxVolume: 1.0, musicVolume: 1.0 };
       const parsed = JSON.parse(raw);
       return {
         muted: Boolean(parsed.muted),
@@ -83,17 +83,31 @@ export class Storage {
           typeof parsed.volume === 'number'
             ? Math.max(0, Math.min(1, parsed.volume))
             : 0.65,
+        sfxVolume:
+          typeof parsed.sfxVolume === 'number'
+            ? Math.max(0, Math.min(1, parsed.sfxVolume))
+            : 1.0,
+        musicVolume:
+          typeof parsed.musicVolume === 'number'
+            ? Math.max(0, Math.min(1, parsed.musicVolume))
+            : 1.0,
       };
     } catch {
-      return { muted: false, volume: 0.65 };
+      return { muted: false, volume: 0.65, sfxVolume: 1.0, musicVolume: 1.0 };
     }
   }
 
-  static saveAudioPrefs(muted, volume) {
+  static saveAudioPrefs(muted, volume, sfxVolume = null, musicVolume = null) {
     try {
+      const prev = Storage.getAudioPrefs();
       localStorage.setItem(
         AUDIO_KEY,
-        JSON.stringify({ muted: Boolean(muted), volume: Number(volume) })
+        JSON.stringify({
+          muted: Boolean(muted),
+          volume: Number(volume),
+          sfxVolume: sfxVolume !== null ? Math.max(0, Math.min(1, Number(sfxVolume))) : prev.sfxVolume,
+          musicVolume: musicVolume !== null ? Math.max(0, Math.min(1, Number(musicVolume))) : prev.musicVolume,
+        })
       );
     } catch {
       // Ignore storage errors
@@ -139,9 +153,14 @@ export class Storage {
   static PERF_KEY = 'aether_drift_perf_mode_v1';
   static VFX_TIER_KEY = 'aether_drift_vfx_tier_v1';
   static PERKS_KEY = 'aether_drift_perks_v1';
+  static AUTO_PICK_PERKS_KEY = 'aether_drift_auto_pick_perks_v1';
   static AIM_MODE_KEY = 'aether_drift_aim_mode_v1';
   static SCREEN_SHAKE_KEY = 'aether_drift_screen_shake_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
+  static AUTO_FIRE_KEY = 'aether_drift_autofire_v1';
+  static TOUCH_BTN_SIZE_KEY = 'aether_drift_btn_size_v1';
+  static JOYSTICK_SENS_KEY = 'aether_drift_joy_sens_v1';
+  static REDUCED_MOTION_KEY = 'aether_drift_reduced_motion_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -324,6 +343,27 @@ export class Storage {
     } catch (_) {}
   }
 
+  static getAutoPickPerks() {
+    try {
+      return localStorage.getItem(Storage.AUTO_PICK_PERKS_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setAutoPickPerks(val) {
+    try {
+      localStorage.setItem(Storage.AUTO_PICK_PERKS_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleAutoPickPerks() {
+    const cur = Storage.getAutoPickPerks();
+    const next = !cur;
+    Storage.setAutoPickPerks(next);
+    return next;
+  }
+
   static getAimMode() {
     try {
       return localStorage.getItem(Storage.AIM_MODE_KEY) || '360';
@@ -442,6 +482,93 @@ export class Storage {
     try {
       localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
     } catch (_) {}
+  }
+
+  static getAutoFire() {
+    try {
+      const val = localStorage.getItem(Storage.AUTO_FIRE_KEY);
+      return val === null ? true : val === 'true';
+    } catch {
+      return true;
+    }
+  }
+
+  static setAutoFire(val) {
+    try {
+      localStorage.setItem(Storage.AUTO_FIRE_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static getTouchButtonSize() {
+    try {
+      const val = localStorage.getItem(Storage.TOUCH_BTN_SIZE_KEY);
+      return val === 'S' || val === 'L' ? val : 'M';
+    } catch {
+      return 'M';
+    }
+  }
+
+  static setTouchButtonSize(size) {
+    try {
+      const normalized = size === 'S' || size === 'L' ? size : 'M';
+      localStorage.setItem(Storage.TOUCH_BTN_SIZE_KEY, normalized);
+    } catch (_) {}
+  }
+
+  static cycleTouchButtonSize() {
+    const cur = Storage.getTouchButtonSize();
+    const next = cur === 'S' ? 'M' : cur === 'M' ? 'L' : 'S';
+    Storage.setTouchButtonSize(next);
+    return next;
+  }
+
+  static getJoystickSensitivity() {
+    try {
+      const val = parseFloat(localStorage.getItem(Storage.JOYSTICK_SENS_KEY));
+      if (!Number.isNaN(val) && val >= 0.6 && val <= 1.8) return val;
+      return 1.0;
+    } catch {
+      return 1.0;
+    }
+  }
+
+  static setJoystickSensitivity(val) {
+    try {
+      const clamped = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
+      localStorage.setItem(Storage.JOYSTICK_SENS_KEY, String(clamped));
+    } catch (_) {}
+  }
+
+  static cycleJoystickSensitivity() {
+    const cur = Storage.getJoystickSensitivity();
+    const next = cur < 0.9 ? 1.0 : cur < 1.15 ? 1.25 : cur < 1.4 ? 1.5 : 0.75;
+    Storage.setJoystickSensitivity(next);
+    return next;
+  }
+
+  static getReducedMotion() {
+    try {
+      const stored = localStorage.getItem(Storage.REDUCED_MOTION_KEY);
+      if (stored !== null) return stored === 'true';
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  static setReducedMotion(val) {
+    try {
+      localStorage.setItem(Storage.REDUCED_MOTION_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleReducedMotion() {
+    const next = !Storage.getReducedMotion();
+    Storage.setReducedMotion(next);
+    return next;
   }
 
   static saveActiveSession(data) {

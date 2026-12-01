@@ -10,6 +10,7 @@ const requiredFiles = [
   'render.yaml',
   'capacitor.config.json',
   'assets/icon.svg',
+  'src/error-handler.js',
   'src/main.js',
 ];
 
@@ -682,6 +683,8 @@ game.waveManager._spawnQueue = [];
 game.waveManager.intermissionTimer = 999;
 game.enemies = [];
 game.spawnPortals = [];
+const prevAutoFire = game.input.autoFire;
+game.input.autoFire = false;
 game._spawnWaveEntry({ type: 'swarmer', count: 5, formation: 'v-shape', topOnly: true }, 1280, 720);
 if (game.spawnPortals.length !== 5) {
   throw new Error(`Expected V-shape formation to queue 5 portal warnings, got ${game.spawnPortals.length}`);
@@ -693,6 +696,7 @@ for (let i = 0; i < 120; i++) {
 if (game.enemies.length !== 5) {
   throw new Error(`Expected enemies to spawn once portals finish, got ${game.enemies.length}`);
 }
+game.input.autoFire = prevAutoFire;
 
 game.enemies = [];
 game.spawnPortals = [];
@@ -731,34 +735,88 @@ if (!testBoss.isOverloading) {
   throw new Error('Expected boss to trigger Overload when HP < 10%');
 }
 
-// Verify Fractal Warden Shard Rage & Self-Destruct
+// Verify Fractal Warden Shard Rage, Telegraph, Nova Shards & Post-Nova Stagger
 const warden = new Boss(1280, 3);
 if (warden.shieldNodes.length !== 2) throw new Error('Expected Fractal Warden to have 2 shards');
 warden.damageNode(warden.shieldNodes[0], 200);
-if (warden.rageTimer <= 0) throw new Error('Expected Fractal Warden to enter rage mode when shard destroyed');
+if (warden.rageTimer <= 0 || warden.phase !== 2) {
+  throw new Error('Expected Fractal Warden to enter rage mode and Phase 2 when first shard destroyed');
+}
 warden.damageNode(warden.shieldNodes[1], 200);
 warden.damageCore(warden.maxHp * 0.8);
-if (!warden.isSelfDestructing) throw new Error('Expected Fractal Warden to initiate self-destruct when HP < 25%');
+if (!warden.isSelfDestructing) throw new Error('Expected Fractal Warden to initiate Nova Core charge when HP < 25%');
+warden.entering = false;
+warden.age = 6.0;
+warden.selfDestructTimer = 0.05;
+const novaBullets = [];
+warden.update(0.1, 640, 600, 1280, 720, (b) => novaBullets.push(b), noop, noop);
+if (novaBullets.length < 20 || warden.residualShards.length !== 4 || warden.staggerTimer <= 0) {
+  throw new Error(`Expected Fractal Warden Nova (20+ bullets, 4 residual shards, stagger), got bullets=${novaBullets.length}, shards=${warden.residualShards.length}, stagger=${warden.staggerTimer}`);
+}
 
-// Verify Vesper Phase Weaver invulnerability while phased
+// Verify Vesper Phase Weaver invulnerability, telegraph lines (non-damaging), afterimages & Phase 3 dash telegraph
 const vesper = new Boss(1280, 5);
 vesper.isPhased = true;
 const vesperHit = vesper.damageCore(100);
 if (!vesperHit.deflected || vesper.hp !== vesper.maxHp) {
   throw new Error('Expected Vesper to deflect damage while phase-shifted');
 }
+vesper.isPhased = false;
+vesper.entering = false;
+vesper.age = 6.0;
+vesper.teleportTimer = 0.4;
+vesper.update(0.1, 640, 600, 1280, 720, noop, noop, noop);
+if (vesper.activeBeams.length !== 3 || !vesper.activeBeams.every((b) => b.isTelegraph)) {
+  throw new Error('Expected Vesper 0.65s telegraph to push 3 non-damaging telegraph beams');
+}
+vesper.teleportTimer = 0.01;
+vesper.update(0.05, 640, 600, 1280, 720, noop, noop, noop);
+if (vesper.afterimages.length !== 1) {
+  throw new Error('Expected Vesper to leave a fading afterimage on teleport');
+}
 
-// Verify Helix Swarm Core rotating shield gaps
+// Verify Helix Swarm Core rotating shield gaps, 70% swarm burst, and Phase 3 core exposure
 const helix = new Boss(1280, 7);
 if (!helix.shieldSegments || helix.shieldSegments.length !== 3) {
   throw new Error('Expected Helix to have 3 segmented shield arcs');
 }
+helix.entering = false;
+helix.age = 6.0;
+helix.damageCore(helix.maxHp * 0.4); // enters Phase 2 (< 70%)
+let helixSummons = 0;
+helix.update(0.1, 640, 600, 1280, 720, noop, () => { helixSummons++; }, noop);
+if (helixSummons < 6) {
+  throw new Error(`Expected Helix 70% HP burst to summon 6+ swarmers, got ${helixSummons}`);
+}
 
-// Verify Oblivion Rail Destructible Side Turrets & Emergency Protocol
+// Verify Oblivion Rail Destructible Side Turrets, Plasma Pools & Emergency Protocol
 const oblivion = new Boss(1280, 10);
 if (oblivion.turrets.length !== 2) throw new Error('Expected Oblivion Rail to have 2 side turrets');
 oblivion.damageCore(oblivion.maxHp * 0.65);
 if (!oblivion.emergencyProtocol) throw new Error('Expected Oblivion Rail to activate Emergency Protocol when HP < 40%');
+oblivion.entering = false;
+oblivion.age = 6.0;
+oblivion.mortarTargets.push({ x: 640, y: 500, timer: 0.01, maxTimer: 1.6, radius: 44 });
+oblivion.update(0.05, 640, 500, 1280, 720, noop, noop, noop);
+if (oblivion.plasmaPools.length !== 1) {
+  throw new Error('Expected Phase 2+ Oblivion Rail mortar impact to leave a lingering plasma pool');
+}
+
+// Verify Aegis Dreadnought Overload completes into a stagger window
+testBoss.entering = false;
+testBoss.age = 6.0;
+testBoss.overloadTimer = 0.05;
+testBoss.update(0.1, 640, 600, 1280, 720, noop, noop, noop);
+if (testBoss.isOverloading || testBoss.staggerTimer <= 0) {
+  throw new Error('Expected Aegis Dreadnought to enter stagger window after Overload finishes');
+}
+
+// Verify Boss render with active hazards & telegraphs
+game.renderer._renderBoss(mockCtx, warden);
+game.renderer._renderBoss(mockCtx, vesper);
+game.renderer._renderBoss(mockCtx, helix);
+game.renderer._renderBoss(mockCtx, oblivion);
+game.renderer._renderBoss(mockCtx, testBoss);
 
 // Verify Graze mechanic
 pl.reset(640, 480);
@@ -887,13 +945,56 @@ if (!game.activeToast || game.activeToast.text !== 'TEST TOAST BANNER') {
 }
 game.renderer._renderToast(mockCtx, game);
 
-// Verify Roguelite In-Run Perk Draft
-game.openPerkDraft(3);
-if (game.state !== 'PERK_DRAFT') throw new Error('Expected state to be PERK_DRAFT');
-if (!Array.isArray(game.activePerkChoices) || game.activePerkChoices.length !== 3) {
-  throw new Error('Expected 3 active perk choices');
+// Verify Roguelite In-Run Perk Draft & New Requirements
+// 1. Check Glanceable Keywords in PERK_CATALOG
+const piercePerk = game.constructor.PERK_CATALOG.find((p) => p.id === 'piercing_core');
+if (!piercePerk || piercePerk.keyword !== '+1 Bullet Penetration') {
+  throw new Error(`Expected Pierce Core keyword to be "+1 Bullet Penetration", got ${piercePerk?.keyword}`);
 }
+const leechPerk = game.constructor.PERK_CATALOG.find((p) => p.id === 'shield_leech');
+if (!leechPerk || leechPerk.keyword !== '+1 Shield on Elite/Boss Kill' && leechPerk.keyword !== '+15 Shield on Elite/Boss Kill') {
+  throw new Error(`Expected Shield Leech keyword to be "+15 Shield on Elite/Boss Kill", got ${leechPerk?.keyword}`);
+}
+const nanoPerk = game.constructor.PERK_CATALOG.find((p) => p.id === 'nano_repair');
+if (!nanoPerk || nanoPerk.keyword !== '+1 Shield / 4s') {
+  throw new Error(`Expected Nano-Repair keyword to be "+1 Shield / 4s", got ${nanoPerk?.keyword}`);
+}
+
+// 2. Stored "Perk Ready" Token & Staging
+game.perksReady = 0;
+game.queuePerkDraft();
+if (game.perksReady !== 1) throw new Error('Expected perksReady to be 1 after queuePerkDraft');
+
+// Verify pressing Tab triggers openPerkDraft when perksReady > 0
+game.state = 'PLAYING';
+game.input.keysJustPressed.add('Tab');
+game._handleGlobalInputs();
+if (game.state !== 'PERK_DRAFT') throw new Error('Expected Tab key to open perk draft');
+
+// 3. 0.4s Input Lockout
+if (game.perkDraftInputTimer !== 0.4) {
+  throw new Error(`Expected 0.4s input lockout timer, got ${game.perkDraftInputTimer}`);
+}
+// Keys 1, 2, 3 must be blocked during lockout
+game.input.keysJustPressed.add('Digit1');
+game._handleGlobalInputs();
+if (game.state !== 'PERK_DRAFT') {
+  throw new Error('Expected input lockout to prevent accidental misclick while timer > 0');
+}
+
+// 4. Quick Reroll
+if (game.perkRerollsLeft !== 2) throw new Error(`Expected 2 rerolls remaining, got ${game.perkRerollsLeft}`);
+game.rerollPerkDraft();
+if (game.perkRerollsLeft !== 1) throw new Error(`Expected 1 reroll left after rerolling, got ${game.perkRerollsLeft}`);
+if (!Array.isArray(game.activePerkChoices) || game.activePerkChoices.length !== 3) {
+  throw new Error('Expected 3 active perk choices after reroll');
+}
+
+// Render slow-mo docked drawer overlay
 game.renderer._renderPerkDraftOverlay(mockCtx, game);
+
+// 5. Select perk after lockout clears
+game.perkDraftInputTimer = 0;
 const chosenPerk = game.activePerkChoices[0];
 game.selectPerk(chosenPerk.id);
 if (!game.player.hasPerk(chosenPerk.id)) {
@@ -902,6 +1003,19 @@ if (!game.player.hasPerk(chosenPerk.id)) {
 if (game.state !== 'PLAYING') {
   throw new Error('Expected state to resume PLAYING after choosing perk');
 }
+// Post-Selection Grace Period: 1s invulnerability + 0.5s ramp back to 1.0x speed
+if (game.player.invulnTimer < 1.0) {
+  throw new Error(`Expected >= 1.0s post-selection invulnerability grace period, got ${game.player.invulnTimer}`);
+}
+if (game.perkResumeRampTimer !== 0.5) {
+  throw new Error(`Expected 0.5s time dilation ramp back to 1.0x, got ${game.perkResumeRampTimer}`);
+}
+
+// 6. Verify Auto-Pick Option in Storage
+Storage.setAutoPickPerks(true);
+if (Storage.getAutoPickPerks() !== true) throw new Error('Expected auto pick perks to be enabled');
+Storage.setAutoPickPerks(false);
+if (Storage.getAutoPickPerks() !== false) throw new Error('Expected auto pick perks to be disabled');
 
 // Verify Mobile Touch vertical offset (~68px above finger)
 game.input.touchDragging = true;
@@ -978,4 +1092,195 @@ if (!game.waveManager.anomaly) {
 game.renderer._renderPausedOverlay(mockCtx, game);
 game.renderer._renderOffscreenThreats(mockCtx, game);
 
+// Verify Mobile & Desktop Top HUD Hierarchy (Shield + Score + Short Wave + Temp Cluster)
+const drawnTexts = [];
+const origFillText = mockCtx.fillText;
+mockCtx.fillText = (text) => drawnTexts.push(String(text));
+
+const origW = game.renderer.width;
+const origH = game.renderer.height;
+game.renderer.width = 390;
+game.renderer.height = 844;
+game.score = 7800;
+game.combo = 7;
+game.comboTimer = 2.5;
+game.player.hp = 24; // triggers low-shield < 30% state
+game.player.doubleFireTimer = 3.1;
+game.waveManager.startWave(3);
+game.waveManager.bannerTimer = 0; // collapse wave-start overlay to verify steady combat header
+game.renderer._renderHUD(mockCtx, game, 60);
+
+if (!drawnTexts.some((t) => t === '24%')) {
+  throw new Error(`Expected Shield % "24%" in HUD, got: ${drawnTexts.join(', ')}`);
+}
+if (!drawnTexts.some((t) => t === '7,800')) {
+  throw new Error(`Expected formatted score "7,800" in HUD, got: ${drawnTexts.join(', ')}`);
+}
+if (!drawnTexts.some((t) => t.startsWith('W3'))) {
+  throw new Error(`Expected compact wave tag "W3" in HUD, got: ${drawnTexts.join(', ')}`);
+}
+if (drawnTexts.some((t) => t.includes('PWR') || t.includes('PERKS:'))) {
+  throw new Error('Expected PWR and PERKS to be removed from steady combat HUD header');
+}
+if (!drawnTexts.some((t) => t.includes('2X 3.1s'))) {
+  throw new Error('Expected temporary "2X 3.1s" pill in HUD');
+}
+
+// Verify Wave Start Overlay displays full title & Pause menu displays PWR/PERKS
+drawnTexts.length = 0;
+game.waveManager.bannerTimer = 1.8;
+game.renderer._renderHUD(mockCtx, game, 60);
+if (!drawnTexts.some((t) => t.includes('WAVE 3') && t.includes('MINI-BOSS'))) {
+  throw new Error('Expected Wave Start Overlay to display full wave title');
+}
+
+drawnTexts.length = 0;
+game.renderer._renderPausedOverlay(mockCtx, game);
+if (!drawnTexts.some((t) => t.includes('PWR:') && t.includes('PERKS:'))) {
+  throw new Error('Expected Pause overlay to display PWR and PERKS loadout');
+}
+
+mockCtx.fillText = origFillText;
+game.renderer.width = origW;
+game.renderer.height = origH;
+
+// Verify UI/UX Audit Enhancements (Storage settings, Pause buttons, Audio channels, Input & HTML consistency)
+if (Storage.getAutoFire() !== true) throw new Error('Expected initial AutoFire to be true');
+Storage.setAutoFire(false);
+if (Storage.getAutoFire() !== false) throw new Error('Expected AutoFire to persist false');
+Storage.setAutoFire(true);
+
+if (Storage.getTouchButtonSize() !== 'M') throw new Error('Expected initial touch button size M');
+if (Storage.cycleTouchButtonSize() !== 'L') throw new Error('Expected M -> L cycle');
+if (Storage.cycleTouchButtonSize() !== 'S') throw new Error('Expected L -> S cycle');
+Storage.setTouchButtonSize('M');
+
+if (Storage.getJoystickSensitivity() !== 1.0) throw new Error('Expected initial joystick sensitivity 1.0');
+if (Storage.cycleJoystickSensitivity() !== 1.25) throw new Error('Expected 1.0 -> 1.25 cycle');
+Storage.setJoystickSensitivity(1.0);
+
+if (Storage.getReducedMotion() !== false) throw new Error('Expected initial reduced motion false');
+if (Storage.toggleReducedMotion() !== true) throw new Error('Expected reduced motion toggle true');
+Storage.setReducedMotion(false);
+
+Storage.saveAudioPrefs(false, 0.7, 0.8, 0.5);
+const audioPrefsLoaded = Storage.getAudioPrefs();
+if (audioPrefsLoaded.sfxVolume !== 0.8 || audioPrefsLoaded.musicVolume !== 0.5) {
+  throw new Error(`Expected audio prefs sfx=0.8, music=0.5, got ${JSON.stringify(audioPrefsLoaded)}`);
+}
+game.sound.setMusicVolume(0.5);
+game.sound.setSfxVolume(0.8);
+if (game.sound.musicVolume !== 0.5 || game.sound.sfxVolume !== 0.8) {
+  throw new Error('Expected SoundEngine to store separate musicVolume and sfxVolume');
+}
+
+// Verify Title Menu (Desktop Command Deck + Mobile Portrait) & Subscreen Navigation
+game.titleSubscreen = null;
+game.renderer.width = 1280;
+game.renderer.height = 720;
+game.renderer.buttons = [];
+game.renderer._renderTitleOverlay(mockCtx, game);
+const titleBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings']) {
+  if (!titleBtnIds.has(reqBtn)) {
+    throw new Error(`Expected Desktop Title overlay button "${reqBtn}" to be registered`);
+  }
+}
+
+game.renderer.width = 390;
+game.renderer.height = 844;
+game.renderer.buttons = [];
+game.renderer._renderTitleOverlay(mockCtx, game);
+const mobileTitleBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings']) {
+  if (!mobileTitleBtnIds.has(reqBtn)) {
+    throw new Error(`Expected Mobile Title overlay button "${reqBtn}" to be registered`);
+  }
+}
+game.renderer.width = origW;
+game.renderer.height = origH;
+
+game.titleSubscreen = 'hangar';
+game.renderer.buttons = [];
+game.renderer._renderTitleOverlay(mockCtx, game);
+const hangarBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'close_settings']) {
+  if (!hangarBtnIds.has(reqBtn)) {
+    throw new Error(`Expected Hangar subscreen button "${reqBtn}" to be registered`);
+  }
+}
+
+game.titleSubscreen = 'scores';
+game.renderer.buttons = [];
+game.renderer._renderTitleOverlay(mockCtx, game);
+if (!game.renderer.buttons.some((b) => b.id === 'close_settings')) {
+  throw new Error('Expected Scores subscreen to register close_settings');
+}
+
+game.titleSubscreen = 'settings';
+game.renderer.buttons = [];
+game.renderer._renderTitleOverlay(mockCtx, game);
+const titleSettingsIds = new Set(game.renderer.buttons.map((b) => b.id));
+if (!titleSettingsIds.has('close_settings') || !titleSettingsIds.has('toggle_autofire')) {
+  throw new Error('Expected Title Settings subscreen to render settings controls and close_settings');
+}
+game.titleSubscreen = null;
+
+// Verify WaveManager.getWaveProgress
+game.waveManager.startWave(2);
+const wp = game.waveManager.getWaveProgress(2, null);
+if (wp <= 0 || wp > 1) throw new Error(`Expected valid wave progress in (0, 1], got ${wp}`);
+
+// Verify Pause overlay registers new settings buttons + navigation actions
+game.renderer.buttons = [];
+game.renderer._renderPausedOverlay(mockCtx, game);
+const pauseBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['toggle_autofire', 'cycle_btn_size', 'cycle_joy_sens', 'cycle_music_vol', 'toggle_reduced_motion', 'open_howto', 'restart', 'title']) {
+  if (!pauseBtnIds.has(reqBtn)) {
+    throw new Error(`Expected Pause overlay button "${reqBtn}" to be registered`);
+  }
+}
+
+// Verify Game Over displays BEST score readout
+const gameOverTexts = [];
+const origFill2 = mockCtx.fillText;
+mockCtx.fillText = (text) => gameOverTexts.push(String(text));
+game.renderer._renderGameOverOverlay(mockCtx, game);
+mockCtx.fillText = origFill2;
+if (!gameOverTexts.some((t) => t.includes('BEST:'))) {
+  throw new Error('Expected Game Over screen to include BEST score readout');
+}
+
+// Verify manual touchFire works when autoFire is off
+game.input.autoFire = false;
+game.input.touchFire = true;
+if (!game.input.isFireHeld()) throw new Error('Expected touchFire to trigger isFireHeld()');
+game.input.touchFire = false;
+game.input.autoFire = true;
+
+// Verify index.html & style.css design tokens, accessibility, and control labels
+const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const cssSrc = fs.readFileSync(path.resolve('style.css'), 'utf8');
+if (htmlSrc.includes('user-scalable=no')) {
+  throw new Error('Expected restrictive user-scalable=no to be removed from viewport meta');
+}
+if (!htmlSrc.includes('btnMobileFire') || !htmlSrc.includes('aria-pressed="false"') || !htmlSrc.includes('btnFullscreen')) {
+  throw new Error('Expected btnMobileFire (with aria-pressed) and btnFullscreen in index.html');
+}
+if (!htmlSrc.includes('Phase Dash (Shift / Double Tap)')) {
+  throw new Error('Expected Phase Dash aria-label/title in index.html to accurately list Shift / Double Tap instead of Space');
+}
+if (!cssSrc.includes('--ad-cyan') || !cssSrc.includes('--ad-panel') || !cssSrc.includes('prefers-reduced-motion')) {
+  throw new Error('Expected --ad-* design tokens and prefers-reduced-motion in style.css');
+}
+if (!htmlSrc.includes("script-src 'self'") || htmlSrc.includes('<script>\n') || htmlSrc.includes('<script>\r\n')) {
+  throw new Error('Expected strict CSP script-src self and zero inline scripts in index.html');
+}
+const renderYamlSrc = fs.readFileSync(path.resolve('render.yaml'), 'utf8');
+if (!renderYamlSrc.includes('staticPublishPath: www') || !renderYamlSrc.includes('X-Frame-Options')) {
+  throw new Error('Expected render.yaml to publish www only and include security headers');
+}
+
+game.analytics?.dispose?.();
+game.sound?.dispose?.();
 console.log('ALL SMOKE TESTS PASSED');

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <meta name="theme-color" content="#05060f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11,26 +12,18 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="style.css" />
-  <script>
-    function showError(msg) {
-      console.error('[AETHER_DRIFT_ERROR]', msg);
-      const toast = document.getElementById('errorToast');
-      if (toast) {
-        toast.textContent = 'Error: ' + msg;
-        toast.style.display = 'block';
-      }
-    }
-    window.addEventListener('error', (e) => showError(e.error?.message || e.message || String(e)));
-    window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || String(e.reason)));
-  </script>
+  <link rel="stylesheet" href="style.css?v=20261202" />
+  <script src="src/error-handler.js?v=20261202"></script>
 </head>
 <body>
-  <div id="errorToast" style="display:none;position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:rgba(220,20,60,0.92);color:#fff;padding:8px 12px;font-size:11px;font-family:monospace;border-radius:6px;word-break:break-all;pointer-events:none;"></div>
+  <div id="errorToast" class="error-toast"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
-  <!-- Top-Right Toolbar: Compact Icon Toggle Buttons (Pause & Sound) -->
+  <!-- Top-Right Toolbar: Compact Icon Toggle Buttons (Fullscreen, Pause & Sound) -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
+    <button id="btnFullscreen" class="hud-btn top-icon-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+      ⛶
+    </button>
     <button id="btnPause" class="hud-btn top-icon-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
       ⏸
     </button>
@@ -49,12 +42,18 @@
       </div>
     </div>
 
-    <!-- Mobile Action Buttons Cluster (Dash, Atom, Weapon) -->
+    <!-- Mobile Action Buttons Cluster (Dash, Atom, Fire, Weapon) -->
     <div id="mobileActionCluster" class="mobile-action-cluster" aria-label="Mobile Action Triggers">
       <!-- Weapon Switcher -->
-      <button id="btnMobileWeapon" class="mobile-action-btn mobile-weapon-btn" type="button" aria-label="Switch Weapon (Q)" title="Switch Weapon (Q)">
+      <button id="btnMobileWeapon" class="mobile-action-btn mobile-weapon-btn" type="button" aria-label="Switch Weapon (Q / E)" title="Switch Weapon (Q / E)">
         <span class="mobile-btn-icon">⚡</span>
         <span id="mobileWeaponText" class="mobile-btn-sub">BULLET</span>
+      </button>
+
+      <!-- Manual Fire Button (visible when Auto-Fire is OFF) -->
+      <button id="btnMobileFire" class="mobile-action-btn mobile-fire-btn hidden" type="button" aria-label="Fire primary laser" aria-pressed="false" title="Hold to Fire">
+        <span class="mobile-btn-icon">✦</span>
+        <span class="mobile-btn-sub">FIRE</span>
       </button>
 
       <!-- Atom Special Detonator -->
@@ -65,7 +64,7 @@
       </button>
 
       <!-- Phase Dash with circular SVG cooldown ring -->
-      <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn" type="button" aria-label="Phase Dash (Space / Double Tap)" title="Phase Dash">
+      <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn" type="button" aria-label="Phase Dash (Shift / Double Tap)" title="Phase Dash (Shift / Double Tap)">
         <svg class="cooldown-svg" viewBox="0 0 64 64">
           <circle class="cooldown-track" cx="32" cy="32" r="28" />
           <circle id="dashCooldownRing" class="cooldown-fill" cx="32" cy="32" r="28" />
@@ -76,34 +75,44 @@
     </div>
   </div>
 
-  <!-- First-Time Touch Tutorial Overlay with Animated Hand Gestures -->
-  <div id="touchTutorialModal" class="touch-tutorial-modal hidden" aria-modal="true" role="dialog">
+  <!-- First-Time 3-Step Touch Initiation Modal -->
+  <div id="touchTutorialModal" class="touch-tutorial-modal hidden" aria-modal="true" role="dialog" aria-labelledby="touchTutorialTitle">
     <div class="touch-tutorial-card">
-      <div class="tutorial-badge">TOUCH COMBAT INITIATION</div>
-      <div class="tutorial-grid">
+      <div id="touchTutorialTitle" class="tutorial-badge">FLIGHT BRIEFING // 3 STEPS</div>
+      <div class="tutorial-grid tutorial-grid-3">
         <div class="tutorial-col">
+          <div class="tutorial-step-tag">01 / 03</div>
           <div class="tutorial-anim stick-anim">
             <div class="anim-ring"></div>
             <div class="anim-knob"></div>
           </div>
-          <div class="tutorial-title">VIRTUAL JOYSTICK</div>
-          <div class="tutorial-desc">Drag on the left side (or use tilt) to steer, strafe, and perform U-turns.</div>
+          <div class="tutorial-title">STEER &amp; FIRE</div>
+          <div class="tutorial-desc">Drag stick or use WASD/Arrows. Auto-fire active by default (toggle in Pause).</div>
         </div>
         <div class="tutorial-col">
+          <div class="tutorial-step-tag">02 / 03</div>
           <div class="tutorial-anim button-anim">
             <div class="anim-btn dash-preview">💨 DASH</div>
+          </div>
+          <div class="tutorial-title">PHASE DASH</div>
+          <div class="tutorial-desc">Tap DASH, double-tap, or press [Shift] / Right-Click to phase through fire.</div>
+        </div>
+        <div class="tutorial-col">
+          <div class="tutorial-step-tag">03 / 03</div>
+          <div class="tutorial-anim button-anim">
             <div class="anim-btn atom-preview">⚛ ATOM</div>
           </div>
-          <div class="tutorial-title">ACTION TRIGGERS</div>
-          <div class="tutorial-desc">Tap 💨 DASH for phase invulnerability; tap ⚛ ATOM when swarmed.</div>
+          <div class="tutorial-title">ATOM &amp; GUNS</div>
+          <div class="tutorial-desc">Tap ATOM or press [Space] to clear threats; tap ⚡ or [Q/E] to switch guns.</div>
         </div>
       </div>
+      <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Volume &amp; Motion anytime in Settings / Pause [⏸].</div>
       <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
         LAUNCH INTERCEPTOR
       </button>
     </div>
   </div>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=20261202"></script>
 </body>
 </html>

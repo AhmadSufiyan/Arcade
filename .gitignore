@@ -3,5 +3,8 @@ www/
 android/app/build/
 android/.gradle/
 android/local.properties
+api/data/*.sqlite
+api/data/*.sqlite-*
+api/data/*.db
 .DS_Store
 Thumbs.db

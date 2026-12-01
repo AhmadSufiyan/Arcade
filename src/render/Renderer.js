@@ -25,6 +25,7 @@ export class Renderer {
 
     // Clickable UI hitboxes in logical pixels for Canvas buttons
     this.buttons = [];
+    this.hoveredButtonId = null;
 
     // Cached gradients for zero-allocation 60-120fps rendering
     this._tracerGrad = null;
@@ -67,7 +68,10 @@ export class Renderer {
    * Trigger directional camera impulse scaled by impact magnitude.
    */
   addShake(dirX, dirY, magnitude) {
-    const shakeScale = Storage.getScreenShake?.() ?? 1.0;
+    let shakeScale = Storage.getScreenShake?.() ?? 1.0;
+    if (Storage.getReducedMotion?.()) {
+      shakeScale = Math.min(shakeScale, 0.2);
+    }
     if (shakeScale <= 0) return;
     const effMag = magnitude * shakeScale;
     const len = Math.hypot(dirX, dirY);
@@ -909,29 +913,42 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // 0. Boss Rotating Energy Beams (Clock-hand sweeps in Phase 1, Cross lasers in Phase 2)
+    // 0. Boss Rotating / Focused / Telegraph Energy Beams
     if (boss.activeBeams && boss.activeBeams.length > 0) {
+      const pulse = 0.55 + 0.45 * Math.sin(boss.age * 24);
       for (const beam of boss.activeBeams) {
         ctx.save();
-        ctx.strokeStyle = beam.color;
-        ctx.lineWidth = beam.width;
-        ctx.beginPath();
-        ctx.moveTo(beam.startX, beam.startY);
-        ctx.lineTo(beam.endX, beam.endY);
-        ctx.stroke();
+        if (beam.isTelegraph) {
+          ctx.globalAlpha = pulse;
+          ctx.strokeStyle = beam.color;
+          ctx.lineWidth = beam.width;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(beam.startX, beam.startY);
+          ctx.lineTo(beam.endX, beam.endY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = beam.color;
+          ctx.lineWidth = beam.width;
+          ctx.beginPath();
+          ctx.moveTo(beam.startX, beam.startY);
+          ctx.lineTo(beam.endX, beam.endY);
+          ctx.stroke();
 
-        // High-energy white laser core
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = beam.width * 0.38;
-        ctx.beginPath();
-        ctx.moveTo(beam.startX, beam.startY);
-        ctx.lineTo(beam.endX, beam.endY);
-        ctx.stroke();
+          // High-energy white laser core
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = beam.width * 0.38;
+          ctx.beginPath();
+          ctx.moveTo(beam.startX, beam.startY);
+          ctx.lineTo(beam.endX, beam.endY);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
 
-    // 0b. Boss Charge Rush Telegraph line
+    // 0b. Boss Charge Rush & Ring Telegraphs
     if (boss.chargeState === 'telegraph') {
       ctx.save();
       ctx.strokeStyle = '#ff385c';
@@ -948,6 +965,43 @@ export class Renderer {
       ctx.arc(boss.chargeTargetX, boss.chargeTargetY, 24, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+
+    if (boss.ringTelegraphTimer > 0) {
+      ctx.save();
+      const prog = Math.max(0, 1 - boss.ringTelegraphTimer / 0.7);
+      ctx.strokeStyle = `rgba(255, 0, 85, ${0.45 + 0.55 * prog})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 12 + prog * 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 0b2. Aegis Dreadnought Side Bullet-Wall Telegraphs
+    if (boss.wallTelegraphs && boss.wallTelegraphs.length > 0) {
+      for (const wt of boss.wallTelegraphs) {
+        ctx.save();
+        const edgeX = wt.fromLeft ? 16 : wt.width - 16;
+        const pulse = 0.5 + 0.5 * Math.sin(boss.age * 24);
+        ctx.strokeStyle = `rgba(255, 61, 242, ${0.5 + 0.5 * pulse})`;
+        ctx.fillStyle = `rgba(255, 61, 242, ${0.25 + 0.35 * pulse})`;
+        ctx.lineWidth = 2;
+        for (let row = 0; row < wt.rows; row++) {
+          if (row === wt.gapRow) continue;
+          const sy = wt.startY + row * wt.stepY;
+          ctx.beginPath();
+          ctx.arc(edgeX, sy, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(edgeX, sy);
+          ctx.lineTo(edgeX + (wt.fromLeft ? 48 : -48), sy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // 0c. Phase 3 Expanding Energy Ring
@@ -1013,42 +1067,137 @@ export class Renderer {
       this._renderBossDreadnought(ctx, boss);
     }
 
+    // 4. Phase Transition Flash Ring
+    if (boss.phaseTransitionTimer > 0) {
+      const pProg = Math.max(0, 1 - boss.phaseTransitionTimer / 0.9);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - pProg);
+      ctx.strokeStyle = boss.accentColor || '#ff385c';
+      ctx.lineWidth = 4 * (1 - pProg * 0.6);
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + pProg * 140, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Stagger Vulnerability Window Visual
+    if (boss.staggerTimer > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(boss.age * 20);
+      ctx.save();
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.55 + 0.45 * pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#ffd700';
+      ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ STAGGERED (+50% DMG) ⚡', boss.x, boss.y - boss.radius - 20);
+      ctx.restore();
+    }
+
+    // 6. Rotating Tactical Target-Lock Corner Brackets
+    {
+      const lockR = (boss.radius || 38) + 18;
+      const bracketLen = 10;
+      const lockAlpha = boss.phaseTransitionTimer > 0 ? 0.9 : 0.42;
+      const lockColor = boss.staggerTimer > 0
+        ? `rgba(250, 204, 21, ${lockAlpha})`
+        : boss.phase >= 3
+          ? `rgba(255, 61, 242, ${lockAlpha})`
+          : `rgba(67, 234, 255, ${lockAlpha})`;
+      ctx.save();
+      ctx.translate(boss.x, boss.y);
+      ctx.rotate(boss.age * 0.45);
+      ctx.strokeStyle = lockColor;
+      ctx.lineWidth = 1.6;
+      for (let q = 0; q < 4; q++) {
+        ctx.save();
+        ctx.rotate((q * Math.PI) / 2);
+        ctx.beginPath();
+        ctx.moveTo(-lockR, -lockR + bracketLen);
+        ctx.lineTo(-lockR, -lockR);
+        ctx.lineTo(-lockR + bracketLen, -lockR);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
   _renderBossFractalWarden(ctx, boss) {
     const isFlashing = boss.hitFlash > 0;
     const isRaging = boss.rageTimer > 0;
+    const isChargingShotgun = boss.shotgunChargeTimer > 0;
     const coreColor = isFlashing ? '#ffffff' : isRaging ? '#ff9f1c' : '#00ffe5';
 
-    // 1. Shard laser tether beams
+    // 1. Shard laser tether beams (glow brighter while charging Prism Shotgun)
     for (const node of boss.shieldNodes) {
       if (!node.alive) continue;
       ctx.save();
-      ctx.strokeStyle = 'rgba(0, 255, 229, 0.45)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isChargingShotgun ? 'rgba(0, 255, 229, 0.9)' : 'rgba(0, 255, 229, 0.45)';
+      ctx.lineWidth = isChargingShotgun ? 2.6 : 1.6;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(boss.x, boss.y);
       ctx.lineTo(node.x, node.y);
       ctx.stroke();
+
+      if (isChargingShotgun) {
+        ctx.fillStyle = 'rgba(0, 255, 229, 0.45)';
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius + 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
-    // 2. Self-destruct expanding warning ring
+    // 1b. Residual Crystal Shards from Phase 3 Nova
+    if (boss.residualShards && boss.residualShards.length > 0) {
+      for (const s of boss.residualShards) {
+        const pulse = 0.5 + 0.5 * Math.sin(boss.age * 24);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(boss.age * 5);
+        ctx.strokeStyle = pulse > 0.5 ? '#ff385c' : '#00ffe5';
+        ctx.fillStyle = 'rgba(255, 56, 92, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Critical Collapse Nova Core warning ring (2.2s charge)
     if (boss.isSelfDestructing) {
-      const prog = Math.max(0, 1 - boss.selfDestructTimer / 1.4);
+      const prog = Math.max(0, Math.min(1, 1 - boss.selfDestructTimer / 2.2));
       ctx.save();
       ctx.strokeStyle = `rgba(255, 56, 92, ${0.4 + 0.6 * prog})`;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.5 + prog * 1.5;
       ctx.beginPath();
       ctx.arc(boss.x, boss.y, 20 + prog * 160, 0, Math.PI * 2);
       ctx.stroke();
 
+      ctx.fillStyle = `rgba(0, 255, 229, ${0.18 + 0.35 * prog})`;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius * (0.4 + 0.7 * prog), 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = '#ff385c';
       ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('⚠ CRITICAL SELF-DESTRUCT ⚠', boss.x, boss.y - boss.radius - 16);
+      ctx.fillText('⚠ NOVA CORE CHARGING ⚠', boss.x, boss.y - boss.radius - 16);
       ctx.restore();
     }
 
@@ -1099,6 +1248,23 @@ export class Renderer {
     const isFlashing = boss.hitFlash > 0;
     const isPhased = boss.isPhased;
 
+    // 0. Damaging Fading Afterimages
+    if (boss.afterimages && boss.afterimages.length > 0) {
+      for (const img of boss.afterimages) {
+        ctx.save();
+        const alpha = Math.max(0, Math.min(1, img.life / img.maxLife));
+        ctx.translate(img.x, img.y);
+        ctx.globalAlpha = alpha * 0.42;
+        this._drawVesperHull(ctx, img.radius, false, true);
+        ctx.strokeStyle = `rgba(192, 132, 252, ${alpha * 0.7})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, img.radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // 1. Lingering Slow Trails (Violet electrical corridors)
     if (boss.slowTrails && boss.slowTrails.length > 0) {
       for (const st of boss.slowTrails) {
@@ -1118,19 +1284,29 @@ export class Renderer {
       }
     }
 
-    // 2. Phase Mines
+    // 2. Phase Mines (clear 1.5s fuse + pulsing countdown ring)
     if (boss.phaseMines && boss.phaseMines.length > 0) {
       for (const m of boss.phaseMines) {
         ctx.save();
+        const maxT = m.maxTimer || 1.5;
+        const fuseProg = Math.max(0, Math.min(1, 1 - m.timer / maxT));
+        const pulse = 0.5 + 0.5 * Math.sin(boss.age * (12 + fuseProg * 14));
         ctx.translate(m.x, m.y);
-        ctx.rotate(boss.age * 4);
-        ctx.strokeStyle = '#c084fc';
+
+        ctx.strokeStyle = `rgba(244, 63, 94, ${0.4 + 0.5 * fuseProg})`;
         ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14 + (1 - fuseProg) * 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.rotate(boss.age * 4);
+        ctx.strokeStyle = pulse > 0.5 ? '#f43f5e' : '#c084fc';
+        ctx.lineWidth = 2;
         ctx.strokeRect(-8, -8, 16, 16);
 
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1219,7 +1395,21 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 2. Homing Plasma Orb
+    // 1b. Residual Damaging Pulse Arcs (Phase 2+)
+    if (boss.lingeringArcs && boss.lingeringArcs.length > 0) {
+      for (const la of boss.lingeringArcs) {
+        const alpha = Math.max(0, Math.min(1, la.life / (la.maxLife || 1.8)));
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 61, 102, ${alpha * 0.85})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(la.x, la.y, la.radius, la.angle - la.arc / 2, la.angle + la.arc / 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Homing Plasma Orb (with shootable HP bar)
     if (boss.homingOrb) {
       const o = boss.homingOrb;
       ctx.save();
@@ -1238,12 +1428,36 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(0, 0, o.radius * 0.45, 0, Math.PI * 2);
       ctx.fill();
+
+      if (o.maxHp) {
+        const hpRatio = Math.max(0, Math.min(1, o.hp / o.maxHp));
+        ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
+        ctx.fillRect(-16, -o.radius - 10, 32, 4);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-16, -o.radius - 10, 32 * hpRatio, 4);
+      }
       ctx.restore();
     }
 
     // 3. Central Hive Biomechanical Sphere
     ctx.save();
     ctx.translate(boss.x, boss.y);
+
+    // Phase 3 Core Overcharge / Core Exposed feedback
+    if (boss.isChargingOrb) {
+      const prog = Math.max(0, Math.min(1, 1 - boss.overloadTimer / 2.6));
+      ctx.fillStyle = `rgba(245, 158, 11, ${0.22 + 0.45 * prog})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, boss.radius * (0.65 + 0.55 * prog), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (boss.coreExposedTimer > 0) {
+      ctx.strokeStyle = '#42ff9e';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, boss.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.rotate(boss.age * 0.8);
 
     ctx.fillStyle = isFlashing ? '#ffffff' : '#1a1005';
@@ -1277,15 +1491,41 @@ export class Renderer {
     const isFlashing = boss.hitFlash > 0;
     const accentColor = isFlashing ? '#ffffff' : '#ff385c';
 
-    // 1. Mortar Targets on Arena Ground
+    // 0. Lingering Mortar Plasma Pools (Phase 2+)
+    if (boss.plasmaPools && boss.plasmaPools.length > 0) {
+      for (const pool of boss.plasmaPools) {
+        const alpha = Math.max(0, Math.min(1, pool.life / (pool.maxLife || 2.8)));
+        const pulse = 0.88 + 0.12 * Math.sin(boss.age * 10 + pool.x);
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 95, 28, ${alpha * 0.28})`;
+        ctx.strokeStyle = `rgba(255, 159, 28, ${alpha * 0.72})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pool.x, pool.y, pool.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 1. Mortar Targets on Arena Ground (Outer blast boundary + shrinking lock ring)
     if (boss.mortarTargets && boss.mortarTargets.length > 0) {
       for (const mt of boss.mortarTargets) {
         ctx.save();
-        const prog = Math.max(0, mt.timer / 1.2);
-        ctx.strokeStyle = `rgba(255, 159, 28, ${0.4 + 0.6 * (1 - prog)})`;
-        ctx.lineWidth = 2;
+        const maxT = mt.maxTimer || 1.6;
+        const prog = Math.max(0, Math.min(1, mt.timer / maxT));
+        ctx.strokeStyle = `rgba(255, 159, 28, ${0.35 + 0.45 * (1 - prog)})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.arc(mt.x, mt.y, mt.radius * prog, 0, Math.PI * 2);
+        ctx.arc(mt.x, mt.y, mt.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = `rgba(255, 56, 92, ${0.45 + 0.55 * (1 - prog)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(mt.x, mt.y, Math.max(4, mt.radius * prog), 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.beginPath();
@@ -1376,6 +1616,14 @@ export class Renderer {
     // Exposed Reactor Core when Emergency Protocol is active
     if (boss.emergencyProtocol) {
       const pulse = 0.5 + 0.5 * Math.sin(boss.age * 12);
+      if (boss.reactorVentTelegraph > 0) {
+        const ventProg = Math.max(0, 1 - boss.reactorVentTelegraph / 0.6);
+        ctx.strokeStyle = `rgba(255, 184, 56, ${0.4 + 0.6 * ventProg})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26 + ventProg * 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle = isFlashing ? '#ffffff' : `rgba(255, 0, 85, ${0.4 + 0.5 * pulse})`;
       ctx.strokeStyle = '#ff0055';
       ctx.lineWidth = 2.5;
@@ -2759,9 +3007,77 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawHudPill(ctx, rightX, y, text, color, progressRatio = null, alpha = 0.86) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
+    const textW = typeof ctx.measureText === 'function' ? ctx.measureText(text).width : text.length * 6.5;
+    const hexPad = 14;
+    const pillW = Math.ceil(textW + 14 + hexPad);
+    const pillH = progressRatio !== null ? 21 : 19;
+    const pillX = rightX - pillW;
+
+    ctx.fillStyle = 'rgba(10, 17, 34, 0.82)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, pillX, y, pillW, pillH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Left hexagonal buff emblem
+    const hx = pillX + 9;
+    const hy = y + pillH / 2;
+    const hr = 4.2;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = hx + Math.cos(a) * hr;
+      const py = hy + Math.sin(a) * hr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(text, pillX + hexPad + (pillW - hexPad) / 2, y + (progressRatio !== null ? 9.5 : pillH / 2));
+
+    if (progressRatio !== null) {
+      const clamped = Math.max(0, Math.min(1, progressRatio));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(pillX + 4, y + pillH - 4, pillW - 8, 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(pillX + 4, y + pillH - 4, (pillW - 8) * clamped, 2);
+    }
+
+    ctx.restore();
+    return pillW;
+  }
+
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
     ctx.save();
+
+    // Top-Edge Wave / Boss Progress Hairline Rail
+    if (game.state === 'PLAYING' && waveManager?.getWaveProgress) {
+      const waveProg = waveManager.getWaveProgress(game.enemies?.length || 0, game.boss || null);
+      ctx.fillStyle = 'rgba(67, 234, 255, 0.12)';
+      ctx.fillRect(0, 0, this.width, 3);
+      const railGrad = ctx.createLinearGradient(0, 0, this.width * waveProg, 0);
+      if (waveManager.isBossWave) {
+        railGrad.addColorStop(0, '#f472d0');
+        railGrad.addColorStop(1, '#ff647c');
+      } else {
+        railGrad.addColorStop(0, '#43eaff');
+        railGrad.addColorStop(1, '#a78bfa');
+      }
+      ctx.fillStyle = railGrad;
+      ctx.fillRect(0, 0, Math.max(4, this.width * waveProg), 3);
+    }
 
     // Low-HP Desperation Vignette (pulsing red warning border when HP <= 30)
     if (player && player.hp <= 30 && game.state === 'PLAYING') {
@@ -2780,10 +3096,9 @@ export class Renderer {
       ctx.fillRect(0, 0, this.width, this.height);
     }
 
-    // Top-Left: Transparent Holographic Glass ScoreCard Panel
-    // Safe-area aware offset to prevent notch / Dynamic Island clipping
+    // Safe-area aware offset to prevent notch / Dynamic Island / #hudControls clipping
     let hudTop = 10;
-    let hudLeft = this.width - 95;
+    let hudLeft = this.width - 108;
     if (typeof document !== 'undefined') {
       const hudEl = document.getElementById('hudControls');
       if (hudEl) {
@@ -2792,226 +3107,339 @@ export class Renderer {
         if (rect && rect.left > 0) hudLeft = rect.left;
       }
     }
-    const isMobile = this.width < 640;
-    const cardX = isMobile ? 10 : 14;
-    const cardY = Math.max(isMobile ? 10 : 14, Math.floor(hudTop));
-    const cardW = isMobile ? Math.min(210, Math.max(140, hudLeft - cardX - 12)) : 250;
-    const cardH = isMobile ? 64 : 70;
 
-    // 1. Transparent Glass ScoreCard Base
-    ctx.fillStyle = 'rgba(8, 14, 32, 0.48)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.32)';
-    ctx.lineWidth = 1.2;
+    const isMobile = this.width < 640;
+    const padX = isMobile ? 8 : 14;
+    const barTop = Math.max(isMobile ? 8 : 12, Math.floor(hudTop));
+    const barRight = Math.max(padX + 200, hudLeft - 8);
+    const maxAvailW = Math.max(200, barRight - padX);
+    const barW = isMobile ? maxAvailW : Math.min(620, maxAvailW);
+    const barX = (!isMobile && (this.width - barW) / 2 + barW <= barRight)
+      ? Math.floor((this.width - barW) / 2)
+      : padX;
+    const barH = isMobile ? 48 : 54;
+
+    const hpRatio = Math.max(0, Math.min(1, player.hp / player.maxHp));
+    const hpPct = Math.ceil(player.hp);
+    const lowShield = hpPct < 30;
+    const nowMs = performance.now();
+    const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
+    const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
+
+    // Color shifts: Cyan -> Green -> Yellow -> Red as shield drops
+    const shieldColor = hpRatio > 0.72
+      ? '#38f2ff'
+      : hpRatio > 0.45
+        ? '#42ff9e'
+        : hpRatio >= 0.3
+          ? '#ffb838'
+          : '#ff385c';
+
+    // 1. Soft Dark Translucent Header Panel (separates critical info from starfield)
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 26, 0.72)';
+    ctx.strokeStyle = lowShield
+      ? `rgba(255, 56, 92, ${0.45 + 0.45 * lowPulse})`
+      : 'rgba(56, 242, 255, 0.28)';
+    ctx.lineWidth = lowShield ? 1.6 : 1.2;
+    ctx.shadowColor = lowShield ? 'rgba(255, 56, 92, 0.35)' : 'rgba(56, 242, 255, 0.16)';
+    ctx.shadowBlur = 12;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 8);
+    this._drawRoundedRect(ctx, barX, barTop, barW, barH, 10);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
-    // 2. Score Readout
+    // 2. ROW 1 LEFT (Priority 1 Hero): Shield Status & Thick Bar
+    const shdX = barX + 10;
+    const shdW = Math.floor(barW * (isMobile ? 0.40 : 0.36));
+
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = isMobile
-      ? '800 17px "JetBrains Mono", Consolas, monospace'
-      : '800 21px "JetBrains Mono", Consolas, monospace';
+    ctx.textBaseline = 'middle';
+    const labelY = barTop + (isMobile ? 14 : 16);
+
+    ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = lowShield ? '#ff8fa3' : 'rgba(186, 230, 253, 0.85)';
+    ctx.fillText('SHD', shdX, labelY);
+
+    const pctSize = isMobile ? (lowShield ? 17 : 15) : (lowShield ? 20 : 18);
+    ctx.font = `900 ${pctSize}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = lowShield && lowPulse > 0.5 ? '#ffffff' : shieldColor;
+    const pctText = `${hpPct}%`;
+    ctx.fillText(pctText, shdX + 24, labelY - 0.5);
+
+    if (player.storedHp > 0 && shdW >= 105) {
+      const pctW = typeof ctx.measureText === 'function' ? ctx.measureText(pctText).width : pctText.length * 10;
+      ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#42ff9e';
+      ctx.fillText(`+${Math.ceil(player.storedHp)}`, shdX + 28 + pctW, labelY);
+    }
+
+    // Segmented 10-Cell Tactical Shield Bar
+    const hpBarY = barTop + (isMobile ? 28 : 32);
+    const hpBarH = isMobile ? 10 : 12;
+    const segCount = 10;
+    const segGap = 2.5;
+    const segW = (shdW - segGap * (segCount - 1)) / segCount;
+    const filledUnits = hpRatio * segCount;
+
+    ctx.save();
+    for (let s = 0; s < segCount; s++) {
+      const sx = shdX + s * (segW + segGap);
+      ctx.fillStyle = 'rgba(15, 25, 48, 0.92)';
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, sx, hpBarY, segW, hpBarH, 2.5);
+      ctx.fill();
+
+      const segFill = Math.max(0, Math.min(1, filledUnits - s));
+      if (segFill > 0) {
+        ctx.save();
+        ctx.globalAlpha = lowShield ? 0.72 + 0.28 * lowPulse : 1;
+        ctx.fillStyle = player.storedHp > 0 && s >= segCount - 1 ? '#5ee6ae' : shieldColor;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, sx, hpBarY, Math.max(2, segW * segFill), hpBarH, 2.5);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.fillRect(sx + 1, hpBarY + 1, Math.max(0, segW * segFill - 2), 2);
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = player.storedHp > 0
+        ? 'rgba(94, 230, 174, 0.55)'
+        : lowShield
+          ? `rgba(255, 100, 124, ${0.4 + 0.45 * lowPulse})`
+          : 'rgba(67, 234, 255, 0.28)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, sx, hpBarY, segW, hpBarH, 2.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. ROW 1 CENTER (Priority 1): Large Clean Score
+    const scoreStr = game.score.toLocaleString();
+    const baseScoreSize = isMobile ? (scoreStr.length > 7 ? 15 : 18) : 22;
+    const scoreCenterX = barX + Math.floor(barW * 0.63);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${baseScoreSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(game.score.toLocaleString(), cardX + 8, cardY + (isMobile ? 6 : 7));
+    ctx.fillText(scoreStr, scoreCenterX, barTop + barH / 2 + 1);
 
-    // 3. Mini Threat / Wave Tag inside the ScoreCard
+    // 4. ROW 1 RIGHT (Priority 2 Contextual): Short Wave Indicator (W3)
+    const waveRightX = barX + barW - 10;
+    const waveText = (!isMobile && !highIntensity && barW >= 460)
+      ? `W${waveManager.wave} · ${waveManager.getWaveShortLabel()}`
+      : (waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`);
     ctx.textAlign = 'right';
-    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-    ctx.fillText(`W${waveManager.wave}`, cardX + cardW - 8, cardY + (isMobile ? 9 : 11));
+    ctx.textBaseline = 'middle';
+    ctx.font = isMobile
+      ? '800 13px "JetBrains Mono", Consolas, monospace'
+      : '800 14px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.92)' : 'rgba(56, 242, 255, 0.85)';
+    ctx.fillText(waveText, waveRightX, barTop + barH / 2 + 1);
 
-    // 4. Shield / Health Bar inside ScoreCard
-    const hpX = cardX + 8;
-    const hpY = cardY + (isMobile ? 29 : 34);
-    const hpW = cardW - 16;
-    const hpH = isMobile ? 6.5 : 7.5;
-    const hpRatio = Math.max(0, Math.min(1, player.hp / player.maxHp));
+    // 5. ROW 2 (Priority 3 Secondary / Temporary): Action Tokens (Left) & Temp Cluster (Right)
+    const row2Y = barTop + barH + 6;
+    let leftTokenX = barX;
+    let leftRowUsed = false;
 
-    ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
-    ctx.fillRect(hpX, hpY, hpW, hpH);
-    ctx.fillStyle =
-      hpRatio > 0.45 ? '#42ff9e' : hpRatio > 0.22 ? '#ffb838' : '#ff385c';
-    ctx.fillRect(hpX, hpY, hpW * hpRatio, hpH);
-    ctx.strokeStyle = (player.storedHp > 0) ? '#42ff9e' : 'rgba(56, 242, 255, 0.4)';
-    ctx.lineWidth = (player.storedHp > 0) ? 1.4 : 1;
-    ctx.strokeRect(hpX, hpY, hpW, hpH);
+    // Stored "Perk Ready" Token Indicator
+    if (game.perksReady > 0) {
+      const pulse = (Math.sin(nowMs * 0.008) + 1) * 0.5;
+      const badgeH = 22;
+      const badgeW = isMobile ? 138 : 164;
+      ctx.save();
+      ctx.fillStyle = `rgba(56, 242, 255, ${0.14 + 0.18 * pulse})`;
+      ctx.strokeStyle = pulse > 0.4 ? '#38f2ff' : '#ffd700';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, leftTokenX, row2Y, badgeW, badgeH, 5);
+      ctx.fill();
+      ctx.stroke();
 
-    // 5. Shield, Power & Upgrade Indicators in ScoreCard footer
-    ctx.textAlign = 'left';
-    ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = (player.storedHp > 0) ? '#42ff9e' : '#9bb8d8';
-    const storedTxt = (player.storedHp > 0) ? ` [+${Math.ceil(player.storedHp)} HOLD]` : '';
-    ctx.fillText(`SHD ${Math.ceil(player.hp)}%${storedTxt}`, hpX, hpY + (isMobile ? 10 : 12));
+      this._registerButton('btn_open_perk_token', leftTokenX, row2Y, badgeW, badgeH);
 
-    ctx.fillStyle = '#ffe638';
-    ctx.fillText(
-      `PWR ${Math.round(player.powerMultiplier * 100)}%`,
-      hpX + Math.floor(hpW * (player.storedHp > 0 ? 0.60 : 0.46)),
-      hpY + (isMobile ? 10 : 12)
-    );
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = pulse > 0.35 ? '#ffffff' : '#38f2ff';
+      const countSuffix = game.perksReady > 1 ? ` (${game.perksReady})` : '';
+      ctx.fillText(`⚡ [TAB] PERK READY${countSuffix}`, leftTokenX + badgeW / 2, row2Y + badgeH / 2);
+      ctx.restore();
+      leftTokenX += badgeW + 6;
+      leftRowUsed = true;
+    }
 
-    const totalUpgrades = player.spreadTier + player.overdriveTier;
-    if (totalUpgrades > 0 && !player.storedHp && cardW >= 175) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#ff3df2';
-      ctx.fillText(
-        `UPG L${totalUpgrades + 1}`,
-        hpX + hpW,
-        hpY + (isMobile ? 10 : 12)
+    // Stored Atomic Bomb Badge (Desktop only — mobile has dedicated bottom-right Atom button)
+    if (player.nukeCount > 0 && !isMobile) {
+      const nukePulse = (Math.sin(nowMs * 0.009) + 1) * 0.5;
+      const atomCol = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
+      const atomText = `⚛ x${player.nukeCount}`;
+      const atomW = this._drawHudPill(ctx, leftTokenX + 54, row2Y, atomText, atomCol, null, 0.9);
+      leftTokenX += atomW + 6;
+      leftRowUsed = true;
+    }
+
+    // Right-aligned Temporary Effects Cluster (Combo, 2X Timer, Active Buffs)
+    const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
+    const tempAlpha = highIntensity ? 0.78 : 0.86;
+    let clusterRightX = barX + barW;
+    let rightRowUsed = false;
+
+    if (game.combo > 1) {
+      const comboCol = game.combo >= 8 ? '#ff3df2' : '#ffb838';
+      const comboText = (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        comboText,
+        comboCol,
+        game.comboTimer / game.comboMaxTime,
+        tempAlpha
       );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
     }
 
-    // Active Bonus Timers (2X Bullets, Homing Missiles, Mega Laser)
-    let bonusY = cardY + cardH + 8;
-    const isWarning = Math.floor(performance.now() * 0.008) % 2 === 0;
-
-    // Stored Atomic Bomb Badge
-    if (player.nukeCount > 0) {
-      const nukePulse = (Math.sin(performance.now() * 0.009) + 1) * 0.5;
-      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
-      ctx.fillText(`⚛ ATOM x${player.nukeCount}`, hpX, bonusY);
-      bonusY += 16;
-    }
-
-    // Active Roguelite In-Run Perks Readout
-    if (player.perks && player.perks.length > 0) {
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      const perkLabels = {
-        split_shot: '⑂ SPLIT',
-        dash_emp: '⚡ EMP',
-        shield_leech: '🛡 LEECH',
-        nano_repair: '✚ REPAIR',
-        overcharge: '🔥 OVERCHARGE',
-        piercing_core: '➔ PIERCE',
-        crit_matrix: '✦ CRIT',
-      };
-      const text = player.perks.map((p) => perkLabels[p] || p.toUpperCase()).join(' • ');
-      ctx.fillText(`PERKS: ${text}`, hpX, bonusY);
-      bonusY += 15;
-    }
-
-    const miniBarW = Math.min(100, hpW);
     if (player.doubleFireTimer > 0) {
       const warn = player.doubleFireTimer < 1.5;
-      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
-      ctx.fillText(`2X BULLETS ${player.doubleFireTimer.toFixed(1)}s`, hpX, bonusY);
-      const ratio = Math.max(0, player.doubleFireTimer / 5.0);
-      ctx.fillStyle = 'rgba(255, 230, 56, 0.2)';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ffe638';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
-      bonusY += 19;
-    } else if (!player.missileTimer && !player.laserTimer) {
-      ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = 'rgba(255, 230, 56, 0.72)';
-      ctx.fillText(`2X BONUS IN ${Math.max(0, game.doubleBonusTimer).toFixed(1)}s`, hpX, bonusY);
-      bonusY += 14;
+      const col = warn && isWarning ? '#ff385c' : '#ffe638';
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        `2X ${player.doubleFireTimer.toFixed(1)}s`,
+        col,
+        player.doubleFireTimer / 5.0,
+        tempAlpha
+      );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
     }
 
-    if (player.missileTimer > 0) {
+    if (player.missileTimer > 0 && !(isMobile && highIntensity && rightRowUsed)) {
       const warn = player.missileTimer < 1.5;
-      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
-      ctx.fillText(`MISSILES ${player.missileTimer.toFixed(1)}s`, hpX, bonusY);
-      const ratio = Math.max(0, player.missileTimer / 8.0);
-      ctx.fillStyle = 'rgba(255, 123, 41, 0.2)';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#ff7b29';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
-      bonusY += 19;
+      const col = warn && isWarning ? '#ff385c' : '#ff7b29';
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        `MSL ${player.missileTimer.toFixed(1)}s`,
+        col,
+        player.missileTimer / 8.0,
+        tempAlpha
+      );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
     }
 
-    if (player.laserTimer > 0) {
+    if (player.laserTimer > 0 && !(isMobile && highIntensity && rightRowUsed)) {
       const warn = player.laserTimer < 1.5;
-      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
-      ctx.fillText(`MEGA LASER ${player.laserTimer.toFixed(1)}s`, hpX, bonusY);
-      const ratio = Math.max(0, player.laserTimer / 6.0);
-      ctx.fillStyle = 'rgba(0, 255, 229, 0.2)';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW, 3);
-      ctx.fillStyle = warn && isWarning ? '#ff385c' : '#00ffe5';
-      ctx.fillRect(hpX, bonusY + 13, miniBarW * ratio, 3);
-      bonusY += 19;
+      const col = warn && isWarning ? '#ff385c' : '#00ffe5';
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        `LSR ${player.laserTimer.toFixed(1)}s`,
+        col,
+        player.laserTimer / 6.0,
+        tempAlpha
+      );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
     }
 
-    // Combo Multiplier Meter
-    if (game.combo > 1) {
-      ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillText(`COMBO x${game.combo}`, hpX, bonusY);
-      const decayRatio = Math.max(0, game.comboTimer / game.comboMaxTime);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.fillRect(hpX, bonusY + 14, Math.min(90, hpW), 3);
-      ctx.fillStyle = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      ctx.fillRect(hpX, bonusY + 14, Math.min(90, hpW) * decayRatio, 3);
-    }
+    const row2Height = (leftRowUsed || rightRowUsed) ? 26 : 0;
 
-    // Top-Center: Wave Indicator & Dynamic Threat Readout (Safe Area aware)
-    ctx.textAlign = 'center';
-    ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
-    const bossTitle = game.boss ? game.boss.name : 'DREADNOUGHT';
-    const waveHeader = waveManager.isBossWave
-      ? `WAVE ${waveManager.wave} — ${bossTitle}`
-      : `WAVE ${waveManager.wave} [${waveManager.getWaveShortLabel()}]`;
-    ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-    ctx.fillText(waveHeader, this.width / 2, isMobile ? 36 : 18);
-
-    // Sector Anomaly Alert Subtitle
-    if (waveManager.anomaly && (waveManager.anomalyAlertTimer > 0 || waveManager.bannerTimer > 0)) {
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
-      ctx.fillText(`⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`, this.width / 2, (isMobile ? 36 : 18) + 15);
-    }
-
+    // 6. Boss Health Bar (below top HUD, only during Boss encounter)
     if (game.boss) {
-      const bw = Math.min(360, this.width * 0.45);
+      const bw = Math.min(360, this.width - 36);
       const bx = (this.width - bw) / 2;
-      const by = isMobile ? 54 : 38;
+      const by = row2Y + row2Height + 4;
       const ratio = Math.max(0, game.boss.hp / game.boss.maxHp);
-      ctx.fillStyle = 'rgba(25, 10, 24, 0.85)';
-      ctx.fillRect(bx, by, bw, 10);
-      ctx.fillStyle = game.boss.phase === 2 ? '#ff385c' : '#ff3df2';
-      ctx.fillRect(bx, by, bw * ratio, 10);
-      ctx.strokeStyle = 'rgba(255, 61, 242, 0.6)';
-      ctx.strokeRect(bx, by, bw, 10);
 
-      // Slow-motion arrival focus-fire countdown indicator
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ff385c';
+      ctx.fillText(game.boss.name || 'DREADNOUGHT', this.width / 2, by + 6);
+
+      const barBossY = by + 15;
+      ctx.fillStyle = 'rgba(25, 10, 24, 0.85)';
+      ctx.fillRect(bx, barBossY, bw, 9);
+      ctx.fillStyle = game.boss.phase === 2 ? '#ff385c' : '#ff3df2';
+      ctx.fillRect(bx, barBossY, bw * ratio, 9);
+      ctx.strokeStyle = 'rgba(255, 61, 242, 0.6)';
+      ctx.strokeRect(bx, barBossY, bw, 9);
+
       if (game.bossArrivalTimer > 0) {
         ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#ffd700';
         ctx.fillText(
           `⏱ SLOW-MO FOCUS FIRE: ${game.bossArrivalTimer.toFixed(1)}s`,
           this.width / 2,
-          by + 24
+          barBossY + 20
         );
       }
     }
 
-    // Wave Alert Banner
+    // 7. Wave Start Overlay (Full Wave Title & Anomaly shown for 1.5-2.6s, then collapses to W3)
     if (waveManager.bannerTimer > 0) {
       const alpha = Math.min(1, waveManager.bannerTimer * 1.5);
-      const bannerSize = Math.min(26, Math.max(16, Math.floor(this.width * 0.042)));
+      ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${bannerSize}px "JetBrains Mono", Consolas, monospace`;
+      const bannerW = Math.min(this.width - 28, 440);
+      const hasAnomaly = Boolean(waveManager.anomaly);
+      const bannerH = hasAnomaly ? 66 : 48;
+      const bx = (this.width - bannerW) / 2;
+      const by = Math.floor(this.height * 0.27);
+
+      ctx.fillStyle = 'rgba(6, 12, 26, 0.82)';
+      ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.65)' : 'rgba(56, 242, 255, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${isMobile ? 16 : 20}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
       ctx.fillText(
-        `WAVE ${waveManager.wave}`,
+        `WAVE ${waveManager.wave} — ${waveManager.getWaveShortLabel()}`,
         this.width / 2,
-        this.height * 0.31
+        by + 16
       );
-      ctx.font = `700 ${Math.max(11, bannerSize * 0.56)}px "JetBrains Mono", Consolas, monospace`;
+
+      ctx.font = `700 ${isMobile ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff9f1c' : '#42ff9e';
+      ctx.fillText(waveManager.getWaveSubtitle(), this.width / 2, by + 35);
+
+      if (hasAnomaly) {
+        ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
+        ctx.fillText(
+          `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
+          this.width / 2,
+          by + 53
+        );
+      }
+      ctx.restore();
+    } else if (waveManager.anomaly && waveManager.anomalyAlertTimer > 0) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
       ctx.fillText(
-        waveManager.getWaveSubtitle(),
+        `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
         this.width / 2,
-        this.height * 0.31 + 25
+        row2Y + row2Height + 10
       );
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     // Mid-Wave Sudden Pressure Spike Alert Banner
@@ -3107,7 +3535,7 @@ export class Renderer {
       ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#e2e8f0';
       ctx.fillText(
-        '[WASD / ARROWS] Move   •   [SHIFT / R-CLICK] Dash   •   [SPACE] Atom   •   [Q] Switch Gun',
+        '[WASD / ARROWS] Move   •   [SHIFT / R-CLICK] Dash   •   [SPACE] Atom   •   [Q / E] Switch Gun',
         this.width / 2,
         legY + 14
       );
@@ -3144,94 +3572,339 @@ export class Renderer {
   }
 
   _renderTitleOverlay(ctx, game) {
-    const cx = this.width / 2;
-    const cy = this.height / 2;
-    const isNarrow = this.width < 560;
+    if (game.titleSubscreen === 'settings') {
+      this._renderPausedOverlay(ctx, game, true);
+      return;
+    }
+    if (game.titleSubscreen === 'hangar') {
+      this._renderHangarSubscreen(ctx, game);
+      return;
+    }
+    if (game.titleSubscreen === 'scores') {
+      this._renderScoresSubscreen(ctx, game);
+      return;
+    }
+
+    const isDesktopDeck = this.width >= 760;
+    const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0 };
+    const bestScore = game.highScores?.[0]?.score || 0;
+    const career = Storage.getCareerStats?.() || { highestWave: 1 };
+    const menuItems = [
+      { id: 'start', label: 'LAUNCH RUN', color: '#43eaff' },
+      { id: 'open_hangar', label: 'SHIP HANGAR', color: '#ffc66d' },
+      { id: 'open_scores', label: 'HIGHSCORES', color: '#a78bfa' },
+      { id: 'open_howto', label: 'HOW TO PLAY', color: '#5ee6ae' },
+      { id: 'open_settings', label: 'SETTINGS', color: '#91a1bd' },
+    ];
+
     ctx.save();
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Dimmed backing panel
-    const panelW = Math.min(540, this.width - 24);
-    const panelH = Math.min(440, this.height - 32);
-    this._drawGlassPanel(ctx, cx - panelW / 2, cy - panelH / 2, panelW, panelH);
+    if (isDesktopDeck) {
+      // NOVA-SWARM style Left Command Deck keeping live space combat visible on the right
+      const deckW = Math.min(344, Math.floor(this.width * 0.4));
+      const deckH = Math.min(488, this.height - 40);
+      const deckX = 28;
+      const deckY = Math.floor((this.height - deckH) / 2);
 
-    // Title
-    const titleSize = Math.min(44, Math.max(26, Math.floor(panelW * 0.095)));
-    ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#38f2ff';
-    ctx.fillText('AETHER DRIFT', cx, cy - panelH / 2 + 54);
+      this._drawGlassPanel(ctx, deckX, deckY, deckW, deckH);
 
-    ctx.font = `600 ${isNarrow ? 9.5 : 12}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#9bb8d8';
-    ctx.fillText(
-      isNarrow
-        ? 'TOUCH & DRAG TO FLY  •  AUTO-FIRE BULLETS  •  SPACE / ⚛: ATOM'
-        : 'WASD / TOUCH: FLY  •  AUTO-FIRE BULLETS  •  SPACE: ATOM  •  Q: WEAPON',
-      cx,
-      cy - panelH / 2 + 92
-    );
-    ctx.fillText(
-      isNarrow
-        ? 'DOUBLE-TAP: DASH  •  Q: WEAPON  •  P: PAUSE'
-        : 'DOUBLE-TAP / SHIFT: DASH   •   P / ESC: PAUSE   •   M: MUTE',
-      cx,
-      cy - panelH / 2 + 110
-    );
+      // Subtle header metadata
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#91a1bd';
+      ctx.fillText('SECTOR COMMAND // v1.0.0', deckX + 18, deckY + 22);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#5ee6ae';
+      ctx.fillText(`${rank.badge} ${rank.name}`, deckX + deckW - 18, deckY + 22);
 
-    // Start Mission Button
-    const btnW = Math.min(220, panelW - 48);
-    const btnH = 44;
-    this._drawButton(
-      ctx,
-      'start',
-      cx - btnW / 2,
-      cy - 54,
-      btnW,
-      btnH,
-      'LAUNCH MISSION',
-      '#38f2ff'
-    );
+      // Bold glowing title & tagline
+      ctx.textAlign = 'left';
+      ctx.font = '900 32px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#43eaff';
+      ctx.shadowColor = 'rgba(67, 234, 255, 0.45)';
+      ctx.shadowBlur = 14;
+      ctx.fillText('AETHER DRIFT', deckX + 18, deckY + 60);
+      ctx.shadowBlur = 0;
 
-    ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#7e96b8';
-    ctx.fillText(
-      isNarrow ? 'TAP LAUNCH TO START' : 'OR PRESS ENTER / SPACE TO START',
-      cx,
-      cy + 4
-    );
+      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ffc66d';
+      ctx.fillText('ONE INTERCEPTOR. INFINITE HOSTILE SIGNALS.', deckX + 18, deckY + 86);
 
-    // Top-5 High Scores
-    this._renderLeaderboard(ctx, cx, cy + 34, game.highScores);
+      ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#91a1bd';
+      ctx.fillText(`BEST: ${bestScore.toLocaleString()}   •   MAX WAVE: ${career.highestWave || 1}`, deckX + 18, deckY + 104);
+
+      // Vertical Command Deck Buttons
+      const btnX = deckX + 18;
+      const btnW = deckW - 36;
+      const btnH = 40;
+      const gap = 10;
+      let curY = deckY + 132;
+      for (let i = 0; i < menuItems.length; i++) {
+        const item = menuItems[i];
+        const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
+        this._drawDeckMenuButton(ctx, item.id, btnX, curY, btnW, btnH, item.label, item.color, isSelected);
+        curY += btnH + gap;
+      }
+
+      // Bottom Keyboard Hints
+      ctx.textAlign = 'center';
+      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#91a1bd';
+      ctx.fillText('ARROWS/WASD: NAV  •  ENTER/SPACE: SELECT', deckX + deckW / 2, deckY + deckH - 34);
+      ctx.fillText('SHIFT: DASH  •  Q/E: GUN  •  P: PAUSE  •  M: MUTE', deckX + deckW / 2, deckY + deckH - 18);
+    } else {
+      // VOID-ARC style Minimal Floating Mobile Portrait Menu (open backdrop visibility)
+      const cx = this.width / 2;
+      const topY = Math.max(24, Math.floor(this.height * 0.14));
+      const colW = Math.min(320, this.width - 36);
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#5ee6ae';
+      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}`, cx, topY);
+
+      const titleSize = Math.min(38, Math.max(26, Math.floor(this.width * 0.088)));
+      ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#43eaff';
+      ctx.shadowColor = 'rgba(67, 234, 255, 0.45)';
+      ctx.shadowBlur = 16;
+      ctx.fillText('AETHER DRIFT', cx, topY + 38);
+      ctx.shadowBlur = 0;
+
+      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#91a1bd';
+      ctx.fillText('INTERCEPTOR DEFENSE PROTOCOL', cx, topY + 66);
+
+      // Primary Pill CTA
+      const ctaY = topY + 98;
+      this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, 46, 'LAUNCH RUN', '#43eaff', true);
+
+      // Clean 2x2 Secondary Buttons
+      const gap = 10;
+      const subW = Math.floor((colW - gap) / 2);
+      const row1Y = ctaY + 58;
+      const row2Y = row1Y + 46;
+      this._drawDeckMenuButton(ctx, 'open_hangar', cx - colW / 2, row1Y, subW, 38, 'SHIP HANGAR', '#ffc66d', this.hoveredButtonId === 'open_hangar');
+      this._drawDeckMenuButton(ctx, 'open_scores', cx - colW / 2 + subW + gap, row1Y, subW, 38, 'HIGHSCORES', '#a78bfa', this.hoveredButtonId === 'open_scores');
+      this._drawDeckMenuButton(ctx, 'open_howto', cx - colW / 2, row2Y, subW, 38, 'HOW TO PLAY', '#5ee6ae', this.hoveredButtonId === 'open_howto');
+      this._drawDeckMenuButton(ctx, 'open_settings', cx - colW / 2 + subW + gap, row2Y, subW, 38, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
+
+      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#91a1bd';
+      ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, row2Y + 60);
+      ctx.fillText('v1.0.0  •  AETHER DRIFT', cx, this.height - 24);
+    }
 
     ctx.restore();
   }
 
-  _renderPausedOverlay(ctx, game) {
+  _drawDeckMenuButton(ctx, id, x, y, w, h, label, color, isHighlighted = false) {
+    this.buttons.push({ id, x, y, w, h });
+    ctx.save();
+    ctx.fillStyle = isHighlighted ? 'rgba(20, 38, 72, 0.94)' : 'rgba(10, 17, 34, 0.84)';
+    ctx.strokeStyle = isHighlighted ? color : 'rgba(125, 178, 220, 0.34)';
+    ctx.lineWidth = isHighlighted ? 2.0 : 1.25;
+    if (isHighlighted) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+    }
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner accent hairline + left indicator bar when active
+    if (isHighlighted) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 4, y + 7, 3, h - 14);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontSize = w < 170 ? 11 : 13;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = isHighlighted ? '#ffffff' : color;
+    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    ctx.restore();
+  }
+
+  _renderHangarSubscreen(ctx, game) {
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const isShort = this.height < 560;
+    const panelW = Math.min(540, this.width - 20);
+    const panelH = Math.min(this.height - 20, isShort ? 420 : 480);
+    const topY = cy - panelH / 2;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 7, 17, 0.78)';
+    ctx.fillRect(0, 0, this.width, this.height);
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 22px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ffc66d';
+    ctx.fillText('SHIP HANGAR', cx, topY + 26);
+
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#91a1bd';
+    ctx.fillText('SELECT INTERCEPTOR CHASSIS & PASSIVE CORE', cx, topY + 48);
+
+    const skins = [
+      { id: 'skin_cyan', key: 'cyan', name: 'INTERCEPTOR CYAN', color: '#43eaff', passive: 'BALANCED AGILITY // STANDARD CORE' },
+      { id: 'skin_gold', key: 'gold', name: 'SOLARIS GOLD', color: '#ffd700', passive: '+15% SCORE & MAGNET REACH' },
+      { id: 'skin_crimson', key: 'crimson', name: 'TITAN CRIMSON', color: '#ff647c', passive: '+15 MAX SHIELD & +10% ARMOR' },
+      { id: 'skin_void', key: 'void', name: 'PHANTOM VOID', color: '#a78bfa', passive: '+20% DASH SPEED & -15% COOLDOWN' },
+    ];
+    const unlockedList = Storage.getUnlockedSkins?.() || [];
+    let curY = topY + 72;
+    const cardW = panelW - 36;
+    const cardH = isShort ? 62 : 72;
+    const gap = 8;
+
+    for (const s of skins) {
+      const unl = unlockedList.find((u) => u.id === s.key);
+      const isUnlocked = unl ? unl.unlocked : true;
+      const isEquipped = game.player.skin === s.key;
+      const x = cx - cardW / 2;
+
+      ctx.save();
+      ctx.fillStyle = isEquipped ? 'rgba(20, 38, 72, 0.92)' : 'rgba(10, 17, 34, 0.76)';
+      ctx.strokeStyle = isEquipped ? s.color : 'rgba(125, 178, 220, 0.25)';
+      ctx.lineWidth = isEquipped ? 1.8 : 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, x, curY, cardW, cardH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Mini chassis silhouette
+      ctx.save();
+      ctx.translate(x + 28, curY + cardH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.strokeStyle = isUnlocked ? s.color : '#64748b';
+      ctx.fillStyle = isUnlocked ? 'rgba(67, 234, 255, 0.14)' : 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(13, 0);
+      ctx.lineTo(-9, -8);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-9, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.textAlign = 'left';
+      ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = isUnlocked ? s.color : '#91a1bd';
+      ctx.fillText(s.name, x + 54, curY + cardH / 2 - 12);
+
+      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(isUnlocked ? s.passive : (unl?.desc || 'LOCKED'), x + 54, curY + cardH / 2 + 10);
+
+      const actionLabel = isEquipped ? '✓ EQUIPPED' : isUnlocked ? 'EQUIP' : 'LOCKED';
+      this._drawButton(ctx, s.id, x + cardW - 96, curY + cardH / 2 - 14, 84, 28, actionLabel, isEquipped ? '#5ee6ae' : isUnlocked ? s.color : '#64748b');
+      ctx.restore();
+
+      curY += cardH + gap;
+    }
+
+    this._drawButton(ctx, 'close_settings', cx - 120, topY + panelH - 44, 240, 32, 'BACK TO MAIN MENU', '#43eaff');
+    ctx.restore();
+  }
+
+  _renderScoresSubscreen(ctx, game) {
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const panelW = Math.min(500, this.width - 20);
+    const panelH = Math.min(this.height - 20, 440);
+    const topY = cy - panelH / 2;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 7, 17, 0.78)';
+    ctx.fillRect(0, 0, this.width, this.height);
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 22px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#a78bfa';
+    ctx.fillText('PILOT RECORDS & TELEMETRY', cx, topY + 28);
+
+    const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
+    const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 3000 };
+
+    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#5ee6ae';
+    ctx.fillText(`${rank.badge} ${rank.name}  •  ${rank.currentXp.toLocaleString()} XP`, cx, topY + 58);
+
+    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#f1f6ff';
+    ctx.fillText(
+      `RUNS: ${career.totalRuns}   •   KILLS: ${career.totalKills}   •   BEST W${career.highestWave}   •   BOSSES: ${career.bossesDefeated}`,
+      cx,
+      topY + 84
+    );
+
+    this._renderLeaderboard(ctx, cx, topY + 122, game.highScores, 5);
+    this._drawButton(ctx, 'close_settings', cx - 120, topY + panelH - 46, 240, 32, 'BACK TO MAIN MENU', '#43eaff');
+    ctx.restore();
+  }
+
+  _renderPausedOverlay(ctx, game, isTitleSettings = false) {
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 6, 15, 0.76)';
+    ctx.fillStyle = 'rgba(5, 7, 17, 0.8)';
     ctx.fillRect(0, 0, this.width, this.height);
 
     const isNarrow = this.width < 600;
     const isShort = this.height < 580;
     const panelW = Math.min(500, this.width - 20);
-    const panelH = Math.min(this.height - 20, isNarrow ? (isShort ? 540 : 640) : (isShort ? 470 : 560));
+    const panelH = Math.min(this.height - 16, isShort ? 470 : 576);
     const topY = cy - panelH / 2;
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 24px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#38f2ff';
-    ctx.fillText('TACTICAL PAUSE', cx, topY + (isShort ? 18 : 26));
+    ctx.font = `900 ${isShort ? 20 : 24}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#43eaff';
+    ctx.fillText(isTitleSettings ? 'SYSTEM SETTINGS' : 'TACTICAL PAUSE', cx, topY + (isShort ? 18 : 24));
 
-    let curY = topY + (isShort ? 40 : 52);
+    let curY = topY + (isShort ? 38 : 48);
     ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(
-      `SCORE: ${game.score.toLocaleString()}  •  WAVE: ${game.waveManager.wave}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+      `SCORE: ${game.score.toLocaleString()}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+      cx,
+      curY
+    );
+
+    // Relocated Combat Loadout (PWR, UPG, Active Perks)
+    curY += 14;
+    const totalUpg = (game.player.spreadTier || 0) + (game.player.overdriveTier || 0);
+    const pwrPct = Math.round((game.player.powerMultiplier || 1) * 100);
+    const perkLabels = {
+      split_shot: '⑂SPLIT',
+      dash_emp: '⚡EMP',
+      shield_leech: '🛡LEECH',
+      nano_repair: '✚REPAIR',
+      overcharge: '🔥OVR',
+      piercing_core: '➔PIERCE',
+      crit_matrix: '✦CRIT',
+    };
+    const perksText = (game.player.perks && game.player.perks.length > 0)
+      ? game.player.perks.map((p) => perkLabels[p] || p.toUpperCase()).join(' ')
+      : 'NONE';
+    ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#ffe638';
+    ctx.fillText(
+      `PWR: ${pwrPct}%  •  UPG: L${totalUpg + 1}  •  PERKS: ${perksText}`,
       cx,
       curY
     );
@@ -3321,88 +3994,98 @@ export class Renderer {
     ctx.fillText(passives[equippedChassis] || passives.cyan, cx, curY);
 
     // Tactical Settings Section
-    curY += isShort ? 24 : 30;
+    curY += isShort ? 18 : 24;
     ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#38f2ff';
     ctx.fillText('TACTICAL SETTINGS:', cx, curY);
 
-    curY += 14;
+    curY += 12;
     const tiltText = game.input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
-    const sensText = `SENS: ${game.input.tiltSensitivity.toFixed(1)}x`;
+    const sensText = `TILT SENS: ${game.input.tiltSensitivity.toFixed(1)}x`;
     const curHand = Storage.getHandedness?.() || 'normal';
     const handText = curHand === 'mirrored' ? 'HAND: LEFT' : 'HAND: RIGHT';
     const curVfx = Storage.getVfxTier?.() || 'MED';
     const perfText = `VFX: ${curVfx}`;
     const sfxText = game.sound.muted ? 'SFX: MUTED' : 'SFX: ON';
+    const musicPct = Math.round((game.sound.musicVolume ?? 1.0) * 100);
+    const musicText = `MUSIC: ${musicPct}%`;
     const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
     const aimText = `AIM: ${aimMode} [C]`;
     const shakeVal = Math.round((Storage.getScreenShake?.() ?? 1.0) * 100);
     const shakeText = `SHAKE: ${shakeVal}%`;
-    const gunText = `GUN: ${game.player.weaponModeLabel || 'KINETIC VULCAN'} [Q/E]`;
+    const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'} [Q/E]`;
+    const autoPickOn = Storage.getAutoPickPerks?.() || false;
+    const autoPickText = autoPickOn ? 'AUTO-PERKS: ON' : 'AUTO-PERKS: OFF';
+    const autoFireText = game.input.autoFire ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
+    const btnSize = Storage.getTouchButtonSize?.() || 'M';
+    const btnSizeText = `BTN SIZE: ${btnSize}`;
+    const joySens = (Storage.getJoystickSensitivity?.() ?? 1.0).toFixed(2).replace(/0$/, '');
+    const joySensText = `JOY SENS: ${joySens}x`;
+    const reducedMotion = Storage.getReducedMotion?.() || false;
+    const motionText = reducedMotion ? 'MOTION: REDUCED' : 'MOTION: FULL';
 
-    if (isNarrow) {
-      // 1-column stack below 600px viewport width
-      const setW = panelW - 44;
-      const setX = cx - setW / 2;
-      const setH = 22;
-      const gap = 4;
+    // Unified responsive 2-column grid (fits cleanly on desktop and mobile)
+    const setW = Math.floor((panelW - 44) / 2);
+    const setLeftX = cx - (panelW - 44) / 2;
+    const setRightX = cx + 4;
+    const setH = isShort ? 20 : 23;
+    const rowGap = isShort ? 3 : 5;
 
-      this._drawButton(ctx, 'toggle_tilt', setX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
-      curY += setH + gap;
-      this._drawButton(ctx, 'cycle_sens', setX, curY, setW, setH, sensText, '#ffe638');
-      curY += setH + gap;
-      this._drawButton(ctx, 'recalibrate_tilt', setX, curY, setW, setH, 'RECALIBRATE TILT', '#38f2ff');
-      curY += setH + gap;
-      this._drawButton(ctx, 'toggle_hand', setX, curY, setW, setH, handText, curHand === 'mirrored' ? '#ff3df2' : '#38f2ff');
-      curY += setH + gap;
-      this._drawButton(ctx, 'toggle_perf', setX, curY, setW, setH, perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c');
-      curY += setH + gap;
-      this._drawButton(ctx, 'toggle_sfx', setX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
-      curY += setH + gap;
-      this._drawButton(ctx, 'toggle_aim_mode', setX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
-      curY += setH + gap;
-      this._drawButton(ctx, 'cycle_shake', setX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
-      curY += setH + gap;
-      this._drawButton(ctx, 'toggle_gun', setX, curY, setW, setH, gunText, '#ffd700');
-      curY += setH + gap;
-    } else {
-      // 2-column grid on standard viewport
-      const setW = Math.floor((panelW - 44) / 2);
-      const setLeftX = cx - (panelW - 44) / 2;
-      const setRightX = cx + 4;
-      const setH = 26;
+    // Row 1: Tilt / Tilt Sensitivity
+    this._drawButton(ctx, 'toggle_tilt', setLeftX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
+    this._drawButton(ctx, 'cycle_sens', setRightX, curY, setW, setH, sensText, '#ffe638');
 
-      // Row 1: Tilt / Sens
-      this._drawButton(ctx, 'toggle_tilt', setLeftX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
-      this._drawButton(ctx, 'cycle_sens', setRightX, curY, setW, setH, sensText, '#ffe638');
+    // Row 2: Recalibrate / Hand
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'recalibrate_tilt', setLeftX, curY, setW, setH, 'RECALIBRATE TILT', '#38f2ff');
+    this._drawButton(ctx, 'toggle_hand', setRightX, curY, setW, setH, handText, curHand === 'mirrored' ? '#ff3df2' : '#38f2ff');
 
-      // Row 2: Recalibrate / Hand
-      curY += setH + 6;
-      this._drawButton(ctx, 'recalibrate_tilt', setLeftX, curY, setW, setH, 'RECALIBRATE TILT', '#38f2ff');
-      this._drawButton(ctx, 'toggle_hand', setRightX, curY, setW, setH, handText, curHand === 'mirrored' ? '#ff3df2' : '#38f2ff');
+    // Row 3: Auto-Fire / Mobile Button Size
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'toggle_autofire', setLeftX, curY, setW, setH, autoFireText, game.input.autoFire ? '#42ff9e' : '#ffb838');
+    this._drawButton(ctx, 'cycle_btn_size', setRightX, curY, setW, setH, btnSizeText, '#38f2ff');
 
-      // Row 3: VFX / SFX
-      curY += setH + 6;
-      this._drawButton(ctx, 'toggle_perf', setLeftX, curY, setW, setH, perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c');
-      this._drawButton(ctx, 'toggle_sfx', setRightX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
+    // Row 4: Joystick Sensitivity / Aim Mode
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'cycle_joy_sens', setLeftX, curY, setW, setH, joySensText, '#ffe638');
+    this._drawButton(ctx, 'toggle_aim_mode', setRightX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
 
-      // Row 4: Aim Mode / Screen Shake
-      curY += setH + 6;
-      this._drawButton(ctx, 'toggle_aim_mode', setLeftX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
-      this._drawButton(ctx, 'cycle_shake', setRightX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
+    // Row 5: VFX / Screen Shake
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'toggle_perf', setLeftX, curY, setW, setH, perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c');
+    this._drawButton(ctx, 'cycle_shake', setRightX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
 
-      // Row 5: Gun Mode
-      curY += setH + 6;
-      this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW * 2 + 8, setH, gunText, '#ffd700');
-      curY += setH;
-    }
+    // Row 6: Audio Mute / Music Volume
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'toggle_sfx', setLeftX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
+    this._drawButton(ctx, 'cycle_music_vol', setRightX, curY, setW, setH, musicText, musicPct > 0 ? '#38f2ff' : '#94a3b8');
+
+    // Row 7: Gun Mode / Reduced Motion
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW, setH, gunText, '#ffd700');
+    this._drawButton(ctx, 'toggle_reduced_motion', setRightX, curY, setW, setH, motionText, reducedMotion ? '#42ff9e' : '#94a3b8');
+
+    // Row 8: Auto-Pick Perks (full-width centered)
+    curY += setH + rowGap;
+    this._drawButton(ctx, 'toggle_autopick', setLeftX, curY, panelW - 40, setH, autoPickText, autoPickOn ? '#42ff9e' : '#94a3b8');
+    curY += setH;
 
     // Action buttons
-    curY += isShort ? 12 : 16;
-    const btnW = Math.min(230, panelW - 40);
-    this._drawButton(ctx, 'resume', cx - btnW / 2, curY, btnW, 32, 'RESUME (P)', '#38f2ff');
-    curY += 38;
-    this._drawButton(ctx, 'restart', cx - btnW / 2, curY, btnW, 30, 'RESTART MISSION', '#ff3df2');
+    curY += isShort ? 8 : 10;
+    const actionW = panelW - 40;
+    const actionLeftX = cx - actionW / 2;
+    if (isTitleSettings) {
+      this._drawButton(ctx, 'close_settings', actionLeftX, curY, actionW, isShort ? 28 : 32, 'BACK TO MAIN MENU', '#43eaff');
+    } else {
+      this._drawButton(ctx, 'resume', actionLeftX, curY, actionW, isShort ? 26 : 30, 'RESUME (P)', '#43eaff');
+      curY += isShort ? 30 : 35;
+      const triGap = 6;
+      const triW = Math.floor((actionW - triGap * 2) / 3);
+      const triH = isShort ? 24 : 26;
+      this._drawButton(ctx, 'open_howto', actionLeftX, curY, triW, triH, 'HOW TO PLAY', '#a78bfa');
+      this._drawButton(ctx, 'restart', actionLeftX + triW + triGap, curY, triW, triH, 'RESTART', '#f472d0');
+      this._drawButton(ctx, 'title', actionLeftX + (triW + triGap) * 2, curY, triW, triH, 'MAIN MENU', '#91a1bd');
+    }
 
     ctx.restore();
   }
@@ -3437,22 +4120,25 @@ export class Renderer {
     ctx.fillStyle = '#ff6b81';
     ctx.fillText(`TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY);
 
-    // 3. Score Readout
+    // 3. Score & Best Score Readout
+    const topRecord = game.highScores?.[0]?.score || 0;
+    const bestScore = Math.max(game.score || 0, topRecord);
+    const isNewBest = game.score > 0 && game.score >= bestScore;
     curY += isShort ? 20 : 26;
     if (panelW < 360) {
-      ctx.font = '800 16px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillText(`SCORE: ${game.score.toLocaleString()}`, cx, curY);
+      ctx.font = '800 15px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = isNewBest ? '#5ee6ae' : '#43eaff';
+      ctx.fillText(`SCORE: ${game.score.toLocaleString()}  •  BEST: ${bestScore.toLocaleString()}`, cx, curY);
       curY += 18;
       ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#d8ebff';
       ctx.fillText(`WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY);
       curY += 20;
     } else {
-      ctx.font = '700 13.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#e8f7ff';
+      ctx.font = '700 12.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = isNewBest ? '#5ee6ae' : '#f1f6ff';
       ctx.fillText(
-        `SCORE: ${game.score.toLocaleString()}   •   WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`,
+        `SCORE: ${game.score.toLocaleString()}  •  BEST: ${bestScore.toLocaleString()}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
         cx,
         curY
       );
@@ -3586,27 +4272,52 @@ export class Renderer {
   }
 
   _drawGlassPanel(ctx, x, y, w, h) {
-    ctx.fillStyle = 'rgba(8, 12, 28, 0.82)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.42)';
+    ctx.save();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, 'rgba(10, 17, 34, 0.93)');
+      grad.addColorStop(1, 'rgba(16, 27, 48, 0.88)');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = 'rgba(10, 17, 34, 0.92)';
+    }
+    ctx.strokeStyle = 'rgba(125, 178, 220, 0.34)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 12);
+    this._drawRoundedRect(ctx, x, y, w, h, 14);
     ctx.fill();
     ctx.stroke();
+
+    // Subtle top cyan glass highlight
+    ctx.strokeStyle = 'rgba(67, 234, 255, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 14, y + 1);
+    ctx.lineTo(x + w - 14, y + 1);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawButton(ctx, id, x, y, w, h, label, color) {
     this.buttons.push({ id, x, y, w, h });
-    ctx.fillStyle = 'rgba(14, 24, 50, 0.9)';
+    const isHovered = this.hoveredButtonId === id;
+    ctx.save();
+    ctx.fillStyle = isHovered ? 'rgba(24, 42, 78, 0.96)' : 'rgba(14, 24, 50, 0.9)';
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = isHovered ? 2.4 : 1.75;
+    if (isHovered) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+    }
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 7);
+    this._drawRoundedRect(ctx, x, y, w, h, 8);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
-    ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = color;
+    const fontSize = (w < 190 || h <= 24) ? 10.5 : 13;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = isHovered ? '#ffffff' : color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x + w / 2, y + h / 2 + 1);
@@ -3692,42 +4403,92 @@ export class Renderer {
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 7, 18, 0.88)';
+
+    // 1. Time Dilation (0.1x Speed) Subtle Radial Vignette
+    // Keeping ship, projectiles, and hostiles visible in faint slow-mo preserves spatial awareness
+    const minR = Math.min(this.width, this.height) * 0.22;
+    const maxR = Math.max(this.width, this.height) * 0.78;
+    const grad = ctx.createRadialGradient(cx, cy, minR, cx, cy, maxR);
+    grad.addColorStop(0, 'rgba(3, 8, 20, 0.04)');
+    grad.addColorStop(0.55, 'rgba(4, 12, 28, 0.40)');
+    grad.addColorStop(1, 'rgba(2, 6, 16, 0.82)');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    const isNarrow = this.width < 720;
-    const isShort = this.height < 560;
-    const panelW = Math.min(840, this.width - 24);
-    const panelH = Math.min(this.height - 24, isNarrow ? (isShort ? 460 : 540) : (isShort ? 380 : 440));
-    const topY = cy - panelH / 2;
-
-    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
-
+    // Subtle Slow-Motion HUD Horizon Header
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 22px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#38f2ff';
-    ctx.fillText('TACTICAL PERK DRAFT', cx, topY + 28);
+    ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.85)';
+    ctx.fillText('⚡ SLOW-MO TACTICAL DRAFT // 0.1x TIME DILATION  •  SPATIAL RADAR ACTIVE', cx, 24);
 
-    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(
-      isNarrow
-        ? 'SELECT 1 COMBAT AUGMENTATION // TAP TO EQUIP'
-        : 'SELECT 1 COMBAT AUGMENTATION // KEYS [1, 2, 3] OR CLICK',
-      cx,
-      topY + 50
-    );
-
+    const isNarrow = this.width < 720;
     const choices = game.activePerkChoices || [];
+    const isLocked = (game.perkDraftInputTimer || 0) > 0;
+    const lockoutPct = isLocked ? Math.max(0, Math.min(1, game.perkDraftInputTimer / 0.4)) : 0;
+    const rerollsLeft = game.perkRerollsLeft ?? 2;
+
     if (isNarrow) {
-      const cardW = panelW - 36;
-      const cardH = Math.min(90, Math.floor((panelH - 120) / 3));
-      let cardY = topY + 70;
+      // Mobile Portrait Docked Bottom Drawer (bottom 170px)
+      const drawerH = 170;
+      const drawerW = Math.min(this.width - 16, 540);
+      const drawerX = (this.width - drawerW) / 2;
+      const drawerY = this.height - drawerH - 10;
+
+      this._drawGlassPanel(ctx, drawerX, drawerY, drawerW, drawerH);
+
+      // Drawer Header
+      ctx.textAlign = 'left';
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillText('TACTICAL DRAFT', drawerX + 12, drawerY + 16);
+
+      // Lockout / Status banner
+      if (isLocked) {
+        ctx.textAlign = 'center';
+        ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ffb838';
+        ctx.fillText(`ENGAGING (${(game.perkDraftInputTimer * 1000).toFixed(0)}ms)...`, drawerX + drawerW / 2, drawerY + 16);
+      }
+
+      // Reroll Button
+      const rerollW = 104;
+      const rerollH = 20;
+      const rerollX = drawerX + drawerW - rerollW - 8;
+      const rerollY = drawerY + 6;
+      this._drawButton(
+        ctx,
+        'perk_reroll',
+        rerollX,
+        rerollY,
+        rerollW,
+        rerollH,
+        `[R] REROLL (${rerollsLeft})`,
+        rerollsLeft > 0 ? '#38f2ff' : '#64748b'
+      );
+
+      // Lockout line
+      if (isLocked) {
+        ctx.fillStyle = '#ffb838';
+        ctx.fillRect(drawerX + 12, drawerY + 28, (drawerW - 24) * (1 - lockoutPct), 2);
+      }
+
+      // 3 horizontal glanceable cards side-by-side
+      const cardSpacing = 6;
+      const cardW = Math.floor((drawerW - 24 - cardSpacing * (choices.length - 1)) / choices.length);
+      const cardH = drawerH - 42;
+      const cardY = drawerY + 32;
+
       for (let i = 0; i < choices.length; i++) {
         const perk = choices[i];
-        const tag = perk.category || (perk.id.includes('dash') ? 'DASH' : perk.id.includes('shield') || perk.id.includes('repair') ? 'DEFENSE' : perk.id.includes('shot') || perk.id.includes('pierc') || perk.id.includes('crit') ? 'KINETIC' : 'TACTICAL');
-        const cardX = cx - cardW / 2;
+        const cardX = drawerX + 12 + i * (cardW + cardSpacing);
+        const tag = perk.category || 'TACTICAL';
+
+        if (isLocked) {
+          ctx.save();
+          ctx.globalAlpha = 0.65;
+        }
+
         this._drawButton(
           ctx,
           `perk_${perk.id}`,
@@ -3739,32 +4500,95 @@ export class Renderer {
           perk.color
         );
 
-        ctx.textAlign = 'left';
-        ctx.font = '900 12.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(`[${i + 1}] [${tag}] ${perk.icon} ${perk.title}`, cardX + 14, cardY + 20);
-
-        ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        // Keycap & Tag
+        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#cbd5e1';
-        this._renderWrappedText(ctx, perk.desc, cardX + 14, cardY + 40, cardW - 28, 14, 'left');
+        ctx.fillText(`[${i + 1}] ${tag}`, cardX + cardW / 2, cardY + 12);
 
-        cardY += cardH + 10;
+        // Center Icon
+        ctx.font = '900 24px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = perk.color;
+        ctx.fillText(perk.icon, cardX + cardW / 2, cardY + 38);
+
+        // Title
+        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(perk.title, cardX + cardW / 2, cardY + 58);
+
+        // Scannable Stat Line Keyword (Bold, Highlighted)
+        ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = perk.color;
+        this._renderWrappedText(ctx, perk.keyword || perk.desc, cardX + cardW / 2, cardY + 74, cardW - 6, 11, 'center');
+
+        if (isLocked) {
+          ctx.restore();
+        }
       }
     } else {
-      const cardW = Math.floor((panelW - 60) / 3);
-      const cardH = Math.min(270, panelH - 110);
-      const startX = cx - (panelW - 40) / 2;
-      const cardY = topY + 80;
+      // Standard / Desktop Sleek Translucent 3-Card Strip Docked at Bottom
+      const stripW = Math.min(960, this.width - 32);
+      const stripH = 148;
+      const stripX = (this.width - stripW) / 2;
+      const stripY = this.height - stripH - 14;
+
+      this._drawGlassPanel(ctx, stripX, stripY, stripW, stripH);
+
+      // Drawer Top Header Bar
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 12px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillText('TACTICAL PERK DRAFT  //  KEYS [1, 2, 3] OR CLICK TO EQUIP', stripX + 16, stripY + 17);
+
+      if (isLocked) {
+        ctx.textAlign = 'center';
+        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ffb838';
+        ctx.fillText(`ENGAGING CONTROLS (${(game.perkDraftInputTimer * 1000).toFixed(0)}ms)...`, cx, stripY + 17);
+
+        // Smooth buffer indicator bar
+        ctx.fillStyle = '#ffb838';
+        ctx.fillRect(stripX + 16, stripY + 28, (stripW - 32) * (1 - lockoutPct), 2);
+      }
+
+      // Quick Reroll Button
+      const rerollW = 148;
+      const rerollH = 22;
+      const rerollX = stripX + stripW - rerollW - 14;
+      const rerollY = stripY + 7;
+      this._drawButton(
+        ctx,
+        'perk_reroll',
+        rerollX,
+        rerollY,
+        rerollW,
+        rerollH,
+        `[R] REROLL (${rerollsLeft})`,
+        rerollsLeft > 0 ? '#38f2ff' : '#64748b'
+      );
+
+      // 3 Glanceable Cards Side-by-Side
+      const cardSpacing = 14;
+      const cardW = Math.floor((stripW - 32 - cardSpacing * (choices.length - 1)) / choices.length);
+      const cardH = stripH - 42;
+      const cardY = stripY + 32;
 
       for (let i = 0; i < choices.length; i++) {
         const perk = choices[i];
-        const tag = perk.category || (perk.id.includes('dash') ? 'DASH' : perk.id.includes('shield') || perk.id.includes('repair') ? 'DEFENSE' : perk.id.includes('shot') || perk.id.includes('pierc') || perk.id.includes('crit') ? 'KINETIC' : 'TACTICAL');
-        const bx = startX + i * (cardW + 10);
+        const cardX = stripX + 16 + i * (cardW + cardSpacing);
+        const tag = perk.category || 'TACTICAL';
 
+        if (isLocked) {
+          ctx.save();
+          ctx.globalAlpha = 0.65;
+        }
+
+        // Color-Coded Silhouette & Border
         this._drawButton(
           ctx,
           `perk_${perk.id}`,
-          bx,
+          cardX,
           cardY,
           cardW,
           cardH,
@@ -3772,30 +4596,36 @@ export class Renderer {
           perk.color
         );
 
-        ctx.textAlign = 'center';
-        ctx.font = '900 11px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(`KEY [${i + 1}]`, bx + cardW / 2, cardY + 22);
-
+        // Top Keycap Badge & Category
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
         ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(`[${tag}]`, bx + cardW / 2, cardY + 38);
-
-        ctx.font = '900 34px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(perk.icon, bx + cardW / 2, cardY + 76);
-
-        ctx.font = '900 14px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(perk.title, bx + cardW / 2, cardY + 112);
+        ctx.fillText(`KEY [${i + 1}]`, cardX + 14, cardY + 16);
 
-        ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#94a3b8';
-        this._renderWrappedText(ctx, perk.desc, bx + cardW / 2, cardY + 140, cardW - 24, 16, 'center');
-
-        ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'right';
         ctx.fillStyle = perk.color;
-        ctx.fillText('SELECT PERK', bx + cardW / 2, cardY + cardH - 20);
+        ctx.fillText(`[${tag}]`, cardX + cardW - 14, cardY + 16);
+
+        // Center Large Icon
+        ctx.textAlign = 'center';
+        ctx.font = '900 32px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = perk.color;
+        ctx.fillText(perk.icon, cardX + cardW / 2, cardY + 44);
+
+        // Bold Scannable Keyword Stat Line (Largest Text Element)
+        ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(perk.keyword || perk.desc, cardX + cardW / 2, cardY + 72);
+
+        // Perk Title Subtitle
+        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = perk.color;
+        ctx.fillText(perk.title, cardX + cardW / 2, cardY + 90);
+
+        if (isLocked) {
+          ctx.restore();
+        }
       }
     }
 

@@ -1,13 +1,75 @@
 :root {
-  --bg-void: #05060f;
-  --neon-cyan: #38f2ff;
-  --neon-magenta: #ff3df2;
-  --neon-amber: #ffb838;
-  --neon-green: #42ff9e;
-  --panel-bg: rgba(8, 12, 28, 0.72);
-  --panel-border: rgba(56, 242, 255, 0.35);
-  --text-primary: #e8f7ff;
-  --text-muted: #7e96b8;
+  color-scheme: dark;
+  --ad-bg: #050711;
+  --ad-panel: rgba(10, 17, 34, 0.92);
+  --ad-panel-soft: rgba(16, 27, 48, 0.82);
+  --ad-cyan: #43eaff;
+  --ad-purple: #a78bfa;
+  --ad-magenta: #f472d0;
+  --ad-amber: #ffc66d;
+  --ad-green: #5ee6ae;
+  --ad-danger: #ff647c;
+  --ad-text: #f1f6ff;
+  --ad-muted: #91a1bd;
+  --ad-border: rgba(125, 178, 220, 0.24);
+  --ad-radius: 14px;
+  --ad-control-size: clamp(56px, 6vw, 72px);
+  --ad-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ad-safe-left: env(safe-area-inset-left, 0px);
+  --ad-safe-right: env(safe-area-inset-right, 0px);
+  --ad-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --ad-glow: 0 0 18px rgba(67, 234, 255, 0.18);
+
+  --bg-void: var(--ad-bg);
+  --neon-cyan: var(--ad-cyan);
+  --neon-magenta: var(--ad-magenta);
+  --neon-amber: var(--ad-amber);
+  --neon-green: var(--ad-green);
+  --panel-bg: var(--ad-panel);
+  --panel-border: var(--ad-border);
+  --text-primary: var(--ad-text);
+  --text-muted: var(--ad-muted);
+  --hud-gap: 8px;
+  --control-size: 44px;
+  --panel-radius: var(--ad-radius);
+  --touch-scale: 1;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.error-toast {
+  display: none;
+  position: fixed;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 9999;
+  background: rgba(220, 20, 60, 0.92);
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-family: monospace;
+  border-radius: 6px;
+  word-break: break-all;
+  pointer-events: none;
+}
+
+.hud-btn,
+.top-icon-btn,
+.mobile-action-btn,
+.tutorial-dismiss-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hud-btn:focus-visible,
+.top-icon-btn:focus-visible,
+.mobile-action-btn:focus-visible,
+.tutorial-dismiss-btn:focus-visible {
+  outline: 2px solid var(--ad-cyan);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px rgba(67, 234, 255, 0.22);
 }
 
 *,
@@ -47,18 +109,18 @@ body {
 .hud-controls {
   position: fixed;
   top: max(8px, env(safe-area-inset-top, 8px));
-  right: max(10px, env(safe-area-inset-right, 10px));
+  right: max(10px, var(--ad-safe-right));
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 5px;
-  border-radius: 8px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 0 16px rgba(56, 242, 255, 0.14);
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--ad-radius);
+  background: var(--ad-panel);
+  border: 1px solid var(--ad-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--ad-shadow), var(--ad-glow);
 }
 
 .top-icon-btn {
@@ -127,8 +189,8 @@ body {
   background: rgba(45, 12, 18, 0.88);
   color: #ff385c;
   border: 1px solid #ff385c;
-  box-shadow: 0 0 12px rgba(255, 56, 92, 0.5);
-  animation: nukePulse 1.2s infinite alternate ease-in-out;
+  box-shadow: 0 0 12px rgba(255, 56, 92, 0.45);
+  animation: atomReadyGlow 2.4s infinite alternate ease-in-out;
 }
 
 .nuke-dock-btn:hover {
@@ -341,6 +403,36 @@ body {
   opacity: 1.0;
 }
 
+.touch-overlay[data-btn-size="S"] {
+  --touch-scale: 0.86;
+}
+
+.touch-overlay[data-btn-size="M"] {
+  --touch-scale: 1;
+}
+
+.touch-overlay[data-btn-size="L"] {
+  --touch-scale: 1.16;
+}
+
+.touch-overlay .virtual-joystick {
+  transform: scale(var(--touch-scale));
+  transform-origin: bottom left;
+}
+
+.touch-overlay .mobile-action-cluster {
+  transform: scale(var(--touch-scale));
+  transform-origin: bottom right;
+}
+
+.touch-overlay.controls-mirrored .virtual-joystick {
+  transform-origin: bottom right;
+}
+
+.touch-overlay.controls-mirrored .mobile-action-cluster {
+  transform-origin: bottom left;
+}
+
 /* On desktop with mouse-only and large screen, hide touch overlay if hidden class is present */
 @media (min-width: 921px) and (pointer: fine) {
   .touch-overlay.hidden {
@@ -368,9 +460,9 @@ body {
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  border: 2.5px solid rgba(56, 242, 255, 0.75);
-  background: radial-gradient(circle, rgba(16, 36, 75, 0.78) 0%, rgba(5, 12, 28, 0.94) 100%);
-  box-shadow: inset 0 0 24px rgba(56, 242, 255, 0.35), 0 0 20px rgba(56, 242, 255, 0.4);
+  border: 2px solid rgba(67, 234, 255, 0.72);
+  background: radial-gradient(circle, rgba(16, 36, 75, 0.72) 0%, rgba(5, 12, 28, 0.92) 100%);
+  box-shadow: inset 0 0 26px rgba(67, 234, 255, 0.28), 0 0 22px rgba(67, 234, 255, 0.34);
   position: relative;
   touch-action: none;
 }
@@ -378,9 +470,9 @@ body {
 .joystick-base::before {
   content: '';
   position: absolute;
-  inset: 12px;
+  inset: 14px;
   border-radius: 50%;
-  border: 1px dashed rgba(56, 242, 255, 0.35);
+  border: 1.5px dashed rgba(67, 234, 255, 0.42);
   pointer-events: none;
 }
 
@@ -389,11 +481,12 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--neon-cyan);
-  box-shadow: 0 0 10px var(--neon-cyan);
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: var(--ad-cyan);
+  box-shadow: 0 0 12px var(--ad-cyan);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -416,13 +509,13 @@ body {
 /* Mobile Action Cluster (Right side by default) */
 .mobile-action-cluster {
   position: absolute;
-  right: max(18px, env(safe-area-inset-right, 18px));
-  bottom: max(22px, env(safe-area-inset-bottom, 22px));
+  right: calc(16px + var(--ad-safe-right));
+  bottom: calc(16px + var(--ad-safe-bottom));
   pointer-events: auto;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: 12px;
+  gap: clamp(8px, 2vw, 14px);
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
@@ -432,7 +525,7 @@ body {
 .mobile-action-btn {
   appearance: none;
   position: relative;
-  border: none;
+  border: 1px solid var(--ad-border);
   outline: none;
   cursor: pointer;
   display: flex;
@@ -442,10 +535,13 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  color: #ffffff;
+  color: var(--ad-text);
   font-family: inherit;
   font-weight: 800;
-  transition: transform 0.08s ease, filter 0.12s ease;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--ad-shadow);
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, filter 120ms ease;
 }
 
 .mobile-btn:active,
@@ -529,8 +625,29 @@ body {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 56, 92, 0.5) 0%, rgba(35, 8, 16, 0.94) 100%);
   border: 2.5px solid #ff385c;
-  box-shadow: 0 0 20px rgba(255, 56, 92, 0.7);
-  animation: nukePulse 1.6s infinite ease-in-out;
+  box-shadow: 0 0 18px rgba(255, 56, 92, 0.55);
+  animation: atomReadyGlow 2.4s infinite alternate ease-in-out;
+}
+
+@keyframes atomReadyGlow {
+  0% { box-shadow: 0 0 12px rgba(255, 56, 92, 0.45); }
+  100% { box-shadow: 0 0 24px rgba(255, 56, 92, 0.82); }
+}
+
+/* Manual Fire Action Button (Visible only when Auto-Fire is OFF) */
+.mobile-fire-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 184, 56, 0.48) 0%, rgba(40, 22, 6, 0.94) 100%);
+  border: 2.5px solid var(--neon-amber);
+  box-shadow: 0 0 18px rgba(255, 184, 56, 0.55);
+}
+
+.mobile-fire-btn.active {
+  background: radial-gradient(circle, rgba(255, 215, 0, 0.8) 0%, rgba(75, 42, 8, 0.98) 100%);
+  box-shadow: 0 0 26px rgba(255, 215, 0, 0.9);
+  transform: scale(0.94);
 }
 
 .mobile-atom-btn.empty {
@@ -658,11 +775,35 @@ body {
   gap: 14px;
 }
 
-@media (max-width: 480px) {
-  .tutorial-grid {
+.tutorial-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .tutorial-grid,
+  .tutorial-grid-3 {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
   }
+}
+
+.tutorial-step-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  background: rgba(56, 242, 255, 0.12);
+  border: 1px solid rgba(56, 242, 255, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-bottom: 6px;
+}
+
+.tutorial-subnote {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.35;
 }
 
 .tutorial-col {
@@ -858,6 +999,11 @@ body {
     height: 56px;
   }
 
+  .mobile-fire-btn {
+    width: 56px;
+    height: 56px;
+  }
+
   .bottom-dock {
     display: none !important; /* Replaced by Pause settings + mobile cluster */
   }
@@ -912,4 +1058,41 @@ body {
     width: 44px;
     height: 32px;
   }
+
+  .mobile-fire-btn {
+    width: 50px;
+    height: 50px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  :root {
+    --ad-control-size: 54px;
+  }
+
+  .mobile-action-cluster {
+    gap: 8px;
+    bottom: calc(10px + var(--ad-safe-bottom));
+  }
+}
+
+/* Reduced Motion & Vestibular Comfort Support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body.reduced-motion .mobile-dash-btn.ready,
+body.reduced-motion .mobile-atom-btn,
+body.reduced-motion .nuke-dock-btn,
+body.reduced-motion .stick-anim .anim-knob,
+body.reduced-motion .anim-btn.dash-preview,
+body.reduced-motion .anim-btn.atom-preview {
+  animation: none !important;
 }

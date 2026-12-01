@@ -5,7 +5,7 @@ const root = process.cwd();
 const outDir = path.join(root, 'www');
 
 const FILES = ['index.html', 'style.css', 'manifest.json', 'sw.js'];
-const DIRS = ['src', 'assets'];
+const DIRS = ['src', 'assets', 'downloads'];
 
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });

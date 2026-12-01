@@ -4,41 +4,44 @@
  * Supplies aggregate metrics, filtered tables, and CSV exports for the Admin Panel.
  */
 
-session_start();
+require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/db.php';
 
-header('Content-Type: application/json');
+ad_start_secure_session();
+ad_send_security_headers(true);
+header('Content-Type: application/json; charset=utf-8');
 
-// Configuration
-$ADMIN_USER = getenv('ADMIN_USER') ?: 'admin';
-$ADMIN_PASSCODE = getenv('ADMIN_PASSCODE') ?: 'admin2026';
-
-// Check Auth
-$authPasscode = $_SERVER['HTTP_X_ADMIN_PASSCODE'] ?? $_POST['passcode'] ?? $_GET['passcode'] ?? '';
-$sessionAuth = !empty($_SESSION['admin_auth']) || (!empty($_SESSION['admin_authenticated']) && $_SESSION['admin_authenticated'] === $ADMIN_PASSCODE);
+$sessionAuth = !empty($_SESSION['admin_auth']) && $_SESSION['admin_auth'] === true;
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'summary';
 
 if ($action === 'login') {
-    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
-    $submittedUser = trim($_POST['username'] ?? $raw['username'] ?? '');
-    $submittedPass = trim($_POST['password'] ?? $_POST['passcode'] ?? $raw['password'] ?? $raw['passcode'] ?? '');
-
-    $valid = false;
-    if (!empty($submittedUser)) {
-        if ($submittedUser === $ADMIN_USER && $submittedPass === $ADMIN_PASSCODE) {
-            $valid = true;
-        }
-    } else if ($submittedPass === $ADMIN_PASSCODE) {
-        $valid = true;
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
     }
 
-    if ($valid) {
+    $retryAfter = ad_check_login_rate_limit();
+    if ($retryAfter !== null) {
+        http_response_code(429);
+        echo json_encode(['success' => false, 'error' => "Too many failed attempts. Retry in {$retryAfter}s"]);
+        exit;
+    }
+
+    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
+    $submittedUser = trim($_POST['username'] ?? $raw['username'] ?? (getenv('ADMIN_USER') ?: 'admin'));
+    $submittedPass = trim($_POST['password'] ?? $_POST['passcode'] ?? $raw['password'] ?? $raw['passcode'] ?? '');
+
+    if (ad_verify_admin_credentials($submittedUser, $submittedPass)) {
+        ad_clear_failed_logins();
+        session_regenerate_id(true);
         $_SESSION['admin_auth'] = true;
-        $_SESSION['admin_user'] = !empty($submittedUser) ? $submittedUser : $ADMIN_USER;
-        $_SESSION['admin_authenticated'] = $ADMIN_PASSCODE;
-        echo json_encode(['success' => true, 'authenticated' => true, 'user' => $_SESSION['admin_user']]);
+        $_SESSION['admin_user'] = $submittedUser;
+        $csrfToken = ad_get_csrf_token();
+        echo json_encode(['success' => true, 'authenticated' => true, 'user' => $submittedUser, 'csrf_token' => $csrfToken]);
     } else {
+        ad_record_failed_login();
         http_response_code(401);
         echo json_encode(['success' => false, 'error' => 'Invalid admin username or password']);
     }
@@ -46,14 +49,31 @@ if ($action === 'login') {
 }
 
 if ($action === 'logout') {
-    unset($_SESSION['admin_auth'], $_SESSION['admin_authenticated'], $_SESSION['admin_user']);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
+    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
+    $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? $raw['csrf_token'] ?? '';
+    if ($sessionAuth && !ad_verify_csrf_token($csrf)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Invalid CSRF token']);
+        exit;
+    }
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+    }
     session_destroy();
     echo json_encode(['success' => true]);
     exit;
 }
 
-// Authentication verification
-$isAuthenticated = $sessionAuth || ($authPasscode === $ADMIN_PASSCODE);
+// Authentication verification (never accept credentials in URL query parameters)
+$headerPasscode = $_SERVER['HTTP_X_ADMIN_PASSCODE'] ?? '';
+$isAuthenticated = $sessionAuth || ad_verify_header_passcode($headerPasscode);
 if (!$isAuthenticated) {
     http_response_code(401);
     echo json_encode(['success' => false, 'error' => 'Unauthorized. Please login to the Admin Portal.']);
@@ -263,22 +283,22 @@ try {
         }
 
         case 'export_csv': {
-            $type = $_GET['target'] ?? 'visitors';
+            $type = ($_GET['target'] ?? 'visitors') === 'scores' ? 'scores' : 'visitors';
             header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename=arcade_' . $type . '_' . date('Y-m-d') . '.csv');
+            header('Content-Disposition: attachment; filename="arcade_' . $type . '_' . date('Y-m-d') . '.csv"');
             $output = fopen('php://output', 'w');
 
             if ($type === 'scores') {
                 fputcsv($output, ['ID', 'Date Time', 'Visitor ID', 'Platform', 'Score', 'Wave', 'Max Combo', 'Kills', 'Boss Kills', 'Ship Skin', 'Perks Used', 'Duration (s)', 'Reason']);
-                $stmt = $pdo->query("SELECT id, created_at, visitor_id, platform, score, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, play_duration_seconds, game_over_reason FROM game_scores ORDER BY created_at DESC");
+                $stmt = $pdo->query("SELECT id, created_at, visitor_id, platform, score, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, play_duration_seconds, game_over_reason FROM game_scores ORDER BY created_at DESC LIMIT 10000");
                 while ($row = $stmt->fetch()) {
-                    fputcsv($output, $row);
+                    fputcsv($output, array_map('ad_csv_safe', $row));
                 }
             } else {
                 fputcsv($output, ['Visitor ID', 'Visitor Type', 'Platform', 'Total Visits', 'Total Time (s)', 'Games Played', 'High Score', 'High Wave', 'Device Info', 'IP Address', 'First Visit', 'Last Visit']);
-                $stmt = $pdo->query("SELECT visitor_id, visitor_type, platform, total_visits, total_time_spent, games_played, highest_score, highest_wave, device_info, ip_address, first_visit_at, last_visit_at FROM visitors ORDER BY last_visit_at DESC");
+                $stmt = $pdo->query("SELECT visitor_id, visitor_type, platform, total_visits, total_time_spent, games_played, highest_score, highest_wave, device_info, ip_address, first_visit_at, last_visit_at FROM visitors ORDER BY last_visit_at DESC LIMIT 10000");
                 while ($row = $stmt->fetch()) {
-                    fputcsv($output, $row);
+                    fputcsv($output, array_map('ad_csv_safe', $row));
                 }
             }
             fclose($output);
@@ -286,11 +306,13 @@ try {
         }
 
         default:
-            echo json_encode(['success' => false, 'error' => 'Unknown admin action: ' . $action]);
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Unknown admin action']);
             break;
     }
 
 } catch (Exception $e) {
+    error_log('[AETHER_ADMIN_API_ERROR] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Internal telemetry error']);
 }

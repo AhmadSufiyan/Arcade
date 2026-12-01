@@ -2,13 +2,37 @@ services:
   - type: web
     name: aether-drift
     runtime: static
-    buildCommand: ""
-    staticPublishPath: .
+    buildCommand: "node scripts/sync-www.mjs"
+    staticPublishPath: www
     autoDeploy: true
     headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=(), payment=()
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+      - path: /
+        name: Cache-Control
+        value: no-cache, must-revalidate
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache, must-revalidate
       - path: /sw.js
         name: Cache-Control
-        value: no-cache
+        value: no-cache, no-store, must-revalidate
+      - path: /src/*
+        name: Cache-Control
+        value: no-cache, must-revalidate
       - path: /downloads/*.apk
         name: Content-Type
         value: application/vnd.android.package-archive

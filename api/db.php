@@ -4,15 +4,6 @@
  * Supports MySQL with automatic SQLite fallback for high reliability.
  */
 
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
-
 class Database {
     private static ?PDO $pdo = null;
 
@@ -52,7 +43,11 @@ class Database {
                 // Fallback to SQLite
                 $dataDir = __DIR__ . '/data';
                 if (!is_dir($dataDir)) {
-                    @mkdir($dataDir, 0777, true);
+                    @mkdir($dataDir, 0750, true);
+                }
+                $htaccessPath = $dataDir . '/.htaccess';
+                if (!file_exists($htaccessPath)) {
+                    @file_put_contents($htaccessPath, "Require all denied\nDeny from all\n");
                 }
                 $sqlitePath = $dataDir . '/analytics.sqlite';
                 self::$pdo = new PDO("sqlite:" . $sqlitePath);

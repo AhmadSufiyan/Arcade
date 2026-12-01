@@ -53,7 +53,17 @@ export class Boss {
     this.chargeCooldown = 5.2;
     this.expandingRing = null;
     this.isOverloading = false;
-    this.overloadTimer = 6.0;
+    this.overloadTimer = 4.5;
+    this.staggerTimer = 0;
+    this.phaseTransitionTimer = 0;
+    this.hoverPhase = 0;
+
+    // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
+    this.residualShards = []; // Fractal Warden nova lingering crystal shards
+    this.afterimages = [];    // Vesper fading afterimages
+    this.lingeringArcs = [];  // Helix residual pulse ring arcs
+    this.plasmaPools = [];    // Oblivion Rail lingering mortar plasma pools
+    this.wallTelegraphs = []; // Aegis Dreadnought side bullet-wall telegraphs
 
     // Configure specific Boss Archetype properties
     this._initArchetype(width, decaPowerMultiplier);
@@ -73,10 +83,18 @@ export class Boss {
       this.shardOrbitAngle = 0;
       this.shardOrbitRadius = 68;
       this.rageTimer = 0;
-      this.shotgunTimer = 1.1;
-      this.spiralTimer = 0.35;
+      this.shotgunTimer = 1.7;
+      this.shotgunChargeTimer = 0;
+      this.shotgunLockedAim = Math.PI / 2;
+      this.shardPulseTimer = 4.0;
+      this.spiralTimer = 0.28;
+      this.spiralTighten = 0;
+      this.focusedBeamCooldown = 4.5;
+      this.focusedBeamTelegraph = 0;
+      this.focusedBeamActive = 0;
+      this.focusedBeamAngle = Math.PI / 2;
       this.isSelfDestructing = false;
-      this.selfDestructTimer = 1.4;
+      this.selfDestructTimer = 2.2;
 
       const shardHp = Math.round(110 * (this.decaTier > 0 ? decaMult : 1));
       for (let i = 0; i < 2; i++) {
@@ -102,13 +120,17 @@ export class Boss {
 
       this.isPhased = false;
       this.phaseShiftTimer = 0;
-      this.teleportTimer = 3.8;
-      this.telegraphTimer = 0;
-      this.telegraphBeams = [];
+      this.teleportTimer = 3.5;
+      this.teleportCount = 0;
+      this.telegraphSignaled = false;
       this.echoClones = [];
       this.phaseMines = [];
       this.slowTrails = [];
-      this.dashStrikeTimer = 4.5;
+      this.dashTelegraphTimer = 0;
+      this.dashTargetX = width / 2;
+      this.dashTargetY = 260;
+      this.dashOriginX = this.x;
+      this.dashOriginY = this.y;
     } else if (this.bossType === 'helix') {
       this.name = 'HELIX // THE SWARM CORE' + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
       this.accentColor = '#f59e0b';
@@ -121,16 +143,23 @@ export class Boss {
       // 3-Segment Rotating Energy Shield with gaps
       this.shieldOrbitRadius = 82;
       this.shieldSegments = [
-        { angle: 0, arc: 1.35 },
-        { angle: (Math.PI * 2) / 3, arc: 1.35 },
-        { angle: (Math.PI * 4) / 3, arc: 1.35 },
+        { angle: 0, arc: 1.32 },
+        { angle: (Math.PI * 2) / 3, arc: 1.32 },
+        { angle: (Math.PI * 4) / 3, arc: 1.32 },
       ];
-      this.shieldSpinSpeed = 1.6;
+      this.shieldSpinSpeed = 1.5;
       this.shieldBoostTimer = 0;
-      this.spawnDroneTimer = 6.5;
+      this.shieldLockTimer = 0;
+      this.shieldSpinCycleTimer = 0;
+      this.spawnDroneTimer = 7.5;
       this.spawnBurstTriggered = { p70: false, p40: false };
-      this.pulseRingTimer = 5.0;
+      this.pulseRingTimer = 5.5;
+      this.ringTelegraphTimer = 0;
+      this.miniOrbTimer = 5.5;
+      this.spiralTimer = 0.22;
       this.isChargingOrb = false;
+      this.overloadTimer = 2.6;
+      this.coreExposedTimer = 0;
       this.homingOrb = null;
     } else if (this.bossType === 'oblivion_rail') {
       this.name = 'OBLIVION RAIL // APEX SIEGE PLATFORM' + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
@@ -144,17 +173,25 @@ export class Boss {
       this.targetY = 125;
 
       // 2 Destructible Side Turrets
+      const turretHp = Math.round(320 * decaMult);
       this.turrets = [
-        { index: 0, xOffset: -72, yOffset: 12, hp: 320, maxHp: 320, alive: true, fireTimer: 0.35, hitFlash: 0 },
-        { index: 1, xOffset: 72, yOffset: 12, hp: 320, maxHp: 320, alive: true, fireTimer: 0.35, hitFlash: 0 },
+        { index: 0, xOffset: -72, yOffset: 12, hp: turretHp, maxHp: turretHp, alive: true, fireTimer: 0.4, hitFlash: 0 },
+        { index: 1, xOffset: 72, yOffset: 12, hp: turretHp, maxHp: turretHp, alive: true, fireTimer: 0.4, hitFlash: 0 },
       ];
 
       this.chargeBeam = null;
-      this.beamCooldown = 6.5;
-      this.mortarTimer = 4.5;
+      this.beamCooldown = 5.8;
+      this.warningSweepTimer = 4.2;
+      this.warningSweepTelegraph = 0;
+      this.warningSweepX = width / 2;
+      this.mortarTimer = 5.0;
       this.mortarTargets = [];
       this.emergencyProtocol = false;
       this.emergencyTimer = 0;
+      this.emergencyCycle = 0;
+      this.reactorVentTimer = 3.2;
+      this.reactorVentTelegraph = 0;
+      this.emergencyBurstDmgAccum = 0;
     } else {
       // Default / Aegis Dreadnought
       this.name = this.decaTier > 0
@@ -170,9 +207,12 @@ export class Boss {
       this.clockBeamAngle = 0;
       this.crossBeamAngle = 0;
       this.burstTimer = 1.6;
-      this.wallTimer = 3.6;
+      this.wallTimer = 4.5;
+      this.ringTimer = 5.2;
+      this.ringTelegraphTimer = 0;
       this.spiralAngle = 0;
       this.spiralTimer = 0;
+      this.overloadCompleted = false;
       this.shieldOrbitRadius = Math.min(125, 92 + this.decaTier * 10);
       this.shieldOrbitAngle = 0;
 
@@ -209,11 +249,48 @@ export class Boss {
       node.alive = false;
       // Fractal Warden enters rage mode when a shard shatters!
       if (this.bossType === 'fractal_warden') {
-        this.rageTimer = 2.4;
+        this.rageTimer = 2.2;
+        if (this.phase === 1 && this.activeShieldCount <= 1) {
+          this.phase = 2;
+          this.phaseTransitionTimer = 0.85;
+        } else if (this.activeShieldCount === 0 && this.hp <= this.maxHp * 0.45) {
+          this.phase = 3;
+          this.phaseTransitionTimer = 0.85;
+          if (!this.isSelfDestructing) {
+            this.isSelfDestructing = true;
+            this.selfDestructTimer = 2.2;
+          }
+        }
       }
       return true;
     }
     return false;
+  }
+
+  getPhaseTitle(phase = this.phase) {
+    const titles = {
+      fractal_warden: {
+        2: '⚠ PHASE 2: FRACTURED FOCUS // CRYSTAL SPIRAL ⚠',
+        3: '⚠ PHASE 3: CRITICAL COLLAPSE // NOVA CORE ⚠',
+      },
+      vesper: {
+        2: '⚠ PHASE 2: ECHO WEAVER // PHASE CLONES ⚠',
+        3: '⚠ PHASE 3: RIFT ASSASSIN // DASH STRIKE ⚠',
+      },
+      helix: {
+        2: '⚠ PHASE 2: SWARM UNLEASHED // HIVE SURGE ⚠',
+        3: '⚠ PHASE 3: CORE OVERCHARGE // PLASMA ORB ⚠',
+      },
+      oblivion_rail: {
+        2: '⚠ PHASE 2: FOCUSED BARRAGE // CHARGE BEAM ⚠',
+        3: '⚠ PHASE 3: EMERGENCY PROTOCOL // CORE EXPOSED ⚠',
+      },
+      dreadnought: {
+        2: '⚠ PHASE 2: AGGRESSION // CROSS LASERS ⚠',
+        3: '⚠ PHASE 3: TITAN OVERLOAD // SPIRAL STORM ⚠',
+      },
+    };
+    return titles[this.bossType]?.[phase] || `⚠ PHASE ${phase} ⚠`;
   }
 
   damageCore(amount) {
@@ -223,9 +300,12 @@ export class Boss {
     }
 
     let effDamage = amount;
-    // Oblivion Rail takes +50% critical damage when emergency reactor is exposed
-    if (this.bossType === 'oblivion_rail' && this.emergencyProtocol) {
+    if (this.staggerTimer > 0) {
       effDamage = amount * 1.5;
+    } else if (this.bossType === 'oblivion_rail' && this.emergencyProtocol) {
+      effDamage = amount * 1.5;
+    } else if (this.bossType === 'helix' && this.coreExposedTimer > 0) {
+      effDamage = amount * 1.45;
     } else if (this.activeShieldCount > 0) {
       effDamage = amount * 0.5;
     }
@@ -235,31 +315,62 @@ export class Boss {
 
     let phaseChanged = false;
     const oldPhase = this.phase;
-    if (this.hp <= this.maxHp * 0.25) {
-      this.phase = 3;
-    } else if (this.hp <= this.maxHp * 0.6 || this.activeShieldCount === 0) {
-      this.phase = 2;
+
+    if (this.bossType === 'helix') {
+      if (this.hp <= this.maxHp * 0.30) {
+        this.phase = 3;
+      } else if (this.hp <= this.maxHp * 0.70) {
+        this.phase = 2;
+      }
+    } else if (this.bossType === 'oblivion_rail') {
+      const aliveTurrets = this.turrets ? this.turrets.filter((t) => t.alive).length : 0;
+      if (this.hp <= this.maxHp * 0.40) {
+        this.phase = 3;
+      } else if (this.hp <= this.maxHp * 0.65 || aliveTurrets <= 1) {
+        this.phase = 2;
+      }
+    } else if (this.bossType === 'fractal_warden') {
+      if (this.hp <= this.maxHp * 0.25) {
+        this.phase = 3;
+      } else if (this.hp <= this.maxHp * 0.60 || this.activeShieldCount <= 1) {
+        this.phase = 2;
+      }
+    } else {
+      if (this.hp <= this.maxHp * 0.25) {
+        this.phase = 3;
+      } else if (this.hp <= this.maxHp * 0.60 || this.activeShieldCount === 0) {
+        this.phase = 2;
+      }
     }
 
     if (this.phase !== oldPhase) {
       phaseChanged = true;
+      this.phaseTransitionTimer = 0.9;
     }
 
     // Trigger archetype-specific phase events
     if (this.bossType === 'fractal_warden' && this.phase === 3 && !this.isSelfDestructing) {
       this.isSelfDestructing = true;
-      this.selfDestructTimer = 1.4;
+      this.selfDestructTimer = 2.2;
       for (const s of this.shieldNodes) s.alive = false;
     }
 
-    if (this.bossType === 'oblivion_rail' && this.hp <= this.maxHp * 0.4 && !this.emergencyProtocol) {
-      this.emergencyProtocol = true;
-      this.emergencyTimer = 5.0;
+    if (this.bossType === 'oblivion_rail' && this.hp <= this.maxHp * 0.40) {
+      if (!this.emergencyProtocol) {
+        this.emergencyProtocol = true;
+        this.emergencyTimer = 5.0;
+      } else if (this.staggerTimer <= 0) {
+        this.emergencyBurstDmgAccum += effDamage;
+        if (this.emergencyBurstDmgAccum >= this.maxHp * 0.18) {
+          this.emergencyBurstDmgAccum = 0;
+          this.staggerTimer = 1.2;
+        }
+      }
     }
 
-    if (this.bossType === 'dreadnought' && this.phase === 3 && this.hp <= this.maxHp * 0.1 && !this.isOverloading) {
+    if (this.bossType === 'dreadnought' && this.phase === 3 && this.hp <= this.maxHp * 0.12 && !this.isOverloading && !this.overloadCompleted) {
       this.isOverloading = true;
-      this.overloadTimer = 6.0;
+      this.overloadTimer = 4.5;
     }
 
     return {
@@ -269,9 +380,15 @@ export class Boss {
     };
   }
 
-  update(dt, playerX, playerY, width, height, onFire, onSummon) {
+  update(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     this.age += dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.phaseTransitionTimer > 0) {
+      this.phaseTransitionTimer = Math.max(0, this.phaseTransitionTimer - dt);
+    }
+
+    // Update shared residual hazards even during stagger
+    this._updateCommonHazards(dt, onFire);
 
     // Entrance animation: float down smoothly to targetY
     if (this.entering) {
@@ -287,34 +404,140 @@ export class Boss {
     // Hold attack barrages during the initial 5.5s entrance slow-motion window
     if (this.age < 5.5) return;
 
+    // Stagger vulnerability window: boss pauses movement & attacks
+    if (this.staggerTimer > 0) {
+      this.staggerTimer = Math.max(0, this.staggerTimer - dt);
+      this.activeBeams.length = 0;
+      return;
+    }
+
     // Dispatch to specific boss archetype update routine
     if (this.bossType === 'fractal_warden') {
-      this._updateFractalWarden(dt, playerX, playerY, width, height, onFire, onSummon);
+      this._updateFractalWarden(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'vesper') {
-      this._updateVesper(dt, playerX, playerY, width, height, onFire, onSummon);
+      this._updateVesper(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'helix') {
-      this._updateHelix(dt, playerX, playerY, width, height, onFire, onSummon);
+      this._updateHelix(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'oblivion_rail') {
-      this._updateOblivionRail(dt, playerX, playerY, width, height, onFire, onSummon);
+      this._updateOblivionRail(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else {
-      this._updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon);
+      this._updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     }
+  }
+
+  _updateCommonHazards(dt, onFire) {
+    // 1. Fractal Warden Nova Residual Crystal Shards
+    for (let i = this.residualShards.length - 1; i >= 0; i--) {
+      const s = this.residualShards[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.96;
+      s.vy *= 0.96;
+      s.timer -= dt;
+      if (s.timer <= 0) {
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI * 2) / 6 + 0.25;
+          onFire({
+            x: s.x,
+            y: s.y,
+            vx: Math.cos(a) * 230,
+            vy: Math.sin(a) * 230,
+            isPlayer: false,
+            damage: 9 * this.decaPowerMultiplier,
+            color: '#ff385c',
+            kind: 'droplet',
+            radius: 4.8,
+            maxLife: 2.4,
+            sourceName: 'PRISMATIC SHARD BURST',
+          });
+        }
+        this.residualShards.splice(i, 1);
+      }
+    }
+
+    // 2. Vesper Fading Afterimages
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life -= dt;
+      if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+    }
+
+    // 3. Helix Residual Damaging Arcs
+    for (let i = this.lingeringArcs.length - 1; i >= 0; i--) {
+      this.lingeringArcs[i].life -= dt;
+      if (this.lingeringArcs[i].life <= 0) this.lingeringArcs.splice(i, 1);
+    }
+
+    // 4. Oblivion Rail Lingering Plasma Pools
+    for (let i = this.plasmaPools.length - 1; i >= 0; i--) {
+      this.plasmaPools[i].life -= dt;
+      if (this.plasmaPools[i].life <= 0) this.plasmaPools.splice(i, 1);
+    }
+
+    // 5. Aegis Dreadnought Side Wall Telegraphs
+    for (let i = this.wallTelegraphs.length - 1; i >= 0; i--) {
+      const wt = this.wallTelegraphs[i];
+      wt.timer -= dt;
+      if (wt.timer <= 0) {
+        for (let row = 0; row < wt.rows; row++) {
+          if (row === wt.gapRow) continue;
+          const sy = wt.startY + row * wt.stepY;
+          onFire({
+            x: wt.fromLeft ? 8 : wt.width - 8,
+            y: sy,
+            vx: wt.fromLeft ? 240 : -240,
+            vy: 0,
+            isPlayer: false,
+            damage: 11 * this.decaPowerMultiplier,
+            color: '#ff3df2',
+            kind: 'droplet',
+            radius: 6.0,
+            maxLife: 5.5,
+            sourceName: 'TITAN SIDE WALL',
+          });
+        }
+        this.wallTelegraphs.splice(i, 1);
+      }
+    }
+  }
+
+  _fireBullet(onFire, x, y, angle, speed, damage, color, radius = 5.5, maxLife = 4.0, sourceName = null) {
+    onFire({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      isPlayer: false,
+      damage,
+      color,
+      kind: 'droplet',
+      radius,
+      maxLife,
+      sourceName,
+    });
   }
 
   // =========================================================================
   // 1. FRACTAL WARDEN (Wave 3 Mini-Boss)
   // =========================================================================
-  _updateFractalWarden(dt, playerX, playerY, width, height, onFire, onSummon) {
+  _updateFractalWarden(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     const isRaging = this.rageTimer > 0;
     if (isRaging) this.rageTimer = Math.max(0, this.rageTimer - dt);
 
-    // Agile weaving movement
-    const moveSpeed = isRaging ? 140 : 85;
-    this.x = width / 2 + Math.sin(this.age * (isRaging ? 2.4 : 1.4)) * (width * 0.32);
-    this.y = this.targetY + Math.cos(this.age * 2.0) * 16;
+    this.activeBeams.length = 0;
 
-    // Orbit crystalline shards
-    this.shardOrbitAngle += (isRaging ? 3.2 : 1.8) * dt;
+    // Hold center smoothly during Phase 3 Nova Core charge; weave agilely otherwise
+    if (this.isSelfDestructing) {
+      this.x += (width / 2 - this.x) * Math.min(1, dt * 2.5);
+      this.y += (this.targetY - this.y) * Math.min(1, dt * 2.5);
+    } else {
+      const waveFreq = isRaging ? 2.2 : this.phase >= 2 ? 1.7 : 1.25;
+      this.x = width / 2 + Math.sin(this.age * waveFreq) * (width * 0.30);
+      this.y = this.targetY + Math.cos(this.age * 1.9) * 14;
+    }
+
+    // Orbit remaining crystalline shards (faster in Phase 2+)
+    const orbitSpeed = isRaging ? 3.2 : this.phase >= 2 ? 2.6 : 1.75;
+    this.shardOrbitAngle += orbitSpeed * dt;
     for (let i = 0; i < this.shieldNodes.length; i++) {
       const node = this.shieldNodes[i];
       if (!node.alive) continue;
@@ -323,72 +546,218 @@ export class Boss {
       node.y = this.y + Math.sin(a) * this.shardOrbitRadius;
     }
 
-    // Phase 3: Self-Destruct Nova charging
+    // Phase 3: Critical Collapse (2.2s Nova Core charge -> Nova + Residual Shards -> 0.8s Stagger)
     if (this.isSelfDestructing) {
       this.selfDestructTimer -= dt;
+      const chargeProg = Math.max(0, Math.min(1, 1 - this.selfDestructTimer / 2.2));
+
+      // Accelerating crystal spiral during charge
+      this.spiralTimer -= dt;
+      if (this.spiralTimer <= 0) {
+        this.spiralTimer = Math.max(0.11, 0.24 - chargeProg * 0.13);
+        this.spiralTighten += 0.36 + chargeProg * 0.25;
+        this._fireBullet(
+          onFire,
+          this.x + Math.cos(this.spiralTighten) * this.radius,
+          this.y + Math.sin(this.spiralTighten) * this.radius,
+          this.spiralTighten,
+          255 + chargeProg * 75,
+          8 * this.decaPowerMultiplier,
+          '#ffd700',
+          4.8,
+          3.6,
+          'PRISMATIC COLLAPSE SPIRAL'
+        );
+      }
+
+      // Occasional shotgun burst mid-charge
+      this.shotgunTimer -= dt;
+      if (this.shotgunTimer <= 0) {
+        this.shotgunTimer = 1.15;
+        const aim = Math.atan2(playerY - this.y, playerX - this.x);
+        for (let i = -1; i <= 1; i++) {
+          this._fireBullet(
+            onFire,
+            this.x,
+            this.y,
+            aim + i * 0.2,
+            320,
+            9 * this.decaPowerMultiplier,
+            '#00ffe5',
+            5.2,
+            3.8,
+            'PRISM SHOTGUN'
+          );
+        }
+      }
+
       if (this.selfDestructTimer <= 0) {
-        this.selfDestructTimer = 999;
-        // Unleash radial Nova explosion of 18 high-velocity droplet bullets
-        for (let i = 0; i < 18; i++) {
-          const a = (i * Math.PI * 2) / 18;
-          onFire({
-            x: this.x + Math.cos(a) * this.radius,
-            y: this.y + Math.sin(a) * this.radius,
-            vx: Math.cos(a) * 380,
-            vy: Math.sin(a) * 380,
-            isPlayer: false,
-            damage: 16,
-            color: '#00ffe5',
-            kind: 'droplet',
-            radius: 6.0,
-            maxLife: 4.0,
+        // Full radial Nova (20 bullets) + 4 lingering residual crystal shards
+        const novaCount = 20;
+        for (let i = 0; i < novaCount; i++) {
+          const a = (i * Math.PI * 2) / novaCount;
+          this._fireBullet(
+            onFire,
+            this.x + Math.cos(a) * this.radius,
+            this.y + Math.sin(a) * this.radius,
+            a,
+            350,
+            15 * this.decaPowerMultiplier,
+            '#00ffe5',
+            6.0,
+            4.0,
+            'PRISMATIC NOVA'
+          );
+        }
+        for (let s = 0; s < 4; s++) {
+          const sa = (s * Math.PI) / 2 + Math.PI / 4;
+          this.residualShards.push({
+            x: this.x + Math.cos(sa) * 36,
+            y: this.y + Math.sin(sa) * 36,
+            vx: Math.cos(sa) * 190,
+            vy: Math.sin(sa) * 190,
+            timer: 1.0,
+            radius: 10,
           });
         }
+        onEvent?.({ type: 'boss_nova', x: this.x, y: this.y });
+        // Post-nova 0.8s vulnerability stagger window, then reset collapse cycle
+        this.staggerTimer = 0.8;
+        this.selfDestructTimer = 2.2;
+        this.isSelfDestructing = false;
       }
       return;
     }
 
-    // Shotgun spread attacks (triggered on cooldown or shard destruction)
-    this.shotgunTimer -= dt;
-    if (this.shotgunTimer <= 0 || (isRaging && this.shotgunTimer <= 0.6)) {
-      this.shotgunTimer = isRaging ? 0.75 : 1.4;
-      const aim = Math.atan2(playerY - this.y, playerX - this.x);
+    // Phase 1+ Telegraphed Prism Shotgun (0.7s charge -> 3-5 spread -> 1.7s cooldown)
+    if (this.shotgunChargeTimer > 0) {
+      this.shotgunChargeTimer -= dt;
+      // Show glowing telegraph spread lines locked onto player aim
+      const beamLen = 220;
       const count = isRaging ? 5 : 3;
+      const spreadStep = isRaging ? 0.18 : 0.15;
       for (let i = 0; i < count; i++) {
-        const a = aim + (i - (count - 1) / 2) * 0.14;
-        onFire({
-          x: this.x + Math.cos(a) * (this.radius + 6),
-          y: this.y + Math.sin(a) * (this.radius + 6),
-          vx: Math.cos(a) * 360,
-          vy: Math.sin(a) * 360,
-          isPlayer: false,
-          damage: 10,
-          color: '#00ffe5',
-          kind: 'droplet',
-          radius: 5.5,
-          maxLife: 4.2,
+        const a = this.shotgunLockedAim + (i - (count - 1) / 2) * spreadStep;
+        this.activeBeams.push({
+          startX: this.x,
+          startY: this.y,
+          endX: this.x + Math.cos(a) * beamLen,
+          endY: this.y + Math.sin(a) * beamLen,
+          width: 1.8,
+          color: 'rgba(0, 255, 229, 0.72)',
+          isTelegraph: true,
         });
+      }
+      if (this.shotgunChargeTimer <= 0) {
+        for (let i = 0; i < count; i++) {
+          const a = this.shotgunLockedAim + (i - (count - 1) / 2) * spreadStep;
+          this._fireBullet(
+            onFire,
+            this.x + Math.cos(a) * (this.radius + 6),
+            this.y + Math.sin(a) * (this.radius + 6),
+            a,
+            340,
+            10 * this.decaPowerMultiplier,
+            '#00ffe5',
+            5.5,
+            4.2,
+            'PRISM SHOTGUN'
+          );
+        }
+        this.shotgunTimer = isRaging ? 1.25 : 1.7;
+      }
+    } else {
+      this.shotgunTimer -= dt;
+      if (this.shotgunTimer <= 0) {
+        this.shotgunChargeTimer = 0.7;
+        this.shotgunLockedAim = Math.atan2(playerY - this.y, playerX - this.x);
+        onEvent?.({ type: 'telegraph', style: 'charger' });
       }
     }
 
-    // Phase 2: Rapid spiral bursts
+    // Phase 1+: Occasional Shard Pulse (both shards fire small radial burst outward)
+    this.shardPulseTimer -= dt;
+    if (this.shardPulseTimer <= 0 && this.activeShieldCount > 0) {
+      this.shardPulseTimer = 4.2;
+      for (const node of this.shieldNodes) {
+        if (!node.alive) continue;
+        for (let k = 0; k < 4; k++) {
+          const a = this.shardOrbitAngle + (k * Math.PI) / 2;
+          this._fireBullet(
+            onFire,
+            node.x,
+            node.y,
+            a,
+            210,
+            8 * this.decaPowerMultiplier,
+            '#38f2ff',
+            4.5,
+            3.2,
+            'PRISMATIC SHARD PULSE'
+          );
+        }
+      }
+    }
+
+    // Phase 2: Fractured Focus (Slowly tightening Crystal Spiral + Focused Tracking Beam)
     if (this.phase >= 2) {
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
-        this.spiralTimer = 0.28;
-        const a = this.age * 3.5;
-        onFire({
-          x: this.x + Math.cos(a) * this.radius,
-          y: this.y + Math.sin(a) * this.radius,
-          vx: Math.cos(a) * 280,
-          vy: Math.sin(a) * 280,
-          isPlayer: false,
-          damage: 8,
-          color: '#ffd700',
-          kind: 'droplet',
-          radius: 4.8,
-          maxLife: 3.5,
+        this.spiralTimer = 0.24;
+        const tightenFactor = 0.28 + 0.22 * ((Math.sin(this.age * 1.4) + 1) * 0.5);
+        this.spiralTighten += tightenFactor;
+        this._fireBullet(
+          onFire,
+          this.x + Math.cos(this.spiralTighten) * this.radius,
+          this.y + Math.sin(this.spiralTighten) * this.radius,
+          this.spiralTighten,
+          265,
+          8 * this.decaPowerMultiplier,
+          '#ffd700',
+          4.8,
+          3.6,
+          'FRACTAL SPIRAL'
+        );
+      }
+
+      const beamLen = Math.max(width, height);
+      if (this.focusedBeamActive > 0) {
+        this.focusedBeamActive -= dt;
+        // Slowly track toward player so dashing through or strafing works cleanly
+        const targetAngle = Math.atan2(playerY - this.y, playerX - this.x);
+        const diff = Math.atan2(Math.sin(targetAngle - this.focusedBeamAngle), Math.cos(targetAngle - this.focusedBeamAngle));
+        this.focusedBeamAngle += Math.max(-0.55 * dt, Math.min(0.55 * dt, diff));
+        this.activeBeams.push({
+          startX: this.x,
+          startY: this.y,
+          endX: this.x + Math.cos(this.focusedBeamAngle) * beamLen,
+          endY: this.y + Math.sin(this.focusedBeamAngle) * beamLen,
+          width: 7,
+          color: '#00ffe5',
         });
+      } else if (this.focusedBeamTelegraph > 0) {
+        this.focusedBeamTelegraph -= dt;
+        this.focusedBeamAngle = Math.atan2(playerY - this.y, playerX - this.x);
+        this.activeBeams.push({
+          startX: this.x,
+          startY: this.y,
+          endX: this.x + Math.cos(this.focusedBeamAngle) * beamLen,
+          endY: this.y + Math.sin(this.focusedBeamAngle) * beamLen,
+          width: 2.2,
+          color: '#38f2ff',
+          isTelegraph: true,
+        });
+        if (this.focusedBeamTelegraph <= 0) {
+          this.focusedBeamActive = 1.2;
+          this.focusedBeamCooldown = 4.6;
+          onEvent?.({ type: 'laser_beam' });
+        }
+      } else {
+        this.focusedBeamCooldown -= dt;
+        if (this.focusedBeamCooldown <= 0) {
+          this.focusedBeamTelegraph = 0.65;
+          onEvent?.({ type: 'telegraph', style: 'sniper' });
+        }
       }
     }
   }
@@ -396,58 +765,124 @@ export class Boss {
   // =========================================================================
   // 2. VESPER – THE PHASE WEAVER (Wave 5 Boss)
   // =========================================================================
-  _updateVesper(dt, playerX, playerY, width, height, onFire, onSummon) {
+  _updateVesper(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     // 1. Phase Shift timer (invulnerable & translucent while shifting)
     if (this.phaseShiftTimer > 0) {
       this.phaseShiftTimer = Math.max(0, this.phaseShiftTimer - dt);
       this.isPhased = this.phaseShiftTimer > 0;
     }
 
-    // 2. Update Echo Clones (Phase 2)
+    // 2. Update Echo Clones (Phase 2: fire single beam 0.4s after spawn)
     for (let i = this.echoClones.length - 1; i >= 0; i--) {
       const c = this.echoClones[i];
       c.life -= dt;
+      c.fireDelay -= dt;
+      if (!c.fired && c.fireDelay <= 0) {
+        c.fired = true;
+        const cAim = Math.atan2(playerY - c.y, playerX - c.x);
+        this._fireBullet(
+          onFire,
+          c.x,
+          c.y,
+          cAim,
+          560,
+          10 * this.decaPowerMultiplier,
+          '#c084fc',
+          5.2,
+          3.2,
+          'VESPER ECHO BEAM'
+        );
+      }
       if (c.life <= 0) this.echoClones.splice(i, 1);
     }
 
     // 3. Update Slow Trails (Phase 3)
     for (let i = this.slowTrails.length - 1; i >= 0; i--) {
-      const st = this.slowTrails[i];
-      st.life -= dt;
-      if (st.life <= 0) this.slowTrails.splice(i, 1);
+      this.slowTrails[i].life -= dt;
+      if (this.slowTrails[i].life <= 0) this.slowTrails.splice(i, 1);
     }
 
-    // 4. Update Phase Mines
+    // 4. Update Phase Mines (1.5s fuse -> 8 radial shards)
     for (let i = this.phaseMines.length - 1; i >= 0; i--) {
       const m = this.phaseMines[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        // Detonate into 8 radial shards
         for (let k = 0; k < 8; k++) {
           const a = (k * Math.PI * 2) / 8;
-          onFire({
-            x: m.x,
-            y: m.y,
-            vx: Math.cos(a) * 240,
-            vy: Math.sin(a) * 240,
-            isPlayer: false,
-            damage: 9,
-            color: '#c084fc',
-            kind: 'droplet',
-            radius: 5.0,
-            maxLife: 3.0,
-          });
+          this._fireBullet(
+            onFire,
+            m.x,
+            m.y,
+            a,
+            235,
+            9 * this.decaPowerMultiplier,
+            '#c084fc',
+            5.0,
+            3.0,
+            'PHASE MINE SHARD'
+          );
         }
         this.phaseMines.splice(i, 1);
       }
     }
 
-    // 5. Teleport & Cone Laser Cycle
-    this.teleportTimer -= dt;
     this.activeBeams.length = 0;
 
-    // Telegraph: Thin aiming laser lines appear 0.6s before firing
-    if (this.teleportTimer <= 0.6 && this.teleportTimer > 0) {
+    // 5. Phase 3 Telegraphed Dash Strike (0.55s bright line -> ultra-fast dash + backward shotgun)
+    if (this.dashTelegraphTimer > 0) {
+      this.dashTelegraphTimer -= dt;
+      this.activeBeams.push({
+        startX: this.x,
+        startY: this.y,
+        endX: this.dashTargetX,
+        endY: this.dashTargetY,
+        width: 3.0,
+        color: '#f43f5e',
+        isTelegraph: true,
+      });
+      if (this.dashTelegraphTimer <= 0) {
+        const originX = this.x;
+        const originY = this.y;
+        this.slowTrails.push({
+          x1: originX,
+          y1: originY,
+          x2: this.dashTargetX,
+          y2: this.dashTargetY,
+          life: 3.2,
+        });
+        this.x = Math.max(60, Math.min(width - 60, this.dashTargetX));
+        this.y = Math.max(60, Math.min(height - 140, this.dashTargetY));
+
+        // Fire wide 5-bullet shotgun cone backward toward origin
+        const backAngle = Math.atan2(originY - this.y, originX - this.x);
+        for (let k = -2; k <= 2; k++) {
+          this._fireBullet(
+            onFire,
+            this.x,
+            this.y,
+            backAngle + k * 0.22,
+            330,
+            11 * this.decaPowerMultiplier,
+            '#c084fc',
+            5.5,
+            3.4,
+            'RIFT BACKLASH CONE'
+          );
+        }
+        onEvent?.({ type: 'dash' });
+      }
+      return;
+    }
+
+    // 6. Core Teleport & 3-Beam Volley Loop
+    this.teleportTimer -= dt;
+
+    // 0.65s Telegraph: Three thin aiming lines appear
+    if (this.teleportTimer <= 0.65 && this.teleportTimer > 0) {
+      if (!this.telegraphSignaled) {
+        this.telegraphSignaled = true;
+        onEvent?.({ type: 'telegraph', style: 'sniper' });
+      }
       const aim = Math.atan2(playerY - this.y, playerX - this.x);
       const beamLen = Math.max(width, height);
       for (const offset of [-0.14, 0, 0.14]) {
@@ -459,20 +894,22 @@ export class Boss {
           endY: this.y + Math.sin(a) * beamLen,
           width: 2.2,
           color: '#38f2ff',
+          isTelegraph: true,
         });
       }
 
-      // Echo clones mirror telegraph in Phase 2
-      if (this.phase >= 2) {
-        for (const c of this.echoClones) {
+      // Clone warning lines before they fire
+      for (const c of this.echoClones) {
+        if (!c.fired) {
           const cAim = Math.atan2(playerY - c.y, playerX - c.x);
           this.activeBeams.push({
             startX: c.x,
             startY: c.y,
             endX: c.x + Math.cos(cAim) * beamLen,
             endY: c.y + Math.sin(cAim) * beamLen,
-            width: 1.6,
-            color: 'rgba(192, 132, 252, 0.6)',
+            width: 1.5,
+            color: 'rgba(192, 132, 252, 0.65)',
+            isTelegraph: true,
           });
         }
       }
@@ -480,59 +917,77 @@ export class Boss {
 
     // Execute volley and initiate Phase Shift teleport
     if (this.teleportTimer <= 0) {
-      this.teleportTimer = this.phase === 3 ? 2.5 : 3.6;
+      this.telegraphSignaled = false;
+      this.teleportCount += 1;
+      this.teleportTimer = this.phase === 3 ? 2.4 : 3.5;
       const aim = Math.atan2(playerY - this.y, playerX - this.x);
 
-      // Fire 3 piercing beams
+      // Fire 3 high-speed piercing beams
       for (const offset of [-0.14, 0, 0.14]) {
         const a = aim + offset;
-        onFire({
-          x: this.x + Math.cos(a) * (this.radius + 6),
-          y: this.y + Math.sin(a) * (this.radius + 6),
-          vx: Math.cos(a) * 650,
-          vy: Math.sin(a) * 650,
-          isPlayer: false,
-          damage: 16,
-          color: '#00ffe5',
-          kind: 'droplet',
-          radius: 6.5,
-          maxLife: 3.5,
-        });
+        this._fireBullet(
+          onFire,
+          this.x + Math.cos(a) * (this.radius + 6),
+          this.y + Math.sin(a) * (this.radius + 6),
+          a,
+          680,
+          15 * this.decaPowerMultiplier,
+          '#00ffe5',
+          6.5,
+          3.5,
+          'VESPER SNIPER BEAM'
+        );
       }
+      onEvent?.({ type: 'laser_beam' });
 
-      // Phase-shift teleport
       const oldX = this.x;
       const oldY = this.y;
-      this.isPhased = true;
-      this.phaseShiftTimer = 0.8;
-      this.x = 120 + Math.random() * (width - 240);
-      this.y = 80 + Math.random() * 110;
 
-      // Phase 2: Spawn Echo Clones and drop mine
+      // Phase 1+: Leave fading damaging afterimage at old location
+      this.afterimages.push({
+        x: oldX,
+        y: oldY,
+        radius: this.radius * 0.82,
+        life: 1.4,
+        maxLife: 1.4,
+      });
+
+      // Phase-shift teleport (clears old clones so they never stack unfairly)
+      this.echoClones.length = 0;
+      this.isPhased = true;
+      this.phaseShiftTimer = 0.75;
+      this.x = 120 + Math.random() * Math.max(80, width - 240);
+      this.y = 85 + Math.random() * 110;
+
+      // Phase 2+: Spawn 2 Echo Clones (fire 0.4s later) & 50% chance to drop 1.5s Phase Mine
       if (this.phase >= 2) {
-        this.echoClones = [
-          { x: Math.max(60, this.x - 70), y: this.y + 15, life: 1.8 },
-          { x: Math.min(width - 60, this.x + 70), y: this.y + 15, life: 1.8 },
-        ];
-        if (Math.random() < 0.6) {
-          this.phaseMines.push({ x: oldX, y: oldY, timer: 2.0 });
+        this.echoClones.push(
+          { x: Math.max(60, this.x - 75), y: this.y + 16, life: 2.0, fireDelay: 0.4, fired: false },
+          { x: Math.min(width - 60, this.x + 75), y: this.y + 16, life: 2.0, fireDelay: 0.4, fired: false }
+        );
+        if (Math.random() < 0.5) {
+          this.phaseMines.push({ x: oldX, y: oldY, timer: 1.5, maxTimer: 1.5 });
         }
       }
 
-      // Phase 3: High-speed Dash Strike toward player leaving slow trail
+      // Phase 3: Every second teleport triggers a 0.55s telegraphed Dash Strike; alternate cycles drop Rift Burst triangle mines
       if (this.phase === 3) {
-        const dashAngle = Math.atan2(playerY - this.y, playerX - this.x);
-        const dashEndX = this.x + Math.cos(dashAngle) * 220;
-        const dashEndY = this.y + Math.sin(dashAngle) * 220;
-        this.slowTrails.push({
-          x1: this.x,
-          y1: this.y,
-          x2: dashEndX,
-          y2: dashEndY,
-          life: 3.2,
-        });
-        this.x = Math.max(60, Math.min(width - 60, dashEndX));
-        this.y = Math.max(60, Math.min(height - 120, dashEndY));
+        if (this.teleportCount % 2 === 0) {
+          const dashAngle = Math.atan2(playerY - this.y, playerX - this.x);
+          const dist = Math.min(260, Math.hypot(playerX - this.x, playerY - this.y) * 0.75);
+          this.dashTargetX = Math.max(60, Math.min(width - 60, this.x + Math.cos(dashAngle) * dist));
+          this.dashTargetY = Math.max(70, Math.min(height - 150, this.y + Math.sin(dashAngle) * dist));
+          this.dashTelegraphTimer = 0.55;
+          onEvent?.({ type: 'telegraph', style: 'charger' });
+        } else {
+          // Rift Burst: 3 mines in a triangle around player's last position
+          for (let m = 0; m < 3; m++) {
+            const ma = (m * Math.PI * 2) / 3 - Math.PI / 2;
+            const mx = Math.max(50, Math.min(width - 50, playerX + Math.cos(ma) * 78));
+            const my = Math.max(90, Math.min(height - 90, playerY + Math.sin(ma) * 78));
+            this.phaseMines.push({ x: mx, y: my, timer: 1.5, maxTimer: 1.5 });
+          }
+        }
       }
     }
   }
@@ -540,27 +995,48 @@ export class Boss {
   // =========================================================================
   // 3. HELIX – THE SWARM CORE (Wave 7 Boss)
   // =========================================================================
-  _updateHelix(dt, playerX, playerY, width, height, onFire, onSummon) {
+  _updateHelix(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     // Gentle drift across center
-    this.x = width / 2 + Math.sin(this.age * 0.9) * (width * 0.28);
-    this.y = this.targetY + Math.cos(this.age * 1.4) * 12;
+    this.x = width / 2 + Math.sin(this.age * 0.85) * (width * 0.26);
+    this.y = this.targetY + Math.cos(this.age * 1.3) * 12;
 
-    // Spin segmented shields (spins faster if boosted)
+    if (this.coreExposedTimer > 0) {
+      this.coreExposedTimer = Math.max(0, this.coreExposedTimer - dt);
+    }
+
+    // Shield Spin vs Phase 3 Lock Cycle (locks for 3.5s at a time for readable damage windows)
     if (this.shieldBoostTimer > 0) {
       this.shieldBoostTimer -= dt;
-      this.shieldSpinSpeed = 3.6;
+      this.shieldSpinSpeed = 3.4;
     } else {
-      this.shieldSpinSpeed = 1.6;
-    }
-    for (const seg of this.shieldSegments) {
-      seg.angle += this.shieldSpinSpeed * dt;
+      this.shieldSpinSpeed = this.phase >= 2 ? 2.25 : 1.5;
     }
 
-    // 1. Dronelet Swarm Spawns
+    let shieldsLocked = false;
+    if (this.phase === 3) {
+      if (this.shieldLockTimer > 0) {
+        this.shieldLockTimer -= dt;
+        shieldsLocked = true;
+      } else {
+        this.shieldSpinCycleTimer += dt;
+        if (this.shieldSpinCycleTimer >= 1.8) {
+          this.shieldSpinCycleTimer = 0;
+          this.shieldLockTimer = 3.5;
+        }
+      }
+    }
+
+    if (!shieldsLocked) {
+      for (const seg of this.shieldSegments) {
+        seg.angle += this.shieldSpinSpeed * dt;
+      }
+    }
+
+    // 1. Controlled Dronelet Waves (predictable pacing instead of constant spam)
     this.spawnDroneTimer -= dt;
     if (this.spawnDroneTimer <= 0) {
-      this.spawnDroneTimer = 7.5;
-      const droneCount = this.phase === 3 ? 6 : 4;
+      this.spawnDroneTimer = 8.0;
+      const droneCount = this.phase === 3 ? 4 : 3;
       for (let i = 0; i < droneCount; i++) {
         onSummon({
           type: 'swarmer',
@@ -570,74 +1046,164 @@ export class Boss {
       }
     }
 
-    // Spawn Bursts at 70% and 40% HP
+    // Controlled Spawn Bursts at 70% and 40% HP with Swarm Warning audio/visual cue
     const hpRatio = this.hp / this.maxHp;
-    if (hpRatio <= 0.7 && !this.spawnBurstTriggered.p70) {
+    if (hpRatio <= 0.70 && !this.spawnBurstTriggered.p70) {
       this.spawnBurstTriggered.p70 = true;
+      onEvent?.({ type: 'swarm_warning', label: '⚠ SWARM INCOMING // FLANK ALERT ⚠' });
       for (let i = 0; i < 6; i++) {
         onSummon({ type: 'swarmer', count: 1, opts: { isChild: true } });
       }
     }
-    if (hpRatio <= 0.4 && !this.spawnBurstTriggered.p40) {
+    if (hpRatio <= 0.40 && !this.spawnBurstTriggered.p40) {
       this.spawnBurstTriggered.p40 = true;
-      for (let i = 0; i < 8; i++) {
+      onEvent?.({ type: 'swarm_warning', label: '⚠ HIVE BREACH // CHARGER ESCORT ⚠' });
+      for (let i = 0; i < 7; i++) {
         onSummon({ type: 'swarmer', count: 1, opts: { isChild: true } });
       }
       onSummon({ type: 'charger', count: 1 });
     }
 
-    // 2. Pulse Ring Attack
-    this.pulseRingTimer -= dt;
-    if (this.pulseRingTimer <= 0) {
-      this.pulseRingTimer = 5.2;
-      this.expandingRing = {
-        x: this.x,
-        y: this.y,
-        radius: 15,
-        maxRadius: Math.max(width, height) * 0.85,
-        active: true,
-      };
+    // 2. Telegraphed Pulse Ring Attack (0.7s charge telegraph -> expanding ring)
+    if (this.ringTelegraphTimer > 0) {
+      this.ringTelegraphTimer -= dt;
+      if (this.ringTelegraphTimer <= 0) {
+        this.expandingRing = {
+          x: this.x,
+          y: this.y,
+          radius: 20,
+          maxRadius: Math.max(width, height) * 0.85,
+          active: true,
+          spawnedArcs: false,
+        };
+      }
+    } else {
+      this.pulseRingTimer -= dt;
+      if (this.pulseRingTimer <= 0) {
+        this.pulseRingTimer = this.phase >= 2 ? 4.4 : 5.5;
+        this.ringTelegraphTimer = 0.7;
+        onEvent?.({ type: 'telegraph', style: 'charger' });
+      }
     }
 
     if (this.expandingRing) {
-      this.expandingRing.radius += 260 * dt;
+      this.expandingRing.radius += 250 * dt;
+      // Phase 2+: Pulse ring leaves 2 residual damaging arcs midway across the arena
+      if (this.phase >= 2 && !this.expandingRing.spawnedArcs && this.expandingRing.radius >= 210) {
+        this.expandingRing.spawnedArcs = true;
+        const baseA = Math.atan2(playerY - this.y, playerX - this.x);
+        for (const offset of [-0.65, 0.65]) {
+          this.lingeringArcs.push({
+            x: this.expandingRing.x,
+            y: this.expandingRing.y,
+            radius: 210,
+            angle: baseA + offset,
+            arc: 0.75,
+            life: 1.8,
+            maxLife: 1.8,
+          });
+        }
+      }
       if (this.expandingRing.radius >= this.expandingRing.maxRadius) {
         this.expandingRing = null;
       }
     }
 
-    // 3. Phase 3 Overcharge: Charging Homing Plasma Orb
-    if (this.phase === 3 && !this.isChargingOrb && !this.homingOrb) {
-      this.isChargingOrb = true;
-      this.overloadTimer = 3.0; // 3-second shield lock & charge
-    }
-
-    if (this.isChargingOrb) {
-      this.overloadTimer -= dt;
-      if (this.overloadTimer <= 0) {
-        this.isChargingOrb = false;
-        // Launch Homing Plasma Orb
+    // Phase 2: Occasional shootable slow homing plasma sphere
+    if (this.phase === 2 && !this.homingOrb) {
+      this.miniOrbTimer -= dt;
+      if (this.miniOrbTimer <= 0) {
+        this.miniOrbTimer = 6.2;
         this.homingOrb = {
           x: this.x,
           y: this.y + this.radius,
           vx: 0,
-          vy: 160,
-          hp: 150,
-          radius: 20,
-          life: 8.0,
+          vy: 115,
+          hp: 85 * this.decaPowerMultiplier,
+          maxHp: 85 * this.decaPowerMultiplier,
+          radius: 15,
+          life: 6.5,
+          pulseTimer: 2.0,
         };
       }
     }
 
-    // Update active homing orb
+    // 3. Phase 3 Core Overcharge: 2.6s charge (medium spiral) -> Launch Homing Orb -> Core Exposed bonus dmg
+    if (this.phase === 3 && !this.isChargingOrb && !this.homingOrb && this.coreExposedTimer <= 0) {
+      this.isChargingOrb = true;
+      this.overloadTimer = 2.6;
+      onEvent?.({ type: 'telegraph', style: 'sniper' });
+    }
+
+    if (this.isChargingOrb) {
+      this.overloadTimer -= dt;
+      this.spiralTimer -= dt;
+      if (this.spiralTimer <= 0) {
+        this.spiralTimer = 0.24;
+        const a = this.age * 3.1;
+        this._fireBullet(
+          onFire,
+          this.x + Math.cos(a) * this.radius,
+          this.y + Math.sin(a) * this.radius,
+          a,
+          230,
+          8 * this.decaPowerMultiplier,
+          '#f59e0b',
+          4.8,
+          3.4,
+          'HELIX OVERCHARGE SPIRAL'
+        );
+      }
+      if (this.overloadTimer <= 0) {
+        this.isChargingOrb = false;
+        this.coreExposedTimer = 2.2; // Brief core exposure bonus damage window
+        this.homingOrb = {
+          x: this.x,
+          y: this.y + this.radius,
+          vx: 0,
+          vy: 135,
+          hp: 130 * this.decaPowerMultiplier,
+          maxHp: 130 * this.decaPowerMultiplier,
+          radius: 20,
+          life: 8.5,
+          pulseTimer: 1.8,
+        };
+      }
+    }
+
+    // Update active Homing Plasma Orb (clear tracking + weaker periodic pulse aura)
     if (this.homingOrb) {
       const o = this.homingOrb;
       o.life -= dt;
+      const spd = o.radius >= 18 ? 135 : 115;
       const aim = Math.atan2(playerY - o.y, playerX - o.x);
-      o.vx = o.vx * 0.95 + Math.cos(aim) * 160 * 0.05;
-      o.vy = o.vy * 0.95 + Math.sin(aim) * 160 * 0.05;
+      o.vx = o.vx * 0.94 + Math.cos(aim) * spd * 0.06;
+      o.vy = o.vy * 0.94 + Math.sin(aim) * spd * 0.06;
       o.x += o.vx * dt;
       o.y += o.vy * dt;
+
+      if (o.pulseTimer !== undefined) {
+        o.pulseTimer -= dt;
+        if (o.pulseTimer <= 0) {
+          o.pulseTimer = 1.9;
+          for (let k = 0; k < 4; k++) {
+            const pa = (k * Math.PI) / 2 + this.age;
+            this._fireBullet(
+              onFire,
+              o.x,
+              o.y,
+              pa,
+              155,
+              7 * this.decaPowerMultiplier,
+              '#f59e0b',
+              4.2,
+              1.9,
+              'PLASMA ORB PULSE'
+            );
+          }
+        }
+      }
+
       if (o.life <= 0 || o.hp <= 0) {
         this.homingOrb = null;
       }
@@ -647,140 +1213,220 @@ export class Boss {
   // =========================================================================
   // 4. OBLIVION RAIL – THE SIEGE PLATFORM (Wave 10 Boss)
   // =========================================================================
-  _updateOblivionRail(dt, playerX, playerY, width, height, onFire, onSummon) {
+  _updateOblivionRail(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     // Heavy slow horizontal drift
-    this.x = width / 2 + Math.sin(this.age * 0.6) * (width * 0.32);
+    this.x = width / 2 + Math.sin(this.age * 0.55) * (width * 0.30);
     this.y = this.targetY;
 
-    // 1. Update 2 Side Turrets
+    // 1. Update 2 Destructible Side Turrets (faster when Phase 2 or 3)
     for (const t of this.turrets) {
       if (!t.alive) continue;
       if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt);
       t.fireTimer -= dt;
       if (t.fireTimer <= 0) {
-        t.fireTimer = this.phase === 3 ? 0.22 : 0.34;
+        t.fireTimer = this.phase === 3 ? 0.21 : this.phase === 2 ? 0.27 : 0.38;
         const tx = this.x + t.xOffset;
         const ty = this.y + t.yOffset;
-        onFire({
-          x: tx,
-          y: ty,
-          vx: 0,
-          vy: 380,
-          isPlayer: false,
-          damage: 8,
-          color: '#ff385c',
-          kind: 'droplet',
-          radius: 5.5,
-          maxLife: 4.2,
-        });
+        this._fireBullet(
+          onFire,
+          tx,
+          ty,
+          Math.PI / 2,
+          370,
+          8 * this.decaPowerMultiplier,
+          '#ff385c',
+          5.5,
+          4.2,
+          'OBLIVION TURRET VOLLEY'
+        );
       }
     }
 
-    // 2. Mortar Barrage: Arcing plasma shells with landing crosshairs
+    // 2. Mortar Barrage (clear 1.6s marker -> impact burst -> Phase 2+ lingering plasma pools)
     this.mortarTimer -= dt;
     if (this.mortarTimer <= 0) {
-      this.mortarTimer = 4.6;
-      for (let i = 0; i < 4; i++) {
+      this.mortarTimer = this.phase === 3 ? 4.2 : 5.0;
+      const count = this.phase === 3 ? 5 : this.phase === 2 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
         this.mortarTargets.push({
-          x: playerX + (Math.random() - 0.5) * 160,
-          y: playerY + (Math.random() - 0.5) * 160,
-          timer: 1.2,
-          radius: 36,
+          x: Math.max(50, Math.min(width - 50, playerX + (Math.random() - 0.5) * 180)),
+          y: Math.max(120, Math.min(height - 60, playerY + (Math.random() - 0.5) * 160)),
+          timer: 1.6,
+          maxTimer: 1.6,
+          radius: 44,
         });
       }
     }
 
-    // Update mortar targets & detonate
     for (let i = this.mortarTargets.length - 1; i >= 0; i--) {
       const mt = this.mortarTargets[i];
       mt.timer -= dt;
       if (mt.timer <= 0) {
-        // Impact explosion!
         for (let k = 0; k < 6; k++) {
           const a = (k * Math.PI * 2) / 6;
-          onFire({
+          this._fireBullet(
+            onFire,
+            mt.x,
+            mt.y,
+            a,
+            185,
+            11 * this.decaPowerMultiplier,
+            '#ff9f1c',
+            5.8,
+            2.1,
+            'OBLIVION MORTAR SHELL'
+          );
+        }
+        if (this.phase >= 2) {
+          this.plasmaPools.push({
             x: mt.x,
             y: mt.y,
-            vx: Math.cos(a) * 190,
-            vy: Math.sin(a) * 190,
-            isPlayer: false,
-            damage: 12,
-            color: '#ff9f1c',
-            kind: 'droplet',
-            radius: 6.0,
-            maxLife: 2.2,
+            radius: 36,
+            life: 2.8,
+            maxLife: 2.8,
           });
         }
         this.mortarTargets.splice(i, 1);
       }
     }
 
-    // 3. Sweeping Charge Beam
+    // 3. Beams: Phase 1 Warning Sweep -> Phase 2+ Sweeping Charge Beam
     this.activeBeams.length = 0;
-    this.beamCooldown -= dt;
-    if (!this.chargeBeam && this.beamCooldown <= 0) {
-      this.chargeBeam = {
-        state: 'charging',
-        timer: 2.0,
-        x: this.x,
-        targetX: playerX,
-        sweepDir: playerX > this.x ? 1 : -1,
-        width: 42,
-      };
-    }
-
-    if (this.chargeBeam) {
-      const b = this.chargeBeam;
-      b.timer -= dt;
-      if (b.state === 'charging') {
-        // Glowing warning ray telegraph
+    if (this.phase === 1) {
+      if (this.warningSweepTelegraph > 0) {
+        this.warningSweepTelegraph -= dt;
         this.activeBeams.push({
-          startX: b.targetX,
+          startX: this.warningSweepX,
           startY: this.y + 30,
-          endX: b.targetX,
+          endX: this.warningSweepX,
           endY: height,
           width: 2.5,
-          color: '#ff385c',
+          color: '#ffb838',
+          isTelegraph: true,
         });
-        if (b.timer <= 0) {
-          b.state = 'firing';
-          b.timer = 2.4;
-          b.x = b.targetX;
+        if (this.warningSweepTelegraph <= 0) {
+          // Brief precision rail blast along warned lane
+          this._fireBullet(
+            onFire,
+            this.warningSweepX,
+            this.y + 30,
+            Math.PI / 2,
+            660,
+            14 * this.decaPowerMultiplier,
+            '#ff385c',
+            9.0,
+            2.2,
+            'OBLIVION WARNING RAIL'
+          );
+          this.warningSweepTimer = 4.4;
         }
-      } else if (b.state === 'firing') {
-        // Sweeping deadly beam
-        b.x += b.sweepDir * 120 * dt;
-        this.activeBeams.push({
-          startX: b.x,
-          startY: this.y + 30,
-          endX: b.x,
-          endY: height,
-          width: b.width,
-          color: '#ff385c',
-        });
-        if (b.timer <= 0) {
-          this.chargeBeam = null;
-          this.beamCooldown = 6.5;
+      } else {
+        this.warningSweepTimer -= dt;
+        if (this.warningSweepTimer <= 0) {
+          this.warningSweepX = playerX;
+          this.warningSweepTelegraph = 0.8;
+          onEvent?.({ type: 'telegraph', style: 'sniper' });
+        }
+      }
+    } else {
+      this.beamCooldown -= dt;
+      if (!this.chargeBeam && this.beamCooldown <= 0) {
+        this.chargeBeam = {
+          state: 'charging',
+          timer: this.phase === 3 ? 1.25 : 1.8,
+          x: this.x,
+          targetX: playerX,
+          sweepDir: playerX > this.x ? 1 : -1,
+          width: 46,
+        };
+        onEvent?.({ type: 'telegraph', style: 'sniper' });
+      }
+
+      if (this.chargeBeam) {
+        const b = this.chargeBeam;
+        b.timer -= dt;
+        if (b.state === 'charging') {
+          this.activeBeams.push({
+            startX: b.targetX,
+            startY: this.y + 30,
+            endX: b.targetX,
+            endY: height,
+            width: 2.8,
+            color: '#ff385c',
+            isTelegraph: true,
+          });
+          if (b.timer <= 0) {
+            b.state = 'firing';
+            b.timer = this.phase === 3 ? 1.65 : 2.4;
+            b.x = b.targetX;
+            onEvent?.({ type: 'laser_beam' });
+          }
+        } else if (b.state === 'firing') {
+          const sweepSpd = this.phase === 3 ? 165 : 115;
+          b.x += b.sweepDir * sweepSpd * dt;
+          this.activeBeams.push({
+            startX: b.x,
+            startY: this.y + 30,
+            endX: b.x,
+            endY: height,
+            width: b.width,
+            color: '#ff385c',
+          });
+          if (b.timer <= 0) {
+            this.chargeBeam = null;
+            this.beamCooldown = this.phase === 3 ? 3.4 : 5.8;
+          }
         }
       }
     }
 
-    // 4. Emergency Protocol (<40% HP): Continuous barrage & reactor open
+    // 4. Phase 3 Emergency Protocol: Reactor Vent radial bursts with 0.6s telegraph
     if (this.emergencyProtocol) {
       this.emergencyTimer -= dt;
+      if (this.reactorVentTelegraph > 0) {
+        this.reactorVentTelegraph -= dt;
+        if (this.reactorVentTelegraph <= 0) {
+          for (let k = 0; k < 12; k++) {
+            const a = (k * Math.PI * 2) / 12 + (this.emergencyCycle * 0.26);
+            this._fireBullet(
+              onFire,
+              this.x,
+              this.y,
+              a,
+              245,
+              10 * this.decaPowerMultiplier,
+              '#ff0055',
+              5.5,
+              3.5,
+              'REACTOR CORE VENT'
+            );
+          }
+          this.emergencyCycle += 1;
+          this.reactorVentTimer = 3.2;
+        }
+      } else {
+        this.reactorVentTimer -= dt;
+        if (this.reactorVentTimer <= 0) {
+          this.reactorVentTelegraph = 0.6;
+          onEvent?.({ type: 'telegraph', style: 'charger' });
+        }
+      }
     }
   }
 
   // =========================================================================
   // 5. AEGIS DREADNOUGHT (Standard Scaling Titan)
   // =========================================================================
-  _updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon) {
+  _updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     const dropletDmg = 12 * this.decaPowerMultiplier;
     const bulletSpeed = 230 + this.tier * 22;
 
-    this.hoverPhase += dt * 1.35;
-    this.x = width / 2 + Math.sin(this.hoverPhase * 0.75) * (width * 0.32);
-    this.y = this.targetY + Math.cos(this.hoverPhase * 1.5) * 16;
+    // Stop moving during Final Overload; hover smoothly otherwise
+    if (!this.isOverloading) {
+      this.hoverPhase += dt * 1.35;
+      this.x = width / 2 + Math.sin(this.hoverPhase * 0.75) * (width * 0.30);
+      this.y = this.targetY + Math.cos(this.hoverPhase * 1.5) * 14;
+    }
 
     // Orbit shield nodes
     if (this.phase === 1 && this.activeShieldCount > 0) {
@@ -788,7 +1434,7 @@ export class Boss {
       for (let i = 0; i < this.shieldNodes.length; i++) {
         const node = this.shieldNodes[i];
         if (!node.alive) continue;
-        const a = this.shieldOrbitAngle + (i * Math.PI) / 2;
+        const a = this.shieldOrbitAngle + (i * Math.PI * 2) / this.shieldNodes.length;
         node.x = this.x + Math.cos(a) * this.shieldOrbitRadius;
         node.y = this.y + Math.sin(a) * this.shieldOrbitRadius;
       }
@@ -811,7 +1457,7 @@ export class Boss {
         });
       }
     } else if (this.phase >= 2) {
-      this.crossBeamAngle += 0.82 * dt;
+      this.crossBeamAngle += (this.isOverloading ? 1.05 : 0.80) * dt;
       for (let i = 0; i < 4; i++) {
         const a = this.crossBeamAngle + (i * Math.PI) / 2;
         this.activeBeams.push({
@@ -832,62 +1478,120 @@ export class Boss {
         this.burstTimer = 1.6;
         for (let k = -2; k <= 2; k++) {
           const a = Math.PI / 2 + k * 0.16;
-          onFire({
-            x: this.x + Math.cos(a) * this.radius,
-            y: this.y + Math.sin(a) * this.radius,
-            vx: Math.cos(a) * bulletSpeed,
-            vy: Math.sin(a) * bulletSpeed,
-            isPlayer: false,
-            damage: dropletDmg,
-            color: '#ffffff',
-            kind: 'droplet',
-            radius: 6.5,
-            maxLife: 4.2,
-          });
+          this._fireBullet(
+            onFire,
+            this.x + Math.cos(a) * this.radius,
+            this.y + Math.sin(a) * this.radius,
+            a,
+            bulletSpeed,
+            dropletDmg,
+            '#ffffff',
+            6.5,
+            4.2,
+            'AEGIS FAN VOLLEY'
+          );
         }
       }
     } else if (this.phase === 2) {
+      // Aimed spreads replace downward fans
       this.burstTimer -= dt;
       if (this.burstTimer <= 0) {
-        this.burstTimer = 1.35;
+        this.burstTimer = 1.4;
         const aimAngle = Math.atan2(playerY - this.y, playerX - this.x);
-        for (let k = -4; k <= 4; k++) {
-          const a = aimAngle + k * 0.12;
-          onFire({
-            x: this.x + Math.cos(a) * (this.radius + 8),
-            y: this.y + Math.sin(a) * (this.radius + 8),
-            vx: Math.cos(a) * (bulletSpeed * 1.15),
-            vy: Math.sin(a) * (bulletSpeed * 1.15),
-            isPlayer: false,
-            damage: dropletDmg,
-            color: '#ffffff',
-            kind: 'droplet',
-            radius: 6.5,
-            maxLife: 4.0,
-          });
+        for (let k = -3; k <= 3; k++) {
+          const a = aimAngle + k * 0.13;
+          this._fireBullet(
+            onFire,
+            this.x + Math.cos(a) * (this.radius + 8),
+            this.y + Math.sin(a) * (this.radius + 8),
+            a,
+            bulletSpeed * 1.15,
+            dropletDmg,
+            '#ffffff',
+            6.5,
+            4.0,
+            'AEGIS AIMED SPREAD'
+          );
         }
       }
+
+      // Occasional bullet walls from the sides with 0.7s edge telegraph
+      this.wallTimer -= dt;
+      if (this.wallTimer <= 0) {
+        this.wallTimer = 4.6;
+        const fromLeft = Math.random() < 0.5;
+        const rows = 6;
+        this.wallTelegraphs.push({
+          fromLeft,
+          width,
+          startY: Math.max(180, height * 0.34),
+          stepY: Math.min(72, (height * 0.52) / rows),
+          rows,
+          gapRow: 1 + Math.floor(Math.random() * (rows - 2)),
+          timer: 0.7,
+          maxTimer: 0.7,
+        });
+        onEvent?.({ type: 'telegraph', style: 'charger' });
+      }
     } else {
-      // Phase 3: Spiral Barrage + Expanding Energy Ring
+      // Phase 3: Multi-arm Spiral + Telegraphed Expanding Energy Rings + Final Overload
+      if (this.isOverloading) {
+        this.overloadTimer -= dt;
+        if (this.overloadTimer <= 0) {
+          this.isOverloading = false;
+          this.overloadCompleted = true;
+          this.staggerTimer = 1.5; // Post-overload stagger recovery window
+          return;
+        }
+      }
+
       this.spiralTimer -= dt;
       if (this.spiralTimer <= 0) {
-        this.spiralTimer = 0.11;
+        this.spiralTimer = this.isOverloading ? 0.095 : 0.125;
         this.spiralAngle += 0.28;
-        const arms = Math.min(8, 5 + this.decaTier);
+        const arms = Math.min(8, (this.isOverloading ? 6 : 5) + this.decaTier);
         for (let i = 0; i < arms; i++) {
           const a1 = this.spiralAngle + (i * Math.PI * 2) / arms;
-          onFire({
-            x: this.x + Math.cos(a1) * this.radius,
-            y: this.y + Math.sin(a1) * this.radius,
-            vx: Math.cos(a1) * bulletSpeed,
-            vy: Math.sin(a1) * bulletSpeed,
-            isPlayer: false,
-            damage: dropletDmg,
-            color: '#ffffff',
-            kind: 'droplet',
-            radius: 6.5,
-            maxLife: 4.5,
-          });
+          this._fireBullet(
+            onFire,
+            this.x + Math.cos(a1) * this.radius,
+            this.y + Math.sin(a1) * this.radius,
+            a1,
+            bulletSpeed,
+            dropletDmg,
+            this.isOverloading ? '#ff385c' : '#ffffff',
+            6.5,
+            4.5,
+            'AEGIS SPIRAL STORM'
+          );
+        }
+      }
+
+      // Periodic Expanding Ring (must Phase Dash through!)
+      if (this.ringTelegraphTimer > 0) {
+        this.ringTelegraphTimer -= dt;
+        if (this.ringTelegraphTimer <= 0) {
+          this.expandingRing = {
+            x: this.x,
+            y: this.y,
+            radius: 24,
+            maxRadius: Math.max(width, height) * 0.85,
+            active: true,
+          };
+          this.ringTimer = this.isOverloading ? 2.8 : 5.2;
+        }
+      } else if (!this.expandingRing) {
+        this.ringTimer -= dt;
+        if (this.ringTimer <= 0) {
+          this.ringTelegraphTimer = 0.65;
+          onEvent?.({ type: 'telegraph', style: 'charger' });
+        }
+      }
+
+      if (this.expandingRing) {
+        this.expandingRing.radius += 270 * dt;
+        if (this.expandingRing.radius >= this.expandingRing.maxRadius) {
+          this.expandingRing = null;
         }
       }
     }

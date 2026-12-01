@@ -60,8 +60,9 @@ export class InputManager {
     this.motionPermissionRequested = false;
     this.isTiltActive = false;
 
-    // Auto-fire enabled by default for fluid arcade combat
-    this.autoFire = true;
+    // Auto-fire enabled by default (synced with Storage preference)
+    this.autoFire = Storage.getAutoFire?.() ?? true;
+    this.joystickSensitivity = Storage.getJoystickSensitivity?.() ?? 1.0;
 
     // Direct touch-to-move / drag tracking state
     this.touchDragging = false;
@@ -104,7 +105,7 @@ export class InputManager {
     window.addEventListener('keydown', (e) => {
       this._notifyGesture();
       if (
-        ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+        ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(
           e.code
         )
       ) {
@@ -117,9 +118,6 @@ export class InputManager {
 
       if (e.code === 'KeyC') {
         this.toggleAimMode();
-      }
-      if (e.code === 'KeyE') {
-        this.weaponSwitchJustTriggered = true;
       }
     });
 
@@ -288,7 +286,7 @@ export class InputManager {
     const moveKnob = options.joystickKnob || options.moveKnob || options.stickKnob;
     const aimZone = options.aimZone;
     const aimKnob = options.aimKnob;
-    const fireBtn = options.fireBtn;
+    const fireBtn = options.btnMobileFire || options.fireBtn;
     const dashBtn = options.btnMobileDash || options.dashBtn;
     const atomBtn = options.btnMobileAtom;
     const weaponBtn = options.btnMobileWeapon;
@@ -329,8 +327,17 @@ export class InputManager {
           dx = (dx / dist) * maxRadius;
           dy = (dy / dist) * maxRadius;
         }
-        this.touchMoveX = dx / maxRadius;
-        this.touchMoveY = dy / maxRadius;
+        const sens = this.joystickSensitivity || 1.0;
+        const normX = (dx / maxRadius) * sens;
+        const normY = (dy / maxRadius) * sens;
+        const normMag = Math.hypot(normX, normY);
+        if (normMag > 1) {
+          this.touchMoveX = normX / normMag;
+          this.touchMoveY = normY / normMag;
+        } else {
+          this.touchMoveX = normX;
+          this.touchMoveY = normY;
+        }
         this.touchMoveActive = dist > 5;
         moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       };
@@ -431,24 +438,30 @@ export class InputManager {
       });
     }
 
-    // 3. Quick Fire Button
+    // 3. Quick Fire Button (with full pointer lifecycle cleanup)
     if (fireBtn) {
       fireBtn.addEventListener('pointerdown', (e) => {
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
         e.stopPropagation();
+        try {
+          fireBtn.setPointerCapture?.(e.pointerId);
+        } catch (_) {}
         this.touchFire = true;
         fireBtn.classList.add('active');
+        fireBtn.setAttribute?.('aria-pressed', 'true');
       });
       const endFire = (e) => {
         if (e) e.stopPropagation();
         this.touchFire = false;
         fireBtn.classList.remove('active');
+        fireBtn.setAttribute?.('aria-pressed', 'false');
       };
       fireBtn.addEventListener('pointerup', endFire);
       fireBtn.addEventListener('pointercancel', endFire);
       fireBtn.addEventListener('pointerleave', endFire);
+      fireBtn.addEventListener('lostpointercapture', endFire);
     }
 
     // 4. Phase Dash Button
@@ -907,6 +920,10 @@ export class InputManager {
 
   setTiltSensitivity(val) {
     this.tiltSensitivity = Math.max(0.5, Math.min(3.5, Number(val) || 1.5));
+  }
+
+  setJoystickSensitivity(val) {
+    this.joystickSensitivity = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
   }
 
   _bindDeviceOrientation() {

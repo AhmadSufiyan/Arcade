@@ -1,13 +1,18 @@
 <?php
-session_start();
+require_once __DIR__ . '/../api/security.php';
+ad_start_secure_session();
 
 // Strict Server-Side Access Control: Redirect to standalone login portal if unauthenticated
-if (empty($_SESSION['admin_auth'])) {
+if (empty($_SESSION['admin_auth']) || $_SESSION['admin_auth'] !== true) {
     header('Location: login.php');
     exit;
 }
 
-$currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
+$cspNonce = bin2hex(random_bytes(16));
+ad_send_security_headers(true, $cspNonce);
+
+$currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin', ENT_QUOTES, 'UTF-8');
+$csrfToken = ad_get_csrf_token();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -418,7 +423,10 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
       </div>
       <button class="btn btn-gold" id="btnExportCsv">📥 EXPORT CSV</button>
       <button class="btn" id="btnRefresh">🔄 REFRESH</button>
-      <a href="logout.php" class="btn btn-logout" id="btnLogout">🔒 LOGOUT</a>
+      <form method="POST" action="logout.php" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+        <button type="submit" class="btn btn-logout" id="btnLogout">🔒 LOGOUT</button>
+      </form>
     </div>
   </header>
 
@@ -611,11 +619,20 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
     <div>APACHE 2.4 • PHP 8.2 • MYSQL / MARIADB</div>
   </footer>
 
-  <script>
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
     let activeTab = 'visitors';
     let currentOffset = 0;
     const pageLimit = 25;
     let autoRefreshTimer = null;
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     // Elements
     const btnRefresh = document.getElementById('btnRefresh');
@@ -708,12 +725,18 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
         if (!res.data || res.data.length === 0) {
           tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; color: var(--text-muted);">No matching visitor records found.</td></tr>';
         } else {
-          tbody.innerHTML = res.data.map(v => `
+          tbody.innerHTML = res.data.map(v => {
+            const safeVisitorId = escapeHtml(v.visitor_id);
+            const safeVisitorType = escapeHtml((v.visitor_type || 'new').toUpperCase());
+            const safeDevice = escapeHtml(v.device_info || 'Browser');
+            const safeFirstVisit = escapeHtml(v.first_visit_at);
+            const safeLastVisit = escapeHtml(v.last_visit_at);
+            return `
             <tr>
-              <td><code style="color: var(--cyan); font-weight: bold;">${v.visitor_id}</code></td>
+              <td><code style="color: var(--cyan); font-weight: bold;">${safeVisitorId}</code></td>
               <td>
                 <span class="badge ${v.visitor_type === 'new' ? 'badge-cyan' : 'badge-gold'}">
-                  ${(v.visitor_type || 'new').toUpperCase()}
+                  ${safeVisitorType}
                 </span>
               </td>
               <td>
@@ -721,16 +744,17 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
                   ${v.platform === 'android_app' ? '📱 ANDROID' : v.platform === 'pwa' ? '⚡ PWA' : '🌐 WEB'}
                 </span>
               </td>
-              <td><strong>${v.total_visits}</strong></td>
-              <td><span style="color: var(--gold); font-family: monospace;">${formatDuration(v.total_time_spent)}</span></td>
-              <td>${v.games_played}</td>
-              <td><strong style="color: var(--cyan);">${(v.highest_score || 0).toLocaleString()}</strong></td>
-              <td>W${v.highest_wave || 1}</td>
-              <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis;" title="${v.device_info || ''}">${v.device_info || 'Browser'}</td>
-              <td style="font-size: 11px; color: var(--text-muted);">${v.first_visit_at}</td>
-              <td style="font-size: 11px; color: var(--emerald); font-weight: 600;">${v.last_visit_at}</td>
+              <td><strong>${Number(v.total_visits) || 0}</strong></td>
+              <td><span style="color: var(--gold); font-family: monospace;">${escapeHtml(formatDuration(v.total_time_spent))}</span></td>
+              <td>${Number(v.games_played) || 0}</td>
+              <td><strong style="color: var(--cyan);">${(Number(v.highest_score) || 0).toLocaleString()}</strong></td>
+              <td>W${Number(v.highest_wave) || 1}</td>
+              <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis;" title="${safeDevice}">${safeDevice}</td>
+              <td style="font-size: 11px; color: var(--text-muted);">${safeFirstVisit}</td>
+              <td style="font-size: 11px; color: var(--emerald); font-weight: 600;">${safeLastVisit}</td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
         }
         updatePagination(res.total || 0);
 
@@ -749,18 +773,18 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
         } else {
           tbody.innerHTML = res.data.map(s => `
             <tr>
-              <td style="font-size: 11px; color: var(--text-muted);">${s.created_at}</td>
-              <td><code style="color: var(--cyan);">${s.visitor_id}</code></td>
-              <td><span class="badge badge-green">${(s.platform || 'web').toUpperCase()}</span></td>
-              <td><strong style="color: var(--gold); font-size: 15px; font-family: monospace;">${(s.score || 0).toLocaleString()}</strong></td>
-              <td><span class="badge badge-cyan">WAVE ${s.highest_wave || 1}</span></td>
-              <td><span style="color: var(--magenta); font-weight: bold;">${s.max_combo || 1}x</span></td>
-              <td>${s.enemies_killed || 0}</td>
-              <td>${s.boss_kills || 0}</td>
-              <td><span class="badge badge-gold">${(s.ship_skin || 'cyan').toUpperCase()}</span></td>
-              <td style="font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis;">${s.perks_used || 'None'}</td>
-              <td>${formatDuration(s.play_duration_seconds)}</td>
-              <td style="font-size: 11px; color: var(--red);">${s.game_over_reason || 'hull_breach'}</td>
+              <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(s.created_at)}</td>
+              <td><code style="color: var(--cyan);">${escapeHtml(s.visitor_id)}</code></td>
+              <td><span class="badge badge-green">${escapeHtml((s.platform || 'web').toUpperCase())}</span></td>
+              <td><strong style="color: var(--gold); font-size: 15px; font-family: monospace;">${(Number(s.score) || 0).toLocaleString()}</strong></td>
+              <td><span class="badge badge-cyan">WAVE ${Number(s.highest_wave) || 1}</span></td>
+              <td><span style="color: var(--magenta); font-weight: bold;">${Number(s.max_combo) || 1}x</span></td>
+              <td>${Number(s.enemies_killed) || 0}</td>
+              <td>${Number(s.boss_kills) || 0}</td>
+              <td><span class="badge badge-gold">${escapeHtml((s.ship_skin || 'cyan').toUpperCase())}</span></td>
+              <td style="font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.perks_used || 'None')}</td>
+              <td>${escapeHtml(formatDuration(s.play_duration_seconds))}</td>
+              <td style="font-size: 11px; color: var(--red);">${escapeHtml(s.game_over_reason || 'hull_breach')}</td>
             </tr>
           `).join('');
         }
@@ -779,14 +803,14 @@ $currentUser = htmlspecialchars($_SESSION['admin_user'] ?? 'admin');
         } else {
           tbody.innerHTML = res.data.map(sess => `
             <tr>
-              <td><code>${sess.session_id}</code></td>
-              <td><code style="color: var(--cyan);">${sess.visitor_id}</code></td>
-              <td><span class="badge badge-green">${(sess.platform || 'web').toUpperCase()}</span></td>
-              <td><strong style="color: var(--gold);">${formatDuration(sess.duration_seconds)}</strong></td>
-              <td>${sess.games_completed || 0}</td>
-              <td style="font-size: 11px; color: var(--text-muted);">${sess.start_time}</td>
-              <td style="font-size: 11px; color: var(--emerald);">${sess.last_heartbeat}</td>
-              <td style="font-size: 11px;">${sess.ip_address || '::1'}</td>
+              <td><code>${escapeHtml(sess.session_id)}</code></td>
+              <td><code style="color: var(--cyan);">${escapeHtml(sess.visitor_id)}</code></td>
+              <td><span class="badge badge-green">${escapeHtml((sess.platform || 'web').toUpperCase())}</span></td>
+              <td><strong style="color: var(--gold);">${escapeHtml(formatDuration(sess.duration_seconds))}</strong></td>
+              <td>${Number(sess.games_completed) || 0}</td>
+              <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(sess.start_time)}</td>
+              <td style="font-size: 11px; color: var(--emerald);">${escapeHtml(sess.last_heartbeat)}</td>
+              <td style="font-size: 11px;">${escapeHtml(sess.ip_address || '::1')}</td>
             </tr>
           `).join('');
         }

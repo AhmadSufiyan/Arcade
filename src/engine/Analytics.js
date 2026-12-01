@@ -171,6 +171,16 @@ export class Analytics {
     this.heartbeatTimer = setInterval(() => {
       this._flushHeartbeat(false);
     }, 20000);
+    if (typeof this.heartbeatTimer?.unref === 'function') {
+      this.heartbeatTimer.unref();
+    }
+  }
+
+  dispose() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
   }
 
   _flushHeartbeat(useBeacon = false) {

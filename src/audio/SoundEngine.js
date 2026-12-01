@@ -8,14 +8,17 @@
  * - Dynamic Pulse Bassline (synthwave pulse that accelerates on boss waves)
  */
 export class SoundEngine {
-  constructor(initialMuted = false, initialVolume = 0.65) {
+  constructor(initialMuted = false, initialVolume = 0.65, initialSfxVolume = 1.0, initialMusicVolume = 1.0) {
     this.ctx = null;
     this.masterGain = null;
+    this.musicGain = null;
     this.compressor = null;
     this.noiseBuffer = null;
 
     this.muted = initialMuted;
     this.volume = initialVolume;
+    this.sfxVolume = Math.max(0, Math.min(1, Number(initialSfxVolume)));
+    this.musicVolume = Math.max(0, Math.min(1, Number(initialMusicVolume)));
 
     this._bossMode = false;
     this._pausedMode = false;
@@ -53,9 +56,11 @@ export class SoundEngine {
       this.compressor.release.value = 0.14;
 
       this.masterGain = this.ctx.createGain();
+      this.musicGain = this.ctx.createGain();
       this._applyGain();
 
       this.masterGain.connect(this.compressor);
+      this.musicGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
 
       this.noiseBuffer = this._createNoiseBuffer(8.5);
@@ -79,6 +84,16 @@ export class SoundEngine {
     this._applyGain();
   }
 
+  setSfxVolume(vol) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(vol)));
+    this._applyGain();
+  }
+
+  setMusicVolume(vol) {
+    this.musicVolume = Math.max(0, Math.min(1, Number(vol)));
+    this._applyGain();
+  }
+
   setMusicState({ isBoss, isPaused, isTitle, combo = 1 }) {
     this._bossMode = Boolean(isBoss);
     this._pausedMode = Boolean(isPaused);
@@ -87,9 +102,15 @@ export class SoundEngine {
   }
 
   _applyGain() {
-    if (!this.masterGain || !this.ctx) return;
-    const target = this.muted ? 0 : this.volume * 0.7;
-    this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    if (!this.ctx) return;
+    if (this.masterGain) {
+      const targetSfx = this.muted ? 0 : this.volume * this.sfxVolume * 0.7;
+      this.masterGain.gain.setTargetAtTime(targetSfx, this.ctx.currentTime, 0.02);
+    }
+    if (this.musicGain) {
+      const targetMusic = this.muted ? 0 : this.volume * this.musicVolume * 0.7;
+      this.musicGain.gain.setTargetAtTime(targetMusic, this.ctx.currentTime, 0.02);
+    }
   }
 
   /**
@@ -1160,7 +1181,7 @@ export class SoundEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.musicGain || this.masterGain);
 
       osc.start(time);
       osc.stop(time + 0.18);

@@ -1,11 +1,13 @@
-const CACHE_NAME = 'aether-drift-v2';
+const CACHE_NAME = 'aether-drift-v4';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './manifest.json',
   './assets/icon.svg',
+  './src/error-handler.js',
   './src/main.js',
+  './src/engine/Analytics.js',
   './src/engine/Game.js',
   './src/engine/GameLoop.js',
   './src/engine/InputManager.js',
@@ -44,9 +46,13 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-First with Cache Fallback for guaranteed latest updates
+// Network-First with Cache Fallback for public game assets only (never cache admin/API endpoints)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.includes('/admin/')) {
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((networkRes) => {

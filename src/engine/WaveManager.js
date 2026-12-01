@@ -19,6 +19,7 @@ export class WaveManager {
     this.waveTimer = 0;
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
+    this._waveMaxBatches = 0;
   }
 
   reset() {
@@ -35,6 +36,21 @@ export class WaveManager {
     this.waveTimer = 0;
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
+    this._waveMaxBatches = 0;
+  }
+
+  getWaveProgress(activeEnemyCount = 0, boss = null) {
+    if (this.isBossWave && boss && boss.maxHp > 0) {
+      return Math.max(0, Math.min(1, 1 - boss.hp / boss.maxHp));
+    }
+    if (this._spawnQueue.length > this._waveMaxBatches) {
+      this._waveMaxBatches = this._spawnQueue.length;
+    }
+    if (this._waveMaxBatches > 0) {
+      const done = Math.max(0, this._waveMaxBatches - this._spawnQueue.length);
+      return Math.max(0.04, Math.min(1, done / this._waveMaxBatches));
+    }
+    return activeEnemyCount === 0 ? 1 : 0.75;
   }
 
   startWave(waveNumber) {
@@ -49,6 +65,7 @@ export class WaveManager {
     this.pressureSpikePending = waveNumber >= 4 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
+    this._waveMaxBatches = 0;
 
     // Sector Anomalies (Waves 4+, non-boss encounters)
     this.anomaly = null;
@@ -399,15 +416,15 @@ export class WaveManager {
           healBonus = 18;
         }
 
-        this.intermissionTimer = 1.1;
+        this.intermissionTimer = 2.4;
         const nextWave = this.wave + 1;
         this.waveClearedData = {
           wave: this.wave,
           nextWave,
           nextSubtitle: this.getWaveSubtitle(nextWave),
           healBonus,
-          timer: 1.1,
-          maxTimer: 1.1,
+          timer: 2.4,
+          maxTimer: 2.4,
         };
       } else {
         this.intermissionTimer -= dt;

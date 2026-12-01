@@ -1,31 +1,45 @@
 <?php
-session_start();
-
-$ADMIN_USER = getenv('ADMIN_USER') ?: 'admin';
-$ADMIN_PASSCODE = getenv('ADMIN_PASSCODE') ?: 'admin2026';
+require_once __DIR__ . '/../api/security.php';
+ad_start_secure_session();
+$cspNonce = bin2hex(random_bytes(16));
+ad_send_security_headers(true, $cspNonce);
 
 $error = '';
 
 // If already authenticated, redirect straight to dashboard
-if (!empty($_SESSION['admin_auth'])) {
+if (!empty($_SESSION['admin_auth']) && $_SESSION['admin_auth'] === true) {
     header('Location: index.php');
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $user = trim($_POST['username'] ?? '');
-    $pass = trim($_POST['password'] ?? '');
+    $csrf = $_POST['csrf_token'] ?? '';
+    $retryAfter = ad_check_login_rate_limit();
 
-    if ($user === $ADMIN_USER && $pass === $ADMIN_PASSCODE) {
-        $_SESSION['admin_auth'] = true;
-        $_SESSION['admin_user'] = $ADMIN_USER;
-        $_SESSION['admin_authenticated'] = $ADMIN_PASSCODE;
-        header('Location: index.php');
-        exit;
+    if (!ad_verify_csrf_token($csrf)) {
+        $error = 'Security token expired. Refresh and try again.';
+    } elseif ($retryAfter !== null) {
+        $error = "Too many failed attempts. Please wait {$retryAfter}s.";
     } else {
-        $error = 'Invalid Username or Password. Access Denied.';
+        $user = trim($_POST['username'] ?? '');
+        $pass = trim($_POST['password'] ?? '');
+
+        if (ad_verify_admin_credentials($user, $pass)) {
+            ad_clear_failed_logins();
+            session_regenerate_id(true);
+            $_SESSION['admin_auth'] = true;
+            $_SESSION['admin_user'] = $user;
+            ad_get_csrf_token();
+            header('Location: index.php');
+            exit;
+        } else {
+            ad_record_failed_login();
+            $error = 'Invalid Username or Password. Access Denied.';
+        }
     }
 }
+
+$csrfToken = ad_get_csrf_token();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -246,6 +260,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
 
     <form method="POST" action="login.php">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
       <div class="form-group">
         <label for="username">Admin Username</label>
         <input type="text" id="username" name="username" class="form-input" placeholder="admin" required autocomplete="username" autofocus>

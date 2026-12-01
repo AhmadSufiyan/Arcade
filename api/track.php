@@ -4,27 +4,50 @@
  * Tracks visitors, sessions, active time spent, and game scores for Web & App.
  */
 
+require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/db.php';
 
-header('Content-Type: application/json');
+ad_send_security_headers(true);
+header('Content-Type: application/json; charset=utf-8');
 
-$rawInput = file_get_contents('php://input');
-$data = json_decode($rawInput, true);
+// Allow Capacitor WebView origins and same-origin requests without exposing admin cookies cross-origin
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$allowedOrigins = ['capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1'];
+if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
+    header("Access-Control-Allow-Origin: {$origin}");
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+}
 
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+    exit;
+}
+
+$rawInput = file_get_contents('php://input', false, null, 0, 16385);
+if ($rawInput !== false && strlen($rawInput) > 16384) {
+    http_response_code(413);
+    echo json_encode(['success' => false, 'error' => 'Payload too large']);
+    exit;
+}
+
+$data = json_decode($rawInput ?: '', true);
 if (!is_array($data)) {
     $data = $_POST;
 }
 
-$action = $data['action'] ?? $_GET['action'] ?? '';
-$ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '';
-// Clean multiple IPs if forwarded
-if (strpos($ip, ',') !== false) {
-    $ipParts = explode(',', $ip);
-    $ip = trim($ipParts[0]);
-}
+$action = trim(strval($data['action'] ?? ''));
+$ip = ad_client_ip();
 $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
 
-if (empty($action)) {
+if ($action === '') {
+    http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'Missing action parameter']);
     exit;
 }
@@ -34,15 +57,15 @@ try {
 
     switch ($action) {
         case 'visit': {
-            $visitorId = trim($data['visitor_id'] ?? '');
-            $sessionId = trim($data['session_id'] ?? '');
-            $platform  = trim($data['platform'] ?? 'web');
-            $deviceInfo = trim($data['device_info'] ?? '');
+            $visitorId  = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            $sessionId  = ad_sanitize_id(strval($data['session_id'] ?? ''));
+            $platform   = ad_sanitize_platform(strval($data['platform'] ?? 'web'));
+            $deviceInfo = mb_substr(trim(strval($data['device_info'] ?? '')), 0, 180);
 
-            if (empty($visitorId)) {
+            if ($visitorId === '') {
                 $visitorId = 'usr_' . bin2hex(random_bytes(16));
             }
-            if (empty($sessionId)) {
+            if ($sessionId === '') {
                 $sessionId = 'ses_' . bin2hex(random_bytes(16));
             }
 
@@ -97,8 +120,8 @@ try {
         }
 
         case 'heartbeat': {
-            $visitorId = trim($data['visitor_id'] ?? '');
-            $sessionId = trim($data['session_id'] ?? '');
+            $visitorId = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            $sessionId = ad_sanitize_id(strval($data['session_id'] ?? ''));
             $seconds   = max(1, min(120, intval($data['seconds'] ?? 20)));
             $now       = date('Y-m-d H:i:s');
 
@@ -130,21 +153,23 @@ try {
         }
 
         case 'score': {
-            $sessionId   = trim($data['session_id'] ?? '');
-            $visitorId   = trim($data['visitor_id'] ?? '');
-            $platform    = trim($data['platform'] ?? 'web');
-            $score       = max(0, intval($data['score'] ?? 0));
-            $wave        = max(1, intval($data['highest_wave'] ?? 1));
-            $maxCombo    = max(1, intval($data['max_combo'] ?? 1));
-            $kills       = max(0, intval($data['enemies_killed'] ?? 0));
-            $bossKills   = max(0, intval($data['boss_kills'] ?? 0));
-            $skin        = trim($data['ship_skin'] ?? 'cyan');
-            $duration    = max(0, intval($data['play_duration_seconds'] ?? 0));
-            $reason      = trim($data['game_over_reason'] ?? 'hull_breach');
+            $sessionId   = ad_sanitize_id(strval($data['session_id'] ?? ''));
+            $visitorId   = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            $platform    = ad_sanitize_platform(strval($data['platform'] ?? 'web'));
+            $score       = max(0, min(999999999, intval($data['score'] ?? 0)));
+            $wave        = max(1, min(999, intval($data['highest_wave'] ?? 1)));
+            $maxCombo    = max(1, min(9999, intval($data['max_combo'] ?? 1)));
+            $kills       = max(0, min(1000000, intval($data['enemies_killed'] ?? 0)));
+            $bossKills   = max(0, min(10000, intval($data['boss_kills'] ?? 0)));
+            $skin        = mb_substr(preg_replace('/[^a-zA-Z0-9_-]/', '', strval($data['ship_skin'] ?? 'cyan')) ?: 'cyan', 0, 32);
+            $duration    = max(0, min(86400, intval($data['play_duration_seconds'] ?? 0)));
+            $reason      = mb_substr(trim(strval($data['game_over_reason'] ?? 'hull_breach')), 0, 64);
             $now         = date('Y-m-d H:i:s');
 
             $perks = $data['perks_used'] ?? [];
-            $perksStr = is_array($perks) ? implode(', ', $perks) : strval($perks);
+            $perksArr = is_array($perks) ? array_slice($perks, 0, 20) : [$perks];
+            $perksClean = array_map(fn($p) => mb_substr(preg_replace('/[^a-zA-Z0-9_ -]/', '', strval($p)), 0, 32), $perksArr);
+            $perksStr = mb_substr(implode(', ', array_filter($perksClean)), 0, 255);
 
             // Record game score run
             $scoreIns = $pdo->prepare("
@@ -207,11 +232,13 @@ try {
         }
 
         default:
-            echo json_encode(['success' => false, 'error' => 'Unknown action: ' . $action]);
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Unknown action']);
             break;
     }
 
 } catch (Exception $e) {
+    error_log('[AETHER_TRACK_API_ERROR] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Internal telemetry error']);
 }
