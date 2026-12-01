@@ -1015,6 +1015,54 @@ if (game.perkResumeRampTimer !== 0) {
 game.background.render(mockCtx);
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
+// Verify Perks only unlock on Boss kills (never on normal wave clear) and bullet speed is reduced by 10%
+game.perksReady = 0;
+game.waveManager.startWave(2);
+game.waveManager._spawnQueue = [];
+game.enemies = [];
+game.boss = null;
+game.waveManager.intermissionTimer = 0.01;
+game.state = 'PLAYING';
+game._fixedUpdate(0.05);
+if (game.perksReady !== 0 || game.state !== 'PLAYING') {
+  throw new Error('Expected normal wave clear NOT to trigger perk draft or pause');
+}
+game.boss = new Boss(1280, 3, 'fractal_warden');
+game._handleBossKilled();
+if (game.perksReady !== 1) {
+  throw new Error(`Expected boss kill to grant 1 perk token, got ${game.perksReady}`);
+}
+game.perksReady = 0;
+
+pl.reset(640, 360);
+pl.weaponMode = 'bullet';
+const slowedShot = pl._buildShotPattern(0)[0];
+const shotSpd = Math.round(Math.hypot(slowedShot.vx, slowedShot.vy));
+if (shotSpd !== 738) {
+  throw new Error(`Expected 10% slower vulcan bullet speed (738), got ${shotSpd}`);
+}
+
+// Verify responsive Title/Hangar/Scores/Settings layouts stay inside viewport on narrow portrait & short landscape phones
+const prevRespW = game.renderer.width;
+const prevRespH = game.renderer.height;
+for (const [vw, vh] of [[320, 568], [390, 844], [667, 375]]) {
+  game.renderer.width = vw;
+  game.renderer.height = vh;
+  for (const sub of [null, 'hangar', 'scores', 'settings']) {
+    game.titleSubscreen = sub;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    for (const b of game.renderer.buttons) {
+      if (b.y < 0 || b.y + b.h > vh || b.x < 0 || b.x + b.w > vw) {
+        throw new Error(`Button "${b.id}" overflowed ${vw}x${vh} in subscreen "${sub}": ${JSON.stringify(b)}`);
+      }
+    }
+  }
+}
+game.titleSubscreen = null;
+game.renderer.width = prevRespW;
+game.renderer.height = prevRespH;
+
 // 6. Verify Auto-Pick Option in Storage
 Storage.setAutoPickPerks(true);
 if (Storage.getAutoPickPerks() !== true) throw new Error('Expected auto pick perks to be enabled');

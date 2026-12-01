@@ -398,6 +398,52 @@ $csrfToken = ad_get_csrf_token();
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 768px) {
+      header {
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+      .header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .container {
+        padding: 14px;
+      }
+      .kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .kpi-value {
+        font-size: 26px;
+      }
+      .tabs {
+        width: 100%;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .tab-btn {
+        padding: 8px 12px;
+        font-size: 12px;
+      }
+      .filter-group {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      .search-input, .select-input {
+        flex: 1 1 140px;
+        min-width: 0;
+      }
+      footer {
+        padding: 14px 16px;
+        justify-content: center;
+      }
     }
   </style>
 </head>

@@ -444,7 +444,7 @@ export class Player {
 
     // Primary weapon firing with weapon-specific recoil kick
     if (input.fireHeld && this.fireTimer <= 0) {
-      let fireInterval = 0.13 * Math.pow(0.84, this.overdriveTier);
+      let fireInterval = 0.145 * Math.pow(0.84, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       this.fireTimer = fireInterval;
@@ -533,20 +533,21 @@ export class Player {
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 
-    let boltSpeed = 820 + this.overdriveTier * 70;
+    // Bullet speeds tuned down by 10% for realistic arcade readability
+    let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 0.9);
     let baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
     let spreadStep = 0.115;
 
     if (isRail) {
-      boltSpeed = 890 + this.overdriveTier * 80;
+      boltSpeed = Math.round((890 + this.overdriveTier * 80) * 0.9);
       baseDamage = 18 + Math.floor(this.overdriveTier * 2);
       spreadStep = 0.085;
     } else if (isFlak) {
-      boltSpeed = 740 + this.overdriveTier * 60;
+      boltSpeed = Math.round((740 + this.overdriveTier * 60) * 0.9);
       baseDamage = 20 + Math.floor(this.overdriveTier * 2.5);
       spreadStep = 0.19; // Wide conical scatter
     } else if (isSeeker) {
-      boltSpeed = 680 + this.overdriveTier * 60;
+      boltSpeed = Math.round((680 + this.overdriveTier * 60) * 0.9);
       baseDamage = 16 + Math.floor(this.overdriveTier * 2);
       spreadStep = 0.14;
     }

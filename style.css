@@ -392,11 +392,16 @@ body {
   transition: opacity 0.15s ease;
 }
 
-/* Force visible on all mobile viewports <= 920px regardless of coarse pointer */
+/* Force visible during active PLAYING on mobile viewports <= 920px or coarse pointers */
 @media (max-width: 920px), (pointer: coarse) {
   .touch-overlay {
     display: block !important;
   }
+}
+
+.touch-overlay.menu-inactive {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 .touch-overlay.touch-active {
@@ -732,10 +737,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow-y: auto;
   background: rgba(3, 7, 18, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  padding: 20px;
+  padding: max(12px, env(safe-area-inset-top, 12px)) 14px max(12px, env(safe-area-inset-bottom, 12px));
   user-select: none;
   -webkit-user-select: none;
 }
@@ -749,14 +755,16 @@ body {
   border: 1px solid rgba(56, 242, 255, 0.5);
   border-radius: 14px;
   box-shadow: 0 0 35px rgba(56, 242, 255, 0.25);
-  max-width: 440px;
+  max-width: 480px;
   width: 100%;
-  padding: 24px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: clamp(14px, 3vw, 24px);
   text-align: center;
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: clamp(10px, 2vw, 16px);
 }
 
 .tutorial-badge {

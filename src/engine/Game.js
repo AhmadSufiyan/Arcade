@@ -1308,10 +1308,7 @@ export class Game {
           );
         }
         this.sound.playWaveCleared?.();
-        // Roguelite Upgrade Draft occurs every 2 waves (e.g. entering Wave 3, 5, 7, 9...)
-        if (nextWave > 1 && (nextWave % 2 === 1)) {
-          this.perksReady = (this.perksReady || 0) + 1;
-        }
+        // Perks are awarded ONLY on Boss kills (prevents frequent mid-wave pauses)
         if (this.perksReady > 0) {
           if (Storage.getAutoPickPerks?.()) {
             this.autoPickNextPerk();
@@ -2469,6 +2466,9 @@ export class Game {
       const type = PowerUp.TYPES[(b.tier + i) % PowerUp.TYPES.length];
       this.powerUps.push(new PowerUp(b.x + (i === 0 ? -28 : 28), b.y, type));
     }
+
+    // Grant 1 Tactical Perk Draft token on every Boss defeat
+    this.queuePerkDraft();
   }
 
   _awardPoints(basePoints, x, y, popupScale = 1) {

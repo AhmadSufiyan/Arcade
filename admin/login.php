@@ -241,6 +241,18 @@ $csrfToken = ad_get_csrf_token();
       letter-spacing: 0.5px;
       margin-top: 10px;
     }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 14px;
+      }
+      .login-card {
+        padding: 26px 20px;
+      }
+      .card-title {
+        font-size: 19px;
+      }
+    }
   </style>
 </head>
 <body>

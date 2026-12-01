@@ -257,6 +257,7 @@ function syncHudUI() {
     touchOverlay.setAttribute?.('data-btn-size', btnSize);
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
+    touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
   }
 
   if (typeof document !== 'undefined' && document.body?.classList) {
