@@ -185,7 +185,7 @@ export class Renderer {
     this._renderLowHealthVignette(ctx, game);
 
     // 5. Diegetic HUD & State Overlays (screen-space)
-    if (game.state === 'PLAYING' || game.state === 'PAUSED' || game.state === 'PERK_DRAFT') {
+    if (game.state === 'PLAYING' || game.state === 'PAUSED') {
       this._renderOffscreenThreats(ctx, game);
       this._renderHUD(ctx, game, fps);
     }
@@ -194,8 +194,6 @@ export class Renderer {
       this._renderTitleOverlay(ctx, game);
     } else if (game.state === 'PAUSED') {
       this._renderPausedOverlay(ctx, game);
-    } else if (game.state === 'PERK_DRAFT') {
-      this._renderPerkDraftOverlay(ctx, game);
     } else if (game.state === 'GAME_OVER') {
       this._renderGameOverOverlay(ctx, game);
     }
@@ -3334,33 +3332,6 @@ export class Renderer {
     let leftTokenX = barX;
     let leftRowUsed = false;
 
-    // Stored "Perk Ready" Token Indicator
-    if (game.perksReady > 0) {
-      const pulse = (Math.sin(nowMs * 0.008) + 1) * 0.5;
-      const badgeH = 22;
-      const badgeW = isMobile ? 138 : 164;
-      ctx.save();
-      ctx.fillStyle = `rgba(56, 242, 255, ${0.14 + 0.18 * pulse})`;
-      ctx.strokeStyle = pulse > 0.4 ? '#38f2ff' : '#ffd700';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, leftTokenX, row2Y, badgeW, badgeH, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      this.buttons.push({ id: 'btn_open_perk_token', x: leftTokenX, y: row2Y, w: badgeW, h: badgeH });
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = pulse > 0.35 ? '#ffffff' : '#38f2ff';
-      const countSuffix = game.perksReady > 1 ? ` (${game.perksReady})` : '';
-      ctx.fillText(`⚡ [TAB] PERK READY${countSuffix}`, leftTokenX + badgeW / 2, row2Y + badgeH / 2);
-      ctx.restore();
-      leftTokenX += badgeW + 6;
-      leftRowUsed = true;
-    }
-
     // Stored Atomic Bomb Badge (Desktop only — mobile has dedicated bottom-right Atom button)
     if (player.nukeCount > 0 && !isMobile) {
       const nukePulse = (Math.sin(nowMs * 0.009) + 1) * 0.5;
@@ -4193,7 +4164,6 @@ export class Renderer {
         ['cycle_music_vol', musicText, musicPct > 0 ? '#38f2ff' : '#94a3b8'],
         ['toggle_gun', gunText, '#ffd700'],
         ['toggle_reduced_motion', motionText, reducedMotion ? '#42ff9e' : '#94a3b8'],
-        ['toggle_autopick', autoPickText, autoPickOn ? '#42ff9e' : '#94a3b8'],
       ];
       for (let idx = 0; idx < items.length; idx++) {
         const col = idx % 3;
@@ -4245,10 +4215,6 @@ export class Renderer {
       curY += setH + rowGap;
       this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW, setH, gunText, '#ffd700');
       this._drawButton(ctx, 'toggle_reduced_motion', setRightX, curY, setW, setH, motionText, reducedMotion ? '#42ff9e' : '#94a3b8');
-
-      // Row 8: Auto-Pick Perks (full-width centered)
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'toggle_autopick', setLeftX, curY, panelW - 40, setH, autoPickText, autoPickOn ? '#42ff9e' : '#94a3b8');
       curY += setH;
     }
 

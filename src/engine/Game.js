@@ -282,39 +282,27 @@ export class Game {
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
   }
 
-  queuePerkDraft() {
-    this.perksReady = (this.perksReady || 0) + 1;
-    this.showToast('PERK READY // PRESS [TAB] TO EQUIP', '#38f2ff', 2.2);
-    this.sound.playComboChime?.(4);
-    this.onHudSync?.();
-  }
-
-  openPerkDraft(nextWave = null) {
-    if (nextWave) {
-      this.pendingNextWave = nextWave;
-    }
-    this.state = 'PERK_DRAFT';
-    this.perkDraftInputTimer = 0.4; // 0.4s input lockout buffer
-
+  grantRandomPerk() {
     const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
-    const pool = available.length >= 3 ? available : Game.PERK_CATALOG;
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    this.activePerkChoices = shuffled.slice(0, 3);
-    this._syncAudioState();
+    if (available.length === 0) return null;
+    const choice = available[Math.floor(Math.random() * available.length)];
+    this.player.addPerk(choice.id);
+    Storage.setActivePerks?.(this.player.perks);
+    this.showToast(`⚡ PERK UNLOCKED: ${choice.title} (${choice.keyword})`, choice.color, 2.2);
+    this.particles.spawnPopup(this.player.x, this.player.y - 58, `+PERK: ${choice.title}`, choice.color, 1.35);
+    this.sound.playComboChime?.(6);
+    this.onHudSync?.();
+    return choice;
   }
 
-  rerollPerkDraft() {
-    if (this.perkRerollsLeft <= 0) return;
-    this.perkRerollsLeft--;
-    this.perkDraftInputTimer = 0.25; // Brief 250ms buffer to prevent double-activation
-    const currentIds = new Set((this.activePerkChoices || []).map((p) => p.id));
-    const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id) && !currentIds.has(p.id));
-    const fallback = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
-    const pool = available.length >= 3 ? available : (fallback.length >= 3 ? fallback : Game.PERK_CATALOG);
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    this.activePerkChoices = shuffled.slice(0, 3);
-    this.sound.playComboChime?.(5);
-    this.showToast(`PERKS REROLLED // ${this.perkRerollsLeft} LEFT`, '#38f2ff', 1.4);
+  queuePerkDraft() {
+    // Popup draft removed: assign random perk seamlessly without pausing
+    return this.grantRandomPerk();
+  }
+
+  openPerkDraft() {
+    // Popup draft removed: assign random perk seamlessly without pausing
+    return this.grantRandomPerk();
   }
 
   selectPerk(perkId) {
@@ -325,33 +313,16 @@ export class Game {
       this.showToast(`PERK EQUIPPED: ${perk.title}`, perk.color, 2.0);
       this.sound.playComboChime?.(6);
     }
-    if (this.perksReady > 0) {
-      this.perksReady--;
-    }
+    this.perksReady = 0;
     this.state = 'PLAYING';
     this.titleSubscreen = null;
-
-    // Post-Selection Grace Period: 1 second invulnerability at full 1.0x speed
-    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
-    this.player.hitFlashTimer = 0.5;
     this.perkResumeRampTimer = 0;
     this.perkResumeRampDuration = 0;
-
-    if (this.pendingNextWave && this.perksReady === 0) {
-      const nextWave = this.pendingNextWave;
-      this.pendingNextWave = null;
-      this.waveManager.startWave(nextWave);
-    }
     this._syncAudioState();
   }
 
   autoPickNextPerk() {
-    const available = Game.PERK_CATALOG.filter((p) => !this.player.hasPerk(p.id));
-    const choice = available.length > 0 ? available[0] : Game.PERK_CATALOG[0];
-    if (choice) {
-      this.selectPerk(choice.id);
-      this.showToast(`AUTO-PICKED: ${choice.title}`, choice.color, 1.8);
-    }
+    return this.grantRandomPerk();
   }
 
   _saveSession() {
@@ -452,13 +423,6 @@ export class Game {
       this._updateTitleDemo(dt);
     } else if (this.state === 'PLAYING') {
       this._updatePlaying(dt);
-    } else if (this.state === 'PERK_DRAFT') {
-      if (this.perkDraftInputTimer > 0) {
-        this.perkDraftInputTimer = Math.max(0, this.perkDraftInputTimer - dt);
-      }
-      // Keep ambient background/particles smooth without slow-motion world dilation
-      this.background.update(dt, 0, -25);
-      this.particles.update(dt);
     } else if (this.state === 'GAME_OVER') {
       this.background.update(dt, 0, -35);
       this.particles.update(dt);
@@ -470,82 +434,6 @@ export class Game {
   }
 
   _handleGlobalInputs() {
-    // Perk Draft modal input handling
-    if (this.state === 'PERK_DRAFT') {
-      if (this.perkDraftInputTimer > 0) {
-        // Buffer active: 300-400ms input lockout prevents frantic key misclicks
-        return;
-      }
-      if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) {
-        if (this.activePerkChoices?.[0]) {
-          this.selectPerk(this.activePerkChoices[0].id);
-          return;
-        }
-      }
-      if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) {
-        if (this.activePerkChoices?.[1]) {
-          this.selectPerk(this.activePerkChoices[1].id);
-          return;
-        }
-      }
-      if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) {
-        if (this.activePerkChoices?.[2]) {
-          this.selectPerk(this.activePerkChoices[2].id);
-          return;
-        }
-      }
-      if (this.input.wasPressed('KeyR')) {
-        this.rerollPerkDraft();
-        return;
-      }
-      if (this.input.wasPressed('Tab') || this.input.wasPressed('Escape')) {
-        // Toggle/close perk draft if opened during mid-combat breather
-        if (!this.pendingNextWave) {
-          this.state = 'PLAYING';
-    this.titleSubscreen = null;
-          this.showToast('PERK DRAFT DOCKED // [TAB] TO RESUME', '#38f2ff', 1.5);
-          return;
-        }
-      }
-      if (this.input.pointerJustClicked) {
-        const hitId = this.renderer.hitTestButton(
-          this.input.mouseX,
-          this.input.mouseY
-        );
-        if (hitId) {
-          if (hitId === 'perk_reroll') {
-            this.rerollPerkDraft();
-            return;
-          }
-          if (hitId.startsWith('perk_')) {
-            const perkId = hitId.replace('perk_', '');
-            this.selectPerk(perkId);
-            return;
-          }
-        }
-      }
-      return;
-    }
-
-    if (this.state === 'PLAYING') {
-      if (this.input.wasPressed('Tab')) {
-        if (this.perksReady > 0) {
-          this.openPerkDraft();
-          return;
-        }
-      }
-      if (this.input.pointerJustClicked) {
-        const hitId = this.renderer.hitTestButton(
-          this.input.mouseX,
-          this.input.mouseY
-        );
-        if (hitId === 'btn_open_perk_token' && this.perksReady > 0) {
-          this.openPerkDraft();
-          return;
-        }
-      }
-    }
-
     const typingInitials = this.state === 'GAME_OVER' && this.enteringInitials;
 
     if (!typingInitials) {
@@ -1308,19 +1196,10 @@ export class Game {
           );
         }
         this.sound.playWaveCleared?.();
-        // Perks are awarded ONLY on Boss kills (prevents frequent mid-wave pauses)
-        if (this.perksReady > 0) {
-          if (Storage.getAutoPickPerks?.()) {
-            this.autoPickNextPerk();
-            this.waveManager.startWave(nextWave);
-            this._syncAudioState();
-          } else {
-            this.openPerkDraft(nextWave);
-          }
-        } else {
-          this.waveManager.startWave(nextWave);
-          this._syncAudioState();
-        }
+        // Assign a random perk seamlessly after wave completion without pausing gameplay
+        this.grantRandomPerk();
+        this.waveManager.startWave(nextWave);
+        this._syncAudioState();
         Storage.recordCareerProgress?.(
           nextWave - 1,
           this.enemiesKilledThisRun || 0,
@@ -2466,9 +2345,6 @@ export class Game {
       const type = PowerUp.TYPES[(b.tier + i) % PowerUp.TYPES.length];
       this.powerUps.push(new PowerUp(b.x + (i === 0 ? -28 : 28), b.y, type));
     }
-
-    // Grant 1 Tactical Perk Draft token on every Boss defeat
-    this.queuePerkDraft();
   }
 
   _awardPoints(basePoints, x, y, popupScale = 1) {

@@ -960,79 +960,34 @@ if (!nanoPerk || nanoPerk.keyword !== '+1 Shield / 4s') {
   throw new Error(`Expected Nano-Repair keyword to be "+1 Shield / 4s", got ${nanoPerk?.keyword}`);
 }
 
-// 2. Stored "Perk Ready" Token & Staging
-game.perksReady = 0;
-game.queuePerkDraft();
-if (game.perksReady !== 1) throw new Error('Expected perksReady to be 1 after queuePerkDraft');
-
-// Verify pressing Tab triggers openPerkDraft when perksReady > 0
+// 2. Random Post-Wave Perk Assignment (zero draft popup, zero pause)
+game.player.perks = [];
 game.state = 'PLAYING';
-game.input.keysJustPressed.add('Tab');
-game._handleGlobalInputs();
-if (game.state !== 'PERK_DRAFT') throw new Error('Expected Tab key to open perk draft');
-
-// 3. 0.4s Input Lockout
-if (game.perkDraftInputTimer !== 0.4) {
-  throw new Error(`Expected 0.4s input lockout timer, got ${game.perkDraftInputTimer}`);
-}
-// Keys 1, 2, 3 must be blocked during lockout
-game.input.keysJustPressed.add('Digit1');
-game._handleGlobalInputs();
-if (game.state !== 'PERK_DRAFT') {
-  throw new Error('Expected input lockout to prevent accidental misclick while timer > 0');
-}
-
-// 4. Quick Reroll
-if (game.perkRerollsLeft !== 2) throw new Error(`Expected 2 rerolls remaining, got ${game.perkRerollsLeft}`);
-game.rerollPerkDraft();
-if (game.perkRerollsLeft !== 1) throw new Error(`Expected 1 reroll left after rerolling, got ${game.perkRerollsLeft}`);
-if (!Array.isArray(game.activePerkChoices) || game.activePerkChoices.length !== 3) {
-  throw new Error('Expected 3 active perk choices after reroll');
-}
-
-// Render docked drawer overlay (no slow-motion)
-game.renderer._renderPerkDraftOverlay(mockCtx, game);
-
-// 5. Select perk after lockout clears
-game.perkDraftInputTimer = 0;
-const chosenPerk = game.activePerkChoices[0];
-game.selectPerk(chosenPerk.id);
-if (!game.player.hasPerk(chosenPerk.id)) {
-  throw new Error(`Expected player to equip perk ${chosenPerk.id}`);
-}
-if (game.state !== 'PLAYING') {
-  throw new Error('Expected state to resume PLAYING after choosing perk');
-}
-// Post-Selection Grace Period: 1s invulnerability at full 1.0x speed (slo-mo removed)
-if (game.player.invulnTimer < 1.0) {
-  throw new Error(`Expected >= 1.0s post-selection invulnerability grace period, got ${game.player.invulnTimer}`);
-}
-if (game.perkResumeRampTimer !== 0) {
-  throw new Error(`Expected instant 1.0x speed resume (perkResumeRampTimer === 0), got ${game.perkResumeRampTimer}`);
+const granted = game.grantRandomPerk();
+if (!granted || !game.player.hasPerk(granted.id) || game.state !== 'PLAYING') {
+  throw new Error('Expected grantRandomPerk() to equip a random perk without pausing');
 }
 
 // Verify Background cosmic horizon & armored ship hulls render cleanly
 game.background.render(mockCtx);
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
-// Verify Perks only unlock on Boss kills (never on normal wave clear) and bullet speed is reduced by 10%
-game.perksReady = 0;
+// Verify wave completion automatically assigns a random perk without entering PERK_DRAFT or pausing
+const perkCountBeforeWaveClear = game.player.perks.length;
 game.waveManager.startWave(2);
 game.waveManager._spawnQueue = [];
 game.enemies = [];
+game.spawnPortals = [];
 game.boss = null;
 game.waveManager.intermissionTimer = 0.01;
 game.state = 'PLAYING';
 game._fixedUpdate(0.05);
-if (game.perksReady !== 0 || game.state !== 'PLAYING') {
-  throw new Error('Expected normal wave clear NOT to trigger perk draft or pause');
+if (game.state !== 'PLAYING') {
+  throw new Error(`Expected wave completion NOT to pause or enter PERK_DRAFT, got state=${game.state}`);
 }
-game.boss = new Boss(1280, 3, 'fractal_warden');
-game._handleBossKilled();
-if (game.perksReady !== 1) {
-  throw new Error(`Expected boss kill to grant 1 perk token, got ${game.perksReady}`);
+if (game.player.perks.length !== perkCountBeforeWaveClear + 1) {
+  throw new Error(`Expected wave completion to assign 1 random perk automatically (${perkCountBeforeWaveClear + 1}), got ${game.player.perks.length}`);
 }
-game.perksReady = 0;
 
 pl.reset(640, 360);
 pl.weaponMode = 'bullet';
