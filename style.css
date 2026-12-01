@@ -1,17 +1,17 @@
 :root {
   color-scheme: dark;
-  --ad-bg: #050711;
-  --ad-panel: rgba(10, 17, 34, 0.92);
-  --ad-panel-soft: rgba(16, 27, 48, 0.82);
-  --ad-cyan: #43eaff;
-  --ad-purple: #a78bfa;
+  --ad-bg: #040917;
+  --ad-panel: rgba(8, 16, 34, 0.90);
+  --ad-panel-soft: rgba(14, 26, 52, 0.84);
+  --ad-cyan: #58d8ff;
+  --ad-purple: #818cf8;
   --ad-magenta: #f472d0;
-  --ad-amber: #ffc66d;
+  --ad-amber: #ffbe4d;
   --ad-green: #5ee6ae;
   --ad-danger: #ff647c;
   --ad-text: #f1f6ff;
-  --ad-muted: #91a1bd;
-  --ad-border: rgba(125, 178, 220, 0.24);
+  --ad-muted: #93a7c7;
+  --ad-border: rgba(125, 196, 255, 0.26);
   --ad-radius: 14px;
   --ad-control-size: clamp(56px, 6vw, 72px);
   --ad-safe-bottom: env(safe-area-inset-bottom, 0px);

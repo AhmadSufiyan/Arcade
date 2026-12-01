@@ -331,11 +331,11 @@ export class Game {
     this.state = 'PLAYING';
     this.titleSubscreen = null;
 
-    // Post-Selection Grace Period: 1 second invulnerability + 0.5s ramp back to 1.0x speed
+    // Post-Selection Grace Period: 1 second invulnerability at full 1.0x speed
     this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
     this.player.hitFlashTimer = 0.5;
-    this.perkResumeRampTimer = 0.5;
-    this.perkResumeRampDuration = 0.5;
+    this.perkResumeRampTimer = 0;
+    this.perkResumeRampDuration = 0;
 
     if (this.pendingNextWave && this.perksReady === 0) {
       const nextWave = this.pendingNextWave;
@@ -456,8 +456,9 @@ export class Game {
       if (this.perkDraftInputTimer > 0) {
         this.perkDraftInputTimer = Math.max(0, this.perkDraftInputTimer - dt);
       }
-      // Time Dilation: slow game world down to 10% speed (0.1x) to preserve spatial awareness
-      this._updatePlaying(dt * 0.1);
+      // Keep ambient background/particles smooth without slow-motion world dilation
+      this.background.update(dt, 0, -25);
+      this.particles.update(dt);
     } else if (this.state === 'GAME_OVER') {
       this.background.update(dt, 0, -35);
       this.particles.update(dt);
@@ -949,29 +950,13 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
-    // Cinematic slow-motion time dilation during nuclear launch, atomic blast, or Boss arrival
-    let timeScale = 1.0;
-    if (this.nuclearMissile) {
-      timeScale = 0.28; // Dramatic cinematic slow motion during missile ascent
-    } else if (this.mushroomBlast) {
-      const age = this.mushroomBlast.age;
-      if (age < 3.0) {
-        timeScale = 0.18;
-      } else if (age < 4.4) {
-        timeScale = 0.18 + ((age - 3.0) / 1.4) * 0.82;
-      }
-    } else if (this.bossArrivalTimer > 0) {
-      // 5-6 seconds of slow motion when Boss arrives so the user has time to aim and shoot
+    // Full 1.0x real-time arcade simulation (slow-motion removed)
+    if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
-      timeScale = 0.32;
-    } else if (this.perkResumeRampTimer > 0) {
-      // Post-Selection 0.5s ramp back to 1.0x game speed
-      this.perkResumeRampTimer = Math.max(0, this.perkResumeRampTimer - dt);
-      const rampProgress = 1 - (this.perkResumeRampTimer / this.perkResumeRampDuration);
-      timeScale = 0.1 + 0.9 * rampProgress;
     }
-    const worldDt = dt * timeScale;
-    const playerDt = this.bossArrivalTimer > 0 ? dt : dt * Math.max(0.5, timeScale);
+    this.perkResumeRampTimer = 0;
+    const worldDt = dt;
+    const playerDt = dt;
 
     // Combo decay timer
     if (this.combo > 1) {
@@ -2219,9 +2204,9 @@ export class Game {
       y: startY,
       targetY,
       vx: 0,
-      vy: -110, // slow-motion upward velocity
+      vy: -260,
       age: 0,
-      duration: 1.5,
+      duration: 1.0,
     };
 
     // Activate impenetrable Atom Shield protecting player throughout missile flight & detonation

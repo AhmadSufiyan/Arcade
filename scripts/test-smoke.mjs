@@ -990,7 +990,7 @@ if (!Array.isArray(game.activePerkChoices) || game.activePerkChoices.length !== 
   throw new Error('Expected 3 active perk choices after reroll');
 }
 
-// Render slow-mo docked drawer overlay
+// Render docked drawer overlay (no slow-motion)
 game.renderer._renderPerkDraftOverlay(mockCtx, game);
 
 // 5. Select perk after lockout clears
@@ -1003,13 +1003,17 @@ if (!game.player.hasPerk(chosenPerk.id)) {
 if (game.state !== 'PLAYING') {
   throw new Error('Expected state to resume PLAYING after choosing perk');
 }
-// Post-Selection Grace Period: 1s invulnerability + 0.5s ramp back to 1.0x speed
+// Post-Selection Grace Period: 1s invulnerability at full 1.0x speed (slo-mo removed)
 if (game.player.invulnTimer < 1.0) {
   throw new Error(`Expected >= 1.0s post-selection invulnerability grace period, got ${game.player.invulnTimer}`);
 }
-if (game.perkResumeRampTimer !== 0.5) {
-  throw new Error(`Expected 0.5s time dilation ramp back to 1.0x, got ${game.perkResumeRampTimer}`);
+if (game.perkResumeRampTimer !== 0) {
+  throw new Error(`Expected instant 1.0x speed resume (perkResumeRampTimer === 0), got ${game.perkResumeRampTimer}`);
 }
+
+// Verify Background cosmic horizon & armored ship hulls render cleanly
+game.background.render(mockCtx);
+game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
 // 6. Verify Auto-Pick Option in Storage
 Storage.setAutoPickPerks(true);

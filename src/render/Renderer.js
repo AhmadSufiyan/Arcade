@@ -470,53 +470,90 @@ export class Renderer {
       }
     }
 
-    // Skin palettes & Hyper Overdrive styling
+    // Skin palettes: metallic slate armor hull + high-contrast trim & canopy
     const skinPalettes = {
-      cyan: { main: '#38f2ff', fill: 'rgba(56, 242, 255, 0.16)', glow: '#38f2ff' },
-      gold: { main: '#ffd700', fill: 'rgba(255, 215, 0, 0.18)', glow: '#ffa500' },
-      crimson: { main: '#ff385c', fill: 'rgba(255, 56, 92, 0.18)', glow: '#ff1144' },
-      void: { main: '#a855f7', fill: 'rgba(168, 85, 247, 0.18)', glow: '#9333ea' },
+      cyan: { main: '#58d8ff', armor: '#102542', plate: '#1d3b66', glow: '#38bdf8' },
+      gold: { main: '#ffbe4d', armor: '#2e210a', plate: '#4a3512', glow: '#f59e0b' },
+      crimson: { main: '#ff5277', armor: '#2e0d19', plate: '#4a1729', glow: '#f43f5e' },
+      void: { main: '#a78bfa', armor: '#1f123d', plate: '#342066', glow: '#8b5cf6' },
     };
     const currentSkin = skinPalettes[player.skin] || skinPalettes.cyan;
 
-    // Ship hull glow
     const mainColor =
       player.hitFlashTimer > 0
         ? '#ffffff'
         : player.dashTimer > 0
-          ? '#ff3df2'
+          ? '#f472d0'
           : player.isHyperOverdrive
             ? '#ffd700'
             : currentSkin.main;
 
-    ctx.strokeStyle = mainColor;
-    ctx.fillStyle = currentSkin.fill;
-    ctx.lineWidth = 2.2;
-
-    ctx.beginPath();
-    ctx.moveTo(18, 0);
-    ctx.lineTo(-12, -11);
-    ctx.lineTo(-7, 0);
-    ctx.lineTo(-12, 11);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1);
 
     // Hyper Overdrive dynamic energy aura
     if (player.isHyperOverdrive && !isDemo) {
       ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 20 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 22 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Cockpit core accent
-    ctx.fillStyle = '#ffffff';
+    ctx.restore();
+  }
+
+  _drawArmoredFighter(ctx, mainColor, palette, scale = 1) {
+    ctx.save();
+    if (scale !== 1) ctx.scale(scale, scale);
+
+    // Outer swept armored delta-strike silhouette + wingtip weapon pods
+    ctx.fillStyle = palette.armor;
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(8, 0);
-    ctx.lineTo(-2, -3.5);
-    ctx.lineTo(-2, 3.5);
+    ctx.moveTo(20, 0);
+    ctx.lineTo(6, -5);
+    ctx.lineTo(1, -11);
+    ctx.lineTo(-10, -15);
+    ctx.lineTo(-15, -13);
+    ctx.lineTo(-11, -7);
+    ctx.lineTo(-14, -4);
+    ctx.lineTo(-10, 0);
+    ctx.lineTo(-14, 4);
+    ctx.lineTo(-11, 7);
+    ctx.lineTo(-15, 13);
+    ctx.lineTo(-10, 15);
+    ctx.lineTo(1, 11);
+    ctx.lineTo(6, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bevel armor wing plates
+    ctx.fillStyle = palette.plate;
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-4, -8);
+    ctx.lineTo(-8, -3);
+    ctx.lineTo(-8, 3);
+    ctx.lineTo(-4, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Twin rear thruster cowlings & wingtip rail tips
+    ctx.fillStyle = mainColor;
+    ctx.fillRect(-13, -7, 4, 2.5);
+    ctx.fillRect(-13, 4.5, 4, 2.5);
+    ctx.fillRect(0, -14, 5, 1.8);
+    ctx.fillRect(0, 12.2, 5, 1.8);
+
+    // Faceted illuminated cockpit canopy
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(2, -2.8);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(2, 2.8);
     ctx.closePath();
     ctx.fill();
 
@@ -613,173 +650,218 @@ export class Renderer {
       ctx.lineWidth = 2.2;
 
       if (e.type === 'scout') {
-        // Easy Scout Target Drone: neon green chevron with central targeting optic
-        ctx.fillStyle = 'rgba(66, 255, 158, 0.18)';
-        ctx.beginPath();
-        ctx.moveTo(13, 0);
-        ctx.lineTo(-8, -10);
-        ctx.lineTo(-3, 0);
-        ctx.lineTo(-8, 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Target Reticle Ring
-        ctx.strokeStyle = 'rgba(66, 255, 158, 0.65)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Pulsing Optic Sensor Core
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (e.type === 'swarmer') {
-        ctx.fillStyle = 'rgba(255, 79, 216, 0.16)';
+        // Recon Strike Drone: swept emerald interceptor with armored wing plates & optic visor
+        ctx.fillStyle = 'rgba(12, 42, 36, 0.85)';
         ctx.beginPath();
         ctx.moveTo(14, 0);
-        ctx.lineTo(-10, -9);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-10, 9);
+        ctx.lineTo(1, -5);
+        ctx.lineTo(-8, -12);
+        ctx.lineTo(-11, -8);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-11, 8);
+        ctx.lineTo(-8, 12);
+        ctx.lineTo(1, 5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = '#5ee6ae';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(1, -2.5);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(1, 2.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (e.type === 'swarmer') {
+        // Razor Bio-Interceptor: twin swept-forward assault blades & glowing magenta core
+        ctx.fillStyle = 'rgba(46, 14, 46, 0.86)';
+        ctx.beginPath();
+        ctx.moveTo(15, -3);
+        ctx.lineTo(5, -2);
+        ctx.lineTo(-9, -11);
+        ctx.lineTo(-12, -5);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-12, 5);
+        ctx.lineTo(-9, 11);
+        ctx.lineTo(5, 2);
+        ctx.lineTo(15, 3);
+        ctx.lineTo(8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f472d0';
+        ctx.beginPath();
+        ctx.arc(-1, 0, 2.4, 0, Math.PI * 2);
+        ctx.fill();
       } else if (e.type === 'charger') {
-        ctx.fillStyle = 'rgba(255, 56, 92, 0.18)';
+        // Crimson Ram Corvette: heavy twin forward ram prongs + armored engine wings
+        ctx.fillStyle = 'rgba(48, 12, 24, 0.88)';
         ctx.beginPath();
-        ctx.moveTo(19, 0);
-        ctx.lineTo(-13, -13);
-        ctx.lineTo(-6, -4);
+        ctx.moveTo(20, -2);
+        ctx.lineTo(8, -5);
+        ctx.lineTo(-4, -14);
+        ctx.lineTo(-14, -12);
+        ctx.lineTo(-10, -4);
         ctx.lineTo(-15, 0);
-        ctx.lineTo(-6, 4);
-        ctx.lineTo(-13, 13);
+        ctx.lineTo(-10, 4);
+        ctx.lineTo(-14, 12);
+        ctx.lineTo(-4, 14);
+        ctx.lineTo(8, 5);
+        ctx.lineTo(20, 2);
+        ctx.lineTo(12, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = '#ff647c';
+        ctx.fillRect(-13, -7, 4, 2.2);
+        ctx.fillRect(-13, 4.8, 4, 2.2);
       } else if (e.type === 'heavy') {
-        // Armored Heavy Dread Cruiser: Hexagonal armor plate + twin wing cannons
-        ctx.fillStyle = 'rgba(192, 132, 252, 0.22)';
+        // Capital Dread Cruiser: stepped armored superstructure, side sponsons, bridge tower & twin turrets
+        ctx.fillStyle = 'rgba(26, 20, 54, 0.92)';
         ctx.beginPath();
-        ctx.moveTo(22, 0);
-        ctx.lineTo(8, -18);
-        ctx.lineTo(-14, -18);
-        ctx.lineTo(-20, -8);
-        ctx.lineTo(-14, 0);
-        ctx.lineTo(-20, 8);
-        ctx.lineTo(-14, 18);
-        ctx.lineTo(8, 18);
+        ctx.moveTo(24, -4);
+        ctx.lineTo(24, 4);
+        ctx.lineTo(11, 12);
+        ctx.lineTo(8, 19);
+        ctx.lineTo(-13, 19);
+        ctx.lineTo(-21, 11);
+        ctx.lineTo(-17, 5);
+        ctx.lineTo(-22, 0);
+        ctx.lineTo(-17, -5);
+        ctx.lineTo(-21, -11);
+        ctx.lineTo(-13, -19);
+        ctx.lineTo(8, -19);
+        ctx.lineTo(11, -12);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Twin wing plasma nacelles
-        ctx.fillStyle = '#c084fc';
-        ctx.fillRect(4, -16, 8, 3);
-        ctx.fillRect(4, 13, 8, 3);
+        // Armored inner deck & bridge tower
+        ctx.fillStyle = 'rgba(56, 44, 102, 0.88)';
+        ctx.fillRect(-12, -8, 22, 16);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-12, -8, 22, 16);
 
-        // Core Reactor
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(-2, 0, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Twin wing turret barrels + bridge glow
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(4, -16, 10, 3);
+        ctx.fillRect(4, 13, 10, 3);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-3, -3, 5, 6);
       } else if (e.type === 'artillery') {
-        // Artillery Node: Rotating Diamond Turret with satellite ring
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        // Orbital Siege Battery: armored octagonal turret base with rotating railgun ring
+        ctx.fillStyle = 'rgba(12, 32, 58, 0.9)';
         ctx.beginPath();
-        ctx.moveTo(18, 0);
-        ctx.lineTo(0, -18);
-        ctx.lineTo(-18, 0);
-        ctx.lineTo(0, 18);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+          const px = Math.cos(a) * 18;
+          const py = Math.sin(a) * 18;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
         ctx.save();
         ctx.rotate(e.ringRot || 0);
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = '#58d8ff';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
         ctx.stroke();
 
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2;
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * 13, Math.sin(a) * 13, 2.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillRect(Math.cos(a) * 10 - 2, Math.sin(a) * 10 - 2, 4, 4);
         }
         ctx.restore();
       } else if (e.type === 'carrier' || e.type === 'mine') {
-        // Volatile Carrier Mine: Pulsing amber orb with warning spikes
+        // Volatile Plasma Pod: armored containment hexagon + rotating amber stabilizer fins
         const pulse = 1 + 0.14 * Math.sin(e.pulsePhase || (e.age * 4));
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+        ctx.fillStyle = 'rgba(54, 30, 8, 0.9)';
         ctx.beginPath();
-        ctx.arc(0, 0, 13 * pulse, 0, Math.PI * 2);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const r = 13 * pulse;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.strokeStyle = '#fbbf24';
+        ctx.strokeStyle = '#ffbe4d';
         ctx.lineWidth = 2.0;
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + (e.age * 1.5);
           ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * 11, Math.sin(a) * 11);
+          ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
           ctx.lineTo(Math.cos(a) * (17 * pulse), Math.sin(a) * (17 * pulse));
           ctx.stroke();
         }
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#fffbeb';
         ctx.beginPath();
         ctx.arc(0, 0, 4, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'splitter') {
-        // Crystalline Splitter: twin-pod violet hull with central crackling energy core
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
-        ctx.beginPath();
-        ctx.ellipse(0, -9, 14, 6.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(0, 9, 14, 6.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        // Twin-Hull Escort Frigate: dual armored hulls + glowing energy bridge
+        ctx.fillStyle = 'rgba(34, 18, 58, 0.9)';
+        for (const side of [-9, 9]) {
+          ctx.beginPath();
+          ctx.moveTo(14, side);
+          ctx.lineTo(2, side - 4.5);
+          ctx.lineTo(-12, side - 3.5);
+          ctx.lineTo(-10, side + 3.5);
+          ctx.lineTo(2, side + 4.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-4, -9);
-        ctx.lineTo(2, 0);
-        ctx.lineTo(-4, 9);
+        ctx.moveTo(-2, -6);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(-2, 6);
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.arc(1, 0, 3, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'sniper') {
-        // Long-range Rail Sniper: elongated needle dart with targeting rail lens
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        // Stealth Rail Interceptor: elongated needle chassis with twin stabilizer fins & rail barrel
+        ctx.fillStyle = 'rgba(46, 12, 22, 0.9)';
         ctx.beginPath();
-        ctx.moveTo(22, 0);
-        ctx.lineTo(-12, -7);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-12, 7);
+        ctx.moveTo(23, 0);
+        ctx.lineTo(5, -3.5);
+        ctx.lineTo(-11, -10);
+        ctx.lineTo(-14, -5);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-14, 5);
+        ctx.lineTo(-11, 10);
+        ctx.lineTo(5, 3.5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.strokeStyle = '#ff385c';
+        ctx.strokeStyle = '#ff647c';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(4, 0);
-        ctx.lineTo(24, 0);
+        ctx.lineTo(25, 0);
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#ffe4e6';
         ctx.beginPath();
-        ctx.arc(2, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(2, 0, 2.3, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'asteroid') {
-        // Destructible Asteroid Cover Hazard
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.26)';
+        // Shaded Basalt Space Asteroid with rim bevel & impact craters
+        ctx.fillStyle = 'rgba(51, 65, 85, 0.72)';
         ctx.beginPath();
         if (e.facets && e.facets.length > 0) {
           ctx.moveTo(e.facets[0].x, e.facets[0].y);
@@ -793,44 +875,52 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(-e.radius * 0.32, -e.radius * 0.22, e.radius * 0.24, 0, Math.PI * 2);
+        ctx.arc(-e.radius * 0.3, -e.radius * 0.22, e.radius * 0.24, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(e.radius * 0.26, e.radius * 0.28, e.radius * 0.18, 0, Math.PI * 2);
+        ctx.arc(e.radius * 0.26, e.radius * 0.26, e.radius * 0.17, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
       } else if (e.type === 'shielded') {
-        // Shielded Vanguard: Heavy cyan wedge hull + forward projected energy barrier arc
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        // Aegis Bulwark Frigate: armored broadhead prow + emitter pylons + forward energy shield
+        ctx.fillStyle = 'rgba(12, 34, 62, 0.92)';
         ctx.beginPath();
-        ctx.moveTo(18, 0);
-        ctx.lineTo(-12, -15);
-        ctx.lineTo(-8, 0);
-        ctx.lineTo(-12, 15);
+        ctx.moveTo(19, 0);
+        ctx.lineTo(7, -11);
+        ctx.lineTo(-10, -16);
+        ctx.lineTo(-15, -10);
+        ctx.lineTo(-9, 0);
+        ctx.lineTo(-15, 10);
+        ctx.lineTo(-10, 16);
+        ctx.lineTo(7, 11);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Core power generator
-        ctx.fillStyle = '#38bdf8';
+        // Inner armored deck + reactor core
+        ctx.fillStyle = 'rgba(30, 64, 110, 0.85)';
+        ctx.fillRect(-7, -5, 14, 10);
+        ctx.fillStyle = '#58d8ff';
         ctx.beginPath();
-        ctx.arc(-2, 0, 4, 0, Math.PI * 2);
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
         ctx.fill();
 
         // Frontal active shield arc
         if (e.shieldHp > 0) {
           const shieldAlpha = Math.min(1.0, 0.35 + (e.shieldHp / (e.shieldMaxHp || 70)) * 0.65);
           ctx.save();
-          ctx.strokeStyle = `rgba(56, 189, 248, ${shieldAlpha})`;
+          ctx.strokeStyle = `rgba(88, 216, 255, ${shieldAlpha})`;
           ctx.lineWidth = 3.5;
           ctx.beginPath();
           ctx.arc(0, 0, e.radius + 8, -Math.PI * 0.42, Math.PI * 0.42);
           ctx.stroke();
 
-          // Outer shimmer glow
-          ctx.strokeStyle = `rgba(125, 211, 252, ${shieldAlpha * 0.5})`;
+          ctx.strokeStyle = `rgba(186, 230, 253, ${shieldAlpha * 0.5})`;
           ctx.lineWidth = 7.0;
           ctx.stroke();
           ctx.restore();
@@ -2214,7 +2304,7 @@ export class Renderer {
 
     const w = this.width;
     const h = this.height;
-    const slowTime = blast.simAge ?? blast.age * 0.25;
+    const slowTime = blast.age * 0.65;
 
     // Massive screen-spanning mushroom rise & rolling expansion
     const rise = 1 - Math.pow(1 - Math.min(1, t * 1.25), 2.2);
@@ -3258,7 +3348,7 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      this._registerButton('btn_open_perk_token', leftTokenX, row2Y, badgeW, badgeH);
+      this.buttons.push({ id: 'btn_open_perk_token', x: leftTokenX, y: row2Y, w: badgeW, h: badgeH });
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -3376,9 +3466,9 @@ export class Renderer {
 
       if (game.bossArrivalTimer > 0) {
         ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffd700';
+        ctx.fillStyle = '#ffbe4d';
         ctx.fillText(
-          `⏱ SLOW-MO FOCUS FIRE: ${game.bossArrivalTimer.toFixed(1)}s`,
+          `⚠ BOSS ENGAGED // FOCUS FIRE`,
           this.width / 2,
           barBossY + 20
         );
@@ -3781,21 +3871,15 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Mini chassis silhouette
+      // Mini armored fighter preview silhouette
       ctx.save();
       ctx.translate(x + 28, curY + cardH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.strokeStyle = isUnlocked ? s.color : '#64748b';
-      ctx.fillStyle = isUnlocked ? 'rgba(67, 234, 255, 0.14)' : 'rgba(100, 116, 139, 0.12)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(13, 0);
-      ctx.lineTo(-9, -8);
-      ctx.lineTo(-5, 0);
-      ctx.lineTo(-9, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      const previewPalette = {
+        armor: isUnlocked ? 'rgba(16, 37, 66, 0.92)' : 'rgba(51, 65, 85, 0.5)',
+        plate: isUnlocked ? 'rgba(29, 59, 102, 0.9)' : 'rgba(71, 85, 105, 0.5)',
+      };
+      this._drawArmoredFighter(ctx, isUnlocked ? s.color : '#64748b', previewPalette, 0.72);
       ctx.restore();
 
       ctx.textAlign = 'left';
@@ -4404,23 +4488,22 @@ export class Renderer {
     const cy = this.height / 2;
     ctx.save();
 
-    // 1. Time Dilation (0.1x Speed) Subtle Radial Vignette
-    // Keeping ship, projectiles, and hostiles visible in faint slow-mo preserves spatial awareness
+    // 1. Subtle Tactical Radial Vignette for Perk Draft Clarity
     const minR = Math.min(this.width, this.height) * 0.22;
     const maxR = Math.max(this.width, this.height) * 0.78;
     const grad = ctx.createRadialGradient(cx, cy, minR, cx, cy, maxR);
-    grad.addColorStop(0, 'rgba(3, 8, 20, 0.04)');
-    grad.addColorStop(0.55, 'rgba(4, 12, 28, 0.40)');
-    grad.addColorStop(1, 'rgba(2, 6, 16, 0.82)');
+    grad.addColorStop(0, 'rgba(3, 8, 20, 0.08)');
+    grad.addColorStop(0.55, 'rgba(4, 12, 28, 0.45)');
+    grad.addColorStop(1, 'rgba(2, 6, 16, 0.84)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Subtle Slow-Motion HUD Horizon Header
+    // Tactical Draft HUD Horizon Header
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = 'rgba(56, 242, 255, 0.85)';
-    ctx.fillText('⚡ SLOW-MO TACTICAL DRAFT // 0.1x TIME DILATION  •  SPATIAL RADAR ACTIVE', cx, 24);
+    ctx.fillStyle = 'rgba(88, 216, 255, 0.9)';
+    ctx.fillText('⚡ TACTICAL PERK DRAFT // SELECT UPGRADE MODULE', cx, 24);
 
     const isNarrow = this.width < 720;
     const choices = game.activePerkChoices || [];
