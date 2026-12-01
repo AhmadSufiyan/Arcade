@@ -146,6 +146,8 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
 }
 
+let game = null;
+
 // First-time touch tutorial / universal How-To-Play initiation
 function openHowToPlay() {
   if (!touchTutorialModal) return;
@@ -173,8 +175,6 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     }
   });
 }
-
-let game;
 
 function syncHudUI() {
   if (!game) return;

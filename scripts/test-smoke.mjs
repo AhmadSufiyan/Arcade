@@ -1283,4 +1283,29 @@ if (!renderYamlSrc.includes('staticPublishPath: www') || !renderYamlSrc.includes
 
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
+
+// Regression test: mobile first-run boot (isTouchOrMobile=true, no prior tutorial seen) must not throw TDZ ReferenceError
+{
+  const savedW = globalThis.innerWidth;
+  const savedNav = globalThis.navigator;
+  storageMap.clear();
+  globalThis.innerWidth = 390;
+  globalThis.navigator = { maxTouchPoints: 5 };
+  const mobCache = new Map();
+  const loadMobMod = async (filePath) => {
+    const abs = path.resolve(filePath);
+    if (mobCache.has(abs)) return mobCache.get(abs);
+    const mod = new vm.SourceTextModule(fs.readFileSync(abs, 'utf8'), { identifier: abs });
+    mobCache.set(abs, mod);
+    await mod.link(async (spec, ref) => loadMobMod(path.resolve(path.dirname(ref.identifier), spec)));
+    await mod.evaluate();
+    return mod;
+  };
+  await loadMobMod('src/main.js');
+  globalThis.__AETHER_DRIFT__?.game?.analytics?.dispose?.();
+  globalThis.__AETHER_DRIFT__?.game?.sound?.dispose?.();
+  globalThis.innerWidth = savedW;
+  globalThis.navigator = savedNav;
+}
+
 console.log('ALL SMOKE TESTS PASSED');
