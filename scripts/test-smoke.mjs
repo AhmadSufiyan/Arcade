@@ -968,6 +968,20 @@ if (!granted || !game.player.hasPerk(granted.id) || game.state !== 'PLAYING') {
   throw new Error('Expected grantRandomPerk() to equip a random perk without pausing');
 }
 
+// Verify tactical gunship hero, segmented reticle & dual HUD capsules render cleanly on desktop and mobile
+game.state = 'PLAYING';
+const savedHudW = game.renderer.width;
+const savedHudH = game.renderer.height;
+for (const [hw, hh] of [[1280, 720], [390, 844]]) {
+  game.renderer.width = hw;
+  game.renderer.height = hh;
+  game.renderer._renderPlayer(mockCtx, game.player, false);
+  game.renderer._renderReticle(mockCtx, hw / 2, hh / 2);
+  game.renderer._renderHUD(mockCtx, game, 60);
+}
+game.renderer.width = savedHudW;
+game.renderer.height = savedHudH;
+
 // Verify Background cosmic horizon & armored ship hulls render cleanly
 game.background.render(mockCtx);
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
@@ -1273,6 +1287,12 @@ if (htmlSrc.includes('user-scalable=no')) {
 }
 if (!htmlSrc.includes('btnMobileFire') || !htmlSrc.includes('aria-pressed="false"') || !htmlSrc.includes('btnFullscreen')) {
   throw new Error('Expected btnMobileFire (with aria-pressed) and btnFullscreen in index.html');
+}
+if (!htmlSrc.includes('btnMobileAutoFire') || !htmlSrc.includes('btnMobileAimMode') || !htmlSrc.includes('leftControlDeck') || !htmlSrc.includes('btnPause')) {
+  throw new Error('Expected tactical flight deck controls (btnMobileAutoFire, btnMobileAimMode, leftControlDeck, btnPause) in index.html');
+}
+if (!cssSrc.includes('top-pause-btn') || !cssSrc.includes('joystick-arrows') || !cssSrc.includes('mobile-fire-btn')) {
+  throw new Error('Expected tactical circular Play/Pause, 4-way joystick puck, and radial fire pad styling in style.css');
 }
 if (!htmlSrc.includes('Phase Dash (Shift / Double Tap)')) {
   throw new Error('Expected Phase Dash aria-label/title in index.html to accurately list Shift / Double Tap instead of Space');

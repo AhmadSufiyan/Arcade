@@ -12,65 +12,92 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261202e" />
-  <script src="src/error-handler.js?v=20261202e"></script>
+  <link rel="stylesheet" href="style.css?v=20261202f" />
+  <script src="src/error-handler.js?v=20261202f"></script>
 </head>
 <body>
   <div id="errorToast" class="error-toast"></div>
   <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
 
-  <!-- Top-Right Toolbar: Compact Icon Toggle Buttons (Fullscreen, Pause & Sound) -->
+  <!-- Top-Right Toolbar: Circular Steel Play/Pause & Utility Toggles -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
-    <button id="btnFullscreen" class="hud-btn top-icon-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+    <button id="btnFullscreen" class="hud-btn top-icon-btn top-util-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
       ⛶
     </button>
-    <button id="btnPause" class="hud-btn top-icon-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
-      ⏸
-    </button>
-    <button id="btnMute" class="hud-btn top-icon-btn" type="button" title="Mute Audio (M)" aria-label="Mute Audio">
+    <button id="btnMute" class="hud-btn top-icon-btn top-util-btn" type="button" title="Mute Audio (M)" aria-label="Mute Audio">
       🔊
+    </button>
+    <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
+      ⏸
     </button>
   </div>
 
-  <!-- Mobile Touch Controls Layer (Coarse Pointer / Touch Screens) -->
-  <div id="touchOverlay" class="touch-overlay" aria-label="Mobile Touch Controls">
-    <!-- Virtual Dynamic / Docked Flight Joystick -->
-    <div id="virtualJoystick" class="virtual-joystick" aria-label="Flight Joystick">
-      <div id="joystickBase" class="joystick-base">
-        <div id="joystickKnob" class="joystick-knob"></div>
-        <div class="joystick-ring-glow"></div>
+  <!-- On-Screen Tactical Flight Deck Controls (Left Joystick Deck + Right Radial Fire Pad) -->
+  <div id="touchOverlay" class="touch-overlay" aria-label="Tactical Flight Controls">
+    <!-- Bottom-Left Joystick Cluster + Satellite Triggers -->
+    <div id="leftControlDeck" class="left-control-deck">
+      <!-- Auto-Fire / Lock-On Toggle Satellite (Upper-Left) -->
+      <button id="btnMobileAutoFire" class="mobile-action-btn mobile-sat-btn mobile-autofire-btn" type="button" aria-label="Toggle Auto-Fire" title="Toggle Auto-Fire" aria-pressed="true">
+        <svg class="ctrl-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="2.3" fill="currentColor" />
+        </svg>
+      </button>
+
+      <!-- Virtual Dynamic / Docked Flight Joystick with 4-Way Directional Puck -->
+      <div id="virtualJoystick" class="virtual-joystick" aria-label="Flight Joystick">
+        <div id="joystickBase" class="joystick-base">
+          <div id="joystickKnob" class="joystick-knob">
+            <svg class="joystick-arrows" viewBox="0 0 48 48" aria-hidden="true">
+              <path d="M24 5l5 7h-10zM24 43l5-7h-10zM5 24l7-5v10zM43 24l-7-5v10z" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="joystick-ring-glow"></div>
+        </div>
       </div>
-    </div>
 
-    <!-- Mobile Action Buttons Cluster (Dash, Atom, Fire, Weapon) -->
-    <div id="mobileActionCluster" class="mobile-action-cluster" aria-label="Mobile Action Triggers">
-      <!-- Weapon Switcher -->
-      <button id="btnMobileWeapon" class="mobile-action-btn mobile-weapon-btn" type="button" aria-label="Switch Weapon (Q / E)" title="Switch Weapon (Q / E)">
-        <span class="mobile-btn-icon">⚡</span>
-        <span id="mobileWeaponText" class="mobile-btn-sub">BULLET</span>
-      </button>
-
-      <!-- Manual Fire Button (visible when Auto-Fire is OFF) -->
-      <button id="btnMobileFire" class="mobile-action-btn mobile-fire-btn hidden" type="button" aria-label="Fire primary laser" aria-pressed="false" title="Hold to Fire">
-        <span class="mobile-btn-icon">✦</span>
-        <span class="mobile-btn-sub">FIRE</span>
-      </button>
-
-      <!-- Atom Special Detonator -->
-      <button id="btnMobileAtom" class="mobile-action-btn mobile-atom-btn" type="button" aria-label="Launch Nuclear Missile (Space)" title="Launch Nuclear Missile (Space)">
-        <span class="mobile-btn-icon">⚛</span>
-        <span class="mobile-btn-sub">ATOM</span>
-        <span id="mobileAtomBadge" class="mobile-atom-badge">0</span>
-      </button>
-
-      <!-- Phase Dash with circular SVG cooldown ring -->
+      <!-- Phase Dash Satellite Button with SVG Cooldown Ring (Lower-Right of Joystick) -->
       <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn" type="button" aria-label="Phase Dash (Shift / Double Tap)" title="Phase Dash (Shift / Double Tap)">
         <svg class="cooldown-svg" viewBox="0 0 64 64">
           <circle class="cooldown-track" cx="32" cy="32" r="28" />
           <circle id="dashCooldownRing" class="cooldown-fill" cx="32" cy="32" r="28" />
         </svg>
-        <span class="mobile-btn-icon">💨</span>
-        <span class="mobile-btn-sub">DASH</span>
+        <svg class="ctrl-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 15l6-5 6 5M6 10l6-5 6 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom-Right Radial Fire Pad & Curved Arc Satellite Triggers -->
+    <div id="mobileActionCluster" class="mobile-action-cluster" aria-label="Tactical Weapon Triggers">
+      <!-- Switch Weapon (Top Arc Satellite) -->
+      <button id="btnMobileWeapon" class="mobile-action-btn mobile-weapon-btn" type="button" aria-label="Switch Weapon (Q / E)" title="Switch Weapon (Q / E)">
+        <svg class="ctrl-svg ctrl-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M4 12h12M4 17h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
+        <span id="mobileWeaponText" class="mobile-btn-sub">BULLET</span>
+      </button>
+
+      <!-- Aim Mode / Evasive Roll Toggle (Upper-Left Arc Satellite) -->
+      <button id="btnMobileAimMode" class="mobile-action-btn mobile-aim-btn" type="button" aria-label="Toggle Aim Mode" title="Toggle 360 / Classic Aim">
+        <svg class="ctrl-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4l4 8-4-2-4 2 4-8z" fill="currentColor" />
+          <path d="M6 15c2 3 10 3 12 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <!-- Atom Special Detonator (Lower-Left Arc Satellite) -->
+      <button id="btnMobileAtom" class="mobile-action-btn mobile-atom-btn" type="button" aria-label="Launch Nuclear Missile (Space)" title="Launch Nuclear Missile (Space)">
+        <svg class="ctrl-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l3.5 7 3.5 3.5-4.5 1.5L12 20l-2.5-5L5 13.5 8.5 10 12 3z" fill="currentColor" />
+        </svg>
+        <span id="mobileAtomBadge" class="mobile-atom-badge">0</span>
+      </button>
+
+      <!-- Primary Glowing Circular Fire Pad -->
+      <button id="btnMobileFire" class="mobile-action-btn mobile-fire-btn" type="button" aria-label="Fire primary laser" aria-pressed="false" title="Hold to Fire">
+        <span class="fire-pad-core"></span>
       </button>
     </div>
   </div>
@@ -113,6 +140,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261202e"></script>
+  <script type="module" src="src/main.js?v=20261202f"></script>
 </body>
 </html>

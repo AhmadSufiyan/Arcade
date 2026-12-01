@@ -412,68 +412,117 @@ export class Renderer {
     if (player.bankAngle && typeof ctx.transform === 'function') {
       ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.35, 1, 0, 0);
     }
-    ctx.globalCompositeOperation = 'lighter';
 
-    // Dynamic Thrusters (Main plume + Lateral/Retro RCS jets when strafing or backpedaling)
+    // Dynamic Quad Thrusters (Twin heavy outer engine nacelles + twin inner auxiliary thrusters)
     const hasMove = Boolean(player.isMoving);
     const relAngle = hasMove ? (player.moveAngle - player.angle) : 0;
     const forwardFactor = hasMove ? Math.cos(relAngle) : 0;
     const lateralFactor = hasMove ? Math.sin(relAngle) : 0;
 
-    // Main rear thruster
     if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
-      const plumeIntensity = player.dashTimer > 0 ? 1.5 : Math.max(0.18, forwardFactor * player.thrustIntensity);
-      const plumeLen = 9 + plumeIntensity * 16 + Math.random() * 4;
-      const plumeGrad = ctx.createLinearGradient(-10, 0, -10 - plumeLen, 0);
-      plumeGrad.addColorStop(0, '#ffffff');
-      plumeGrad.addColorStop(0.35, player.dashTimer > 0 ? '#ff3df2' : '#38f2ff');
-      plumeGrad.addColorStop(1, 'rgba(56, 242, 255, 0)');
-      ctx.fillStyle = plumeGrad;
-      ctx.beginPath();
-      ctx.moveTo(-9, -5);
-      ctx.lineTo(-10 - plumeLen, 0);
-      ctx.lineTo(-9, 5);
-      ctx.closePath();
-      ctx.fill();
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const plumeIntensity = player.dashTimer > 0 ? 1.55 : Math.max(0.28, (hasMove ? Math.max(0.35, forwardFactor) : 0.42) * (player.thrustIntensity || 1));
+      const outerLen = 12 + plumeIntensity * 17 + Math.random() * 4;
+      const innerLen = 9 + plumeIntensity * 13 + Math.random() * 3;
+      const isDash = player.dashTimer > 0;
+
+      // Outer twin heavy nacelle plumes (y = -13, +13) & inner twin plumes (y = -5.5, +5.5)
+      const nozzles = [
+        { x: -13.5, y: -13, len: outerLen, halfW: 3.6 },
+        { x: -13.5, y: 13, len: outerLen, halfW: 3.6 },
+        { x: -14.5, y: -5.4, len: innerLen, halfW: 2.5 },
+        { x: -14.5, y: 5.4, len: innerLen, halfW: 2.5 },
+      ];
+      for (const n of nozzles) {
+        const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
+        grad.addColorStop(0, '#fffdf5');
+        grad.addColorStop(0.28, isDash ? '#f472d0' : '#ffd166');
+        grad.addColorStop(0.65, isDash ? '#c026d3' : '#ff6b1a');
+        grad.addColorStop(1, 'rgba(255, 72, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(n.x, n.y - n.halfW);
+        ctx.lineTo(n.x - n.len, n.y);
+        ctx.lineTo(n.x, n.y + n.halfW);
+        ctx.closePath();
+        ctx.fill();
+
+        // White-hot nozzle core flare
+        ctx.fillStyle = isDash ? 'rgba(255, 190, 255, 0.9)' : 'rgba(255, 248, 214, 0.92)';
+        ctx.beginPath();
+        ctx.ellipse(n.x - 2, n.y, 3.2, n.halfW * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Flank RCS and Retro thrusters
     if (hasMove) {
-      // Reverse retro thrusters (when reversing/backpedaling while firing forward)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       if (forwardFactor < -0.2) {
         const retroLen = Math.min(12, Math.abs(forwardFactor) * 11 + Math.random() * 3);
-        ctx.fillStyle = 'rgba(56, 242, 255, 0.72)';
+        ctx.fillStyle = 'rgba(255, 190, 77, 0.78)';
         ctx.beginPath();
-        ctx.moveTo(8, -6);
-        ctx.lineTo(8 + retroLen, -6);
-        ctx.lineTo(6, -4);
+        ctx.moveTo(9, -7);
+        ctx.lineTo(9 + retroLen, -7);
+        ctx.lineTo(7, -5);
         ctx.closePath();
-        ctx.moveTo(8, 6);
-        ctx.lineTo(8 + retroLen, 6);
-        ctx.lineTo(6, 4);
+        ctx.moveTo(9, 7);
+        ctx.lineTo(9 + retroLen, 7);
+        ctx.lineTo(7, 5);
         ctx.closePath();
         ctx.fill();
       }
-      // Lateral RCS thrusters (when strafing sideways)
       if (Math.abs(lateralFactor) > 0.22) {
         const sideY = lateralFactor > 0 ? -1 : 1;
         const sideLen = Math.min(10, Math.abs(lateralFactor) * 8 + Math.random() * 3);
-        ctx.fillStyle = 'rgba(255, 61, 242, 0.65)';
+        ctx.fillStyle = 'rgba(255, 190, 77, 0.7)';
         ctx.beginPath();
-        ctx.moveTo(-4, sideY * 8);
-        ctx.lineTo(-4, sideY * (8 + sideLen));
-        ctx.lineTo(-1, sideY * 8);
+        ctx.moveTo(-4, sideY * 14);
+        ctx.lineTo(-4, sideY * (14 + sideLen));
+        ctx.lineTo(-1, sideY * 14);
         ctx.closePath();
         ctx.fill();
       }
+      ctx.restore();
     }
 
-    // Skin palettes: metallic slate armor hull + high-contrast trim & canopy
+    // Skin palettes: metallic bronze-copper & dark gunmetal armor gunship (default cyan) + unlockable variants
     const skinPalettes = {
-      cyan: { main: '#58d8ff', armor: '#102542', plate: '#1d3b66', glow: '#38bdf8' },
-      gold: { main: '#ffbe4d', armor: '#2e210a', plate: '#4a3512', glow: '#f59e0b' },
-      crimson: { main: '#ff5277', armor: '#2e0d19', plate: '#4a1729', glow: '#f43f5e' },
-      void: { main: '#a78bfa', armor: '#1f123d', plate: '#342066', glow: '#8b5cf6' },
+      cyan: {
+        main: '#58d8ff',
+        armor: '#4e3729',
+        plate: '#8c6449',
+        dark: '#1c191a',
+        metal: '#cbd5e1',
+        highlight: '#c89b74',
+      },
+      gold: {
+        main: '#ffbe4d',
+        armor: '#3b2b10',
+        plate: '#7a5920',
+        dark: '#1b160d',
+        metal: '#fde68a',
+        highlight: '#f59e0b',
+      },
+      crimson: {
+        main: '#ff5277',
+        armor: '#3b1220',
+        plate: '#73233d',
+        dark: '#1c0d13',
+        metal: '#fecdd3',
+        highlight: '#fb7185',
+      },
+      void: {
+        main: '#a78bfa',
+        armor: '#251747',
+        plate: '#4a3085',
+        dark: '#140e26',
+        metal: '#ddd6fe',
+        highlight: '#a78bfa',
+      },
     };
     const currentSkin = skinPalettes[player.skin] || skinPalettes.cyan;
 
@@ -490,68 +539,167 @@ export class Renderer {
 
     // Hyper Overdrive dynamic energy aura
     if (player.isHyperOverdrive && !isDemo) {
-      ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.78)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 22 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 26 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
     }
 
     ctx.restore();
+
+    // Diegetic Horizontal Green Hull Life Micro-Bar just below hero ship (matching tactical reference)
+    if (!isDemo) {
+      ctx.save();
+      const hpRatio = Math.max(0, Math.min(1, (player.hp || 0) / (player.maxHp || 100)));
+      const barW = 28;
+      const barH = 3.5;
+      const bx = player.x - barW / 2;
+      const by = player.y + 23;
+      ctx.fillStyle = 'rgba(8, 16, 28, 0.85)';
+      ctx.fillRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
+      ctx.fillStyle = hpRatio > 0.45 ? '#52e33b' : hpRatio >= 0.25 ? '#fbbf24' : '#ff385c';
+      ctx.fillRect(bx, by, barW * hpRatio, barH);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
+      ctx.restore();
+    }
   }
 
   _drawArmoredFighter(ctx, mainColor, palette, scale = 1) {
     ctx.save();
     if (scale !== 1) ctx.scale(scale, scale);
 
-    // Outer swept armored delta-strike silhouette + wingtip weapon pods
-    ctx.fillStyle = palette.armor;
-    ctx.strokeStyle = mainColor;
-    ctx.lineWidth = 2.0;
+    const armorCol = palette?.armor || '#4e3729';
+    const plateCol = palette?.plate || '#8c6449';
+    const darkCol = palette?.dark || '#1c191a';
+    const metalCol = palette?.metal || '#cbd5e1';
+    const hiCol = palette?.highlight || '#c89b74';
+
+    // 1. Wide Swept Armored Gunship Wings + Outer Wingtip Missile Racks
+    ctx.fillStyle = armorCol;
+    ctx.strokeStyle = hiCol;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.moveTo(20, 0);
-    ctx.lineTo(6, -5);
-    ctx.lineTo(1, -11);
-    ctx.lineTo(-10, -15);
-    ctx.lineTo(-15, -13);
-    ctx.lineTo(-11, -7);
-    ctx.lineTo(-14, -4);
-    ctx.lineTo(-10, 0);
-    ctx.lineTo(-14, 4);
-    ctx.lineTo(-11, 7);
-    ctx.lineTo(-15, 13);
-    ctx.lineTo(-10, 15);
-    ctx.lineTo(1, 11);
-    ctx.lineTo(6, 5);
+    ctx.moveTo(19, 0);       // Forward armored nose spear
+    ctx.lineTo(10, -4.5);
+    ctx.lineTo(5, -7.5);
+    ctx.lineTo(3, -15.5);    // Outer nacelle forward shoulder
+    ctx.lineTo(4.5, -21.5);  // Wingtip weapon pod forward tip
+    ctx.lineTo(-5.5, -23);   // Outer wingtip trailing edge
+    ctx.lineTo(-9, -18.5);
+    ctx.lineTo(-14.5, -16);  // Outer engine pod rear
+    ctx.lineTo(-13.5, -10);
+    ctx.lineTo(-11, -8);
+    ctx.lineTo(-15.5, -6.5); // Inner thruster cowl
+    ctx.lineTo(-16.5, -3.2);
+    ctx.lineTo(-17.5, 0);    // Central armored tail spine
+    ctx.lineTo(-16.5, 3.2);
+    ctx.lineTo(-15.5, 6.5);
+    ctx.lineTo(-11, 8);
+    ctx.lineTo(-13.5, 10);
+    ctx.lineTo(-14.5, 16);
+    ctx.lineTo(-9, 18.5);
+    ctx.lineTo(-5.5, 23);
+    ctx.lineTo(4.5, 21.5);
+    ctx.lineTo(3, 15.5);
+    ctx.lineTo(5, 7.5);
+    ctx.lineTo(10, 4.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Inner bevel armor wing plates
-    ctx.fillStyle = palette.plate;
+    // 2. Stepped Bronze-Copper Upper Wing Armor Plates
+    ctx.fillStyle = plateCol;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(4, side * 7.5);
+      ctx.lineTo(2, side * 19.5);
+      ctx.lineTo(-6.5, side * 20.5);
+      ctx.lineTo(-9, side * 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3. Outer Wingtip Multi-Barrel / Missile Pod Racks (y = ±21)
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = darkCol;
+      ctx.fillRect(-5.5, side * 20.5 - (side < 0 ? 3 : 0), 10.5, 3.2);
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(4.2, side * 21.6 - (side < 0 ? 1.8 : 0), 2.2, 1.8);
+      ctx.fillStyle = metalCol;
+      ctx.fillRect(0.5, side * 20.8 - (side < 0 ? 2.2 : 0), 3.8, 0.9);
+    }
+
+    // 4. Twin Heavy Outer Engine Nacelle Housings (y = ±13)
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = darkCol;
+      ctx.fillRect(-14.5, side * 13 - 3.2, 17, 6.4);
+      ctx.strokeStyle = hiCol;
+      ctx.lineWidth = 1.0;
+      ctx.strokeRect(-14.5, side * 13 - 3.2, 17, 6.4);
+      // Warm nacelle intake trim + glowing nozzle ring
+      ctx.fillStyle = plateCol;
+      ctx.fillRect(-9, side * 13 - 2.3, 9, 4.6);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(-14.8, side * 13 - 2.2, 1.8, 4.4);
+    }
+
+    // 5. Silver-White Inner Intake Shrouds flanking the central spine (y = ±5.5)
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = metalCol;
+      ctx.beginPath();
+      ctx.moveTo(1.5, side * 3.8);
+      ctx.lineTo(-10.5, side * 7.8);
+      ctx.lineTo(-14.2, side * 7.2);
+      ctx.lineTo(-14.2, side * 3.8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(-14.8, side * 5.4 - 1.3, 1.6, 2.6);
+    }
+
+    // 6. Central Armored Spine & Dark Ribbed Radiator Grille
+    ctx.fillStyle = darkCol;
     ctx.beginPath();
-    ctx.moveTo(12, 0);
-    ctx.lineTo(-4, -8);
-    ctx.lineTo(-8, -3);
-    ctx.lineTo(-8, 3);
-    ctx.lineTo(-4, 8);
+    ctx.moveTo(19, 0);
+    ctx.lineTo(7, -3.8);
+    ctx.lineTo(-17, -3.4);
+    ctx.lineTo(-17, 3.4);
+    ctx.lineTo(7, 3.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Ribbed radiator cooling slats along rear central housing
+    ctx.fillStyle = '#64748b';
+    for (let gx = -15; gx <= -5; gx += 2.6) {
+      ctx.fillRect(gx, -2.2, 1.3, 4.4);
+    }
+
+    // Forward illuminated gunship canopy visor
+    ctx.fillStyle = mainColor;
+    ctx.beginPath();
+    ctx.moveTo(14.5, 0);
+    ctx.lineTo(7.5, -2.2);
+    ctx.lineTo(3.5, 0);
+    ctx.lineTo(7.5, 2.2);
     ctx.closePath();
     ctx.fill();
 
-    // Twin rear thruster cowlings & wingtip rail tips
-    ctx.fillStyle = mainColor;
-    ctx.fillRect(-13, -7, 4, 2.5);
-    ctx.fillRect(-13, 4.5, 4, 2.5);
-    ctx.fillRect(0, -14, 5, 1.8);
-    ctx.fillRect(0, 12.2, 5, 1.8);
-
-    // Faceted illuminated cockpit canopy
-    ctx.fillStyle = '#e0f2fe';
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(11, 0);
-    ctx.lineTo(2, -2.8);
-    ctx.lineTo(-3, 0);
-    ctx.lineTo(2, 2.8);
+    ctx.moveTo(12, 0);
+    ctx.lineTo(8, -1.1);
+    ctx.lineTo(5.5, 0);
+    ctx.lineTo(8, 1.1);
     ctx.closePath();
     ctx.fill();
 
@@ -994,6 +1142,24 @@ export class Renderer {
         ctx.restore();
       }
       ctx.restore();
+
+      // Horizontal tactical green HP micro-bar beneath damaged regular enemies
+      if (!e.isElite && e.maxHp > 0 && e.hp < e.maxHp && e.hp > 0) {
+        ctx.save();
+        const barW = Math.max(24, (e.radius || 14) * 1.8);
+        const barH = 3.2;
+        const bx = e.x - barW / 2;
+        const by = e.y + (e.radius || 14) + 7;
+        const hpPct = Math.max(0, Math.min(1, e.hp / e.maxHp));
+        ctx.fillStyle = 'rgba(8, 16, 28, 0.86)';
+        ctx.fillRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
+        ctx.fillStyle = hpPct > 0.4 ? '#52e33b' : '#fbbf24';
+        ctx.fillRect(bx, by, barW * hpPct, barH);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
+        ctx.restore();
+      }
     }
   }
 
@@ -3079,19 +3245,126 @@ export class Renderer {
 
   _renderReticle(ctx, x, y) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.75)';
+    const rot = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0012;
+
+    // Soft glowing center targeting orb + white-cyan core ring
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, 20);
+    glow.addColorStop(0, 'rgba(224, 242, 254, 0.75)');
+    glow.addColorStop(0.45, 'rgba(56, 242, 255, 0.25)');
+    glow.addColorStop(1, 'rgba(56, 242, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 3 segmented metallic cyan-steel outer arc brackets
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    for (let i = 0; i < 3; i++) {
+      const a0 = i * ((Math.PI * 2) / 3) + 0.18;
+      const a1 = a0 + (Math.PI * 2) / 3 - 0.42;
+      ctx.strokeStyle = 'rgba(15, 29, 48, 0.85)';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, a0, a1);
+      ctx.stroke();
+
+      ctx.strokeStyle = i === 0 ? '#93c5fd' : '#58a6d8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, a0, a1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawTacticalGaugeCapsule(ctx, x, y, barW, barH, ratio, fillStops, valueLabel, isLow = false, lowPulse = 0) {
+    ctx.save();
+    const badgeR = Math.round(barH * 0.78);
+    const badgeCx = x + badgeR;
+    const badgeCy = y + barH / 2;
+    const trackX = badgeCx + badgeR * 0.55;
+    const trackW = Math.max(60, barW - badgeR * 1.55);
+    const notch = 6;
+
+    // 1. Notched beveled dark-steel gauge housing
+    ctx.fillStyle = 'rgba(7, 17, 32, 0.9)';
+    ctx.strokeStyle = isLow ? `rgba(255, 82, 119, ${0.55 + 0.4 * lowPulse})` : '#4d8cb5';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(x, y, 9, 0, Math.PI * 2);
-    ctx.moveTo(x - 14, y);
-    ctx.lineTo(x - 5, y);
-    ctx.moveTo(x + 5, y);
-    ctx.lineTo(x + 14, y);
-    ctx.moveTo(x, y - 14);
-    ctx.lineTo(x, y - 5);
-    ctx.moveTo(x, y + 5);
-    ctx.lineTo(x, y + 14);
+    ctx.moveTo(trackX, y);
+    ctx.lineTo(trackX + trackW - notch, y);
+    ctx.lineTo(trackX + trackW, y + barH / 2);
+    ctx.lineTo(trackX + trackW - notch, y + barH);
+    ctx.lineTo(trackX, y + barH);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+
+    // 2. Smooth glossy metallic fill bar
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const innerPad = 2.5;
+    const fillMaxW = Math.max(0, trackW - notch - innerPad * 2);
+    const fillW = fillMaxW * clamped;
+    if (fillW > 1) {
+      const fy = y + innerPad;
+      const fh = Math.max(4, barH - innerPad * 2);
+      const grad = ctx.createLinearGradient(trackX + innerPad, fy, trackX + innerPad, fy + fh);
+      grad.addColorStop(0, fillStops[0]);
+      grad.addColorStop(0.45, fillStops[1]);
+      grad.addColorStop(1, fillStops[2]);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(trackX + innerPad, fy);
+      ctx.lineTo(trackX + innerPad + fillW, fy);
+      ctx.lineTo(trackX + innerPad + Math.min(fillW + 3, fillMaxW), fy + fh / 2);
+      ctx.lineTo(trackX + innerPad + fillW, fy + fh);
+      ctx.lineTo(trackX + innerPad, fy + fh);
+      ctx.closePath();
+      ctx.fill();
+
+      // Top glossy specular highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.fillRect(trackX + innerPad + 1, fy + 1, Math.max(0, fillW - 2), 2);
+    }
+
+    // Compact numeric/status label inside bar right
+    if (valueLabel) {
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(valueLabel, trackX + trackW - notch - 5, y + barH / 2 + 0.5);
+    }
+
+    // 3. Circular left starfighter emblem badge
+    const badgeGrad = ctx.createRadialGradient(badgeCx - 2, badgeCy - 2, 1, badgeCx, badgeCy, badgeR);
+    badgeGrad.addColorStop(0, '#1e3a5f');
+    badgeGrad.addColorStop(1, '#081321');
+    ctx.fillStyle = badgeGrad;
+    ctx.strokeStyle = isLow ? '#ff5277' : '#7ac4f0';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(badgeCx, badgeCy, badgeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp mini starfighter silhouette inside badge
+    ctx.fillStyle = isLow ? '#ff8fa3' : '#93c5fd';
+    ctx.beginPath();
+    ctx.moveTo(badgeCx, badgeCy - badgeR * 0.52);
+    ctx.lineTo(badgeCx + badgeR * 0.44, badgeCy + badgeR * 0.42);
+    ctx.lineTo(badgeCx, badgeCy + badgeR * 0.16);
+    ctx.lineTo(badgeCx - badgeR * 0.44, badgeCy + badgeR * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
     ctx.restore();
   }
 
@@ -3197,135 +3470,92 @@ export class Renderer {
     }
 
     const isMobile = this.width < 640;
-    const padX = isMobile ? 8 : 14;
+    const padX = isMobile ? 10 : 16;
     const barTop = Math.max(isMobile ? 8 : 12, Math.floor(hudTop));
-    const barRight = Math.max(padX + 200, hudLeft - 8);
-    const maxAvailW = Math.max(200, barRight - padX);
-    const barW = isMobile ? maxAvailW : Math.min(620, maxAvailW);
-    const barX = (!isMobile && (this.width - barW) / 2 + barW <= barRight)
-      ? Math.floor((this.width - barW) / 2)
-      : padX;
-    const barH = isMobile ? 48 : 54;
 
-    const hpRatio = Math.max(0, Math.min(1, player.hp / player.maxHp));
+    const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
     const hpPct = Math.ceil(player.hp);
     const lowShield = hpPct < 30;
     const nowMs = performance.now();
     const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
     const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
 
-    // Color shifts: Cyan -> Green -> Yellow -> Red as shield drops
-    const shieldColor = hpRatio > 0.72
-      ? '#38f2ff'
-      : hpRatio > 0.45
-        ? '#42ff9e'
-        : hpRatio >= 0.3
-          ? '#ffb838'
-          : '#ff385c';
+    // 1. TOP-LEFT DUAL TACTICAL CAPSULES (Life / Shield cyan bar + Overdrive / Power amber-gold bar)
+    const maxLeftAvail = Math.max(132, hudLeft - padX - (isMobile ? 96 : 156));
+    const gaugeW = Math.min(isMobile ? 175 : 228, maxLeftAvail);
+    const gaugeH = isMobile ? 15 : 17;
+    const gaugeGap = isMobile ? 6 : 8;
 
-    // 1. Soft Dark Translucent Header Panel (separates critical info from starfield)
+    const lifeStops = lowShield
+      ? ['#fda4af', '#ff385c', '#9f1239']
+      : hpRatio > 0.45
+        ? ['#e0f2fe', '#38bdf8', '#0369a1']
+        : ['#fde68a', '#f59e0b', '#b45309'];
+    const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
+    const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
+    this._drawTacticalGaugeCapsule(ctx, padX, barTop, gaugeW, gaugeH, hpRatio, lifeStops, lifeLabel, lowShield, lowPulse);
+
+    const odMax = 4;
+    const odRatio = Math.max(
+      0.08,
+      Math.min(1, ((player.overdriveTier || 0) + (player.overchargeTimer > 0 ? 1 : 0)) / odMax || 0.25)
+    );
+    const powerLabel = player.overchargeTimer > 0
+      ? `MAX ${player.overchargeTimer.toFixed(0)}s`
+      : `OD T${Math.max(1, (player.overdriveTier || 0) + 1)}`;
+    this._drawTacticalGaugeCapsule(
+      ctx,
+      padX,
+      barTop + gaugeH + gaugeGap,
+      gaugeW,
+      gaugeH,
+      odRatio,
+      ['#fef08a', '#f59e0b', '#b45309'],
+      powerLabel,
+      false,
+      0
+    );
+
+    // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (flush left of Play/Pause toolbar)
+    const pillW = Math.min(isMobile ? 118 : 172, Math.max(96, hudLeft - (padX + gaugeW + 8)));
+    const pillH = isMobile ? 28 : 32;
+    const pillX = Math.max(padX + gaugeW + 6, hudLeft - pillW - 8);
+    const pillY = barTop + 1;
+
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 12, 26, 0.72)';
-    ctx.strokeStyle = lowShield
-      ? `rgba(255, 56, 92, ${0.45 + 0.45 * lowPulse})`
-      : 'rgba(56, 242, 255, 0.28)';
-    ctx.lineWidth = lowShield ? 1.6 : 1.2;
-    ctx.shadowColor = lowShield ? 'rgba(255, 56, 92, 0.35)' : 'rgba(56, 242, 255, 0.16)';
-    ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(7, 17, 32, 0.88)';
+    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.8)' : '#4d8cb5';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, barX, barTop, barW, barH, 10);
+    this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.restore();
 
-    // 2. ROW 1 LEFT (Priority 1 Hero): Shield Status & Thick Bar
-    const shdX = barX + 10;
-    const shdW = Math.floor(barW * (isMobile ? 0.40 : 0.36));
+    // Subtle upper metallic bevel shine
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pillX + 8, pillY + 2);
+    ctx.lineTo(pillX + pillW - 8, pillY + 2);
+    ctx.stroke();
 
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const labelY = barTop + (isMobile ? 14 : 16);
-
-    ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = lowShield ? '#ff8fa3' : 'rgba(186, 230, 253, 0.85)';
-    ctx.fillText('SHD', shdX, labelY);
-
-    const pctSize = isMobile ? (lowShield ? 17 : 15) : (lowShield ? 20 : 18);
-    ctx.font = `900 ${pctSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = lowShield && lowPulse > 0.5 ? '#ffffff' : shieldColor;
-    const pctText = `${hpPct}%`;
-    ctx.fillText(pctText, shdX + 24, labelY - 0.5);
-
-    if (player.storedHp > 0 && shdW >= 105) {
-      const pctW = typeof ctx.measureText === 'function' ? ctx.measureText(pctText).width : pctText.length * 10;
-      ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#42ff9e';
-      ctx.fillText(`+${Math.ceil(player.storedHp)}`, shdX + 28 + pctW, labelY);
-    }
-
-    // Segmented 10-Cell Tactical Shield Bar
-    const hpBarY = barTop + (isMobile ? 28 : 32);
-    const hpBarH = isMobile ? 10 : 12;
-    const segCount = 10;
-    const segGap = 2.5;
-    const segW = (shdW - segGap * (segCount - 1)) / segCount;
-    const filledUnits = hpRatio * segCount;
-
-    ctx.save();
-    for (let s = 0; s < segCount; s++) {
-      const sx = shdX + s * (segW + segGap);
-      ctx.fillStyle = 'rgba(15, 25, 48, 0.92)';
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, sx, hpBarY, segW, hpBarH, 2.5);
-      ctx.fill();
-
-      const segFill = Math.max(0, Math.min(1, filledUnits - s));
-      if (segFill > 0) {
-        ctx.save();
-        ctx.globalAlpha = lowShield ? 0.72 + 0.28 * lowPulse : 1;
-        ctx.fillStyle = player.storedHp > 0 && s >= segCount - 1 ? '#5ee6ae' : shieldColor;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, sx, hpBarY, Math.max(2, segW * segFill), hpBarH, 2.5);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.fillRect(sx + 1, hpBarY + 1, Math.max(0, segW * segFill - 2), 2);
-        ctx.restore();
-      }
-
-      ctx.strokeStyle = player.storedHp > 0
-        ? 'rgba(94, 230, 174, 0.55)'
-        : lowShield
-          ? `rgba(255, 100, 124, ${0.4 + 0.45 * lowPulse})`
-          : 'rgba(67, 234, 255, 0.28)';
-      ctx.lineWidth = 0.85;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, sx, hpBarY, segW, hpBarH, 2.5);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 3. ROW 1 CENTER (Priority 1): Large Clean Score
+    const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
     const scoreStr = game.score.toLocaleString();
-    const baseScoreSize = isMobile ? (scoreStr.length > 7 ? 15 : 18) : 22;
-    const scoreCenterX = barX + Math.floor(barW * 0.63);
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${baseScoreSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(scoreStr, scoreCenterX, barTop + barH / 2 + 1);
+    ctx.textAlign = 'left';
+    ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
+    ctx.fillText(waveTag, pillX + 9, pillY + pillH / 2 + 0.5);
 
-    // 4. ROW 1 RIGHT (Priority 2 Contextual): Short Wave Indicator (W3)
-    const waveRightX = barX + barW - 10;
-    const waveText = (!isMobile && !highIntensity && barW >= 460)
-      ? `W${waveManager.wave} · ${waveManager.getWaveShortLabel()}`
-      : (waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`);
     ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.font = isMobile
-      ? '800 13px "JetBrains Mono", Consolas, monospace'
-      : '800 14px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.92)' : 'rgba(56, 242, 255, 0.85)';
-    ctx.fillText(waveText, waveRightX, barTop + barH / 2 + 1);
+    ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2 + 0.5);
+    ctx.restore();
+
+    const barX = padX;
+    const barW = Math.max(240, pillX + pillW - padX);
+    const barH = gaugeH * 2 + gaugeGap;
 
     // 5. ROW 2 (Priority 3 Secondary / Temporary): Action Tokens (Left) & Temp Cluster (Right)
     const row2Y = barTop + barH + 6;
@@ -3581,53 +3811,75 @@ export class Renderer {
       ctx.save();
       const alpha = Math.min(1, game.desktopControlsTimer * 0.8);
       ctx.globalAlpha = alpha;
-      const legW = Math.min(this.width - 32, 570);
-      const legX = (this.width - legW) / 2;
-      const legY = this.height - 48;
-      ctx.fillStyle = 'rgba(10, 18, 38, 0.88)';
-      ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
-      ctx.lineWidth = 1.2;
-      this._drawRoundedRect(ctx, legX, legY, legW, 28, 6);
-      ctx.fill();
-      ctx.stroke();
+      const legW = Math.min(this.width - 360, 520);
+      if (legW >= 260) {
+        const legX = (this.width - legW) / 2;
+        const legY = this.height - 72;
+        ctx.fillStyle = 'rgba(10, 18, 38, 0.88)';
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        this._drawRoundedRect(ctx, legX, legY, legW, 26, 6);
+        ctx.fill();
+        ctx.stroke();
 
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(
-        '[WASD / ARROWS] Move   •   [SHIFT / R-CLICK] Dash   •   [SPACE] Atom   •   [Q / E] Switch Gun',
-        this.width / 2,
-        legY + 14
-      );
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(
+          '[WASD] Move  •  [SHIFT] Dash  •  [SPACE] Atom  •  [Q] Gun',
+          this.width / 2,
+          legY + 13
+        );
+      }
       ctx.restore();
     }
 
-    // PC Weapon & Ability Keycap Feedback Badges ([Q], [SHIFT], [SPACE])
-    if (!isMobile && game.state === 'PLAYING') {
-      const badgeY = this.height - 24;
-      const isLaser = player.weaponMode === 'laser' || player.laserTimer > 0;
-      const gunText = isLaser ? 'GUN: LASER' : 'GUN: BULLET';
-      const gunCol = isLaser ? '#ff3df2' : '#38f2ff';
-      this._drawKeyBadge(ctx, 105, badgeY, 'Q', gunText, gunCol, 1);
+    // Bottom-Center Tactical Trapezoidal Nameplate (Boss / Weapon / Wave Identity)
+    if (game.state === 'PLAYING' || game.state === 'PAUSED') {
+      ctx.save();
+      const safeSpan = this.width - (isMobile ? 250 : 340);
+      const plateW = Math.max(118, Math.min(280, safeSpan));
+      const plateH = isMobile ? 24 : 28;
+      const px = (this.width - plateW) / 2;
+      const py = this.height - plateH - 4;
+      const slant = 9;
 
-      const dashReady = player.dashCooldown <= 0;
-      const dashRatio = player.dashReadyRatio;
-      const dashText = dashReady ? 'DASH READY' : `DASH ${player.dashCooldown.toFixed(1)}s`;
-      const dashCol = dashReady ? '#42ff9e' : '#94a3b8';
-      this._drawKeyBadge(ctx, 245, badgeY, 'SHIFT', dashText, dashCol, dashRatio);
+      ctx.fillStyle = 'rgba(8, 20, 36, 0.9)';
+      ctx.strokeStyle = game.boss ? '#ff5277' : '#4d8cb5';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px + slant, py);
+      ctx.lineTo(px + plateW - slant, py);
+      ctx.lineTo(px + plateW, py + plateH);
+      ctx.lineTo(px, py + plateH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-      const atomCount = player.nukeCount || 0;
-      const atomText = atomCount > 0 ? `ATOM x${atomCount}` : 'ATOM: 0';
-      const atomCol = atomCount > 0 ? '#ffd700' : '#64748b';
-      this._drawKeyBadge(ctx, 395, badgeY, 'SPACE', atomText, atomCol, atomCount > 0 ? 1 : 0);
+      const weaponTag = (player.weaponMode || 'bullet').toUpperCase();
+      const plateLabel = game.boss
+        ? `${game.boss.name || 'EXTINCTOR'} [${waveManager.wave}]`
+        : isMobile
+          ? `AMR ${weaponTag} [${waveManager.wave}]`
+          : `AMR Extinctor // ${weaponTag} [${waveManager.wave}]`;
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${isMobile ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = game.boss ? '#fda4af' : '#e2e8f0';
+      ctx.fillText(plateLabel, this.width / 2, py + plateH / 2 + 0.5);
+      ctx.restore();
     }
 
-    // Bottom-Left subtle FPS readout
-    ctx.textAlign = 'left';
-    ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = 'rgba(126, 150, 184, 0.6)';
-    ctx.fillText(`${fps} FPS`, 14, this.height - 24);
+    // Top-Left subtle FPS readout tucked cleanly under gauges (avoids corner joystick)
+    if (!isMobile) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = 'rgba(126, 150, 184, 0.55)';
+      ctx.fillText(`${fps} FPS`, padX + 4, barTop + barH + 8);
+    }
 
     ctx.restore();
   }

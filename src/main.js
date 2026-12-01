@@ -85,6 +85,8 @@ const mobileAtomBadge = document.getElementById('mobileAtomBadge');
 const btnMobileFire = document.getElementById('btnMobileFire');
 const btnMobileWeapon = document.getElementById('btnMobileWeapon');
 const mobileWeaponText = document.getElementById('mobileWeaponText');
+const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
+const btnMobileAimMode = document.getElementById('btnMobileAimMode');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
 
@@ -132,7 +134,7 @@ const isTouchOrMobile =
     window.innerWidth <= 920
   )) || false;
 
-let touchVisible = isTouchOrMobile;
+let touchVisible = true;
 if (touchOverlay) {
   touchOverlay.classList.toggle('hidden', !touchVisible);
 }
@@ -243,12 +245,30 @@ function syncHudUI() {
   }
 
   if (mobileWeaponText && game.player) {
-    const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
-    mobileWeaponText.textContent = isLaser ? 'LASER' : 'BULLET';
+    const mode = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
+    const shortLabels = {
+      bullet: 'BULLET',
+      laser: 'LASER',
+      shotgun: 'SHOT',
+      seeker: 'SEEKER',
+    };
+    mobileWeaponText.textContent = shortLabels[mode] || 'BULLET';
   }
 
   if (btnMobileFire) {
-    btnMobileFire.classList.toggle('hidden', Boolean(input.autoFire));
+    btnMobileFire.classList.remove('hidden');
+    btnMobileFire.classList.toggle('autofire-on', Boolean(input.autoFire));
+  }
+
+  if (btnMobileAutoFire) {
+    btnMobileAutoFire.classList.toggle('active', Boolean(input.autoFire));
+    btnMobileAutoFire.setAttribute?.('aria-pressed', String(Boolean(input.autoFire)));
+  }
+
+  if (btnMobileAimMode) {
+    const isOmni = (input.aimMode || '360') === '360';
+    btnMobileAimMode.classList.toggle('active', isOmni);
+    btnMobileAimMode.title = isOmni ? 'Aim: 360° (Tap for Classic)' : 'Aim: Classic (Tap for 360°)';
   }
 
   if (touchOverlay) {
@@ -374,6 +394,28 @@ if (btnTouch) {
     }
     syncHudUI();
     btnTouch.blur();
+  });
+}
+
+if (btnMobileAutoFire) {
+  btnMobileAutoFire.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sound.unlock();
+    game.toggleAutoFire();
+    btnMobileAutoFire.blur();
+  });
+}
+
+if (btnMobileAimMode) {
+  btnMobileAimMode.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sound.unlock();
+    const nextMode = input.toggleAimMode?.() || '360';
+    game.showToast(nextMode === 'classic' ? 'AIM: CLASSIC (VERTICAL)' : 'AIM: 360° (OMNI-AIM)', '#38f2ff');
+    syncHudUI();
+    btnMobileAimMode.blur();
   });
 }
 
