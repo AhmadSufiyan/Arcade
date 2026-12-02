@@ -1666,6 +1666,71 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
   }
 }
 
+// Verify Responsive Zero-Overlap & In-Bounds UI Layout Across Tiny Portrait, Landscape, Standard Mobile & Desktop
+{
+  const viewports = [
+    { name: 'SE Portrait 320x568', w: 320, h: 568 },
+    { name: 'Landscape Phone 568x320', w: 568, h: 320 },
+    { name: 'Modern Tall Portrait 390x844', w: 390, h: 844 },
+    { name: 'Desktop 1280x720', w: 1280, h: 720 },
+  ];
+  const assertNoOverlapOrClip = (ctxLabel, vw, vh, btns) => {
+    for (let i = 0; i < btns.length; i++) {
+      const a = btns[i];
+      if (a.x < 0 || a.y < 0 || a.x + a.w > vw + 0.5 || a.y + a.h > vh + 0.5) {
+        throw new Error(`[${ctxLabel}] button "${a.id}" clipped at (${a.x},${a.y},${a.w}x${a.h}) on ${vw}x${vh}`);
+      }
+      for (let j = i + 1; j < btns.length; j++) {
+        const b = btns[j];
+        if (a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5) {
+          throw new Error(`[${ctxLabel}] buttons "${a.id}" and "${b.id}" overlap on ${vw}x${vh}`);
+        }
+      }
+    }
+  };
+
+  const origW = game.renderer.width;
+  const origH = game.renderer.height;
+  for (const vp of viewports) {
+    game.renderer.width = vp.w;
+    game.renderer.height = vp.h;
+
+    game.titleSubscreen = null;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    assertNoOverlapOrClip('TITLE', vp.w, vp.h, game.renderer.buttons);
+
+    game.titleSubscreen = 'hangar';
+    game.hangarTab = 'passives'; // worst-case 6 cards
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    assertNoOverlapOrClip('HANGAR', vp.w, vp.h, game.renderer.buttons);
+
+    game.titleSubscreen = 'scores';
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    assertNoOverlapOrClip('SCORES', vp.w, vp.h, game.renderer.buttons);
+
+    game.titleSubscreen = null;
+    game.input.tiltEnabled = true;
+    for (const tab of ['loadout', 'controls', 'audiovfx']) {
+      game.pauseTab = tab;
+      game.renderer.buttons = [];
+      game.renderer._renderPausedOverlay(mockCtx, game);
+      assertNoOverlapOrClip(`PAUSE:${tab}`, vp.w, vp.h, game.renderer.buttons);
+    }
+    game.input.tiltEnabled = false;
+    game.pauseTab = 'loadout';
+
+    game.enteringInitials = false;
+    game.renderer.buttons = [];
+    game.renderer._renderGameOverOverlay(mockCtx, game);
+    assertNoOverlapOrClip('GAME_OVER', vp.w, vp.h, game.renderer.buttons);
+  }
+  game.renderer.width = origW;
+  game.renderer.height = origH;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

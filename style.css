@@ -1245,7 +1245,7 @@ body {
   }
 
   .touch-overlay[data-btn-size="L"] {
-    --touch-scale: 0.98;
+    --touch-scale: 0.94;
   }
 
   .touch-overlay.controls-compact {
@@ -1265,6 +1265,74 @@ body {
   }
 }
 
+@media (max-width: 410px) {
+  .touch-overlay {
+    --touch-scale: 0.74;
+  }
+  .touch-overlay[data-btn-size="S"] {
+    --touch-scale: 0.66;
+  }
+  .touch-overlay[data-btn-size="L"] {
+    --touch-scale: 0.80;
+  }
+  .touch-overlay.controls-compact {
+    --touch-scale: 0.65;
+  }
+  .left-control-deck {
+    left: max(8px, env(safe-area-inset-left, 8px));
+  }
+  .mobile-action-cluster {
+    right: max(8px, env(safe-area-inset-right, 8px));
+  }
+  .touch-overlay.controls-mirrored .left-control-deck {
+    right: max(8px, env(safe-area-inset-right, 8px));
+  }
+  .touch-overlay.controls-mirrored .mobile-action-cluster {
+    left: max(8px, env(safe-area-inset-left, 8px));
+  }
+}
+
+@media (max-width: 355px) {
+  .top-util-btn {
+    min-height: 30px !important;
+    min-width: 30px !important;
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 12px !important;
+  }
+  .top-pause-btn {
+    min-height: 40px !important;
+    min-width: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    font-size: 15px !important;
+  }
+  .touch-overlay {
+    --touch-scale: 0.66;
+  }
+  .touch-overlay[data-btn-size="S"] {
+    --touch-scale: 0.58;
+  }
+  .touch-overlay[data-btn-size="L"] {
+    --touch-scale: 0.72;
+  }
+  .touch-overlay.controls-compact {
+    --touch-scale: 0.58;
+  }
+  .left-control-deck {
+    left: max(5px, env(safe-area-inset-left, 5px));
+  }
+  .mobile-action-cluster {
+    right: max(5px, env(safe-area-inset-right, 5px));
+  }
+  .touch-overlay.controls-mirrored .left-control-deck {
+    right: max(5px, env(safe-area-inset-right, 5px));
+  }
+  .touch-overlay.controls-mirrored .mobile-action-cluster {
+    left: max(5px, env(safe-area-inset-left, 5px));
+  }
+}
+
 @media (max-height: 480px) {
   .hud-controls {
     top: max(4px, env(safe-area-inset-top, 4px));
@@ -1280,7 +1348,28 @@ body {
   }
 
   .touch-overlay {
-    --touch-scale: 0.76;
+    --touch-scale: 0.72;
+  }
+  .touch-overlay[data-btn-size="S"] {
+    --touch-scale: 0.62;
+  }
+  .touch-overlay[data-btn-size="L"] {
+    --touch-scale: 0.80;
+  }
+
+  .touch-tutorial-card {
+    max-width: 600px;
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .tutorial-grid-3 {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .tutorial-anim {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 4px;
   }
 
   .left-control-deck {
