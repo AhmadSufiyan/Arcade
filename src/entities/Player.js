@@ -10,7 +10,7 @@ export class Player {
   static DASH_MAX_CHARGES = 3;
   static DASH_REGEN_TIME = 4.5;
   static DASH_SPEED = 940;
-  static HIT_INVULN_DURATION = 1.35; // Generous 1.35s i-frame buffer with holographic blinking
+  static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
   static ATOM_BASE_COOLDOWN = 18;
   static ATOM_MAX_CHARGES = 2;
 
@@ -105,6 +105,7 @@ export class Player {
     this.fireRateMult = 1.0;
     this.extraPierce = 0;
     this.collisionDamageMult = 1.0;
+    this.lifeStabilityMult = 0.75; // 25% combat hull damage stabilization
     this.comboDecayMult = 1.0;
     this.scannerBoost = false;
     this.emergencyRepairUsed = false;
@@ -925,11 +926,11 @@ export class Player {
       return { label: `OVERDRIVE MAX (${pwrTag})`, bonusScore: 300 };
     }
     if (type === 'shield') {
-      this.heal(30);
+      this.heal(38); // +25% stabilized shield recovery (30 -> 38)
       if (this.storedHp > 0 && this.hp >= this.maxHp) {
-        return { label: `SHIELD HELD +30 (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 100 };
+        return { label: `SHIELD HELD +38 (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 100 };
       }
-      return { label: `SHIELD +30 (${pwrTag})`, bonusScore: 75 };
+      return { label: `SHIELD +38 (${pwrTag})`, bonusScore: 75 };
     }
     if (type === 'health') {
       const healAmount = Math.round(this.maxHp * 0.5);

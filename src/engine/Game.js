@@ -217,7 +217,7 @@ export class Game {
     this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
-  startGame(resume = false) {
+  startGame(resume = false, dailyChallengeMode = false) {
     const saved = resume ? Storage.getActiveSession() : null;
     const isValid = Boolean(
       saved &&
@@ -279,7 +279,7 @@ export class Game {
     this.player.setSkin(Storage.getShipSkin?.() || 'cyan');
     this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
 
-    this.dailyChallenge = Storage.getDailyChallenge?.() || null;
+    this.dailyChallenge = dailyChallengeMode ? (Storage.getDailyChallenge?.() || null) : null;
     if (this.dailyChallenge) {
       if (this.dailyChallenge.speedMult) {
         this.player.speedMultiplier = this.dailyChallenge.speedMult;
@@ -3162,7 +3162,8 @@ export class Game {
     this.lastDamageSource = sourceName;
     const hadShield = this.player.hp > 30;
     const isCollision = String(sourceName).includes('COLLISION');
-    if (!this.player.takeDamage(amount, isCollision)) return false;
+    const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75)));
+    if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
 
     this.damageTakenThisWave = true;
 
@@ -3177,7 +3178,7 @@ export class Game {
       this.player.lastEmergencyHeal = 0;
     }
 
-    const shakeMag = Math.min(26, Math.max(10, 8 + (amount / 20) * 12));
+    const shakeMag = Math.min(26, Math.max(10, 8 + (stabilizedDamage / 20) * 12));
     this.renderer.addShake(dirX, dirY, shakeMag);
     this.loop.triggerHitStop(3);
 
@@ -3195,7 +3196,7 @@ export class Game {
     this.particles.spawnPopup(
       this.player.x,
       this.player.y - 22,
-      `-${amount}`,
+      `-${stabilizedDamage}`,
       hadShield ? '#38f2ff' : '#ff385c',
       1.2
     );

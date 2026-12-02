@@ -1485,8 +1485,28 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
   if (game.tsarVibrationTimer <= 0 || game.tsarWakeFlash <= 0) {
     throw new Error('Expected 10s vibration to remain active at wake-up and trigger wake flash');
   }
+  game.renderer._drawArmoredFighter(mockCtx, '#38f2ff', { armor: '#10131a', plate: '#1e2430' }, 1.2, true, { roll: 0.3, pitch: 0.25 });
+  game.renderer._render4DTesseract(mockCtx, 640, 360, 80, 1.5, '#ffffff', '#dc2626');
   game.tsarVibrationTimer = 0;
   game.tsarWakeFlash = 0;
+
+  // Verify 25% more stable player life: +25% post-hit i-frame window & 25% stabilized damage + +25% shield recovery
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.setSkin('cyan');
+  game.player.hp = 100;
+  game.player.invulnTimer = 0;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game._damagePlayer(20, 0, 1, 'TEST FIRE');
+  if (game.player.hp !== 85 || game.player.invulnTimer < 1.65) {
+    throw new Error(`Expected 25% more stable life (15 dmg taken -> 85 hp, invuln >= 1.65s), got hp=${game.player.hp}, invuln=${game.player.invulnTimer}`);
+  }
+  game.player.hp = 50;
+  game.player.applyPowerUp('shield');
+  if (game.player.hp !== 88) {
+    throw new Error(`Expected +25% stabilized shield pickup (+38 -> 88 hp), got ${game.player.hp}`);
+  }
 }
 
 game.analytics?.dispose?.();
