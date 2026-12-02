@@ -1177,6 +1177,10 @@ export class Game {
     if (this.tsarBomba) {
       if (this.tsarBomba.stage === 'release') {
         timeScale = 0.16;
+      } else if (this.tsarBomba.stage === 'flight') {
+        timeScale = 0.35;
+      } else if (this.tsarBomba.stage === 'impact') {
+        timeScale = 0.25;
       } else if (this.tsarBomba.stage === 'blast') {
         timeScale = this.tsarBomba.blastAge < 1.3 ? 0.22 : 0.42;
       } else if (this.tsarBomba.stage === 'blackout') {
@@ -2664,12 +2668,15 @@ export class Game {
     this.sound.playTsarRelease?.();
 
     this.tsarBomba = {
-      stage: 'release', // 'release' -> 'blast' -> 'blackout' -> wake-up
+      stage: 'release', // 'release' (Shot 1) -> 'flight' (Shot 2) -> 'impact' (Shot 3) -> 'blast' (Tsar) -> 'blackout' -> wake-up
       age: 0,
+      stageAge: 0,
       blastAge: 0,
       blackoutTimer: 0,
-      releaseDuration: 2.1,
-      blastDuration: 5.0,
+      releaseDuration: 1.8,
+      flightDuration: 1.7,
+      impactDuration: 1.2,
+      blastDuration: 4.6,
       blackoutDuration: 2.0,
       launchWave,
       releaseX,
@@ -2678,6 +2685,9 @@ export class Game {
       shipY: this.player.y,
       x: releaseX,
       y: releaseY,
+      angle: -Math.PI * 0.5,
+      wingDeploy: 0,
+      boosterIgnited: false,
       targetX,
       targetY,
       maxWaveRadius: Math.hypot(w, h) * 1.45,
@@ -2687,12 +2697,12 @@ export class Game {
       scaleFactor: 5.0,
     };
 
-    // Movie-scene close-up camera locked onto B-2 bomb bay release in slow motion
-    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.92);
+    // Shot 1: Low-angle tracking close-up looking into B-2 sawtooth ventral bay
+    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.95);
     this.particles.spawnSparks(releaseX, releaseY, '#ef4444', 18, 220, 2.4);
     this.particles.spawnShockwave(releaseX, releaseY, '#dc2626', 110, 3.0);
-    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ B-2 BAY UNLOCKED // TSAR BOMBA RELEASE ☢', '#dc2626', 1.55);
-    this.showToast('☢ B-2 ROTARY BAY OPEN // TSAR BOMBA RELEASED ☢', '#dc2626', 2.6);
+    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ SHOT 1 // B-2 BAY RELEASE & IGNITION ☢', '#dc2626', 1.5);
+    this.showToast('☢ B-2 ROTARY BAY OPEN // STEALTH MISSILE RELEASED ☢', '#dc2626', 2.4);
     this.onHudSync?.();
     return true;
   }
@@ -2702,36 +2712,97 @@ export class Game {
     if (!tb) return;
 
     tb.age += dt;
+    tb.stageAge = (tb.stageAge || 0) + dt;
     this.player.atomShieldActive = true;
 
+    // SHOT 1: Release from B-2 Sawtooth Ventral Bay -> Wing Unfold -> Orange-Blue Booster Ignition
     if (tb.stage === 'release') {
       this.player._bombBayOpen = true;
       tb.shipX = this.player.x;
       tb.shipY = this.player.y;
-      const prog = Math.min(1, tb.age / tb.releaseDuration);
-      const ease = 1 - Math.pow(1 - prog, 2.2);
-      tb.x = tb.releaseX + (tb.targetX - tb.releaseX) * ease;
-      tb.y = tb.releaseY + (tb.targetY - tb.releaseY) * ease + Math.sin(prog * Math.PI) * 16;
+      const prog = Math.min(1, tb.stageAge / tb.releaseDuration);
 
-      // Close-up camera smoothly frames B-2 bomb bay release -> descending AN602 warhead
-      const focusX = this.player.x + (tb.x - this.player.x) * (0.28 + prog * 0.72);
-      const focusY = this.player.y + (tb.y - this.player.y) * (0.28 + prog * 0.72);
-      this.camera?.setCinematicFocus?.(focusX, focusY, 1.95 - prog * 0.3);
+      tb.wingDeploy = Math.max(0, Math.min(1, (prog - 0.25) / 0.35));
+      tb.boosterIgnited = prog >= 0.42;
 
-      if (tb.age >= tb.releaseDuration) {
+      const dropY = tb.releaseY + prog * 48;
+      tb.x = tb.releaseX + Math.sin(prog * Math.PI) * 12;
+      tb.y = dropY;
+      tb.angle = Math.PI * 0.5 - prog * 0.45;
+
+      if (tb.boosterIgnited && Math.random() < 0.7) {
+        this.particles.spawnSparks(tb.x, tb.y - 10, '#38bdf8', 3, 180, 1.6);
+        this.particles.spawnSparks(tb.x, tb.y - 12, '#ff7b29', 3, 210, 1.8);
+      }
+
+      this.camera?.setCinematicFocus?.(tb.x, tb.y - 8, 1.95 - prog * 0.2);
+
+      if (tb.stageAge >= tb.releaseDuration) {
         this.player._bombBayOpen = false;
+        tb.stage = 'flight';
+        tb.stageAge = 0;
+        tb.flightStartX = tb.x;
+        tb.flightStartY = tb.y;
+        this.sound.playNukeLaunch?.();
+        this.particles.spawnPopup(tb.x, tb.y - 28, '☢ SHOT 2 // SUPERSONIC CANYON CHASE ☢', '#f59e0b', 1.45);
+      }
+      return;
+    }
+
+    // SHOT 2: High-Speed Close-Up Flight Chase through Twilight Clouds & Mountain Canyons toward Bunker
+    if (tb.stage === 'flight') {
+      const prog = Math.min(1, tb.stageAge / tb.flightDuration);
+      const sx = tb.flightStartX ?? tb.releaseX;
+      const sy = tb.flightStartY ?? tb.releaseY;
+      const curveX = Math.sin(prog * Math.PI) * Math.min(w * 0.22, 180);
+      const nextX = sx + (tb.targetX - sx) * prog + curveX;
+      const nextY = sy + (tb.targetY - sy) * prog;
+      tb.angle = Math.atan2(nextY - tb.y, nextX - tb.x);
+      tb.x = nextX;
+      tb.y = nextY;
+
+      // Micro camera lens vibration at supersonic cruise
+      this.renderer.addShake(Math.cos(tb.age * 45) * 3, Math.sin(tb.age * 52) * 3, 3.5);
+      if (Math.random() < 0.75) {
+        this.particles.spawnSparks(tb.x, tb.y, '#e0f2fe', 2, 160, 1.2);
+      }
+      this.camera?.setCinematicFocus?.(tb.x, tb.y, 1.72 - prog * 0.22);
+
+      if (tb.stageAge >= tb.flightDuration) {
+        tb.stage = 'impact';
+        tb.stageAge = 0;
+        tb.x = tb.targetX;
+        tb.y = tb.targetY;
+        this.sound.playExplosion?.(3.2);
+        this.renderer.addShake(0, 1, 28);
+        this.particles.spawnShockwave(tb.x, tb.y, '#ff7b29', 260, 4.5);
+        this.particles.spawnExplosion(tb.x, tb.y, '#ff9f1c', 3.4);
+        this.particles.spawnPopup(tb.x, tb.y - 42, '☢ SHOT 3 // BUNKER IMPACT FIREBALL ☢', '#ffb703', 1.6);
+      }
+      return;
+    }
+
+    // SHOT 3: Kinetic Dive Bunker Impact & Blinding White-Orange Fireball before Tsar Bomba Ignition
+    if (tb.stage === 'impact') {
+      const prog = Math.min(1, tb.stageAge / tb.impactDuration);
+      tb.impactRadius = 24 + Math.min(w, h) * 0.42 * Math.pow(prog, 0.75);
+      this.camera?.setCinematicFocus?.(tb.x, tb.y, 1.45 - prog * 0.45);
+      this.renderer.addShake(Math.random() - 0.5, Math.random() - 0.5, 16 * (1 - prog * 0.3));
+
+      if (tb.stageAge >= tb.impactDuration) {
         tb.stage = 'blast';
+        tb.stageAge = 0;
         tb.blastAge = 0;
         tb.coreSphereRadius = 10;
         tb.waveRadius = 24;
         tb.iceFlashAlpha = 1.0;
 
-        // 5x sound & 10-second full vibration wave + pull camera wide for mushroom expansion
+        // 5x sound & 10-second full vibration wave + massive 4D White/Black Tsar Bomba mushroom cloud
         this.tsarVibrationTimer = 10.0;
         this.sound.playTsarBomba?.();
         this.renderer.addShake(0, 1, 46);
         this.camera?.setCinematicFocus?.(w * 0.5, h * 0.5, 0.84);
-        this.particles.spawnPopup(tb.x, tb.y - 44, '☢ THERMONUCLEAR ZERO ☢', '#e0f7ff', 2.0);
+        this.particles.spawnPopup(tb.x, tb.y - 44, '☢ TSAR BOMBA // 50 MT 4D DETONATION ☢', '#e0f7ff', 2.0);
       }
       return;
     }

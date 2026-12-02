@@ -1410,8 +1410,9 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
 // Verify Moving Black Hole Background, B-2 Bomber, Alien Ships, and Tsar Bomba 10th-Wave Superweapon
 {
   const prevBhTime = game.background.blackHoleTime || 0;
-  game.background.update(0.2, 0, 0, false);
+  game.background.update(0.2, 0, 380, false); // even when flying downward at 380, background stays moving continuously downward
   if (
+    game.background.velY <= 0 ||
     game.background.blackHoleTime <= prevBhTime ||
     !Array.isArray(game.background.blackHoleArcs) ||
     game.background.blackHoleArcs.length < 6 ||
@@ -1420,7 +1421,7 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
     !Array.isArray(game.background.landmarks) ||
     game.background.landmarks.length < 2
   ) {
-    throw new Error('Expected Gargantua blackhole, planets/asteroids, and alien invasion fleet in GalaxyBackground');
+    throw new Error('Expected continuous downward flow, Gargantua blackhole, planets/asteroids, and alien invasion fleet');
   }
   game.background.render(mockCtx);
   game.renderer._drawHeartHealthMeter(mockCtx, 16, 12, 180, 16, 0.72, '72%', false, 0);
@@ -1443,29 +1444,43 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
     throw new Error('Expected clickable blood-red tsar_bomba_btn in Desktop HUD when Tsar Bomba is ready');
   }
 
-  // Add surviving enemies to verify full enemy wipeout & wave + 2 jump after blackout wake-up
+  // Add surviving enemies to verify full enemy wipeout & wave + 2 jump after 3-shot cruise + Tsar Bomba blackout wake-up
   game.enemies.push(new Enemy('scout', 220, 180, 10), new Enemy('heavy', 820, 220, 10));
   const firedTsar = game.detonateTsarBomba();
   if (!firedTsar || !game.tsarBomba || game.tsarBomba.stage !== 'release' || !game.player._bombBayOpen) {
-    throw new Error('Expected detonateTsarBomba() to open B-2 rotary bay in slow-motion close-up release stage');
+    throw new Error('Expected detonateTsarBomba() Shot 1 to open B-2 rotary bay in slow-motion close-up release stage');
   }
   if ((game.camera.cinematicZoom || 1) <= 1.2) {
     throw new Error(`Expected close-up movie camera zoom (> 1.2), got ${game.camera.cinematicZoom}`);
   }
   game.renderer.render(game, 60);
 
-  // Advance past 2.1s release into blast (5x destruction + 10s vibration + ice-white sphere + white/black mushroom)
-  for (let i = 0; i < 45; i++) game._fixedUpdate(0.05);
-  if (!game.tsarBomba || game.tsarBomba.stage !== 'blast' || game.player._bombBayOpen) {
-    throw new Error(`Expected Tsar Bomba stage === "blast" with B-2 bay closed, got ${game.tsarBomba?.stage}`);
-  }
-  if (game.tsarVibrationTimer <= 8.0 || game.tsarBomba.coreSphereRadius <= 0) {
-    throw new Error('Expected ~10s vibration timer & expanding ice-white core sphere during blast');
+  // Advance past Shot 1 (1.8s release) into Shot 2 (high-speed close-up flight)
+  for (let i = 0; i < 38; i++) game._fixedUpdate(0.05);
+  if (!game.tsarBomba || game.tsarBomba.stage !== 'flight' || game.player._bombBayOpen) {
+    throw new Error(`Expected Shot 2 stage === "flight" with B-2 bay closed, got ${game.tsarBomba?.stage}`);
   }
   game.renderer.render(game, 60);
 
-  // Advance past 5.0s blast into 2.0s sudden blackout
-  for (let i = 0; i < 105; i++) game._fixedUpdate(0.05);
+  // Advance past Shot 2 (1.7s flight) into Shot 3 (bunker kinetic impact fireball)
+  for (let i = 0; i < 36; i++) game._fixedUpdate(0.05);
+  if (!game.tsarBomba || game.tsarBomba.stage !== 'impact') {
+    throw new Error(`Expected Shot 3 stage === "impact", got ${game.tsarBomba?.stage}`);
+  }
+  game.renderer.render(game, 60);
+
+  // Advance past Shot 3 (1.2s impact) into Shot 4 Tsar Bomba 4D Mushroom Blast (5x yield + 10s vibration)
+  for (let i = 0; i < 26; i++) game._fixedUpdate(0.05);
+  if (!game.tsarBomba || game.tsarBomba.stage !== 'blast') {
+    throw new Error(`Expected Shot 4 Tsar Bomba stage === "blast", got ${game.tsarBomba?.stage}`);
+  }
+  if (game.tsarVibrationTimer <= 8.0 || game.tsarBomba.coreSphereRadius <= 0) {
+    throw new Error('Expected ~10s vibration timer & expanding ice-white core sphere during Tsar blast');
+  }
+  game.renderer.render(game, 60);
+
+  // Advance past 4.6s Tsar blast into 2.0s sudden blackout
+  for (let i = 0; i < 96; i++) game._fixedUpdate(0.05);
   if (!game.tsarBomba || game.tsarBomba.stage !== 'blackout') {
     throw new Error(`Expected Tsar Bomba stage === "blackout", got ${game.tsarBomba?.stage}`);
   }
@@ -1485,7 +1500,7 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
   if (game.tsarVibrationTimer <= 0 || game.tsarWakeFlash <= 0) {
     throw new Error('Expected 10s vibration to remain active at wake-up and trigger wake flash');
   }
-  game.renderer._drawArmoredFighter(mockCtx, '#38f2ff', { armor: '#10131a', plate: '#1e2430' }, 1.2, true, { roll: 0.3, pitch: 0.25 });
+  game.renderer._drawArmoredFighter(mockCtx, '#38f2ff', { armor: '#14171e', plate: '#242832' }, 1.2, true, { roll: 0.3, pitch: 0.25, gearDown: true });
   game.renderer._render4DTesseract(mockCtx, 640, 360, 80, 1.5, '#ffffff', '#dc2626');
   game.tsarVibrationTimer = 0;
   game.tsarWakeFlash = 0;

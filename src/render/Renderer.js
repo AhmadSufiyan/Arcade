@@ -147,9 +147,12 @@ export class Renderer {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
     if (game.tsarBomba) {
-      if (game.tsarBomba.stage === 'release') {
+      const tbStage = game.tsarBomba.stage;
+      if (tbStage === 'release' || tbStage === 'flight') {
         this._renderTsarBombMunition(ctx, game.tsarBomba);
-      } else if (game.tsarBomba.stage === 'blast') {
+      } else if (tbStage === 'impact') {
+        this._renderTsarImpactFireball(ctx, game.tsarBomba);
+      } else if (tbStage === 'blast') {
         this._renderTsarBlast(ctx, game.tsarBomba);
       }
     }
@@ -228,7 +231,8 @@ export class Renderer {
         ctx.fillRect(0, 0, this.width, this.height);
         ctx.restore();
       }
-      if (tb.stage === 'release' || tb.stage === 'blast') {
+      const st = tb.stage;
+      if (st === 'release' || st === 'flight' || st === 'impact' || st === 'blast') {
         const barH = Math.max(26, Math.round(this.height * 0.08));
         ctx.save();
         ctx.fillStyle = '#000000';
@@ -237,21 +241,18 @@ export class Renderer {
         ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#dc2626';
-        let topBanner = '☢ 50 MT THERMONUCLEAR DETONATION // 5X YIELD ☢';
-        let botBanner = 'SEISMIC SHOCKWAVE & MONOCHROME MUSHROOM EXPANSION';
-        if (tb.stage === 'release') {
-          const rProg = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
-          if (rProg < 0.34) {
-            topBanner = '☢ STEP 01 // B-2 ROTARY WEAPONS BAY UNLOCKED & SHACKLE RELEASED';
-            botBanner = 'SLOW-MOTION CLOSE-UP TELEMETRY // SEPARATION CLEAR';
-          } else if (rProg < 0.7) {
-            topBanner = '☢ STEP 02 // AN602 DROGUE & MAIN RETARDING CHUTE DEPLOYED';
-            botBanner = 'ALTITUDE DESCENT VECTOR LOCKED // B-2 ESCAPE THRUST';
-          } else {
-            topBanner = '☢ STEP 03 // BAROMETRIC FUSE ARMED // DETONATION SYNC';
-            botBanner = 'T-MINUS ZERO // ICE-WHITE SPHERE IGNITION IMMINENT';
-          }
+        ctx.fillStyle = st === 'impact' ? '#ff9f1c' : '#dc2626';
+        let topBanner = '☢ 50 MT TSAR BOMBA 4D THERMONUCLEAR DETONATION // 5X YIELD ☢';
+        let botBanner = 'MONOCHROME WHITE-BLACK MUSHROOM & 10S SEISMIC SHOCKWAVE';
+        if (st === 'release') {
+          topBanner = '☢ SHOT 1 // B-2 SAWTOOTH BAY RELEASE, WING DEPLOY & BOOSTER IGNITION';
+          botBanner = 'HYDRAULIC CLAMPS UNLOCKED // ORANGE-BLUE THRUSTER & CONTRAILS';
+        } else if (st === 'flight') {
+          topBanner = '☢ SHOT 2 // SUPERSONIC CANYON & TWILIGHT CLOUD CLOSE-UP CHASE';
+          botBanner = 'NOSE HEAT SHIMMER • COMPOSITE FROST • MICRO-VIBRATION LOCK';
+        } else if (st === 'impact') {
+          topBanner = '☢ SHOT 3 // KINETIC DIVE BUNKER IMPACT & THERMOBARIC FIREBALL';
+          botBanner = 'DESERT SHOCKWAVE RING & IMAX ANAMORPHIC LENS FLARE';
         }
         ctx.fillText(topBanner, this.width * 0.5, barH * 0.5);
         ctx.fillStyle = '#fca5a5';
@@ -737,9 +738,9 @@ export class Renderer {
 
     const roll = view3D?.roll ?? 0.22;
     const pitch = view3D?.pitch ?? 0.18;
+    const gearDown = Boolean(view3D?.gearDown);
     const cosR = Math.cos(roll);
     const sinR = Math.sin(roll);
-    // 3D orthographic-perspective projection helper mapping model (x, y, z) -> canvas (px, py)
     const p3 = (x, y, z = 0) => ({
       x: x - z * pitch * 2.2,
       y: y * (0.86 + 0.14 * cosR) + z * (sinR * 2.1 - 0.55),
@@ -753,34 +754,58 @@ export class Renderer {
       ctx.closePath();
     };
 
-    // Matte-Black Stealth Carbon-Fiber Composite Palette
-    const matteTop = palette?.plate || '#1e2430';
-    const matteBase = palette?.armor || '#10131a';
-    const matteShadow = palette?.dark || '#06080c';
-    const trimCol = palette?.highlight || '#64748b';
-    const metalCol = palette?.metal || '#94a3b8';
+    // Matte Charcoal-Gray Radar-Absorbent Material (RAM) Composite Palette
+    const matteTop = palette?.plate || '#242832';
+    const matteBase = palette?.armor || '#14171e';
+    const matteShadow = palette?.dark || '#0a0b0f';
+    const trimCol = palette?.highlight || '#788496';
+    const metalCol = palette?.metal || '#cbd5e1';
 
-    // Core 2D/3D silhouette perimeter points of B-2 Spirit Flying Wing
+    // 0. Optional Deployed Tricycle Landing Gear with Heavy-Duty Oleo Struts (Studio / Hangar CAD View)
+    if (gearDown) {
+      ctx.save();
+      const gearStruts = [
+        [12, 0, -5.8],
+        [-3, -10.5, -5.5],
+        [-3, 10.5, -5.5],
+      ];
+      for (const [gx, gy, gz] of gearStruts) {
+        const gTop = p3(gx, gy, -1.6);
+        const gBot = p3(gx, gy, gz);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(gTop.x, gTop.y);
+        ctx.lineTo(gBot.x, gBot.y);
+        ctx.stroke();
+        ctx.fillStyle = '#090b0f';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.ellipse(gBot.x, gBot.y, 2.3, 1.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 1. Tailless 33-deg Swept Flying Wing + Sawtooth "Double-W" Trailing Edge + Central "Beaver Tail"
     const wingVerts = [
-      [22, 0], [-4, -30], [-10.5, -30], [-16.5, -21], [-9.5, -14],
-      [-18, -7], [-12.5, 0], [-18, 7], [-9.5, 14], [-16.5, 21],
-      [-10.5, 30], [-4, 30], [7, 12],
+      [22, 0], [7, -12], [-4, -30], [-10.5, -30], [-16.5, -21],
+      [-9.5, -14], [-18, -7], [-12.5, 0], [-18, 7], [-9.5, 14],
+      [-16.5, 21], [-10.5, 30], [-4, 30], [7, 12],
     ];
-    // Fix port swept inner shoulder vertex between [22,0] and [-4,-30]
-    wingVerts.splice(1, 0, [7, -12]);
 
-    // A. 3D Extruded Fuselage Belly / Bevel Edge Thickness (z = -2.2 beneath upper surface)
     const underPts = wingVerts.map(([vx, vy]) => p3(vx, vy, -2.2));
-    ctx.fillStyle = '#030508';
-    ctx.strokeStyle = 'rgba(71, 85, 105, 0.5)';
-    ctx.lineWidth = 0.9;
+    ctx.fillStyle = '#040507';
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.5)';
+    ctx.lineWidth = 0.85;
     tracePoly(underPts);
     ctx.fill();
     ctx.stroke();
 
-    // Vertical 3D side bevel walls along W-sawtooth trailing & leading contours
-    const topPts = wingVerts.map(([vx, vy]) => p3(vx, vy, 0.4));
-    ctx.fillStyle = '#070a10';
+    const topPts = wingVerts.map(([vx, vy]) => p3(vx, vy, 0.45));
+    ctx.fillStyle = '#090b10';
     for (let i = 0; i < topPts.length; i++) {
       const next = (i + 1) % topPts.length;
       if (underPts[i].y >= topPts[i].y - 0.1 || underPts[next].y >= topPts[next].y - 0.1) {
@@ -789,7 +814,6 @@ export class Renderer {
       }
     }
 
-    // B. Primary Matte-Black Stealth Carbon Wing Top Surface (z = +0.4) with Dynamic 3D Bank Shading
     if (typeof ctx.createLinearGradient === 'function') {
       const topLightY = -26 * cosR;
       const botDarkY = 26 * cosR;
@@ -807,53 +831,95 @@ export class Renderer {
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // C. Partial Structural Cutaway (Port Wing y < 0): 3D Recessed Honeycomb RAM Lattice
-    ctx.save();
-    const cutPts = [[6, -9], [-3, -24], [-11, -21], [-7, -10.5]].map(([cx, cy]) => p3(cx, cy, 0.48));
-    tracePoly(cutPts);
-    ctx.fillStyle = '#0d1522';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
+    // Micro-textured RAM sawtooth panel seams & access hatches on Port Wing (y < 0)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
     ctx.lineWidth = 0.75;
+    for (const [ax, ay, bx, by] of [
+      [14, -3.5, -9.5, -14], [5, -11, -14.5, -20], [1, -15, -6.5, -25],
+    ]) {
+      const pa = p3(ax, ay, 0.55);
+      const pb = p3(bx, by, 0.55);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+
+    // 2. Partial Translucent X-Ray Structural Cutaway on Starboard Wing (y > 0):
+    //    Carbon-Fiber Graphite-Epoxy Spars, Honeycomb RAM Core & 2 Buried GE F118-GE-100 Turbofans
+    ctx.save();
+    const cutPts = [[8, 8.5], [-3, 25], [-11.5, 21.5], [-8.5, 9.5]].map(([cx, cy]) => p3(cx, cy, 0.52));
+    tracePoly(cutPts);
+    ctx.fillStyle = 'rgba(12, 22, 36, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.72)';
+    ctx.lineWidth = 0.85;
     ctx.stroke();
     ctx.clip();
 
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.48)';
-    ctx.lineWidth = 0.65;
-    for (let hx = -10; hx <= 6; hx += 3.2) {
-      for (let hy = -25; hy <= -9; hy += 3.0) {
+    // Graphite-epoxy wing structural spars
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.05;
+    for (const sy of [11.5, 16.5, 21.5]) {
+      const sp0 = p3(7 - sy * 0.42, sy, 0.4);
+      const sp1 = p3(-11, sy, 0.4);
+      ctx.beginPath();
+      ctx.moveTo(sp0.x, sp0.y);
+      ctx.lineTo(sp1.x, sp1.y);
+      ctx.stroke();
+    }
+
+    // Honeycomb RAM structural core lattice
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.44)';
+    ctx.lineWidth = 0.6;
+    for (let hx = -11; hx <= 8; hx += 3.2) {
+      for (let hy = 9; hy <= 25; hy += 3.0) {
         const ox = (Math.round(hy) % 2) * 1.4;
-        const cPt = p3(hx + ox, hy, 0.3);
+        const cPt = p3(hx + ox, hy, 0.35);
         ctx.beginPath();
-        ctx.moveTo(cPt.x + 1.3, cPt.y);
-        ctx.lineTo(cPt.x + 0.65, cPt.y + 1.1);
-        ctx.lineTo(cPt.x - 0.65, cPt.y + 1.1);
-        ctx.lineTo(cPt.x - 1.3, cPt.y);
-        ctx.lineTo(cPt.x - 0.65, cPt.y - 1.1);
-        ctx.lineTo(cPt.x + 0.65, cPt.y - 1.1);
+        ctx.moveTo(cPt.x + 1.25, cPt.y);
+        ctx.lineTo(cPt.x + 0.6, cPt.y + 1.05);
+        ctx.lineTo(cPt.x - 0.6, cPt.y + 1.05);
+        ctx.lineTo(cPt.x - 1.25, cPt.y);
+        ctx.lineTo(cPt.x - 0.6, cPt.y - 1.05);
+        ctx.lineTo(cPt.x + 0.6, cPt.y - 1.05);
         ctx.closePath();
         ctx.stroke();
       }
     }
     ctx.restore();
 
-    // D. Articulated 3D Split Drag Rudders at Outer Wingtips
+    // 3. Articulated Open Split Drag Rudders (Outer Wingtips) & Three Pairs of Trailing-Edge Elevons
     for (const side of [-1, 1]) {
-      const rudderPts = [
-        p3(-10.5, side * 29.2, 0.6),
-        p3(-17.8, side * 24.5, 1.3),
-        p3(-16.2, side * 21.0, -0.4),
-        p3(-11.2, side * 24.8, 0.3),
-      ];
+      const rudderTop = [p3(-10.5, side * 29.2, 0.8), p3(-17.8, side * 24.5, 1.8), p3(-16.2, side * 21.0, 0.7), p3(-11.2, side * 24.8, 0.5)];
+      const rudderBot = [p3(-10.5, side * 29.2, -0.5), p3(-17.8, side * 24.5, -1.6), p3(-16.2, side * 21.0, -0.5), p3(-11.2, side * 24.8, -0.4)];
       ctx.fillStyle = '#07090e';
       ctx.strokeStyle = metalCol;
-      ctx.lineWidth = 0.75;
-      tracePoly(rudderPts);
+      ctx.lineWidth = 0.7;
+      tracePoly(rudderBot);
+      ctx.fill();
+      tracePoly(rudderTop);
       ctx.fill();
       ctx.stroke();
+
+      // Three pairs of trailing-edge elevon control surface seams
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 0.85;
+      for (const [ex0, ey0, ex1, ey1] of [
+        [-11.8, side * 19.5, -9.8, side * 15.2],
+        [-10.2, side * 13.8, -14.8, side * 9.5],
+        [-16.5, side * 6.8, -13.2, side * 2.2],
+      ]) {
+        const ep0 = p3(ex0, ey0, 0.45);
+        const ep1 = p3(ex1, ey1, 0.45);
+        ctx.beginPath();
+        ctx.moveTo(ep0.x, ep0.y);
+        ctx.lineTo(ep1.x, ep1.y);
+        ctx.stroke();
+      }
     }
 
-    // E. Extruded 3D S-Duct Buried Turbofan Nacelles (4 Engines total at z = +2.2)
+    // 4. Serrated Dorsal S-Duct Air Intakes, 4 GE F118-GE-100 Buried Turbofans & Ceramic-Tiled Over-Wing Exhaust Troughs
     for (const side of [-1, 1]) {
       const nacTop = [
         p3(10, side * 4.5, 2.0),
@@ -861,19 +927,19 @@ export class Renderer {
         p3(-15.5, side * 9.5, 1.8),
         p3(-15.5, side * 4.8, 1.8),
       ];
-      ctx.fillStyle = '#0c1018';
+      ctx.fillStyle = '#0e1118';
       ctx.strokeStyle = trimCol;
       ctx.lineWidth = 0.85;
       tracePoly(nacTop);
       ctx.fill();
       ctx.stroke();
 
-      // Serpentine S-duct airflow curve + 2 buried turbofan turbine cores per wing
+      // Serpentine S-duct curve + 2 buried GE F118-GE-100 non-afterburning turbofans per wing (4 total)
       const s0 = p3(7.5, side * 5.6, 2.15);
       const s1 = p3(3, side * 8.4, 2.15);
       const s2 = p3(0, side * 5.6, 2.15);
       const s3 = p3(-4.5, side * 7.2, 2.15);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
       ctx.lineWidth = 0.85;
       ctx.beginPath();
       ctx.moveTo(s0.x, s0.y);
@@ -881,21 +947,33 @@ export class Renderer {
       ctx.stroke();
 
       for (const ty of [side * 5.9, side * 8.2]) {
-        const fanPt = p3(-5.5, ty, 2.2);
-        ctx.fillStyle = '#1e293b';
+        const fanPt = p3(-5.2, ty, 2.2);
+        ctx.fillStyle = '#334155';
         ctx.beginPath();
-        ctx.arc(fanPt.x, fanPt.y, 1.35, 0, Math.PI * 2);
+        ctx.arc(fanPt.x, fanPt.y, 1.4, 0, Math.PI * 2);
         ctx.fill();
-        const exPt = p3(-15.6, ty, 1.85);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 0.55;
+        ctx.stroke();
+
+        // Over-wing exhaust trough lined with segmented heat-resistant ceramic tiles
+        const t0 = p3(-9.5, ty, 1.9);
+        const t1 = p3(-15.2, ty, 1.85);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(t0.x, t0.y);
+        ctx.lineTo(t1.x, t1.y);
+        ctx.stroke();
         ctx.fillStyle = mainColor;
-        ctx.fillRect(exPt.x, exPt.y - 0.65, 2.2, 1.3);
+        ctx.fillRect(t1.x - 1.2, t1.y - 0.65, 2.0, 1.3);
       }
     }
 
-    // F. Elevated 3D Central Dorsal Fuselage Spine & Dual 3D Rotary Weapons Bays (z = +3.1; doors drop to z = -2.8 when bayOpen!)
+    // 5. Blended Center Fuselage & Sawtooth Ventral Rotary Weapons Bays (CSRL + Precision Munitions)
     const spineBase = [p3(21, 0, 0.9), p3(7, -4.4, 1.5), p3(-12.5, -3.5, 1.4), p3(-13.5, 0, 1.6), p3(-12.5, 3.5, 1.4), p3(7, 4.4, 1.5)];
     const spineRidge = [p3(19, 0, 2.9), p3(6, -1.9, 3.2), p3(-11, -1.5, 2.8), p3(-12, 0, 3.0), p3(-11, 1.5, 2.8), p3(6, 1.9, 3.2)];
-    ctx.fillStyle = '#0e121b';
+    ctx.fillStyle = '#11141c';
     ctx.strokeStyle = metalCol;
     ctx.lineWidth = 0.95;
     tracePoly(spineBase);
@@ -908,53 +986,64 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
     ctx.stroke();
 
-    // Twin Internal 3D Rotary Weapons Bays
     for (const side of [-1, 1]) {
-      const bayZ = bayOpen ? -2.4 : 2.35;
+      const bayZ = bayOpen ? -2.6 : 2.35;
       const bayY0 = side < 0 ? -3.1 : 0.8;
       const bayY1 = side < 0 ? -0.8 : 3.1;
       const bayPoly = [p3(-7.5, bayY0, bayZ), p3(2.0, bayY0, bayZ), p3(2.0, bayY1, bayZ), p3(-7.5, bayY1, bayZ)];
-      ctx.fillStyle = bayOpen ? '#24080c' : '#151b26';
+      ctx.fillStyle = bayOpen ? '#24080c' : '#161b26';
       ctx.strokeStyle = bayOpen ? '#ef4444' : trimCol;
       ctx.lineWidth = 0.75;
       tracePoly(bayPoly);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = bayOpen ? '#dc2626' : mainColor;
+      // Common Strategic Rotary Launcher munitions inside bay
+      ctx.fillStyle = bayOpen ? '#dc2626' : '#f59e0b';
       for (let rx = -6; rx <= 0.5; rx += 2.2) {
         const rp = p3(rx, (bayY0 + bayY1) * 0.5, bayZ + 0.15);
         ctx.fillRect(rp.x - 0.6, rp.y - 0.65, 1.2, 1.3);
       }
     }
 
-    // Starboard stealth composite seam lines
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 0.8;
-    const seam1a = p3(5, 11, 0.55);
-    const seam1b = p3(-14.5, 20, 0.55);
-    const seam2a = p3(14, 3.5, 0.75);
-    const seam2b = p3(-9.5, 14, 0.55);
-    ctx.beginPath();
-    ctx.moveTo(seam1a.x, seam1a.y);
-    ctx.lineTo(seam1b.x, seam1b.y);
-    ctx.moveTo(seam2a.x, seam2a.y);
-    ctx.lineTo(seam2b.x, seam2b.y);
-    ctx.stroke();
-
-    // G. Elevated 3D Faceted Cockpit Canopy Dome (z = +4.4 with parallax reflection)
-    const canOuter = [p3(16.2, 0, 3.3), p3(9.0, -3.1, 3.6), p3(3.2, -1.6, 3.5), p3(3.2, 1.6, 3.5), p3(9.0, 3.1, 3.6)];
-    ctx.fillStyle = '#02040a';
+    // 6. Four-Pane Glazed Cockpit Canopy with Iridescent Gold Indium-Tin-Oxide (ITO) Coating
+    const canOuter = [p3(16.4, 0, 3.3), p3(9.0, -3.2, 3.6), p3(3.2, -1.6, 3.5), p3(3.2, 1.6, 3.5), p3(9.0, 3.2, 3.6)];
+    ctx.fillStyle = '#030407';
     tracePoly(canOuter);
     ctx.fill();
 
     const canGlass = [p3(14.8, 0, 4.1), p3(9.2, -2.0, 4.3), p3(4.8, -0.9, 4.1), p3(4.8, 0.9, 4.1), p3(9.2, 2.0, 4.3)];
-    ctx.fillStyle = mainColor;
+    if (typeof ctx.createLinearGradient === 'function') {
+      const gTop = p3(14, -2, 4.2);
+      const gBot = p3(5, 2, 4.2);
+      const itoGrad = ctx.createLinearGradient(gTop.x, gTop.y, gBot.x, gBot.y);
+      itoGrad.addColorStop(0, '#fef08a'); // Gold ITO highlight
+      itoGrad.addColorStop(0.5, '#f59e0b');
+      itoGrad.addColorStop(0.85, '#b45309');
+      itoGrad.addColorStop(1, '#38f2ff'); // Iridescent edge shimmer
+      ctx.fillStyle = itoGrad;
+    } else {
+      ctx.fillStyle = '#f59e0b';
+    }
     tracePoly(canGlass);
     ctx.fill();
 
+    // 4-pane canopy structural mullions
+    const mullionMidA = p3(14.8, 0, 4.15);
+    const mullionMidB = p3(4.8, 0, 4.15);
+    const mullionSideL = p3(9.2, -2.0, 4.3);
+    const mullionSideR = p3(9.2, 2.0, 4.3);
+    ctx.strokeStyle = '#0b0d12';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(mullionMidA.x, mullionMidA.y);
+    ctx.lineTo(mullionMidB.x, mullionMidB.y);
+    ctx.moveTo(mullionSideL.x, mullionSideL.y);
+    ctx.lineTo(mullionSideR.x, mullionSideR.y);
+    ctx.stroke();
+
     const canPeak = [p3(13.0, 0, 4.65), p3(9.2, -0.8, 4.75), p3(6.8, 0, 4.6), p3(9.2, 0.8, 4.75)];
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.82)';
     tracePoly(canPeak);
     ctx.fill();
 
@@ -3222,10 +3311,41 @@ export class Renderer {
   }
 
   _renderTsarBombMunition(ctx, tb) {
-    const prog = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
+    const isFlight = tb.stage === 'flight';
+    const prog = isFlight
+      ? Math.min(1, (tb.stageAge || 0) / Math.max(0.1, tb.flightDuration || 1.7))
+      : Math.min(1, (tb.stageAge ?? tb.age) / Math.max(0.1, tb.releaseDuration || 1.8));
 
-    // B-2 Rotary Bay Drop Telemetry Cone & Release Tether
-    if (typeof tb.shipX === 'number' && typeof tb.shipY === 'number') {
+    // Shot 2 Backdrop Atmosphere: Hardened Bunker Target + Twilight Storm Streaks & Canyon Horizon
+    if (isFlight) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 14; i++) {
+        const sx = ((tb.x + i * 95 + tb.age * 680) % (this.width + 120)) - 60;
+        const sy = ((tb.y - 180 + i * 32) % this.height);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 68, sy + 18);
+        ctx.stroke();
+      }
+      // Hardened concrete military target bunker silhouette at target coordinates
+      const tx = tb.targetX ?? this.width * 0.5;
+      const ty = tb.targetY ?? this.height * 0.45;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(tx - 26, ty + 14);
+      ctx.lineTo(tx - 16, ty - 6);
+      ctx.lineTo(tx + 16, ty - 6);
+      ctx.lineTo(tx + 26, ty + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (typeof tb.shipX === 'number' && typeof tb.shipY === 'number') {
+      // Shot 1: B-2 Sawtooth Bay Hydraulic Release Tether
       ctx.save();
       ctx.strokeStyle = `rgba(220, 38, 38, ${0.75 - prog * 0.45})`;
       ctx.lineWidth = 1.4;
@@ -3238,96 +3358,162 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 4D Spacetime Hypercube (Tesseract) Warping Around Dropping AN602 Warhead
+    // 4D Spacetime Hypercube (Tesseract) Warping Around Dropping/Cruising Warhead
     this._render4DTesseract(
       ctx,
       tb.x,
       tb.y,
       26 + Math.sin(tb.age * 4) * 4,
-      tb.age * 1.9,
-      'rgba(220, 38, 38, 0.72)',
+      tb.age * 2.1,
+      'rgba(220, 38, 38, 0.7)',
       'rgba(224, 247, 255, 0.8)'
     );
 
     ctx.save();
     ctx.translate(tb.x, tb.y);
 
-    // Blood-red arming reticle ring & flashing barometric strobe around casing
-    const strobe = 0.5 + 0.5 * Math.sin(tb.age * (12 + prog * 18));
+    // Blood-red arming reticle ring & flashing strobe
+    const strobe = 0.5 + 0.5 * Math.sin(tb.age * (14 + prog * 18));
     ctx.save();
-    ctx.rotate(tb.age * 1.8);
+    ctx.rotate(tb.age * 2.0);
     ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + 0.5 * strobe})`;
     ctx.lineWidth = 1.6;
     if (ctx.setLineDash) ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(0, 0, 30 - prog * 6, 0, Math.PI * 2);
+    ctx.arc(0, 0, isFlight ? 24 : 30 - prog * 6, 0, Math.PI * 2);
     ctx.stroke();
     if (ctx.setLineDash) ctx.setLineDash([]);
     ctx.restore();
 
-    const sway = Math.sin(tb.age * 7) * 0.08;
-    ctx.rotate(sway);
+    const orient = isFlight ? ((tb.angle || 0) - Math.PI * 0.5) : Math.sin(tb.age * 7) * 0.08;
+    ctx.rotate(orient);
 
-    // 1. 3D Retarding Parachute Canopy with Meridian Ribs
-    const chuteDeploy = Math.max(0, Math.min(1, (prog - 0.16) * 2.4));
-    if (chuteDeploy > 0.05) {
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
-      ctx.lineWidth = 1.1;
-      for (const sx of [-12, -5, 5, 12]) {
-        ctx.beginPath();
-        ctx.moveTo(0, -14);
-        ctx.lineTo(sx * chuteDeploy, -34 * chuteDeploy);
-        ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
-      ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = 1.5;
+    // 1. Folded Wings Snapping Open with Mechanical Precision (Shot 1 -> Shot 2)
+    const wDeploy = tb.wingDeploy ?? (isFlight ? 1 : Math.min(1, prog * 2));
+    if (wDeploy > 0.05) {
+      const span = 24 * wDeploy;
+      ctx.fillStyle = '#1e2430';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(0, -34 * chuteDeploy, 13 * chuteDeploy, Math.PI, Math.PI * 2);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(-span, 3);
+      ctx.lineTo(-span * 0.85, 8);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(span * 0.85, 8);
+      ctx.lineTo(span, 3);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
 
-    // 2. 3D Cylindrical AN602 Casing with Volumetric Specular Highlight Gradient
+    // 2. Blinding Orange-Blue Rocket Booster Ignition & White Contrail Smoke
+    if (tb.boosterIgnited || isFlight) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const flameLen = (isFlight ? 42 : 28) + Math.random() * 8;
+      if (typeof ctx.createLinearGradient === 'function') {
+        const bg = ctx.createLinearGradient(0, -15, 0, -15 - flameLen);
+        bg.addColorStop(0, '#38bdf8');
+        bg.addColorStop(0.28, '#ffffff');
+        bg.addColorStop(0.62, '#ff7b29');
+        bg.addColorStop(1, 'rgba(255, 90, 0, 0)');
+        ctx.fillStyle = bg;
+      } else {
+        ctx.fillStyle = '#ff7b29';
+      }
+      ctx.beginPath();
+      ctx.moveTo(-4, -15);
+      ctx.lineTo(0, -15 - flameLen);
+      ctx.lineTo(4, -15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. 3D Matte-Charcoal Stealth Cruise / AN602 Casing with Frost & Heat Shimmer
     if (typeof ctx.createLinearGradient === 'function') {
-      const cg = ctx.createLinearGradient(-9, 0, 9, 0);
-      cg.addColorStop(0, '#02040a');
-      cg.addColorStop(0.35, '#334155');
-      cg.addColorStop(0.75, '#0f172a');
-      cg.addColorStop(1, '#02040a');
+      const cg = ctx.createLinearGradient(-8, 0, 8, 0);
+      cg.addColorStop(0, '#07090d');
+      cg.addColorStop(0.35, '#2b3240');
+      cg.addColorStop(0.7, '#141821');
+      cg.addColorStop(1, '#07090d');
       ctx.fillStyle = cg;
     } else {
-      ctx.fillStyle = '#0b0e14';
+      ctx.fillStyle = '#0f172a';
     }
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isFlight ? '#bae6fd' : '#94a3b8';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, -9, -15, 18, 28, 6);
+    this._drawRoundedRect(ctx, -7.5, -15, 15, 28, 5);
     ctx.fill();
     ctx.stroke();
 
-    // Blunt 3D parabolic warhead nose
+    // Aerodynamic nose cone + Mach heat shimmer cone during supersonic flight
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
-    ctx.arc(0, 13, 9, 0, Math.PI);
+    ctx.moveTo(-7.5, 13);
+    ctx.quadraticCurveTo(0, 23, 7.5, 13);
+    ctx.closePath();
     ctx.fill();
 
-    // Stabilizer box tail fins
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(-12, -16, 24, 5);
+    if (isFlight) {
+      ctx.strokeStyle = 'rgba(255, 230, 170, 0.6)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-16, 4);
+      ctx.quadraticCurveTo(0, 26, 16, 4);
+      ctx.stroke();
+    }
 
-    // Glowing Blood-Red Nuclear Emblem + Blinking Fuse Indicator on Tsar Bomba casing
     ctx.save();
     ctx.translate(0, -1);
-    this._drawRadioactiveIcon(ctx, 6.5, '#dc2626', '#ff1a1a');
+    this._drawRadioactiveIcon(ctx, 5.8, '#dc2626', '#ff1a1a');
     ctx.restore();
 
     ctx.fillStyle = strobe > 0.5 ? '#ff1a1a' : '#7f1d1d';
     ctx.beginPath();
-    ctx.arc(0, 10, 2.2, 0, Math.PI * 2);
+    ctx.arc(0, 11, 2.0, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  _renderTsarImpactFireball(ctx, tb) {
+    const prog = Math.min(1, (tb.stageAge || 0) / Math.max(0.1, tb.impactDuration || 1.2));
+    const r = tb.impactRadius || 60;
+    const bx = tb.x;
+    const by = tb.y;
+
+    ctx.save();
+    // 1. Desert floor supersonic shockwave ring expanding across concrete bunker site
+    ctx.strokeStyle = `rgba(255, 224, 160, ${0.9 - prog * 0.45})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(bx, by, r * 1.45, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. Blinding White-Orange Thermobaric Impact Fireball erupting upward
+    ctx.globalCompositeOperation = 'lighter';
+    if (typeof ctx.createRadialGradient === 'function') {
+      const fb = ctx.createRadialGradient(bx, by, r * 0.08, bx, by, r);
+      fb.addColorStop(0, '#ffffff');
+      fb.addColorStop(0.32, '#fef08a');
+      fb.addColorStop(0.66, '#ff6b1a');
+      fb.addColorStop(1, 'rgba(180, 20, 4, 0)');
+      ctx.fillStyle = fb;
+    } else {
+      ctx.fillStyle = '#ff9f1c';
+    }
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Dramatic 70mm IMAX Horizontal Anamorphic Lens Flare Streak
+    ctx.fillStyle = `rgba(255, 244, 214, ${0.82 * (1 - prog * 0.35)})`;
+    ctx.fillRect(0, by - 4, this.width, 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(bx - r * 1.8, by - 1.5, r * 3.6, 3);
     ctx.restore();
   }
 
@@ -5189,19 +5375,27 @@ export class Renderer {
         ctx.fillText(t.label, navX + 12, ty + 18);
       }
 
-      // Center Top: Aerospace Dark Slate-Blue Drafting Grid + Isometric B-2 Spirit Cutaway Blueprint Preview
-      const prevH = Math.min(156, Math.floor(bodyH * 0.37));
+      // Center Top: Dark Neutral Slate-Gray Studio CAD Preview + Subtle Floor Reflection & Exploded B-2 Cutaway
+      const prevH = Math.min(162, Math.floor(bodyH * 0.38));
       ctx.save();
-      ctx.fillStyle = '#081526';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const sg = ctx.createLinearGradient(centerX, bodyTop, centerX, bodyTop + prevH);
+        sg.addColorStop(0, '#181c24');
+        sg.addColorStop(0.65, '#11151d');
+        sg.addColorStop(1, '#262b36');
+        ctx.fillStyle = sg;
+      } else {
+        ctx.fillStyle = '#141820';
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 1;
       this._drawRoundedRect(ctx, centerX, bodyTop, centerW, prevH, 8);
       ctx.fill();
       ctx.stroke();
       ctx.clip();
 
-      // Dark slate-blue CAD drafting gridlines
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+      // Subtle CAD studio drafting gridlines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
       ctx.lineWidth = 0.8;
       for (let gx = centerX; gx < centerX + centerW; gx += 16) {
         ctx.beginPath();
@@ -5216,10 +5410,9 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // Faint orthographic front & top silhouette wireframe schematics in blueprint backdrop
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+      // Faint orthographic front flying-wing silhouette schematic
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
       ctx.lineWidth = 1;
-      // Front orthographic flying-wing profile (top-left)
       const orthoX = centerX + 46;
       const orthoY = bodyTop + 26;
       ctx.beginPath();
@@ -5232,38 +5425,47 @@ export class Renderer {
       ctx.stroke();
 
       const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0012;
-      const shipRot = -Math.PI * 0.36 + Math.sin(nowOrb) * 0.16;
+      const shipRot = -Math.PI * 0.34 + Math.sin(nowOrb) * 0.14;
       const skinCols = { cyan: '#38f2ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
       const skCol = skinCols[game.player.skin] || '#38f2ff';
       const shipCx = centerX + centerW * 0.5;
-      const shipCy = bodyTop + prevH * 0.45;
+      const shipCy = bodyTop + prevH * 0.43;
+      // Subtle studio floor shadow & reflection below 3/4 isometric B-2
+      ctx.save();
+      ctx.globalAlpha = 0.2;
+      ctx.translate(shipCx, shipCy + 16);
+      ctx.scale(1.05, -0.35);
+      ctx.rotate(shipRot);
+      this._drawArmoredFighter(ctx, skCol, { armor: '#0f1218', plate: '#1e2430' }, 1.45, true, { roll: 0.25, pitch: 0.2, gearDown: true });
+      ctx.restore();
+
       ctx.save();
       ctx.translate(shipCx, shipCy);
-      ctx.transform(1.14, -0.16, 0.22, 0.8, 0, 0); // 3D Isometric orbital CAD projection
+      ctx.transform(1.16, -0.18, 0.24, 0.8, 0, 0); // 3/4 Isometric CAD Studio Render angle
       ctx.rotate(shipRot);
       this._drawArmoredFighter(
         ctx,
         skCol,
-        { armor: '#0f1218', plate: '#1e2430' },
-        1.65,
+        { armor: '#14171e', plate: '#242832' },
+        1.68,
         true,
-        { roll: Math.sin(nowOrb * 1.3) * 0.35, pitch: 0.26 + Math.cos(nowOrb) * 0.12 }
+        { roll: Math.sin(nowOrb * 1.3) * 0.32, pitch: 0.28 + Math.cos(nowOrb) * 0.1, gearDown: true }
       );
       ctx.restore();
 
-      // Technical CAD callout leader lines
-      ctx.strokeStyle = 'rgba(56, 242, 255, 0.52)';
-      ctx.fillStyle = '#7dd3fc';
+      // Technical aerospace engineering callouts
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.48)';
+      ctx.fillStyle = '#cbd5e1';
       ctx.font = '700 7.5px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.beginPath();
-      ctx.moveTo(shipCx - 30, shipCy - 12);
-      ctx.lineTo(centerX + 12, bodyTop + 46);
-      ctx.moveTo(shipCx + 8, shipCy + 8);
-      ctx.lineTo(centerX + centerW - 92, bodyTop + prevH - 42);
+      ctx.moveTo(shipCx + 24, shipCy - 8);
+      ctx.lineTo(centerX + centerW - 14, bodyTop + 42);
+      ctx.moveTo(shipCx - 16, shipCy + 10);
+      ctx.lineTo(centerX + 12, bodyTop + prevH - 42);
       ctx.stroke();
-      ctx.fillText('RAM HONEYCOMB // S-DUCT x4', centerX + 10, bodyTop + 14);
-      ctx.fillText('ROTARY BAYS x2 • SPLIT RUDDERS', centerX + 10, bodyTop + prevH - 36);
+      ctx.fillText('STARBOARD X-RAY // GE F118-GE-100 x2', centerX + 10, bodyTop + 14);
+      ctx.fillText('ITO GOLD CANOPY • CSRL BAY • OLEO GEAR', centerX + 10, bodyTop + prevH - 36);
       ctx.restore();
 
       // Chassis cycle pill at top-right of preview

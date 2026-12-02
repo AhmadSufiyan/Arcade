@@ -339,11 +339,11 @@ export class GalaxyBackground {
       }
     }
 
-    // Update distant Alien Invasion fleet silhouettes
+    // Update distant Alien Invasion fleet silhouettes (drifting continuously downward with cosmic depth)
     for (const s of this.invasionShips) {
       s.phase += dt * 2.2;
       s.x += (s.vx + this.velX * 0.03) * dt;
-      s.y += (s.vy + this.velY * 0.03) * dt;
+      s.y += (Math.max(10, s.vy) + Math.max(0, this.velY) * 0.06) * dt;
       if (s.x < -70) s.x = this.width + 70;
       else if (s.x > this.width + 70) s.x = -70;
       if (s.y < -70) s.y = this.height + 70;
@@ -471,15 +471,16 @@ export class GalaxyBackground {
     const targetWarp = isBoosting ? 1 : 0;
     this.warpFactor += (targetWarp - this.warpFactor) * Math.min(1, dt * 6);
 
-    const baseCruiseSpeed = 90 + this.warpFactor * 650;
-    const targetVelX = -shipVx * 0.65;
-    const targetVelY = baseCruiseSpeed - shipVy * 0.65;
+    const baseCruiseSpeed = 135 + this.warpFactor * 680;
+    const targetVelX = -shipVx * 0.55;
+    // Always enforce positive downward cosmic flow (+Y) relative to player flight
+    const targetVelY = Math.max(115, baseCruiseSpeed - shipVy * 0.35);
 
     this.velX += (targetVelX - this.velX) * Math.min(1, dt * 8);
     this.velY += (targetVelY - this.velY) * Math.min(1, dt * 8);
 
     this.nebulaX = (this.nebulaX + this.velX * 0.04 * dt) % this.width;
-    this.nebulaY = (this.nebulaY + this.velY * 0.04 * dt) % this.height;
+    this.nebulaY = (this.nebulaY + Math.max(25, this.velY) * 0.06 * dt) % this.height;
 
     if (!this.performanceMode) {
       this.#updateLandmarks(dt);
