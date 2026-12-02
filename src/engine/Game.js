@@ -1816,14 +1816,14 @@ export class Game {
     // Update Camera, GalaxyBackground, Procedural ThrusterAudio, Particles & Shake
     const isOverdriveSurge = this.player.isHyperOverdrive || (this.player.overchargeTimer || 0) > 0;
     const isBoosting = this.player.dashTimer > 0 || isOverdriveSurge || Boolean(this.waveManager.waveClearedData);
-    let targetFlightSpeed = 1.1 + Math.min(0.45, ((this.waveManager.wave || 1) - 1) * 0.045);
+    let targetFlightSpeed = 1.15 + Math.min(0.4, ((this.waveManager.wave || 1) - 1) * 0.045);
     if (this.combo >= 5) targetFlightSpeed += 0.2;
     if (this.tsarBomba) {
-      targetFlightSpeed = 0.4;
+      targetFlightSpeed = 0.5;
     } else if (isBoosting) {
-      targetFlightSpeed = 1.85;
-    } else if (this.boss) {
-      targetFlightSpeed = 0.72;
+      targetFlightSpeed = 1.9;
+    } else if (this.boss || (this.enemies && this.enemies.length >= 8)) {
+      targetFlightSpeed = Math.max(targetFlightSpeed, 1.4);
     }
     this.background.setFlightSpeed?.(targetFlightSpeed);
 

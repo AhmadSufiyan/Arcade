@@ -1451,23 +1451,23 @@ if (Storage.toggleCompactControls() !== true || !Storage.getCompactControls()) {
 }
 Storage.setCompactControls(false);
 
-// Verify Flying-Forward Background & GalaxyBackground flightSpeed, 4 depth layers, dust clouds, and speed lines
+// Verify Flying-Forward Background & GalaxyBackground flightSpeed, 4 depth layers, fast dust, and top-entering wrap
 const bgTest = new Background(640, 960);
 bgTest.setFlightSpeed(2.0, true);
-if (bgTest.flightSpeed !== 2.0) throw new Error('Expected immediate Background.setFlightSpeed(2.0, true)');
+if (bgTest.flightSpeed !== 2.0 || bgTest.dust.length < 20) throw new Error('Expected immediate Background.setFlightSpeed(2.0, true) and fast dust array');
 bgTest.spawnSpeedLine();
 if (bgTest.speedLines.length === 0) throw new Error('Expected Background.spawnSpeedLine() to spawn when flightSpeed >= 1.3');
 bgTest.update(0.1, 0, 0);
 bgTest.render(mockCtx);
 
-game.background.setFlightSpeed(1.85, true);
-if (game.background.flightSpeed !== 1.85 || !Array.isArray(game.background.dustClouds) || game.background.layerConfigs.length < 4) {
-  throw new Error('Expected GalaxyBackground to expose 4 star layers, dustClouds, and dynamic flightSpeed');
+game.background.setFlightSpeed(1.9, true);
+if (game.background.flightSpeed !== 1.9 || !Array.isArray(game.background.dust) || game.background.dust.length < 20 || game.background.layerConfigs.length < 4) {
+  throw new Error('Expected GalaxyBackground to expose 4 star layers, fast dust array, and dynamic flightSpeed');
 }
 game.background.spawnSpeedLine();
 game.background.update(0.1, 0, 0, true);
 game.background.draw(mockCtx);
-game.background.setFlightSpeed(1.0, true);
+game.background.setFlightSpeed(1.15, true);
 
 // Verify Game Over displays BEST score readout
 const gameOverTexts = [];

@@ -1,17 +1,18 @@
 /**
- * Multi-layered parallax starfield with adjustable flight speed,
- * procedural nebula dust clouds, and high-speed velocity streaks.
+ * Strong forward-flight parallax background
+ * Creates the feeling that the ship is flying into the screen
+ * and new space is constantly coming from the top.
  */
 export class Background {
   constructor(width, height) {
     this.width = width;
     this.height = height;
     this.stars = [];
+    this.dust = [];
     this.nebulae = [];
     this.speedLines = [];
     this.performanceMode = false;
 
-    // Flight speed system
     this.flightSpeed = 1.0;
     this.targetFlightSpeed = 1.0;
 
@@ -22,9 +23,8 @@ export class Background {
     this.performanceMode = !!enabled;
   }
 
-  /** Smoothly change how fast the player feels they are flying */
   setFlightSpeed(speed, immediate = false) {
-    this.targetFlightSpeed = Math.max(0.3, speed);
+    this.targetFlightSpeed = Math.max(0.4, speed);
     if (immediate) this.flightSpeed = this.targetFlightSpeed;
   }
 
@@ -33,98 +33,121 @@ export class Background {
     this.speedLines.push({
       x: Math.random() * this.width,
       y: -25,
-      length: 20 + Math.random() * 44,
-      speed: 380 + Math.random() * 240,
-      alpha: 0.14 + Math.random() * 0.24,
+      length: 22 + Math.random() * 44,
+      speed: 420 + Math.random() * 240,
+      alpha: 0.16 + Math.random() * 0.24,
     });
   }
 
   _init(width, height) {
     this.stars.length = 0;
+    this.dust.length = 0;
     this.nebulae.length = 0;
     this.speedLines.length = 0;
 
-    // 4 depth layers for richer forward parallax
-    const layers = [
-      { count: 70, speed: 0.05, drift: 16, size: 1.0, color: '#dbeafe' }, // far
-      { count: 45, speed: 0.12, drift: 32, size: 1.4, color: '#93c5fd' },
-      { count: 28, speed: 0.22, drift: 54, size: 1.9, color: '#58d8ff' },
-      { count: 14, speed: 0.38, drift: 88, size: 2.5, color: '#e0f2fe' }, // close
+    // === STARS (4 layers) ===
+    const starLayers = [
+      { count: 80, parallax: 0.04, drift: 22, size: 1.0, color: '#c7d2fe' }, // far
+      { count: 50, parallax: 0.10, drift: 45, size: 1.4, color: '#93c5fd' },
+      { count: 30, parallax: 0.20, drift: 85, size: 2.0, color: '#67e8f9' },
+      { count: 16, parallax: 0.35, drift: 140, size: 2.8, color: '#e0f2fe' }, // close
     ];
 
-    for (let layer = 0; layer < layers.length; layer++) {
-      const L = layers[layer];
-      for (let i = 0; i < L.count; i++) {
-        const isWarmStar = layer === 0 && i % 11 === 0;
+    for (let l = 0; l < starLayers.length; l++) {
+      const layer = starLayers[l];
+      for (let i = 0; i < layer.count; i++) {
         this.stars.push({
           x: Math.random() * width,
           y: Math.random() * height,
-          size: L.size * (0.7 + Math.random() * 0.6),
-          parallax: L.speed,
-          driftY: L.drift * (0.85 + Math.random() * 0.3),
-          alpha: 0.25 + Math.random() * 0.7,
-          twinklePhase: Math.random() * Math.PI * 2,
-          color: isWarmStar ? '#fde68a' : L.color,
-          layer,
+          size: layer.size * (0.7 + Math.random() * 0.6),
+          parallax: layer.parallax,
+          driftY: layer.drift * (0.8 + Math.random() * 0.4),
+          alpha: 0.3 + Math.random() * 0.65,
+          twinkle: Math.random() * Math.PI * 2,
+          color: layer.color,
+          layer: l,
         });
       }
     }
 
-    // Volumetric deep-space steel-blue & cosmic-indigo nebulae
-    const nebulaColors = [
-      'rgba(56, 189, 248, 0.07)',
-      'rgba(99, 102, 241, 0.06)',
-      'rgba(168, 85, 247, 0.05)',
-      'rgba(34, 211, 238, 0.045)',
+    // === CLOSE DUST / DEBRIS (strong forward speed cue) ===
+    for (let i = 0; i < 25; i++) {
+      this.dust.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: 1.5 + Math.random() * 3.5,
+        driftY: 160 + Math.random() * 120,
+        alpha: 0.15 + Math.random() * 0.35,
+        wobble: Math.random() * Math.PI * 2,
+      });
+    }
+
+    // === NEBULAE ===
+    const colors = [
+      'rgba(56, 189, 248, 0.08)',
+      'rgba(99, 102, 241, 0.07)',
+      'rgba(168, 85, 247, 0.06)',
+      'rgba(34, 211, 238, 0.05)',
     ];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       this.nebulae.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        radius: 140 + Math.random() * 180,
-        parallax: 0.025 + Math.random() * 0.04,
-        driftY: 8 + Math.random() * 10,
-        color: nebulaColors[i % nebulaColors.length],
+        radius: 130 + Math.random() * 200,
+        parallax: 0.03 + Math.random() * 0.05,
+        driftY: 18 + Math.random() * 25,
+        color: colors[i % colors.length],
       });
     }
   }
 
   resize(width, height) {
     if (width <= 0 || height <= 0) return;
-    const scaleX = width / Math.max(1, this.width);
-    const scaleY = height / Math.max(1, this.height);
+    const sx = width / Math.max(1, this.width);
+    const sy = height / Math.max(1, this.height);
     this.width = width;
     this.height = height;
-    for (const s of this.stars) {
-      s.x *= scaleX;
-      s.y *= scaleY;
-    }
-    for (const n of this.nebulae) {
-      n.x *= scaleX;
-      n.y *= scaleY;
-    }
+
+    for (const s of this.stars) { s.x *= sx; s.y *= sy; }
+    for (const d of this.dust) { d.x *= sx; d.y *= sy; }
+    for (const n of this.nebulae) { n.x *= sx; n.y *= sy; }
   }
 
   update(dt, camVx = 0, camVy = 0) {
-    this.flightSpeed += (this.targetFlightSpeed - this.flightSpeed) * Math.min(1, 4 * dt);
-
+    this.flightSpeed += (this.targetFlightSpeed - this.flightSpeed) * Math.min(1, 3.5 * dt);
+    const speed = this.flightSpeed;
     const w = this.width;
     const h = this.height;
-    const speed = this.flightSpeed;
 
+    // --- Stars (new space enters from TOP) ---
     for (const s of this.stars) {
       s.x -= camVx * s.parallax * dt;
       s.y += (s.driftY * speed - camVy * s.parallax) * dt;
-      if (!this.performanceMode) {
-        s.twinklePhase += dt * (1.8 + speed * 0.6);
-      }
+      s.twinkle += dt * (2.0 + speed * 0.8);
 
-      if (s.x < -6) s.x += w + 12;
-      else if (s.x > w + 6) s.x -= w + 12;
-      if (s.y < -6) s.y += h + 12;
-      else if (s.y > h + 6) s.y -= h + 12;
+      if (s.x < -8) s.x += w + 16;
+      else if (s.x > w + 8) s.x -= w + 16;
+      if (s.y > h + 10) {
+        s.y = -10;
+        s.x = Math.random() * w;
+      } else if (s.y < -10) {
+        s.y = h + 10;
+      }
     }
 
+    // --- Fast dust ---
+    for (const d of this.dust) {
+      d.y += d.driftY * speed * dt;
+      d.x += Math.sin(d.wobble) * 8 * dt;
+      d.wobble += dt * 1.5;
+
+      if (d.y > h + 20) {
+        d.y = -20;
+        d.x = Math.random() * w;
+      }
+    }
+
+    // --- Nebulae ---
     if (!this.performanceMode) {
       for (const n of this.nebulae) {
         n.x -= camVx * n.parallax * dt;
@@ -132,11 +155,15 @@ export class Background {
 
         if (n.x < -n.radius) n.x = w + n.radius;
         else if (n.x > w + n.radius) n.x = -n.radius;
-        if (n.y < -n.radius) n.y = h + n.radius;
-        else if (n.y > h + n.radius) n.y = -n.radius;
+        if (n.y > h + n.radius) {
+          n.y = -n.radius;
+          n.x = Math.random() * w;
+        } else if (n.y < -n.radius) {
+          n.y = h + n.radius;
+        }
       }
 
-      if (speed >= 1.3 && Math.random() < Math.min(0.6, (speed - 1.2) * dt * 24)) {
+      if (speed >= 1.3 && Math.random() < Math.min(0.65, (speed - 1.2) * dt * 26)) {
         this.spawnSpeedLine();
       }
       for (let i = this.speedLines.length - 1; i >= 0; i--) {
@@ -150,64 +177,28 @@ export class Background {
   }
 
   render(ctx) {
-    // Deep cosmic steel-navy gradient sky
+    // Deep space background
     if (typeof ctx.createLinearGradient === 'function') {
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, this.height);
-      skyGrad.addColorStop(0, '#040917');
-      skyGrad.addColorStop(0.55, '#08142c');
-      skyGrad.addColorStop(1, '#050c1d');
-      ctx.fillStyle = skyGrad;
+      const grad = ctx.createLinearGradient(0, 0, 0, this.height);
+      grad.addColorStop(0, '#030712');
+      grad.addColorStop(0.5, '#0a1628');
+      grad.addColorStop(1, '#040b18');
+      ctx.fillStyle = grad;
     } else {
-      ctx.fillStyle = '#040917';
+      ctx.fillStyle = '#030712';
     }
     ctx.fillRect(0, 0, this.width, this.height);
 
     ctx.save();
 
-    // Distant planetary limb + soft atmospheric rim glow (matches orbital combat theme)
-    if (!this.performanceMode && typeof ctx.createRadialGradient === 'function') {
-      const planetR = Math.max(this.width, this.height) * 0.62;
-      const px = this.width * 0.86;
-      const py = this.height * 1.18;
-
-      const atmoGrad = ctx.createRadialGradient(px, py, planetR * 0.88, px, py, planetR * 1.12);
-      atmoGrad.addColorStop(0, 'rgba(10, 22, 48, 0.85)');
-      atmoGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
-      atmoGrad.addColorStop(0.75, 'rgba(129, 140, 248, 0.07)');
-      atmoGrad.addColorStop(1, 'rgba(4, 9, 23, 0)');
-      ctx.fillStyle = atmoGrad;
-      ctx.beginPath();
-      ctx.arc(px, py, planetR * 1.12, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Thin sunlit crescent horizon highlight
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.24)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(px, py, planetR * 0.96, Math.PI * 1.05, Math.PI * 1.65);
-      ctx.stroke();
-
-      // Subtle horizon starlight flare
-      const flareX = this.width * 0.78;
-      const flareY = this.height * 0.36;
-      const flareGrad = ctx.createRadialGradient(flareX, flareY, 0, flareX, flareY, 150);
-      flareGrad.addColorStop(0, 'rgba(186, 230, 253, 0.12)');
-      flareGrad.addColorStop(0.35, 'rgba(56, 189, 248, 0.04)');
-      flareGrad.addColorStop(1, 'rgba(4, 9, 23, 0)');
-      ctx.fillStyle = flareGrad;
-      ctx.beginPath();
-      ctx.arc(flareX, flareY, 150, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Skip heavy radial gradient fill operations in Performance Mode
+    // Nebulae
     if (!this.performanceMode && this.nebulae.length > 0) {
       ctx.globalCompositeOperation = 'lighter';
       for (const n of this.nebulae) {
-        const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
-        grad.addColorStop(0, n.color);
-        grad.addColorStop(1, 'rgba(4, 9, 23, 0)');
-        ctx.fillStyle = grad;
+        const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
+        g.addColorStop(0, n.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -215,32 +206,39 @@ export class Background {
       ctx.globalCompositeOperation = 'source-over';
     }
 
-    // Parallax stars (motion blur streaks on close stars at high speed)
-    const starsToRender = this.performanceMode ? this.stars.filter((s) => s.layer < 3) : this.stars;
-    for (const s of starsToRender) {
-      const twinkle = this.performanceMode ? 0.85 : 0.65 + 0.35 * Math.sin(s.twinklePhase);
+    // Stars
+    const starsToDraw = this.performanceMode
+      ? this.stars.filter((s) => s.layer < 3)
+      : this.stars;
+
+    for (const s of starsToDraw) {
+      const twinkle = 0.6 + 0.4 * Math.sin(s.twinkle);
       ctx.globalAlpha = s.alpha * twinkle;
       ctx.fillStyle = s.color;
-      if (s.layer >= 2 && this.flightSpeed > 1.25) {
-        const streakH = s.size + (this.flightSpeed - 1.0) * (s.layer === 3 ? 11 : 5);
-        ctx.fillRect(s.x, s.y - streakH * 0.5, s.size * 0.9, streakH);
-      } else {
-        ctx.fillRect(s.x, s.y, s.size, s.size);
+      ctx.fillRect(s.x, s.y, s.size, s.size);
+    }
+
+    // Fast moving dust (strong forward motion cue)
+    if (!this.performanceMode) {
+      for (const d of this.dust) {
+        ctx.globalAlpha = d.alpha;
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillRect(d.x, d.y, d.size, d.size * 1.8);
+      }
+
+      if (this.speedLines.length > 0) {
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.25;
+        for (const sl of this.speedLines) {
+          ctx.globalAlpha = sl.alpha;
+          ctx.beginPath();
+          ctx.moveTo(sl.x, sl.y);
+          ctx.lineTo(sl.x, sl.y - sl.length);
+          ctx.stroke();
+        }
       }
     }
 
-    // High-speed translucent speed lines
-    if (!this.performanceMode && this.speedLines.length > 0) {
-      ctx.strokeStyle = '#bae6fd';
-      ctx.lineWidth = 1.2;
-      for (const sl of this.speedLines) {
-        ctx.globalAlpha = sl.alpha;
-        ctx.beginPath();
-        ctx.moveTo(sl.x, sl.y);
-        ctx.lineTo(sl.x, sl.y - sl.length);
-        ctx.stroke();
-      }
-    }
     ctx.restore();
   }
 }

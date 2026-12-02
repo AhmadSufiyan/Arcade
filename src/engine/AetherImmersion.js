@@ -20,10 +20,10 @@ export class GalaxyBackground {
 
     // 4 depth layers: [far, mid-far, near stars, ultra-close cosmic streaks]
     this.layerConfigs = [
-      { count: 80, speedMult: 0.08, driftY: 22, sizeMin: 0.8, sizeMax: 1.4, alpha: 0.36, stretchMult: 0.25, colors: ['#8ab4f8', '#dbeafe', '#fde68a'] },
-      { count: 55, speedMult: 0.24, driftY: 54, sizeMin: 1.2, sizeMax: 2.0, alpha: 0.62, stretchMult: 0.65, colors: ['#93c5fd', '#e0f2fe', '#ffffff'] },
-      { count: 32, speedMult: 0.54, driftY: 104, sizeMin: 1.6, sizeMax: 2.5, alpha: 0.84, stretchMult: 1.35, colors: ['#38f2ff', '#ffffff', '#a5f3fc'] },
-      { count: 16, speedMult: 0.98, driftY: 175, sizeMin: 2.0, sizeMax: 3.1, alpha: 0.95, stretchMult: 2.2, colors: ['#e0f7ff', '#38f2ff', '#ffbe4d'] },
+      { count: 80, speedMult: 0.08, driftY: 26, sizeMin: 0.9, sizeMax: 1.5, alpha: 0.38, stretchMult: 0.3, colors: ['#c7d2fe', '#8ab4f8', '#fde68a'] },
+      { count: 52, speedMult: 0.24, driftY: 58, sizeMin: 1.3, sizeMax: 2.1, alpha: 0.68, stretchMult: 0.75, colors: ['#93c5fd', '#e0f2fe', '#ffffff'] },
+      { count: 32, speedMult: 0.54, driftY: 112, sizeMin: 1.7, sizeMax: 2.6, alpha: 0.88, stretchMult: 1.5, colors: ['#67e8f9', '#38f2ff', '#ffffff'] },
+      { count: 18, speedMult: 1.05, driftY: 185, sizeMin: 2.1, sizeMax: 3.3, alpha: 0.96, stretchMult: 2.5, colors: ['#e0f7ff', '#38f2ff', '#ffbe4d'] },
     ];
 
     // Wave color palettes (cycles automatically for higher waves)
@@ -119,14 +119,22 @@ export class GalaxyBackground {
     this.flightSpeed = 1.0;
     this.targetFlightSpeed = 1.0;
 
-    // Close fast-passing dust clouds, speed lines & shooting stars for strong forward velocity
+    // Close fast-passing dust clouds, fast close debris particles, speed lines & shooting stars
     this.dustClouds = Array.from({ length: 6 }, (_, i) => ({
       x: Math.random() * this.width,
       y: Math.random() * this.height,
       radius: 90 + Math.random() * 140,
       parallax: 0.42 + (i % 3) * 0.11,
-      driftY: 95 + (i % 3) * 35,
-      alpha: 0.045 + (i % 2) * 0.025,
+      driftY: 115 + (i % 3) * 40,
+      alpha: 0.05 + (i % 2) * 0.03,
+    }));
+    this.dust = Array.from({ length: 26 }, () => ({
+      x: Math.random() * this.width,
+      y: Math.random() * this.height,
+      size: 1.6 + Math.random() * 3.2,
+      driftY: 175 + Math.random() * 135,
+      alpha: 0.18 + Math.random() * 0.36,
+      wobble: Math.random() * Math.PI * 2,
     }));
     this.speedLines = [];
     this.shootingStars = [];
@@ -283,13 +291,9 @@ export class GalaxyBackground {
     const isPlanet = Math.random() < 0.42;
     const radius = isPlanet ? 42 + Math.random() * 64 : 14 + Math.random() * 24;
 
-    const spawnFromTop = Math.abs(this.velY) >= Math.abs(this.velX);
-    const x = spawnFromTop
-      ? Math.random() * this.width
-      : (this.velX > 0 ? -radius * 2 : this.width + radius * 2);
-    const y = spawnFromTop
-      ? (this.velY > 0 ? -radius * 2 : this.height + radius * 2)
-      : Math.random() * this.height;
+    // Always bring prominent space objects down from the top of the screen
+    const x = Math.random() * this.width;
+    const y = -radius * 2;
 
     const vertices = [];
     if (!isPlanet) {
@@ -306,9 +310,9 @@ export class GalaxyBackground {
       x,
       y,
       radius,
-      speedMult: isPlanet ? 0.055 : 0.095,
+      speedMult: isPlanet ? 0.24 : 0.42,
       rotation: Math.random() * Math.PI * 2,
-      rotSpeed: isPlanet ? 0 : (Math.random() - 0.5) * 0.22,
+      rotSpeed: isPlanet ? 0 : (Math.random() - 0.5) * 0.32,
       hasRings: isPlanet && Math.random() < 0.65,
       ringTilt: -0.35 + Math.random() * 0.7,
       vertices,
@@ -317,16 +321,17 @@ export class GalaxyBackground {
 
   #updateLandmarks(dt) {
     this.landmarkSpawnTimer -= dt;
-    if (this.landmarkSpawnTimer <= 0 && this.landmarks.length < 5) {
+    if (this.landmarks.length < 2 || (this.landmarkSpawnTimer <= 0 && this.landmarks.length < 6)) {
       this.landmarks.push(this.#createLandmark());
-      this.landmarkSpawnTimer = 6.5 + Math.random() * 6;
+      this.landmarkSpawnTimer = 3.2 + Math.random() * 3.8;
     }
 
     const margin = 220;
+    const fs = this.flightSpeed || 1.0;
     for (let i = this.landmarks.length - 1; i >= 0; i--) {
       const lm = this.landmarks[i];
       lm.x += this.velX * lm.speedMult * dt;
-      lm.y += this.velY * lm.speedMult * dt;
+      lm.y += Math.max(45 * fs, this.velY * lm.speedMult * fs) * dt;
       lm.rotation += lm.rotSpeed * dt;
 
       if (
@@ -525,6 +530,17 @@ export class GalaxyBackground {
         }
       }
 
+      // Update fast close dust specks sweeping down from the top edge
+      for (const d of this.dust) {
+        d.y += d.driftY * fs * dt;
+        d.x += Math.sin(d.wobble) * 10 * dt;
+        d.wobble += dt * 1.6;
+        if (d.y > this.height + 20) {
+          d.y = -20;
+          d.x = Math.random() * this.width;
+        }
+      }
+
       // Spawn & advance vertical speed lines when flying fast or boosting
       if ((fs >= 1.25 || isBoosting) && Math.random() < Math.min(0.75, (fs - 1.05 + this.warpFactor) * dt * 26)) {
         this.spawnSpeedLine();
@@ -565,14 +581,17 @@ export class GalaxyBackground {
 
     for (const s of this.stars) {
       s.x += this.velX * s.speedMult * dt;
-      s.y += (s.driftY * fs + this.velY * s.speedMult) * 0.55 * dt;
+      s.y += (s.driftY * fs + this.velY * s.speedMult) * 0.68 * dt;
       s.twinklePhase += dt * (2.4 + fs * 1.1);
 
       if (s.x < 0) s.x += this.width;
       else if (s.x > this.width) s.x -= this.width;
 
-      if (s.y < 0) s.y += this.height;
-      else if (s.y > this.height) s.y -= this.height;
+      if (s.y < -10) s.y = this.height + 10;
+      else if (s.y > this.height + 10) {
+        s.y = -10;
+        s.x = Math.random() * this.width;
+      }
     }
   }
 
@@ -649,6 +668,15 @@ export class GalaxyBackground {
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.size * 0.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Fast close debris specks (strong forward speed sensation)
+    if (!this.performanceMode && this.dust.length > 0) {
+      ctx.fillStyle = '#a5f3fc';
+      for (const d of this.dust) {
+        ctx.globalAlpha = d.alpha;
+        ctx.fillRect(d.x, d.y, d.size, d.size * 2.1);
       }
     }
 

@@ -562,23 +562,23 @@ export class Renderer {
     if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const plumeIntensity = player.dashTimer > 0 ? 1.65 : Math.max(0.3, (hasMove ? Math.max(0.38, forwardFactor) : 0.45) * (player.thrustIntensity || 1));
-      const innerLen = 13 + plumeIntensity * 18 + Math.random() * 4;
-      const outerLen = 9 + plumeIntensity * 12 + Math.random() * 3;
+      const plumeIntensity = player.dashTimer > 0 ? 1.85 : Math.max(0.85, (hasMove ? Math.max(0.85, forwardFactor) : 0.85) * (player.thrustIntensity || 1));
+      const innerLen = 19 + plumeIntensity * 25 + Math.random() * 5;
+      const outerLen = 13 + plumeIntensity * 16 + Math.random() * 4;
       const isDash = player.dashTimer > 0;
 
       // Primary recessed over-wing B-2 stealth exhaust troughs (y = ±6.8) + auxiliary micro-vents (y = ±13.5)
       const nozzles = [
-        { x: -14.5, y: -6.8, len: innerLen, halfW: 3.1 },
-        { x: -14.5, y: 6.8, len: innerLen, halfW: 3.1 },
-        { x: -12.0, y: -13.5, len: outerLen, halfW: 2.0 },
-        { x: -12.0, y: 13.5, len: outerLen, halfW: 2.0 },
+        { x: -14.5, y: -6.8, len: innerLen, halfW: 3.4 },
+        { x: -14.5, y: 6.8, len: innerLen, halfW: 3.4 },
+        { x: -12.0, y: -13.5, len: outerLen, halfW: 2.3 },
+        { x: -12.0, y: 13.5, len: outerLen, halfW: 2.3 },
       ];
       for (const n of nozzles) {
         const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
-        grad.addColorStop(0, '#f0fdff');
-        grad.addColorStop(0.26, isDash ? '#f472d0' : '#38f2ff');
-        grad.addColorStop(0.66, isDash ? '#9333ea' : '#2563eb');
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.28, isDash ? '#f472d0' : '#38f2ff');
+        grad.addColorStop(0.68, isDash ? '#9333ea' : '#0284c7');
         grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -588,21 +588,21 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // White-cyan ionized exhaust throat
-        ctx.fillStyle = isDash ? 'rgba(255, 200, 255, 0.92)' : 'rgba(224, 248, 255, 0.95)';
+        // White-cyan ionized exhaust throat & afterburner shock diamond
+        ctx.fillStyle = isDash ? 'rgba(255, 215, 255, 0.96)' : 'rgba(240, 252, 255, 0.98)';
         ctx.beginPath();
-        ctx.ellipse(n.x - 1.5, n.y, 2.8, n.halfW * 0.58, 0, 0, Math.PI * 2);
+        ctx.ellipse(n.x - 2.0, n.y, 3.6, n.halfW * 0.65, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // High-tech stealth wingtip ion contrails
       if (plumeIntensity > 0.5) {
-        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.55)' : 'rgba(56, 242, 255, 0.45)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.62)' : 'rgba(56, 242, 255, 0.52)';
+        ctx.lineWidth = 1.5;
         for (const side of [-1, 1]) {
           ctx.beginPath();
           ctx.moveTo(-10, side * 31.35);
-          ctx.lineTo(-10 - outerLen * 1.4, side * 32.1);
+          ctx.lineTo(-10 - outerLen * 1.5, side * 32.1);
           ctx.stroke();
         }
       }
