@@ -91,6 +91,7 @@ const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
 const btnMobileAimMode = document.getElementById('btnMobileAimMode');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
+const btnSkipTouchTutorial = document.getElementById('btnSkipTouchTutorial');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -103,6 +104,7 @@ if (tiltSensValue) tiltSensValue.textContent = `${tiltPrefs.sensitivity.toFixed(
 const handedness = Storage.getHandedness?.() || 'normal';
 if (touchOverlay) {
   touchOverlay.classList.toggle('controls-mirrored', handedness === 'mirrored');
+  touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
   const btnSize = Storage.getTouchButtonSize?.() || 'M';
   if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
   touchOverlay.setAttribute?.('data-btn-size', btnSize);
@@ -174,6 +176,7 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     sound.unlock();
   };
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
+  btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
   window.addEventListener('keydown', (e) => {
     if (!touchTutorialModal.classList.contains('hidden') && (e.code === 'Escape' || e.code === 'Enter')) {
       dismissTutorial();
@@ -234,10 +237,13 @@ function syncHudUI() {
   // Sync Mobile Action Cluster Triggers (Dash Ring, Atom Badge, Weapon text)
   if (btnMobileDash && dashCooldownRing && game.player) {
     const dashCooldown = game.player.dashCooldown || 0;
-    const maxCooldown = 1.8;
+    const maxCooldown = Math.max(0.5, game.player.dashCooldownMax || 1.8);
     const readyRatio = 1 - Math.max(0, Math.min(1, dashCooldown / maxCooldown));
+    const isCriticalHp = (game.player.hp / (game.player.maxHp || 100)) < 0.4;
     dashCooldownRing.style.strokeDashoffset = String(175.93 * (1 - readyRatio));
-    btnMobileDash.classList.toggle('ready', dashCooldown <= 0);
+    btnMobileDash.classList.toggle('ready', dashCooldown <= 0 && (game.player.dashCharges ?? 1) > 0);
+    btnMobileDash.classList.toggle('critical-hp', isCriticalHp);
+    btnMobileDash.classList.toggle('dash-ready-flash', (game.dashReadyFlashTimer || 0) > 0);
   }
 
   if (btnMobileAtom && mobileAtomBadge && game.player) {
@@ -287,6 +293,7 @@ function syncHudUI() {
     touchOverlay.setAttribute?.('data-btn-size', btnSize);
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
+    touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
   }
 

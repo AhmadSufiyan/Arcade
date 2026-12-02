@@ -283,6 +283,7 @@ export class InputManager {
    */
   bindTouchControls(options) {
     const touchOverlay = options.touchOverlay;
+    const moveWrap = options.virtualJoystick;
     const moveZone = options.joystickBase || options.virtualJoystick || options.moveZone || options.stickZone;
     const moveKnob = options.joystickKnob || options.moveKnob || options.stickKnob;
     const aimZone = options.aimZone;
@@ -292,6 +293,15 @@ export class InputManager {
     const atomBtn = options.btnMobileAtom;
     const tsarBtn = options.btnMobileTsar;
     const weaponBtn = options.btnMobileWeapon;
+
+    const triggerPressPulse = (el) => {
+      if (!el?.classList) return;
+      el.classList.remove('just-pressed');
+      // Force reflow so rapid taps replay animation cleanly
+      if (typeof el.offsetWidth === 'number') void el.offsetWidth;
+      el.classList.add('just-pressed');
+      setTimeout(() => el.classList.remove('just-pressed'), 230);
+    };
 
     let fadeTimer = null;
     const wakeOverlay = () => {
@@ -303,9 +313,10 @@ export class InputManager {
       }, 2000);
     };
 
-    const maxRadius = 42;
+    const maxRadius = 48;
+    const deadzonePx = 7;
 
-    // 1. Move Joystick (Left Stick: Controls ship motion direction)
+    // 1. Move Joystick (Left Stick: Controls ship motion direction with tactile deadzone)
     if (moveZone && moveKnob) {
       let movePointerId = null;
 
@@ -314,6 +325,7 @@ export class InputManager {
         this.touchMoveX = 0;
         this.touchMoveY = 0;
         this.touchMoveActive = false;
+        moveWrap?.classList?.remove('is-moving');
         moveKnob.style.transform = 'translate(-50%, -50%)';
       };
 
@@ -330,17 +342,19 @@ export class InputManager {
           dy = (dy / dist) * maxRadius;
         }
         const sens = this.joystickSensitivity || 1.0;
-        const normX = (dx / maxRadius) * sens;
-        const normY = (dy / maxRadius) * sens;
-        const normMag = Math.hypot(normX, normY);
-        if (normMag > 1) {
-          this.touchMoveX = normX / normMag;
-          this.touchMoveY = normY / normMag;
-        } else {
-          this.touchMoveX = normX;
-          this.touchMoveY = normY;
+        if (dist <= deadzonePx) {
+          this.touchMoveX = 0;
+          this.touchMoveY = 0;
+          this.touchMoveActive = false;
+          moveWrap?.classList?.remove('is-moving');
+          moveKnob.style.transform = `translate(calc(-50% + ${dx * 0.55}px), calc(-50% + ${dy * 0.55}px))`;
+          return;
         }
-        this.touchMoveActive = dist > 5;
+        const effMag = Math.min(1, ((dist - deadzonePx) / (maxRadius - deadzonePx)) * sens);
+        this.touchMoveX = (dx / dist) * effMag;
+        this.touchMoveY = (dy / dist) * effMag;
+        this.touchMoveActive = true;
+        moveWrap?.classList?.add('is-moving');
         moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       };
 
@@ -475,6 +489,7 @@ export class InputManager {
         e.stopPropagation();
         this.dashJustTriggered = true;
         dashBtn.classList.add('active');
+        triggerPressPulse(dashBtn);
       });
       const endDash = (e) => {
         if (e) e.stopPropagation();
@@ -493,6 +508,7 @@ export class InputManager {
         e.stopPropagation();
         this.bombJustTriggered = true;
         atomBtn.classList.add('active');
+        triggerPressPulse(atomBtn);
       });
       const endAtom = (e) => {
         if (e) e.stopPropagation();
@@ -511,6 +527,7 @@ export class InputManager {
         e.stopPropagation();
         this.tsarJustTriggered = true;
         tsarBtn.classList.add('active');
+        triggerPressPulse(tsarBtn);
       });
       const endTsar = (e) => {
         if (e) e.stopPropagation();
@@ -529,6 +546,7 @@ export class InputManager {
         e.stopPropagation();
         this.weaponSwitchJustTriggered = true;
         weaponBtn.classList.add('active');
+        triggerPressPulse(weaponBtn);
       });
       const endWeapon = (e) => {
         if (e) e.stopPropagation();

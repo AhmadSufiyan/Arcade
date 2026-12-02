@@ -159,6 +159,7 @@ export class Storage {
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
   static AUTO_FIRE_KEY = 'aether_drift_autofire_v1';
   static TOUCH_BTN_SIZE_KEY = 'aether_drift_btn_size_v1';
+  static COMPACT_CONTROLS_KEY = 'aether_drift_compact_controls_v1';
   static JOYSTICK_SENS_KEY = 'aether_drift_joy_sens_v1';
   static REDUCED_MOTION_KEY = 'aether_drift_reduced_motion_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
@@ -409,7 +410,8 @@ export class Storage {
 
   static hasSeenTouchOverlay() {
     try {
-      return localStorage.getItem(Storage.TOUCH_OVERLAY_KEY) === 'true';
+      if (localStorage.getItem(Storage.TOUCH_OVERLAY_KEY) === 'true') return true;
+      return (Storage.getCareerStats().totalRuns || 0) >= 1;
     } catch {
       return false;
     }
@@ -519,6 +521,26 @@ export class Storage {
     const cur = Storage.getTouchButtonSize();
     const next = cur === 'S' ? 'M' : cur === 'M' ? 'L' : 'S';
     Storage.setTouchButtonSize(next);
+    return next;
+  }
+
+  static getCompactControls() {
+    try {
+      return localStorage.getItem(Storage.COMPACT_CONTROLS_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setCompactControls(enabled) {
+    try {
+      localStorage.setItem(Storage.COMPACT_CONTROLS_KEY, enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleCompactControls() {
+    const next = !Storage.getCompactControls();
+    Storage.setCompactControls(next);
     return next;
   }
 

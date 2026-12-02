@@ -1375,7 +1375,7 @@ game.input.tiltEnabled = false;
 game.renderer.buttons = [];
 game.renderer._renderPausedOverlay(mockCtx, game);
 const ctrlOffIds = new Set(game.renderer.buttons.map((b) => b.id));
-for (const reqBtn of ['toggle_tilt', 'toggle_hand', 'toggle_autofire', 'cycle_btn_size', 'cycle_joy_sens', 'toggle_aim_mode']) {
+for (const reqBtn of ['toggle_tilt', 'toggle_hand', 'toggle_compact', 'toggle_autofire', 'cycle_btn_size', 'cycle_joy_sens', 'toggle_aim_mode']) {
   if (!ctrlOffIds.has(reqBtn)) {
     throw new Error(`Expected Pause CONTROLS button "${reqBtn}" to be registered`);
   }
@@ -1420,9 +1420,35 @@ game.pauseTab = 'loadout';
 if (touchTexts.some((t) => t.includes('(P)') || t.includes('[Q/E]') || t.includes('[C]'))) {
   throw new Error(`Expected touch platform to strip keyboard hints, saw: ${touchTexts.filter((t) => /\(P\)|\[Q\/E\]|\[C\]/.test(t)).join(', ')}`);
 }
+if (!touchTexts.some((t) => t.includes('WEAPON:') && t.includes('ATOM:'))) {
+  throw new Error('Expected Pause LOADOUT tab to explicitly show WEAPON and ATOM count');
+}
 if (!touchTexts.some((t) => t.includes('◀') && t.includes('▶'))) {
   throw new Error('Expected bottom weapon switcher bar to display touch chevrons ◀ ▶');
 }
+
+// Verify high combo (x5+) badge near Score, Boss Arrival Banner, Compact Controls Storage & Onboarding skip
+game.combo = 6;
+game.boss = { name: 'TITAN VANGUARD', hp: 500, maxHp: 1000, phase: 1 };
+game.bossArrivalTimer = 3.0;
+const hudSpecialTexts = [];
+const origFillHud = mockCtx.fillText;
+mockCtx.fillText = (text) => hudSpecialTexts.push(String(text));
+game.renderer._renderHUD(mockCtx, game, 60);
+mockCtx.fillText = origFillHud;
+game.boss = null;
+game.bossArrivalTimer = 0;
+game.combo = 1;
+if (!hudSpecialTexts.some((t) => t.includes('🔥 x6'))) {
+  throw new Error('Expected high combo x5+ badge near Score capsule');
+}
+if (!hudSpecialTexts.some((t) => t.includes('BOSS ENGAGED: TITAN VANGUARD'))) {
+  throw new Error('Expected temporary Boss Spawn Banner when bossArrivalTimer > 0');
+}
+if (Storage.toggleCompactControls() !== true || !Storage.getCompactControls()) {
+  throw new Error('Expected Storage compact controls toggle persistence');
+}
+Storage.setCompactControls(false);
 
 // Verify Game Over displays BEST score readout
 const gameOverTexts = [];
@@ -1450,11 +1476,11 @@ if (htmlSrc.includes('user-scalable=no')) {
 if (!htmlSrc.includes('btnMobileFire') || !htmlSrc.includes('aria-pressed="false"') || !htmlSrc.includes('btnFullscreen')) {
   throw new Error('Expected btnMobileFire (with aria-pressed) and btnFullscreen in index.html');
 }
-if (!htmlSrc.includes('btnMobileAutoFire') || !htmlSrc.includes('btnMobileAimMode') || !htmlSrc.includes('leftControlDeck') || !htmlSrc.includes('btnPause')) {
-  throw new Error('Expected tactical flight deck controls (btnMobileAutoFire, btnMobileAimMode, leftControlDeck, btnPause) in index.html');
+if (!htmlSrc.includes('btnMobileAutoFire') || !htmlSrc.includes('btnMobileAimMode') || !htmlSrc.includes('leftControlDeck') || !htmlSrc.includes('btnPause') || !htmlSrc.includes('btnSkipTouchTutorial') || !htmlSrc.includes('joystick-deadzone')) {
+  throw new Error('Expected tactical flight deck controls, joystick deadzone indicator, and tutorial Skip button in index.html');
 }
-if (!cssSrc.includes('top-pause-btn') || !cssSrc.includes('joystick-arrows') || !cssSrc.includes('mobile-fire-btn')) {
-  throw new Error('Expected tactical circular Play/Pause, 4-way joystick puck, and radial fire pad styling in style.css');
+if (!cssSrc.includes('top-pause-btn') || !cssSrc.includes('joystick-arrows') || !cssSrc.includes('mobile-fire-btn') || !cssSrc.includes('controls-compact') || !cssSrc.includes('criticalDashPulse')) {
+  throw new Error('Expected tactical controls, compact mode, deadzone, and critical-HP dash pulse styling in style.css');
 }
 if (!htmlSrc.includes('Phase Dash (Shift / Double Tap)')) {
   throw new Error('Expected Phase Dash aria-label/title in index.html to accurately list Shift / Double Tap instead of Space');

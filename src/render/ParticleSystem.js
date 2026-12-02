@@ -256,9 +256,10 @@ export class ParticleSystem {
     });
   }
 
-  render(ctx) {
+  render(ctx, viewBounds = null) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    const crowdDamp = this.particles.active.length > 75 ? 0.62 : 1.0;
 
     // Dash afterimages
     for (const a of this.afterimages.active) {
@@ -282,7 +283,7 @@ export class ParticleSystem {
     // Shockwave rings
     for (const sw of this.shockwaves.active) {
       const alpha = sw.life / sw.maxLife;
-      ctx.globalAlpha = alpha * 0.85;
+      ctx.globalAlpha = alpha * 0.78 * crowdDamp;
       ctx.strokeStyle = sw.color;
       ctx.lineWidth = sw.lineWidth * alpha;
       ctx.beginPath();
@@ -290,9 +291,9 @@ export class ParticleSystem {
       ctx.stroke();
     }
 
-    // Sparks & debris shards
+    // Sparks & debris shards (soften bloom during heavy swarm bursts to keep player ship crisp)
     for (const p of this.particles.active) {
-      const alpha = p.life / p.maxLife;
+      const alpha = (p.life / p.maxLife) * crowdDamp;
       ctx.globalAlpha = alpha;
       if (p.kind === 'spark') {
         ctx.strokeStyle = p.color;
@@ -318,16 +319,28 @@ export class ParticleSystem {
     }
     ctx.restore();
 
-    // Floating score / damage popups (normal blend for crisp legibility)
+    // Floating score / damage popups clamped cleanly away from mobile joystick & action cluster zones
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const vw = viewBounds?.width || 0;
+    const vh = viewBounds?.height || 0;
+    const topSafe = viewBounds?.topSafePad || 78;
+    const botSafe = viewBounds?.bottomSafePad || 180;
     for (const pop of this.popups.active) {
       const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
       ctx.globalAlpha = alpha;
       ctx.font = `700 ${Math.round(13 * pop.scale)}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+      let drawX = pop.x;
+      let drawY = pop.y;
+      if (vw > 0 && vh > 0) {
+        drawX = Math.max(54, Math.min(vw - 54, drawX));
+        const inBottomCorner = drawX < 195 || drawX > vw - 195;
+        const maxY = inBottomCorner ? Math.max(topSafe + 40, vh - botSafe) : Math.max(topSafe + 40, vh - 56);
+        drawY = Math.max(topSafe, Math.min(maxY, drawY));
+      }
+      ctx.fillText(pop.text, drawX, drawY);
     }
     ctx.restore();
   }

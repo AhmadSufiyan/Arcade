@@ -12,8 +12,8 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261202n" />
-  <script src="src/error-handler.js?v=20261202n"></script>
+  <link rel="stylesheet" href="style.css?v=20261202p" />
+  <script src="src/error-handler.js?v=20261202p"></script>
 </head>
 <body>
   <div id="errorToast" class="error-toast"></div>
@@ -48,6 +48,7 @@
       <!-- Virtual Dynamic / Docked Flight Joystick with 4-Way Directional Puck -->
       <div id="virtualJoystick" class="virtual-joystick" aria-label="Flight Joystick">
         <div id="joystickBase" class="joystick-base">
+          <div class="joystick-deadzone" aria-hidden="true"></div>
           <div id="joystickKnob" class="joystick-knob">
             <svg class="joystick-arrows" viewBox="0 0 48 48" aria-hidden="true">
               <path d="M24 5l5 7h-10zM24 43l5-7h-10zM5 24l7-5v10zM43 24l-7-5v10z" fill="currentColor" />
@@ -117,7 +118,10 @@
   <!-- First-Time 3-Step Touch Initiation Modal -->
   <div id="touchTutorialModal" class="touch-tutorial-modal hidden" aria-modal="true" role="dialog" aria-labelledby="touchTutorialTitle">
     <div class="touch-tutorial-card">
-      <div id="touchTutorialTitle" class="tutorial-badge">FLIGHT BRIEFING // 3 STEPS</div>
+      <div class="tutorial-header-row">
+        <div id="touchTutorialTitle" class="tutorial-badge">FLIGHT BRIEFING // 3 STEPS</div>
+        <button id="btnSkipTouchTutorial" class="hud-btn tutorial-skip-btn" type="button" aria-label="Skip Briefing">SKIP</button>
+      </div>
       <div class="tutorial-grid tutorial-grid-3">
         <div class="tutorial-col">
           <div class="tutorial-step-tag">01 / 03</div>
@@ -152,6 +156,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261202o"></script>
+  <script type="module" src="src/main.js?v=20261202p"></script>
 </body>
 </html>

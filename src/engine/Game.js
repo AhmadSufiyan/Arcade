@@ -144,6 +144,10 @@ export class Game {
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
     this.bossArrivalTimer = 0;
+    this.dashReadyFlashTimer = 0;
+    this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
+    this.wave1MoveTime = 0;
+    this.wave1Elapsed = 0;
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
     this.dangerZones = [];
@@ -243,6 +247,10 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.dashReadyFlashTimer = 0;
+    this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
+    this.wave1MoveTime = 0;
+    this.wave1Elapsed = 0;
     this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
     this._laserSparkTimer = 0;
@@ -609,6 +617,10 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.dashReadyFlashTimer = 0;
+    this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
+    this.wave1MoveTime = 0;
+    this.wave1Elapsed = 0;
     this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.65);
@@ -845,6 +857,13 @@ export class Game {
       if (hitId === 'cycle_btn_size') {
         const nextSize = Storage.cycleTouchButtonSize?.() || 'M';
         this.showToast(`TOUCH BUTTON SIZE: ${nextSize}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_compact') {
+        const nextCompact = Storage.toggleCompactControls?.();
+        this.showToast(`COMPACT CONTROLS: ${nextCompact ? 'ON' : 'OFF'}`, nextCompact ? '#38f2ff' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -1183,6 +1202,13 @@ export class Game {
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
     }
+    if (this.dashReadyFlashTimer > 0) {
+      this.dashReadyFlashTimer = Math.max(0, this.dashReadyFlashTimer - dt);
+      if (this.dashReadyFlashTimer === 0) this.onHudSync?.();
+    }
+    if (this.pickupEdgeGlow && this.pickupEdgeGlow.timer > 0) {
+      this.pickupEdgeGlow.timer = Math.max(0, this.pickupEdgeGlow.timer - dt);
+    }
     this.perkResumeRampTimer = 0;
     let timeScale = 1.0;
     if (this.tsarBomba) {
@@ -1258,13 +1284,21 @@ export class Game {
       if (this.onHudSync) this.onHudSync();
     }
 
-    // Contextual interactive tutorial hints on Wave 1
-    if (!this.tutorialCompleted && this.waveManager.wave === 1) {
+    // Contextual interactive tutorial hints on Wave 1 (auto-hides after movement or 16s so UI stays clean)
+    if (this.waveManager.wave === 1) {
+      this.wave1Elapsed = (this.wave1Elapsed || 0) + playerDt;
+      if (move.hasMove || touch.hasTouchTarget) {
+        this.wave1MoveTime = (this.wave1MoveTime || 0) + playerDt;
+      }
+    }
+    if (!this.tutorialCompleted && this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 16) {
       if (this.tutorialStep === 0) {
         this.activeTutorialHint = 'TOUCH / DRAG OR ARROWS TO PILOT SHIP';
-        if (move.hasMove || touch.hasTouchTarget) this.tutorialStep = 1;
+        if (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2) {
+          this.tutorialStep = 1;
+        }
       } else if (this.tutorialStep === 1) {
-        this.activeTutorialHint = 'COLLECT ORBS: SHIELD RESTORES HP, POWER BOLTS BOOST WEAPONS';
+        this.activeTutorialHint = (this.wave1MoveTime || 0) >= 6.5 ? null : 'COLLECT ORBS: SHIELD RESTORES HP, POWER BOLTS BOOST WEAPONS';
       } else if (this.tutorialStep === 2) {
         this.activeTutorialHint = 'PRESS DASH / DOUBLE-TAP FOR PHASE EVASION';
       } else if (this.tutorialStep === 3) {
@@ -1362,6 +1396,7 @@ export class Game {
         },
         onDash: () => {
           this.sound.playDash();
+          this.triggerHaptic(16);
           this.particles.spawnShockwave(
             this.player.x,
             this.player.y,
@@ -1379,6 +1414,10 @@ export class Game {
         },
         onDashRecharged: () => {
           this.sound.playDashRecharge?.();
+          this.dashReadyFlashTimer = 0.45;
+          this.particles.spawnPopup(this.player.x, this.player.y - 32, '⚡ DASH READY', '#38f2ff', 0.95);
+          this.triggerHaptic(12);
+          this.onHudSync?.();
         },
         onAtomRecharged: () => {
           this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚛ ATOM CHARGED', '#ffbe4d', 1.15);
@@ -2423,6 +2462,12 @@ export class Game {
         this.particles.spawnPopup(pu.x, pu.y - 16, res.label, cfg.color, 1.15);
         this.sound.playPowerUp(this.combo);
         this.powerUps.splice(i, 1);
+        if (res.storedBomb || res.triggerBomb || res.isRiskBait || pu.type === 'heal' || pu.type === 'overdrive' || pu.type === 'laser') {
+          this.pickupEdgeGlow = { timer: 0.52, maxTimer: 0.52, color: cfg?.color || '#38f2ff' };
+          this.triggerHaptic(res.storedBomb || res.isRiskBait || pu.type === 'heal' ? 22 : 12);
+        } else {
+          this.triggerHaptic(10);
+        }
         if (res.storedBomb) {
           if (this.onHudSync) this.onHudSync();
         }
@@ -2586,6 +2631,7 @@ export class Game {
       return false;
     }
     this.player.nukeCount -= 1;
+    this.triggerHaptic([24, 20, 42]);
     const wave = this.waveManager.wave || 1;
     this.player.atomCooldown = this.player.getAtomCooldown?.(wave) || 18;
 
@@ -3194,6 +3240,7 @@ export class Game {
     if (this.combo >= 8 && !this.player.isHyperOverdrive) {
       this.player.isHyperOverdrive = true;
       this.sound.playHyperOverdrive?.();
+      this.pickupEdgeGlow = { timer: 0.65, maxTimer: 0.65, color: '#ffd700' };
       this.particles.spawnPopup(
         this.player.x,
         this.player.y - 36,
@@ -3202,6 +3249,9 @@ export class Game {
         1.35
       );
       this.renderer.addShake(0, 1, 7);
+    }
+    if (this.combo >= 5 && (this.combo === 5 || this.combo === 8 || this.combo % 5 === 0)) {
+      this.triggerHaptic(18);
     }
 
     let gained = basePoints * (this.combo + (this.scoreMultiplierBonus || 0));
@@ -3234,6 +3284,18 @@ export class Game {
     }
   }
 
+  triggerHaptic(pattern = 18) {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function' &&
+      !Storage.getReducedMotion?.()
+    ) {
+      try {
+        navigator.vibrate(pattern);
+      } catch (_) {}
+    }
+  }
+
   _damagePlayer(amount, dirX, dirY, sourceName = 'HOSTILE FIRE') {
     if (this.player.atomShieldActive || this.player.atomShieldTimer > 0) {
       this.particles.spawnSparks(this.player.x, this.player.y, '#00ffff', 6, 180, 2);
@@ -3246,6 +3308,9 @@ export class Game {
     const isCollision = String(sourceName).includes('COLLISION');
     const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75)));
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
+
+    this.triggerHaptic(hadShield ? 25 : [45, 20, 45]);
+    this.onHudSync?.();
 
     this.damageTakenThisWave = true;
 
