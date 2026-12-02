@@ -146,6 +146,13 @@ export class Renderer {
     if (game.mushroomBlast) {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
+    if (game.tsarBomba) {
+      if (game.tsarBomba.stage === 'release') {
+        this._renderTsarBombMunition(ctx, game.tsarBomba);
+      } else if (game.tsarBomba.stage === 'blast') {
+        this._renderTsarBlast(ctx, game.tsarBomba);
+      }
+    }
     this._renderSpawnPortals(ctx, game.spawnPortals);
     this._renderDangerZones(ctx, game.dangerZones);
     this._renderPowerUps(ctx, game.powerUps);
@@ -189,6 +196,73 @@ export class Renderer {
       ctx.fillStyle = '#f2f7ff';
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
+    }
+
+    // Tsar Bomba Screen-Space Cinema Effects: Ice-White Flash, 10s Seismic Visual Tremor, Movie Bars & 2s Blackout
+    if (game.tsarVibrationTimer > 0) {
+      const vibRatio = Math.min(1, game.tsarVibrationTimer / 10.0);
+      const pulse = 0.5 + 0.5 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.045);
+      ctx.save();
+      ctx.strokeStyle = `rgba(224, 247, 255, ${0.14 + 0.24 * vibRatio * pulse})`;
+      ctx.lineWidth = 3 + vibRatio * 5;
+      ctx.strokeRect(2, 2, this.width - 4, this.height - 4);
+      if (typeof ctx.createRadialGradient === 'function') {
+        const tremGrad = ctx.createRadialGradient(
+          this.width * 0.5, this.height * 0.5, Math.min(this.width, this.height) * 0.28,
+          this.width * 0.5, this.height * 0.5, Math.max(this.width, this.height) * 0.72
+        );
+        tremGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        tremGrad.addColorStop(1, `rgba(255, 255, 255, ${0.18 * vibRatio * (0.6 + 0.4 * pulse)})`);
+        ctx.fillStyle = tremGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
+      ctx.restore();
+    }
+
+    if (game.tsarBomba) {
+      const tb = game.tsarBomba;
+      if (tb.stage === 'blast' && tb.iceFlashAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.96, tb.iceFlashAlpha);
+        ctx.fillStyle = '#e0f7ff';
+        ctx.fillRect(0, 0, this.width, this.height);
+        ctx.restore();
+      }
+      if (tb.stage === 'release' || tb.stage === 'blast') {
+        const barH = Math.max(24, Math.round(this.height * 0.075));
+        ctx.save();
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, this.width, barH);
+        ctx.fillRect(0, this.height - barH, this.width, barH);
+        ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#dc2626';
+        ctx.fillText(
+          tb.stage === 'release'
+            ? '☢ AN602 TSAR BOMBA // CLOSE-UP SLOW-MOTION RELEASE ☢'
+            : '☢ 50 MT THERMONUCLEAR DETONATION // 5X YIELD ☢',
+          this.width * 0.5,
+          barH * 0.5
+        );
+        ctx.restore();
+      }
+    }
+
+    if (game.tsarWakeFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.92, game.tsarWakeFlash / 0.85);
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
+    if (game.tsarBomba && game.tsarBomba.stage === 'blackout') {
+      ctx.save();
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+      return;
     }
 
     // 4. Low-Health Danger Vignette (screen-space)
@@ -423,7 +497,7 @@ export class Renderer {
       ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.35, 1, 0, 0);
     }
 
-    // Dynamic Quad Thrusters (Twin heavy outer engine nacelles + twin inner auxiliary thrusters)
+    // Dynamic B-2 Spirit Stealth Bomber Recessed Quad Plasma Exhausts
     const hasMove = Boolean(player.isMoving);
     const relAngle = hasMove ? (player.moveAngle - player.angle) : 0;
     const forwardFactor = hasMove ? Math.cos(relAngle) : 0;
@@ -432,24 +506,24 @@ export class Renderer {
     if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const plumeIntensity = player.dashTimer > 0 ? 1.55 : Math.max(0.28, (hasMove ? Math.max(0.35, forwardFactor) : 0.42) * (player.thrustIntensity || 1));
-      const outerLen = 12 + plumeIntensity * 17 + Math.random() * 4;
-      const innerLen = 9 + plumeIntensity * 13 + Math.random() * 3;
+      const plumeIntensity = player.dashTimer > 0 ? 1.65 : Math.max(0.3, (hasMove ? Math.max(0.38, forwardFactor) : 0.45) * (player.thrustIntensity || 1));
+      const innerLen = 13 + plumeIntensity * 18 + Math.random() * 4;
+      const outerLen = 9 + plumeIntensity * 12 + Math.random() * 3;
       const isDash = player.dashTimer > 0;
 
-      // Outer twin heavy nacelle plumes (y = -13, +13) & inner twin plumes (y = -5.5, +5.5)
+      // Primary recessed over-wing B-2 stealth exhaust troughs (y = ±6.8) + auxiliary micro-vents (y = ±13.5)
       const nozzles = [
-        { x: -13.5, y: -13, len: outerLen, halfW: 3.6 },
-        { x: -13.5, y: 13, len: outerLen, halfW: 3.6 },
-        { x: -14.5, y: -5.4, len: innerLen, halfW: 2.5 },
-        { x: -14.5, y: 5.4, len: innerLen, halfW: 2.5 },
+        { x: -14.5, y: -6.8, len: innerLen, halfW: 3.1 },
+        { x: -14.5, y: 6.8, len: innerLen, halfW: 3.1 },
+        { x: -12.0, y: -13.5, len: outerLen, halfW: 2.0 },
+        { x: -12.0, y: 13.5, len: outerLen, halfW: 2.0 },
       ];
       for (const n of nozzles) {
         const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
-        grad.addColorStop(0, '#fffdf5');
-        grad.addColorStop(0.28, isDash ? '#f472d0' : '#ffd166');
-        grad.addColorStop(0.65, isDash ? '#c026d3' : '#ff6b1a');
-        grad.addColorStop(1, 'rgba(255, 72, 0, 0)');
+        grad.addColorStop(0, '#f0fdff');
+        grad.addColorStop(0.26, isDash ? '#f472d0' : '#38f2ff');
+        grad.addColorStop(0.66, isDash ? '#9333ea' : '#2563eb');
+        grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(n.x, n.y - n.halfW);
@@ -458,11 +532,23 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // White-hot nozzle core flare
-        ctx.fillStyle = isDash ? 'rgba(255, 190, 255, 0.9)' : 'rgba(255, 248, 214, 0.92)';
+        // White-cyan ionized exhaust throat
+        ctx.fillStyle = isDash ? 'rgba(255, 200, 255, 0.92)' : 'rgba(224, 248, 255, 0.95)';
         ctx.beginPath();
-        ctx.ellipse(n.x - 2, n.y, 3.2, n.halfW * 0.6, 0, 0, Math.PI * 2);
+        ctx.ellipse(n.x - 1.5, n.y, 2.8, n.halfW * 0.58, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // High-tech stealth wingtip ion contrails
+      if (plumeIntensity > 0.5) {
+        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.5)' : 'rgba(56, 242, 255, 0.36)';
+        ctx.lineWidth = 1.25;
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(-9, side * 28.5);
+          ctx.lineTo(-9 - outerLen * 1.4, side * 29.2);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -499,17 +585,19 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Skin palettes: metallic bronze-copper & dark gunmetal armor gunship (default cyan) + unlockable variants
+    // Skin palettes: metallic stealth B-2 composite & accent trims
     const skinPalettes = {
       cyan: {
-        main: '#58d8ff',
-        armor: '#4e3729',
-        plate: '#8c6449',
-        dark: '#1c191a',
+        skin: 'cyan',
+        main: '#38f2ff',
+        armor: '#1e293b',
+        plate: '#334155',
+        dark: '#0f172a',
         metal: '#cbd5e1',
-        highlight: '#c89b74',
+        highlight: '#7dd3fc',
       },
       gold: {
+        skin: 'gold',
         main: '#ffbe4d',
         armor: '#3b2b10',
         plate: '#7a5920',
@@ -518,6 +606,7 @@ export class Renderer {
         highlight: '#f59e0b',
       },
       crimson: {
+        skin: 'crimson',
         main: '#ff5277',
         armor: '#3b1220',
         plate: '#73233d',
@@ -526,6 +615,7 @@ export class Renderer {
         highlight: '#fb7185',
       },
       void: {
+        skin: 'void',
         main: '#a78bfa',
         armor: '#251747',
         plate: '#4a3085',
@@ -605,132 +695,145 @@ export class Renderer {
     ctx.save();
     if (scale !== 1) ctx.scale(scale, scale);
 
-    const armorCol = palette?.armor || '#4e3729';
-    const plateCol = palette?.plate || '#8c6449';
-    const darkCol = palette?.dark || '#1c191a';
+    // B-2 Spirit Stealth Bomber Composite & Titanium Palette (skin-tinted accents)
+    const hullLight = palette?.skin === 'gold' ? '#3f341c' : palette?.skin === 'crimson' ? '#3a1822' : palette?.skin === 'void' ? '#241b40' : '#2a3444';
+    const hullMid = palette?.dark || '#141923';
+    const hullDark = '#080b12';
+    const trimCol = palette?.highlight || '#64748b';
     const metalCol = palette?.metal || '#cbd5e1';
-    const hiCol = palette?.highlight || '#c89b74';
 
-    // 1. Wide Swept Armored Gunship Wings + Outer Wingtip Missile Racks
-    ctx.fillStyle = armorCol;
-    ctx.strokeStyle = hiCol;
+    // 1. Iconic B-2 Spirit Flying-Wing Silhouette (swept stealth leading edge + W-shaped sawtooth trailing edge)
+    const drawB2Wing = () => {
+      ctx.beginPath();
+      ctx.moveTo(21, 0);        // Sharp stealth nose beak
+      ctx.lineTo(7, -11.5);     // Upper swept leading edge
+      ctx.lineTo(-4, -29);      // Left swept wingtip front
+      ctx.lineTo(-10, -29);     // Left clipped stealth wingtip
+      ctx.lineTo(-15.5, -20.5); // Outer sawtooth bay
+      ctx.lineTo(-9.5, -13.5);  // Mid wing sawtooth vertex
+      ctx.lineTo(-17.5, -7);    // Inner exhaust bay outer corner
+      ctx.lineTo(-12.5, 0);     // Center tail stinger (beaver-tail)
+      ctx.lineTo(-17.5, 7);
+      ctx.lineTo(-9.5, 13.5);
+      ctx.lineTo(-15.5, 20.5);
+      ctx.lineTo(-10, 29);
+      ctx.lineTo(-4, 29);
+      ctx.lineTo(7, 11.5);
+      ctx.closePath();
+    };
+
+    // Metallic composite surface lighting gradient
+    if (typeof ctx.createLinearGradient === 'function') {
+      const hullGrad = ctx.createLinearGradient(20, -26, -16, 26);
+      hullGrad.addColorStop(0, hullLight);
+      hullGrad.addColorStop(0.5, hullMid);
+      hullGrad.addColorStop(1, hullDark);
+      ctx.fillStyle = hullGrad;
+    } else {
+      ctx.fillStyle = hullMid;
+    }
+    drawB2Wing();
+    ctx.fill();
+
+    // Subtle radar-absorbent leading-edge trim highlight
+    ctx.strokeStyle = trimCol;
     ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    // 2. Stepped Upper Wing Composite Panels & Stealth Seam Lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 0.85;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(14, side * 3.5);
+      ctx.lineTo(-9.5, side * 13.5);
+      ctx.moveTo(5, side * 11);
+      ctx.lineTo(-14.5, side * 20);
+      ctx.stroke();
+    }
+
+    // 3. Twin Recessed Dorsal S-Duct Engine Nacelles (y = ±6.8)
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#0c1018';
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(9, side * 4.5);
+      ctx.lineTo(1, side * 9.5);
+      ctx.lineTo(-15, side * 8.6);
+      ctx.lineTo(-15, side * 5.0);
+      ctx.lineTo(-1.5, side * 4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing turbine intake grille & ionized exhaust lip
+      ctx.fillStyle = mainColor;
+      ctx.fillRect(2.5, side * 6.8 - 1.0, 2.2, 2.0);
+      ctx.fillStyle = '#e0f7ff';
+      ctx.fillRect(-15.5, side * 6.8 - 1.4, 1.8, 2.8);
+    }
+
+    // 4. Raised Central Bomb-Bay / Fuselage Spine & Alien-Hybrid Energy Conduits
+    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.moveTo(19, 0);       // Forward armored nose spear
-    ctx.lineTo(10, -4.5);
-    ctx.lineTo(5, -7.5);
-    ctx.lineTo(3, -15.5);    // Outer nacelle forward shoulder
-    ctx.lineTo(4.5, -21.5);  // Wingtip weapon pod forward tip
-    ctx.lineTo(-5.5, -23);   // Outer wingtip trailing edge
-    ctx.lineTo(-9, -18.5);
-    ctx.lineTo(-14.5, -16);  // Outer engine pod rear
-    ctx.lineTo(-13.5, -10);
-    ctx.lineTo(-11, -8);
-    ctx.lineTo(-15.5, -6.5); // Inner thruster cowl
-    ctx.lineTo(-16.5, -3.2);
-    ctx.lineTo(-17.5, 0);    // Central armored tail spine
-    ctx.lineTo(-16.5, 3.2);
-    ctx.lineTo(-15.5, 6.5);
-    ctx.lineTo(-11, 8);
-    ctx.lineTo(-13.5, 10);
-    ctx.lineTo(-14.5, 16);
-    ctx.lineTo(-9, 18.5);
-    ctx.lineTo(-5.5, 23);
-    ctx.lineTo(4.5, 21.5);
-    ctx.lineTo(3, 15.5);
-    ctx.lineTo(5, 7.5);
-    ctx.lineTo(10, 4.5);
+    ctx.moveTo(20, 0);
+    ctx.lineTo(7, -4.4);
+    ctx.lineTo(-12.5, -3.4);
+    ctx.lineTo(-13.5, 0);
+    ctx.lineTo(-12.5, 3.4);
+    ctx.lineTo(7, 4.4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 2. Stepped Bronze-Copper Upper Wing Armor Plates
-    ctx.fillStyle = plateCol;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(4, side * 7.5);
-      ctx.lineTo(2, side * 19.5);
-      ctx.lineTo(-6.5, side * 20.5);
-      ctx.lineTo(-9, side * 9);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // 3. Outer Wingtip Multi-Barrel / Missile Pod Racks (y = ±21)
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = darkCol;
-      ctx.fillRect(-5.5, side * 20.5 - (side < 0 ? 3 : 0), 10.5, 3.2);
-      ctx.fillStyle = '#e11d48';
-      ctx.fillRect(4.2, side * 21.6 - (side < 0 ? 1.8 : 0), 2.2, 1.8);
-      ctx.fillStyle = metalCol;
-      ctx.fillRect(0.5, side * 20.8 - (side < 0 ? 2.2 : 0), 3.8, 0.9);
-    }
-
-    // 4. Twin Heavy Outer Engine Nacelle Housings (y = ±13)
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = darkCol;
-      ctx.fillRect(-14.5, side * 13 - 3.2, 17, 6.4);
-      ctx.strokeStyle = hiCol;
-      ctx.lineWidth = 1.0;
-      ctx.strokeRect(-14.5, side * 13 - 3.2, 17, 6.4);
-      // Warm nacelle intake trim + glowing nozzle ring
-      ctx.fillStyle = plateCol;
-      ctx.fillRect(-9, side * 13 - 2.3, 9, 4.6);
-      ctx.fillStyle = '#fb923c';
-      ctx.fillRect(-14.8, side * 13 - 2.2, 1.8, 4.4);
-    }
-
-    // 5. Silver-White Inner Intake Shrouds flanking the central spine (y = ±5.5)
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = metalCol;
-      ctx.beginPath();
-      ctx.moveTo(1.5, side * 3.8);
-      ctx.lineTo(-10.5, side * 7.8);
-      ctx.lineTo(-14.2, side * 7.2);
-      ctx.lineTo(-14.2, side * 3.8);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fb923c';
-      ctx.fillRect(-14.8, side * 5.4 - 1.3, 1.6, 2.6);
-    }
-
-    // 6. Central Armored Spine & Dark Ribbed Radiator Grille
-    ctx.fillStyle = darkCol;
-    ctx.beginPath();
-    ctx.moveTo(19, 0);
-    ctx.lineTo(7, -3.8);
-    ctx.lineTo(-17, -3.4);
-    ctx.lineTo(-17, 3.4);
-    ctx.lineTo(7, 3.8);
-    ctx.closePath();
-    ctx.fill();
+    // Twin high-tech weapon bay pylons + subtle energy conduits along leading sweep
     ctx.strokeStyle = mainColor;
     ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    // Ribbed radiator cooling slats along rear central housing
-    ctx.fillStyle = '#64748b';
-    for (let gx = -15; gx <= -5; gx += 2.6) {
-      ctx.fillRect(gx, -2.2, 1.3, 4.4);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(11, side * 5.5);
+      ctx.lineTo(-3, side * 21);
+      ctx.stroke();
+      // Wingtip hi-tech plasma emitter pod
+      ctx.fillStyle = metalCol;
+      ctx.fillRect(-8, side * 27.6 - (side < 0 ? 1.4 : 0), 4.5, 1.6);
+      ctx.fillStyle = mainColor;
+      ctx.beginPath();
+      ctx.arc(-4.2, side * 28.4, 1.35, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Forward illuminated gunship canopy visor
-    ctx.fillStyle = mainColor;
+    // 5. Segmented Stealth Glass Cockpit Canopy (B-2 four-pane visor look)
+    ctx.fillStyle = '#020617';
     ctx.beginPath();
-    ctx.moveTo(14.5, 0);
-    ctx.lineTo(7.5, -2.2);
-    ctx.lineTo(3.5, 0);
-    ctx.lineTo(7.5, 2.2);
+    ctx.moveTo(15.5, 0);
+    ctx.lineTo(8.5, -3.1);
+    ctx.lineTo(2.5, -1.6);
+    ctx.lineTo(2.5, 1.6);
+    ctx.lineTo(8.5, 3.1);
     ctx.closePath();
     ctx.fill();
 
+    ctx.fillStyle = mainColor;
+    ctx.beginPath();
+    ctx.moveTo(14.2, 0);
+    ctx.lineTo(8.8, -2.1);
+    ctx.lineTo(4.2, -0.9);
+    ctx.lineTo(4.2, 0.9);
+    ctx.lineTo(8.8, 2.1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Specular glass highlight
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(12, 0);
-    ctx.lineTo(8, -1.1);
-    ctx.lineTo(5.5, 0);
-    ctx.lineTo(8, 1.1);
+    ctx.moveTo(12.6, 0);
+    ctx.lineTo(8.8, -0.9);
+    ctx.lineTo(6.2, 0);
+    ctx.lineTo(8.8, 0.9);
     ctx.closePath();
     ctx.fill();
 
@@ -821,115 +924,162 @@ export class Renderer {
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
       e.warp?.applyTransform(ctx, e.color);
-      ctx.globalCompositeOperation = 'lighter';
+      // Realistic alien biomechanical armor base with luminous high-tech accents
+      ctx.globalCompositeOperation = 'source-over';
 
       const color = e.hitFlash > 0 ? '#ffffff' : e.color;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 1.9;
+
+      // Ambient alien thruster plasma wake (shared realistic ion plume behind combat hulls)
+      if (e.type !== 'asteroid') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const thrLen = e.type === 'heavy' ? 14 : e.type === 'charger' ? 12 : 8;
+        const thrGrad = ctx.createLinearGradient(-10, 0, -10 - thrLen, 0);
+        thrGrad.addColorStop(0, '#ffffff');
+        thrGrad.addColorStop(0.35, color);
+        thrGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = thrGrad;
+        ctx.beginPath();
+        ctx.moveTo(-9, -3);
+        ctx.lineTo(-10 - thrLen, 0);
+        ctx.lineTo(-9, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
 
       if (e.type === 'scout') {
-        // Recon Strike Drone: swept emerald interceptor with armored wing plates & optic visor
-        ctx.fillStyle = 'rgba(12, 42, 36, 0.85)';
+        // Alien Recon Interceptor: sleek metallic obsidian carapace with glowing emerald alien conduits
+        const g = ctx.createLinearGradient(15, -10, -11, 10);
+        g.addColorStop(0, '#334155');
+        g.addColorStop(0.55, '#0f2924');
+        g.addColorStop(1, '#071210');
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(14, 0);
-        ctx.lineTo(1, -5);
-        ctx.lineTo(-8, -12);
-        ctx.lineTo(-11, -8);
-        ctx.lineTo(-6, 0);
-        ctx.lineTo(-11, 8);
-        ctx.lineTo(-8, 12);
-        ctx.lineTo(1, 5);
+        ctx.moveTo(15, 0);
+        ctx.lineTo(3, -5.5);
+        ctx.lineTo(-9, -13);
+        ctx.lineTo(-12, -8);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-12, 8);
+        ctx.lineTo(-9, 13);
+        ctx.lineTo(3, 5.5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#5ee6ae';
+        // Segmented alien wing plates + glowing plasma core eye
+        ctx.strokeStyle = 'rgba(94, 230, 174, 0.55)';
+        ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(1, -2.5);
-        ctx.lineTo(-2, 0);
-        ctx.lineTo(1, 2.5);
-        ctx.closePath();
+        ctx.moveTo(4, -3);
+        ctx.lineTo(-8, -9.5);
+        ctx.moveTo(4, 3);
+        ctx.lineTo(-8, 9.5);
+        ctx.stroke();
+
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.ellipse(4.5, 0, 4.2, 2.1, 0, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'swarmer') {
-        // Razor Bio-Interceptor: twin swept-forward assault blades & glowing magenta core
-        ctx.fillStyle = 'rgba(46, 14, 46, 0.86)';
+        // Alien Bio-Stinger: dark chitin-titanium twin scythe wings + pulsing violet-pink reactor
+        const g = ctx.createLinearGradient(16, -8, -12, 8);
+        g.addColorStop(0, '#4c1d95');
+        g.addColorStop(0.5, '#240b36');
+        g.addColorStop(1, '#0f0718');
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(15, -3);
-        ctx.lineTo(5, -2);
-        ctx.lineTo(-9, -11);
-        ctx.lineTo(-12, -5);
-        ctx.lineTo(-6, 0);
-        ctx.lineTo(-12, 5);
-        ctx.lineTo(-9, 11);
-        ctx.lineTo(5, 2);
-        ctx.lineTo(15, 3);
-        ctx.lineTo(8, 0);
+        ctx.moveTo(16, -3.2);
+        ctx.lineTo(6, -2.2);
+        ctx.lineTo(-10, -12);
+        ctx.lineTo(-13, -5);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-13, 5);
+        ctx.lineTo(-10, 12);
+        ctx.lineTo(6, 2.2);
+        ctx.lineTo(16, 3.2);
+        ctx.lineTo(8.5, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#f472d0';
+        ctx.fillStyle = '#f9a8d4';
         ctx.beginPath();
-        ctx.arc(-1, 0, 2.4, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'charger') {
-        // Crimson Ram Corvette: heavy twin forward ram prongs + armored engine wings
-        ctx.fillStyle = 'rgba(48, 12, 24, 0.88)';
+        // Alien Ram Corvette: heavy layered obsidian-crimson prow blades + dual plasma drives
+        const g = ctx.createLinearGradient(20, -14, -15, 14);
+        g.addColorStop(0, '#6b1830');
+        g.addColorStop(0.5, '#2b0914');
+        g.addColorStop(1, '#12050a');
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(20, -2);
-        ctx.lineTo(8, -5);
-        ctx.lineTo(-4, -14);
-        ctx.lineTo(-14, -12);
-        ctx.lineTo(-10, -4);
-        ctx.lineTo(-15, 0);
-        ctx.lineTo(-10, 4);
-        ctx.lineTo(-14, 12);
-        ctx.lineTo(-4, 14);
-        ctx.lineTo(8, 5);
-        ctx.lineTo(20, 2);
+        ctx.moveTo(21, -2.4);
+        ctx.lineTo(9, -5.5);
+        ctx.lineTo(-4, -15);
+        ctx.lineTo(-15, -13);
+        ctx.lineTo(-10, -4.5);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-10, 4.5);
+        ctx.lineTo(-15, 13);
+        ctx.lineTo(-4, 15);
+        ctx.lineTo(9, 5.5);
+        ctx.lineTo(21, 2.4);
         ctx.lineTo(12, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#ff647c';
-        ctx.fillRect(-13, -7, 4, 2.2);
-        ctx.fillRect(-13, 4.8, 4, 2.2);
+        ctx.fillStyle = '#ff8fa3';
+        ctx.fillRect(-13, -7.5, 4.5, 2.4);
+        ctx.fillRect(-13, 5.1, 4.5, 2.4);
+        ctx.fillStyle = '#fff1f2';
+        ctx.fillRect(6, -1.2, 6, 2.4);
       } else if (e.type === 'heavy') {
-        // Capital Dread Cruiser: stepped armored superstructure, side sponsons, bridge tower & twin turrets
-        ctx.fillStyle = 'rgba(26, 20, 54, 0.92)';
+        // Alien Capital Dread Cruiser (realistic layered gunmetal plating, glowing reactor bay & twin cannon pods)
+        const g = ctx.createLinearGradient(24, -19, -22, 19);
+        g.addColorStop(0, '#475569');
+        g.addColorStop(0.45, '#1e1b4b');
+        g.addColorStop(1, '#090918');
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(24, -4);
-        ctx.lineTo(24, 4);
-        ctx.lineTo(11, 12);
-        ctx.lineTo(8, 19);
-        ctx.lineTo(-13, 19);
-        ctx.lineTo(-21, 11);
+        ctx.moveTo(25, -4.5);
+        ctx.lineTo(25, 4.5);
+        ctx.lineTo(11, 13);
+        ctx.lineTo(8, 20);
+        ctx.lineTo(-14, 20);
+        ctx.lineTo(-22, 11);
         ctx.lineTo(-17, 5);
-        ctx.lineTo(-22, 0);
+        ctx.lineTo(-23, 0);
         ctx.lineTo(-17, -5);
-        ctx.lineTo(-21, -11);
-        ctx.lineTo(-13, -19);
-        ctx.lineTo(8, -19);
-        ctx.lineTo(11, -12);
+        ctx.lineTo(-22, -11);
+        ctx.lineTo(-14, -20);
+        ctx.lineTo(8, -20);
+        ctx.lineTo(11, -13);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Armored inner deck & bridge tower
-        ctx.fillStyle = 'rgba(56, 44, 102, 0.88)';
-        ctx.fillRect(-12, -8, 22, 16);
+        // Stepped armored dorsal command deck & hi-tech glowing reactor vents
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-12, -9, 22, 18);
         ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(-12, -8, 22, 16);
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(-12, -9, 22, 18);
 
-        // Twin wing turret barrels + bridge glow
-        ctx.fillStyle = '#c084fc';
-        ctx.fillRect(4, -16, 10, 3);
-        ctx.fillRect(4, 13, 10, 3);
+        // Twin heavy cannon barrels + glowing alien core slit
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(4, -17, 12, 3.2);
+        ctx.fillRect(4, 13.8, 12, 3.2);
+        ctx.fillStyle = '#38f2ff';
+        ctx.fillRect(14, -16.5, 3, 2.2);
+        ctx.fillRect(14, 14.3, 3, 2.2);
         ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(-3, -3, 5, 6);
+        ctx.fillRect(-4, -3.5, 6, 7);
       } else if (e.type === 'artillery') {
         // Orbital Siege Battery: armored octagonal turret base with rotating railgun ring
         ctx.fillStyle = 'rgba(12, 32, 58, 0.9)';
@@ -1621,33 +1771,49 @@ export class Renderer {
 
   _drawVesperHull(ctx, r, isFlashing, isClone) {
     const color = isFlashing ? '#ffffff' : isClone ? '#c084fc' : '#a855f7';
-    ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(15, 10, 30, 0.85)';
+    if (!isFlashing && !isClone && typeof ctx.createLinearGradient === 'function') {
+      const vg = ctx.createLinearGradient(0, -r, 0, r);
+      vg.addColorStop(0, '#3b0764');
+      vg.addColorStop(0.5, '#1e1038');
+      vg.addColorStop(1, '#090414');
+      ctx.fillStyle = vg;
+    } else {
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(15, 10, 30, 0.85)';
+    }
     ctx.strokeStyle = color;
     ctx.lineWidth = 2.2;
 
-    // Needle stealth dart hull
+    // Alien stealth blade-cruiser hull with outer swept mandibles
     ctx.beginPath();
-    ctx.moveTo(0, r);
-    ctx.lineTo(-r * 0.85, -r * 0.4);
-    ctx.lineTo(-r * 0.35, -r * 0.1);
+    ctx.moveTo(0, r * 1.05);
+    ctx.lineTo(-r * 0.92, -r * 0.35);
+    ctx.lineTo(-r * 0.55, -r * 0.65);
+    ctx.lineTo(-r * 0.32, -r * 0.14);
     ctx.lineTo(0, -r);
-    ctx.lineTo(r * 0.35, -r * 0.1);
-    ctx.lineTo(r * 0.85, -r * 0.4);
+    ctx.lineTo(r * 0.32, -r * 0.14);
+    ctx.lineTo(r * 0.55, -r * 0.65);
+    ctx.lineTo(r * 0.92, -r * 0.35);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Twin forward sniper pylons
+    // Twin forward alien sniper rail pylons + rib conduits
     ctx.strokeStyle = isClone ? '#c084fc' : '#00ffe5';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.moveTo(-r * 0.4, 0);
-    ctx.lineTo(-r * 0.4, r * 0.8);
-    ctx.moveTo(r * 0.4, 0);
-    ctx.lineTo(r * 0.4, r * 0.8);
+    ctx.moveTo(-r * 0.42, -r * 0.15);
+    ctx.lineTo(-r * 0.42, r * 0.86);
+    ctx.moveTo(r * 0.42, -r * 0.15);
+    ctx.lineTo(r * 0.42, r * 0.86);
     ctx.stroke();
 
-    // Incandescent Optic Core
+    // Incandescent Alien Optic Reactor Core
+    if (!isClone) {
+      ctx.fillStyle = 'rgba(0, 255, 229, 0.32)';
+      ctx.beginPath();
+      ctx.arc(0, r * 0.15, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = isClone ? 'rgba(192, 132, 252, 0.6)' : '#ffffff';
     ctx.beginPath();
     ctx.arc(0, r * 0.15, 4.5, 0, Math.PI * 2);
@@ -2803,30 +2969,223 @@ export class Renderer {
     ctx.restore();
   }
 
+  _renderTsarBombMunition(ctx, tb) {
+    ctx.save();
+    ctx.translate(tb.x, tb.y);
+    const prog = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
+    const sway = Math.sin(tb.age * 7) * 0.08;
+    ctx.rotate(sway);
+
+    // 1. Retarding Parachute Chute Shroud above the Tsar Bomba casing
+    const chuteDeploy = Math.min(1, prog * 2.2);
+    if (chuteDeploy > 0.05) {
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.lineWidth = 1.1;
+      for (const sx of [-11, -4, 4, 11]) {
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(sx * chuteDeploy, -34 * chuteDeploy);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, -34 * chuteDeploy, 13 * chuteDeploy, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 2. Massive Cylindrical AN602 Casing (Dark Steel + Ice-White Bands + Blood-Red Nuclear Sign)
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, -9, -15, 18, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Blunt parabolic warhead nose (pointing downward along bomb drop)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(0, 13, 9, 0, Math.PI);
+    ctx.fill();
+
+    // Stabilizer box tail fins
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-12, -16, 24, 5);
+
+    // Glowing Blood-Red Nuclear Emblem on Tsar Bomba casing
+    ctx.save();
+    ctx.translate(0, -1);
+    this._drawRadioactiveIcon(ctx, 6.5, '#dc2626', '#ff1a1a');
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  _renderTsarBlast(ctx, tb) {
+    const t = Math.min(1, Math.max(0, tb.blastAge / Math.max(0.1, tb.blastDuration)));
+    const w = this.width;
+    const h = this.height;
+    const bx = tb.x;
+    const by = tb.y;
+
+    ctx.save();
+
+    // 1. Sudden Expansion from Ice-White Core Sphere
+    const sphereR = tb.coreSphereRadius || 40;
+    if (tb.blastAge < 1.8 && sphereR > 1) {
+      const sAlpha = Math.max(0, 1 - Math.max(0, tb.blastAge - 0.65) / 1.15);
+      const iceGrad = ctx.createRadialGradient(bx, by, sphereR * 0.08, bx, by, sphereR);
+      iceGrad.addColorStop(0, '#ffffff');
+      iceGrad.addColorStop(0.45, `rgba(224, 247, 255, ${0.95 * sAlpha})`);
+      iceGrad.addColorStop(0.78, `rgba(186, 230, 253, ${0.72 * sAlpha})`);
+      iceGrad.addColorStop(1, 'rgba(224, 247, 255, 0)');
+      ctx.fillStyle = iceGrad;
+      ctx.beginPath();
+      ctx.arc(bx, by, sphereR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Razor-bright ice-white shock sphere shell
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.92 * sAlpha})`;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(bx, by, sphereR * 0.96, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2. Monochrome White & Black Colossal Mushroom Cloud (5x Scale Atmosphere)
+    const rise = 1 - Math.pow(1 - Math.min(1, t * 1.45), 2.1);
+    const expand = 0.28 + 0.88 * (1 - Math.pow(1 - t, 1.45));
+    const maxH = h * 0.92;
+    const maxCapR = Math.max(w, h) * 0.78;
+    const totalH = maxH * rise;
+    const capW = maxCapR * expand;
+    const capH = Math.min(h * 0.62, capW * 0.56);
+    const groundY = Math.min(h * 0.92, by + h * 0.25);
+    const capCenterY = groundY - totalH + capH * 0.24;
+    const neckY = capCenterY + capH * 0.34;
+    const stemBaseW = Math.min(w * 0.42, capW * 0.42);
+    const stemWaistW = Math.min(w * 0.16, capW * 0.15);
+    const stemNeckW = Math.min(w * 0.24, capW * 0.22);
+
+    // Stark Black-and-White Atmospheric Shock Wash
+    const bwWash = ctx.createLinearGradient(0, h, 0, 0);
+    bwWash.addColorStop(0, `rgba(12, 12, 16, ${0.76 * Math.min(1, t * 2.5)})`);
+    bwWash.addColorStop(0.5, `rgba(245, 245, 245, ${0.28 * (1 - t * 0.35)})`);
+    bwWash.addColorStop(1, `rgba(0, 0, 0, ${0.65 * Math.min(1, t * 2.2)})`);
+    ctx.fillStyle = bwWash;
+    ctx.fillRect(0, 0, w, h);
+
+    // Monochrome White-Black Silhouette & Churning Smoke/Plasma Volumes
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx - stemBaseW, groundY + 24);
+    ctx.bezierCurveTo(bx - stemBaseW * 0.7, groundY - totalH * 0.16, bx - stemWaistW * 1.15, groundY - totalH * 0.36, bx - stemWaistW, groundY - totalH * 0.52);
+    ctx.bezierCurveTo(bx - stemWaistW, groundY - totalH * 0.7, bx - stemNeckW, neckY + capH * 0.14, bx - stemNeckW * 1.15, neckY);
+    ctx.bezierCurveTo(bx - capW * 0.62, neckY + capH * 0.18, bx - capW * 1.05, capCenterY + capH * 0.45, bx - capW, capCenterY);
+    ctx.bezierCurveTo(bx - capW * 0.94, capCenterY - capH * 0.52, bx - capW * 0.5, capCenterY - capH * 0.92, bx, capCenterY - capH);
+    ctx.bezierCurveTo(bx + capW * 0.5, capCenterY - capH * 0.92, bx + capW * 0.94, capCenterY - capH * 0.52, bx + capW, capCenterY);
+    ctx.bezierCurveTo(bx + capW * 1.05, capCenterY + capH * 0.45, bx + capW * 0.62, neckY + capH * 0.18, bx + stemNeckW * 1.15, neckY);
+    ctx.bezierCurveTo(bx + stemNeckW, neckY + capH * 0.14, bx + stemWaistW, groundY - totalH * 0.7, bx + stemWaistW, groundY - totalH * 0.52);
+    ctx.bezierCurveTo(bx + stemWaistW * 1.15, groundY - totalH * 0.36, bx + stemBaseW * 0.7, groundY - totalH * 0.16, bx + stemBaseW, groundY + 24);
+    ctx.closePath();
+    ctx.clip();
+
+    const monoGrad = ctx.createRadialGradient(bx, capCenterY - capH * 0.1, capW * 0.05, bx, capCenterY, capW * 1.05);
+    monoGrad.addColorStop(0, '#ffffff');
+    monoGrad.addColorStop(0.28, '#e4e4e7');
+    monoGrad.addColorStop(0.55, '#52525b');
+    monoGrad.addColorStop(0.82, '#18181b');
+    monoGrad.addColorStop(1, '#000000');
+    ctx.fillStyle = monoGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Churning monochrome white/black toroidal smoke billows inside the mushroom head
+    const rollShift = (t * 0.85) % 1;
+    for (const dir of [-1, 1]) {
+      for (let k = 0; k < 5; k++) {
+        const p = (rollShift + k / 5) % 1;
+        const rx = bx + dir * capW * (0.08 + p * 0.82);
+        const ry = capCenterY - capH * (0.35 - p * 0.52);
+        this._drawFeatheredFirePlume(
+          ctx,
+          rx,
+          ry,
+          capW * (0.24 + p * 0.16),
+          k % 2 === 0 ? 'rgba(255, 255, 255, 0.88)' : 'rgba(24, 24, 27, 0.86)',
+          k % 2 === 0 ? 'rgba(161, 161, 170, 0.45)' : 'rgba(0, 0, 0, 0.5)',
+          0.9 - p * 0.35
+        );
+      }
+    }
+    ctx.restore();
+
+    // 3. Stark White/Black Wilson Condensation Shock Rings & Expansion Wave
+    if (tb.waveRadius < tb.maxWaveRadius) {
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(bx, by, tb.waveRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (tb.waveRadius > 70) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(bx, by, tb.waveRadius - 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   _renderMegaLaser(ctx, player) {
     const startX = player.x + Math.cos(player.angle) * 20;
     const startY = player.y + Math.sin(player.angle) * 20;
     const beamLen = 1200;
     const endX = startX + Math.cos(player.angle) * beamLen;
     const endY = startY + Math.sin(player.angle) * beamLen;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
 
-    ctx.strokeStyle = 'rgba(0, 255, 229, 0.45)';
-    ctx.lineWidth = 18 + Math.sin(performance.now() * 0.04) * 4;
+    // Outer plasma containment sheath
+    ctx.strokeStyle = 'rgba(0, 255, 229, 0.36)';
+    ctx.lineWidth = 22 + Math.sin(now * 0.04) * 5;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
 
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 5;
+    // Secondary helical cyan-blue ion beam
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+    ctx.lineWidth = 11 + Math.cos(now * 0.05) * 2;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
+
+    // High-energy white hyper-beam core
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    // Muzzle capacitor ionization flare
+    ctx.fillStyle = '#e0f7ff';
+    ctx.beginPath();
+    ctx.arc(startX, startY, 9 + Math.sin(now * 0.06) * 2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -2834,12 +3193,12 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // Lazy initialize cached tracer gradient for maximum performance
+    // Lazy initialize cached hi-tech ion tracer gradient
     if (!this._tracerGrad) {
-      this._tracerGrad = ctx.createLinearGradient(-26, 0, 0, 0);
-      this._tracerGrad.addColorStop(0, 'rgba(255, 90, 0, 0)');
-      this._tracerGrad.addColorStop(0.5, 'rgba(255, 170, 20, 0.45)');
-      this._tracerGrad.addColorStop(1, 'rgba(255, 230, 80, 0.95)');
+      this._tracerGrad = ctx.createLinearGradient(-32, 0, 0, 0);
+      this._tracerGrad.addColorStop(0, 'rgba(0, 243, 255, 0)');
+      this._tracerGrad.addColorStop(0.45, 'rgba(56, 242, 255, 0.55)');
+      this._tracerGrad.addColorStop(1, 'rgba(255, 240, 140, 0.96)');
     }
 
     for (const p of projectiles) {
@@ -2849,138 +3208,160 @@ export class Renderer {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
+        // Hi-tech vectored exhaust flare
+        ctx.fillStyle = 'rgba(56, 242, 255, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(-16, 0);
+        ctx.lineTo(-5, -3.5);
+        ctx.lineTo(-5, 3.5);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = '#ff7b29';
         ctx.beginPath();
-        ctx.moveTo(10, 0);
+        ctx.moveTo(11, 0);
         ctx.lineTo(-7, -4.5);
         ctx.lineTo(-4, 0);
         ctx.lineTo(-7, 4.5);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-2, -1.5, 6, 3);
+        ctx.fillStyle = '#e0f7ff';
+        ctx.fillRect(-2, -1.5, 7, 3);
         ctx.restore();
       } else if (p.isPlayer && p.kind === 'laser') {
-        // High-Energy Sci-Fi Laser Bolt (Additive Halo - Zero shadowBlur lag)
+        // High-Energy Coherent Ion Rail Bolt with Magnetic Focusing Ring
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
 
-        // Glowing outer plasma envelope
-        ctx.fillStyle = p.color === '#ff3df2' ? 'rgba(255, 61, 242, 0.35)' : 'rgba(56, 242, 255, 0.35)';
+        ctx.fillStyle = p.color === '#ff3df2' ? 'rgba(255, 61, 242, 0.35)' : 'rgba(56, 242, 255, 0.38)';
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -16, -4.5, 30, 9, 4.5);
+        this._drawRoundedRect(ctx, -18, -4.8, 34, 9.6, 4.8);
         ctx.fill();
 
-        // High-density plasma core
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -14, -2.8, 26, 5.6, 2.8);
+        this._drawRoundedRect(ctx, -15, -2.8, 29, 5.6, 2.8);
         ctx.fill();
+
+        // Phase focusing collar ring
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(-2, 0, 2.2, 5.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
 
         // Incandescent inner beam core
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -11, -1.2, 22, 2.4, 1.2);
+        this._drawRoundedRect(ctx, -12, -1.3, 24, 2.6, 1.3);
         ctx.fill();
 
-        // Forward ionization tip
         ctx.beginPath();
-        ctx.arc(12, 0, 1.8, 0, Math.PI * 2);
+        ctx.arc(13, 0, 2.0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
       } else if (p.isPlayer && p.kind === 'shotgun') {
-        // High-Impact Heavy Scatter Pellet
+        // High-Tech Superheated Plasma Flechette Slug
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        // Outer fiery spread glow
-        ctx.fillStyle = 'rgba(255, 120, 20, 0.4)';
+        ctx.fillStyle = 'rgba(255, 120, 20, 0.42)';
         ctx.beginPath();
-        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
         ctx.fill();
-        // Inner dense molten slug
         ctx.fillStyle = '#ff7b00';
         ctx.beginPath();
-        ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2);
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-4, -3.5);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 3.5);
+        ctx.closePath();
         ctx.fill();
-        // White-hot core
         ctx.fillStyle = '#fff4cc';
         ctx.beginPath();
-        ctx.ellipse(1, 0, 3.5, 1.6, 0, 0, Math.PI * 2);
+        ctx.ellipse(2, 0, 3.6, 1.5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       } else if (p.isPlayer && p.kind === 'seeker') {
-        // High-Tech Micro-Seeker Dart with Ion Plasma Trail
+        // High-Tech Micro-Seeker Dart with Active Telemetry Ring & Ion Trail
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        // Ion exhaust flare
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.55)';
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.6)';
         ctx.beginPath();
-        ctx.moveTo(-16, 0);
+        ctx.moveTo(-18, 0);
         ctx.lineTo(-4, -2.5);
         ctx.lineTo(-4, 2.5);
         ctx.closePath();
         ctx.fill();
-        // Sleek dart hull
         ctx.fillStyle = '#c084fc';
         ctx.beginPath();
-        ctx.moveTo(9, 0);
+        ctx.moveTo(10, 0);
         ctx.lineTo(-5, -4);
         ctx.lineTo(-2, 0);
         ctx.lineTo(-5, 4);
         ctx.closePath();
         ctx.fill();
-        // Glowing cyan guidance optic
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.7)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(1, 0, 5.5, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.fillStyle = '#38f2ff';
-        ctx.fillRect(1, -1.2, 4, 2.4);
+        ctx.fillRect(1, -1.2, 4.5, 2.4);
         ctx.restore();
       } else if (p.isPlayer) {
-        // Kinetic High-Caliber Machine Gun Bullet with Tracer Wake (Optimized for 60-120fps)
+        // Hypersonic Rail-Vulcan Sabot Dart with Ionized Mach Wake
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
 
-        // 1. Aerodynamic Luminous Tracer Trail (Hot gas/smoke wake behind bullet)
         ctx.fillStyle = this._tracerGrad;
         ctx.beginPath();
-        ctx.moveTo(-26, 0);
-        ctx.lineTo(-4, -2.6);
-        ctx.lineTo(-4, 2.6);
+        ctx.moveTo(-30, 0);
+        ctx.lineTo(-4, -2.8);
+        ctx.lineTo(-4, 2.8);
         ctx.closePath();
         ctx.fill();
 
-        // 2. High-speed projectile additive glow halo
-        ctx.fillStyle = 'rgba(255, 160, 28, 0.32)';
+        // Electromagnetic sabot halo
+        ctx.fillStyle = 'rgba(56, 242, 255, 0.3)';
         ctx.beginPath();
-        ctx.moveTo(-6, -4);
-        ctx.lineTo(4, -4);
-        ctx.quadraticCurveTo(13, -2.5, 15, 0);
-        ctx.quadraticCurveTo(13, 2.5, 4, 4);
-        ctx.lineTo(-6, 4);
+        ctx.moveTo(-6, -4.2);
+        ctx.lineTo(5, -4.2);
+        ctx.quadraticCurveTo(14, -2.4, 16, 0);
+        ctx.quadraticCurveTo(14, 2.4, 5, 4.2);
+        ctx.lineTo(-6, 4.2);
         ctx.closePath();
         ctx.fill();
 
-        // 3. Metallic Bullet Slug / Casing (Copper/Brass ogive head)
+        // Mach shock-collar ring
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.75)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.ellipse(-4, 0, 1.4, 3.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Hi-tech tungsten/plasma needle head
         ctx.fillStyle = p.color || '#ffb703';
         ctx.beginPath();
-        ctx.moveTo(-4, -2.6);
-        ctx.lineTo(4, -2.6);
-        ctx.quadraticCurveTo(11, -1.8, 13, 0); // Pointed ogive bullet nose
-        ctx.quadraticCurveTo(11, 1.8, 4, 2.6);
-        ctx.lineTo(-4, 2.6);
+        ctx.moveTo(-4, -2.5);
+        ctx.lineTo(5, -2.5);
+        ctx.quadraticCurveTo(12, -1.6, 14, 0);
+        ctx.quadraticCurveTo(12, 1.6, 5, 2.5);
+        ctx.lineTo(-4, 2.5);
         ctx.closePath();
         ctx.fill();
 
-        // 4. White-hot Incandescent Core Highlight
+        // Incandescent white-cyan ionized spine
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(-2, -0.9);
-        ctx.lineTo(6, -0.9);
-        ctx.quadraticCurveTo(10, -0.4, 11.5, 0);
-        ctx.quadraticCurveTo(10, 0.4, 6, 0.9);
+        ctx.lineTo(7, -0.9);
+        ctx.quadraticCurveTo(11, -0.4, 12.5, 0);
+        ctx.quadraticCurveTo(11, 0.4, 7, 0.9);
         ctx.lineTo(-2, 0.9);
         ctx.closePath();
         ctx.fill();
@@ -3294,9 +3675,9 @@ export class Renderer {
     ctx.stroke();
   }
 
-  _drawRadioactiveIcon(ctx, radius, color) {
+  _drawRadioactiveIcon(ctx, radius, color, bladeColor = '#ffe638') {
     // Outer hazard ring
-    ctx.fillStyle = 'rgba(255, 56, 92, 0.18)';
+    ctx.fillStyle = color === '#dc2626' ? 'rgba(127, 29, 29, 0.48)' : 'rgba(255, 56, 92, 0.18)';
     ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -3306,7 +3687,7 @@ export class Renderer {
     // 3 symmetrical trefoil radiation blades
     const innerR = radius * 0.34;
     const outerR = radius * 0.78;
-    ctx.fillStyle = '#ffe638';
+    ctx.fillStyle = bladeColor;
     for (let i = 0; i < 3; i++) {
       const mid = -Math.PI / 2 + (i * Math.PI * 2) / 3;
       const start = mid - Math.PI / 6;
@@ -3653,6 +4034,43 @@ export class Renderer {
       leftRowUsed = true;
     }
 
+    // Tsar Bomba Blood-Red Nuclear Sign Pill (Clickable Desktop HUD Weapon Trigger)
+    if ((player.tsarBombaCount || 0) > 0 && !isMobile) {
+      const tsarPulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
+      const tsarX = leftTokenX + 10;
+      const tsarW = 104;
+      const tsarH = 22;
+      ctx.save();
+      ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
+      ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
+      ctx.lineWidth = 1.6;
+      this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(tsarX + 14, row2Y);
+      this._drawRadioactiveIcon(ctx, 7.5, '#dc2626', '#ff1a1a');
+      ctx.restore();
+
+      ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fecaca';
+      ctx.fillText(`TSAR x${player.tsarBombaCount} [T]`, tsarX + 25, row2Y + 0.5);
+      ctx.restore();
+
+      this.buttons.push({
+        id: 'tsar_bomba_btn',
+        x: tsarX,
+        y: row2Y - tsarH / 2,
+        w: tsarW,
+        h: tsarH,
+      });
+      leftTokenX += tsarW + 12;
+      leftRowUsed = true;
+    }
+
     // Right-aligned Temporary Effects Cluster (Combo, 2X Timer, Active Buffs)
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
     const tempAlpha = highIntensity ? 0.78 : 0.86;
@@ -3908,7 +4326,9 @@ export class Renderer {
         ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#e2e8f0';
         ctx.fillText(
-          '[WASD] Move  •  [SHIFT] Dash  •  [SPACE] Atom  •  [Q] Gun',
+          (player.tsarBombaCount || 0) > 0
+            ? '[WASD] Move  •  [SHIFT] Dash  •  [SPACE] Atom  •  [T] TSAR BOMBA  •  [Q] Gun'
+            : '[WASD] Move  •  [SHIFT] Dash  •  [SPACE] Atom  •  [Q] Gun',
           this.width / 2,
           legY + 13
         );

@@ -140,6 +140,9 @@ export class Game {
     this.nukeFlashTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
+    this.tsarBomba = null;
+    this.tsarVibrationTimer = 0;
+    this.tsarWakeFlash = 0;
     this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
@@ -236,6 +239,10 @@ export class Game {
     this.bossArrivalTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
+    this.tsarBomba = null;
+    this.tsarVibrationTimer = 0;
+    this.tsarWakeFlash = 0;
+    this.camera?.clearCinematicFocus?.();
     this._laserSparkTimer = 0;
     this.enteringInitials = false;
     this.playerInitials = '';
@@ -597,6 +604,10 @@ export class Game {
     this.particles.clear();
     this.mushroomBlast = null;
     this.nuclearMissile = null;
+    this.tsarBomba = null;
+    this.tsarVibrationTimer = 0;
+    this.tsarWakeFlash = 0;
+    this.camera?.clearCinematicFocus?.();
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.65);
     this._demoSpawnTimer = 0.25;
   }
@@ -685,6 +696,10 @@ export class Game {
     // Handle Canvas button clicks
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
+      if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
+        this.detonateTsarBomba();
+        return;
+      }
       if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
         const idx = parseInt(hitId.replace('wave_choice_', ''), 10);
         if (!Number.isNaN(idx)) this.selectWaveChoice(idx);
@@ -1151,13 +1166,23 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
-    // Full 1.0x real-time arcade simulation (slow-motion removed)
+    // Full 1.0x real-time simulation during normal play; slow-motion ONLY during Tsar Bomba cinematic scene
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
     }
     this.perkResumeRampTimer = 0;
-    const worldDt = dt;
-    const playerDt = dt;
+    let timeScale = 1.0;
+    if (this.tsarBomba) {
+      if (this.tsarBomba.stage === 'release') {
+        timeScale = 0.16;
+      } else if (this.tsarBomba.stage === 'blast') {
+        timeScale = this.tsarBomba.blastAge < 1.3 ? 0.22 : 0.42;
+      } else if (this.tsarBomba.stage === 'blackout') {
+        timeScale = 0.0;
+      }
+    }
+    const worldDt = dt * timeScale;
+    const playerDt = this.tsarBomba?.stage === 'blackout' ? 0 : dt;
 
     // Combo decay timer (Combo Stabilizer / Combo Keeper slows decay)
     if (this.combo > 1) {
@@ -1192,6 +1217,9 @@ export class Game {
         Storage.setTutorialCompleted?.(true);
         this.tutorialCompleted = true;
       }
+    }
+    if (!isDrafting && this.input.wasTsarPressed()) {
+      this.detonateTsarBomba();
     }
     if (!isDrafting && this.input.wasWeaponSwitchPressed()) {
       const mode = this.player.toggleWeapon();
@@ -1524,8 +1552,27 @@ export class Game {
       }
     }
 
-    // Wave Director
-    this.waveManager.update(
+    // Update Tsar Bomba Cinematic Sequence & 10-Second Seismic Vibration
+    if (this.tsarWakeFlash > 0) {
+      this.tsarWakeFlash = Math.max(0, this.tsarWakeFlash - dt);
+    }
+    if (this.tsarVibrationTimer > 0) {
+      this.tsarVibrationTimer = Math.max(0, this.tsarVibrationTimer - dt);
+      const vibFrac = Math.min(1, this.tsarVibrationTimer / 10.0);
+      const vibAmp = 8 + 26 * vibFrac;
+      this.renderer.addShake(
+        Math.cos(this.tsarVibrationTimer * 39) * vibAmp,
+        Math.sin(this.tsarVibrationTimer * 51) * vibAmp,
+        vibAmp
+      );
+      this.camera?.addShake?.(0.16 * vibFrac + 0.04);
+    }
+    if (this.tsarBomba) {
+      this._updateTsarBomba(dt, worldDt, w, h);
+    }
+
+    // Wave Director (paused cleanly during Tsar Bomba cinematic sequence)
+    if (!this.tsarBomba) this.waveManager.update(
       worldDt,
       this.enemies.length + this.spawnPortals.length,
       Boolean(this.boss),
@@ -2590,6 +2637,220 @@ export class Game {
     this.particles.spawnPopup(blastX, blastY - 40, 'ATOMIC DETONATION', '#fff2cc', 1.6);
   }
 
+  detonateTsarBomba() {
+    if (
+      this.state !== 'PLAYING' ||
+      (this.player.tsarBombaCount || 0) <= 0 ||
+      this.tsarBomba ||
+      this.nuclearMissile ||
+      this.mushroomBlast
+    ) {
+      return false;
+    }
+
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    this.player.tsarBombaCount -= 1;
+    const launchWave = this.waveManager.wave || 1;
+    const releaseX = this.player.x;
+    const releaseY = this.player.y + 10;
+    const targetX = w * 0.5;
+    const targetY = Math.min(h * 0.52, Math.max(h * 0.38, this.player.y - 110));
+
+    this.player.activateAtomShield(12.5);
+    this.sound.playTsarRelease?.();
+
+    this.tsarBomba = {
+      stage: 'release', // 'release' -> 'blast' -> 'blackout' -> wake-up
+      age: 0,
+      blastAge: 0,
+      blackoutTimer: 0,
+      releaseDuration: 1.85,
+      blastDuration: 5.0,
+      blackoutDuration: 2.0,
+      launchWave,
+      releaseX,
+      releaseY,
+      x: releaseX,
+      y: releaseY,
+      targetX,
+      targetY,
+      maxWaveRadius: Math.hypot(w, h) * 1.45,
+      coreSphereRadius: 0,
+      waveRadius: 0,
+      iceFlashAlpha: 0,
+      scaleFactor: 5.0,
+    };
+
+    // Movie-scene close-up camera locked onto B-2 bomb bay release in slow motion
+    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.85);
+    this.particles.spawnShockwave(releaseX, releaseY, '#dc2626', 110, 3.0);
+    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ TSAR BOMBA RELEASED // SLOW-MO ☢', '#dc2626', 1.55);
+    this.showToast('☢ 50 MT TSAR BOMBA RELEASED ☢', '#dc2626', 2.4);
+    this.onHudSync?.();
+    return true;
+  }
+
+  _updateTsarBomba(dt, worldDt, w, h) {
+    const tb = this.tsarBomba;
+    if (!tb) return;
+
+    tb.age += dt;
+    this.player.atomShieldActive = true;
+
+    if (tb.stage === 'release') {
+      const prog = Math.min(1, tb.age / tb.releaseDuration);
+      const ease = 1 - Math.pow(1 - prog, 2.2);
+      tb.x = tb.releaseX + (tb.targetX - tb.releaseX) * ease;
+      tb.y = tb.releaseY + (tb.targetY - tb.releaseY) * ease + Math.sin(prog * Math.PI) * 16;
+
+      // Close-up camera smoothly frames the descending Tsar Bomba casing from B-2 ship
+      const focusX = this.player.x + (tb.x - this.player.x) * (0.35 + prog * 0.65);
+      const focusY = this.player.y + (tb.y - this.player.y) * (0.35 + prog * 0.65);
+      this.camera?.setCinematicFocus?.(focusX, focusY, 1.9 - prog * 0.28);
+
+      if (tb.age >= tb.releaseDuration) {
+        tb.stage = 'blast';
+        tb.blastAge = 0;
+        tb.coreSphereRadius = 10;
+        tb.waveRadius = 24;
+        tb.iceFlashAlpha = 1.0;
+
+        // 5x sound & 10-second full vibration wave + pull camera wide for mushroom expansion
+        this.tsarVibrationTimer = 10.0;
+        this.sound.playTsarBomba?.();
+        this.renderer.addShake(0, 1, 46);
+        this.camera?.setCinematicFocus?.(w * 0.5, h * 0.5, 0.84);
+        this.particles.spawnPopup(tb.x, tb.y - 44, '☢ THERMONUCLEAR ZERO ☢', '#e0f7ff', 2.0);
+      }
+      return;
+    }
+
+    if (tb.stage === 'blast') {
+      tb.blastAge += dt;
+      const bProg = Math.min(1, tb.blastAge / tb.blastDuration);
+
+      // Ice-white flash -> sudden expansion from core sphere -> colossal white/black mushroom cloud
+      tb.iceFlashAlpha = Math.max(0, 1 - tb.blastAge / 0.85);
+      const sphereProg = Math.min(1, tb.blastAge / 1.15);
+      tb.coreSphereRadius = 12 + tb.maxWaveRadius * 0.62 * Math.pow(sphereProg, 1.45);
+      tb.waveRadius = 28 + tb.maxWaveRadius * (1 - Math.pow(1 - Math.min(1, tb.blastAge / 2.6), 2.0));
+
+      this._applyTsarDestructionWave();
+
+      if (tb.blastAge >= tb.blastDuration) {
+        tb.stage = 'blackout';
+        tb.blackoutTimer = tb.blackoutDuration;
+        this.camera?.clearCinematicFocus?.();
+      }
+      return;
+    }
+
+    if (tb.stage === 'blackout') {
+      tb.blackoutTimer = Math.max(0, tb.blackoutTimer - dt);
+      if (tb.blackoutTimer <= 0) {
+        this._completeTsarBombaWakeUp();
+      }
+    }
+  }
+
+  _applyTsarDestructionWave() {
+    const tb = this.tsarBomba;
+    if (!tb) return;
+    const r = tb.waveRadius;
+    const rSq = r * r;
+    const tsarDamage = 5 * (this.player.getAtomDamage?.(tb.launchWave) || 85);
+
+    for (const p of this.projectiles.active) {
+      if (p.isPlayer || p.life <= 0) continue;
+      if (distSq(p.x, p.y, tb.x, tb.y) <= rSq) {
+        p.life = 0;
+        this.particles.spawnSparks(p.x, p.y, '#e0f7ff', 2, 140, 1.8);
+      }
+    }
+
+    for (let i = this.dangerZones.length - 1; i >= 0; i--) {
+      if (distSq(this.dangerZones[i].x, this.dangerZones[i].y, tb.x, tb.y) <= rSq) {
+        this.dangerZones.splice(i, 1);
+      }
+    }
+
+    for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
+      const sp = this.spawnPortals[i];
+      if (distSq(sp.x, sp.y, tb.x, tb.y) <= rSq) {
+        this.spawnPortals.splice(i, 1);
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e) continue;
+      if (distSq(e.x, e.y, tb.x, tb.y) <= (r + e.radius) ** 2) {
+        this.particles.spawnSparks(e.x, e.y, '#ffffff', 10, 280, 2.6);
+        e.takeDamage?.(tsarDamage);
+        this._handleEnemyKilled(i, false);
+      }
+    }
+
+    if (this.boss && !tb.bossHit) {
+      if (distSq(this.boss.x, this.boss.y, tb.x, tb.y) <= (r + this.boss.radius) ** 2) {
+        tb.bossHit = true;
+        for (const node of this.boss.shieldNodes || []) {
+          node.alive = false;
+          node.hp = 0;
+        }
+        this.boss.hp = Math.max(0, (this.boss.hp || 0) - tsarDamage);
+        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ffffff', 3.6);
+        this._handleBossKilled();
+      }
+    }
+  }
+
+  _completeTsarBombaWakeUp() {
+    const tb = this.tsarBomba;
+    const launchWave = tb?.launchWave || this.waveManager.wave || 1;
+    const targetWave = launchWave + 2;
+
+    this.tsarBomba = null;
+    this.tsarWakeFlash = 0.85;
+    this.camera?.clearCinematicFocus?.();
+
+    // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
+    if (this.boss) {
+      this._handleBossKilled();
+    }
+    while (this.enemies.length > 0) {
+      this._handleEnemyKilled(this.enemies.length - 1, false);
+    }
+    this.spawnPortals.length = 0;
+    this.dangerZones.length = 0;
+    for (const p of this.projectiles.active) {
+      if (!p.isPlayer) p.life = 0;
+    }
+
+    this.player.atomShieldActive = false;
+    this.player.atomShieldTimer = 1.6;
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.0);
+
+    // Jump cleanly to Wave + 2
+    const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
+    const comboPeak = this.waveComboPeak || this.combo || 1;
+    this.waveStartScore = this.score;
+    this.waveComboPeak = 1;
+    this.grantRandomPerk();
+    this.waveManager.startWave(targetWave, {
+      comboPeak,
+      scoreThisWave,
+      combo: this.combo,
+    });
+    this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.35);
+    this.background.setWave?.(targetWave);
+    this._syncAudioState();
+    this.showToast(`☢ TSAR BOMBA WAKE-UP // LANDED ON WAVE ${targetWave}`, '#dc2626', 3.0);
+    this.particles.spawnPopup(this.player.x, this.player.y - 42, `WAVE ${targetWave} (+2 WARP)`, '#ffffff', 1.7);
+    this.onHudSync?.();
+  }
+
   _updateMushroomBlastWave() {
     const b = this.mushroomBlast;
     if (!b) return;
@@ -2795,6 +3056,7 @@ export class Game {
 
   _handleBossKilled() {
     const b = this.boss;
+    const bossWave = b?.wave || this.waveManager.wave || 1;
     this.boss = null;
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     this._syncAudioState();
@@ -2811,6 +3073,15 @@ export class Game {
     if (this.player.hasPerk('shield_leech')) {
       this.player.heal(25);
       this.particles.spawnPopup(this.player.x, this.player.y - 28, '+25 BOSS DRAIN', '#42ff9e', 1.35);
+    }
+
+    // Unlock / award TSAR BOMBA every 10th wave boss eliminated (Wave 10, 20, 30...)
+    if (bossWave > 0 && bossWave % 10 === 0 && !this.tsarBomba) {
+      this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+      this.particles.spawnShockwave(b.x, b.y, '#dc2626', 230, 4.5);
+      this.particles.spawnPopup(b.x, b.y - 84, '☢ TSAR BOMBA UNLOCKED ☢', '#dc2626', 1.85);
+      this.showToast('☢ TSAR BOMBA READY — TAP BLOOD-RED SIGN OR PRESS [T]', '#dc2626', 3.5);
+      this.onHudSync?.();
     }
 
     // Guaranteed celebratory power-up drops

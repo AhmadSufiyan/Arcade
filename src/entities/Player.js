@@ -80,6 +80,9 @@ export class Player {
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
 
+    // Tsar Bomba superweapon (awarded when every 10th-wave boss is eliminated)
+    this.tsarBombaCount = 0;
+
     // Weapon Heat / Overheat System
     this.weaponHeat = 0;
     this.isOverheated = false;

@@ -82,6 +82,8 @@ const btnMobileDash = document.getElementById('btnMobileDash');
 const dashCooldownRing = document.getElementById('dashCooldownRing');
 const btnMobileAtom = document.getElementById('btnMobileAtom');
 const mobileAtomBadge = document.getElementById('mobileAtomBadge');
+const btnMobileTsar = document.getElementById('btnMobileTsar');
+const mobileTsarBadge = document.getElementById('mobileTsarBadge');
 const btnMobileFire = document.getElementById('btnMobileFire');
 const btnMobileWeapon = document.getElementById('btnMobileWeapon');
 const mobileWeaponText = document.getElementById('mobileWeaponText');
@@ -120,6 +122,7 @@ input.bindTouchControls({
   joystickKnob,
   btnMobileDash,
   btnMobileAtom,
+  btnMobileTsar,
   btnMobileFire,
   btnMobileWeapon,
   dashBtn: document.getElementById('btnTouchDash'),
@@ -242,6 +245,13 @@ function syncHudUI() {
     mobileAtomBadge.textContent = String(count);
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
+  }
+
+  if (btnMobileTsar && mobileTsarBadge && game.player) {
+    const tsarCount = game.player.tsarBombaCount || 0;
+    mobileTsarBadge.textContent = String(tsarCount);
+    btnMobileTsar.style.display = tsarCount > 0 ? 'flex' : 'none';
+    btnMobileTsar.classList.toggle('empty', tsarCount === 0);
   }
 
   if (mobileWeaponText && game.player) {

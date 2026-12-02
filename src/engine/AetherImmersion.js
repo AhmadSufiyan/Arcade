@@ -74,6 +74,18 @@ export class GalaxyBackground {
     this.velY = 80;
     this.warpFactor = 0;
 
+    // Static Black Hole Singularity with circularly rotating accretion outliner
+    this.blackHoleTime = 0;
+    this.blackHoleArcs = Array.from({ length: 18 }, (_, i) => ({
+      angle: (i / 18) * Math.PI * 2 + Math.random() * 0.35,
+      span: 0.38 + (i % 4) * 0.16,
+      radiusMult: 1.04 + (i % 6) * 0.085,
+      speed: (0.42 + (i % 5) * 0.14) * (i % 2 === 0 ? 1 : 0.72),
+      width: 1.2 + (i % 3) * 1.1,
+      alpha: 0.34 + (i % 4) * 0.14,
+      hot: i % 3 === 0,
+    }));
+
     // Offscreen canvases for alpha masks and cached tinted clouds (only in browser Canvas environments)
     this._canUseOffscreen = typeof document !== 'undefined' && typeof document.createElement === 'function';
     if (this._canUseOffscreen) {
@@ -392,6 +404,11 @@ export class GalaxyBackground {
       this.#updateLandmarks(dt);
     }
 
+    this.blackHoleTime += dt;
+    for (const arc of this.blackHoleArcs) {
+      arc.angle = (arc.angle + arc.speed * dt) % (Math.PI * 2);
+    }
+
     for (const s of this.stars) {
       s.x += this.velX * s.speedMult * dt;
       s.y += this.velY * s.speedMult * dt;
@@ -429,7 +446,10 @@ export class GalaxyBackground {
       ctx.restore();
     }
 
-    // 3. Distant planets & asteroid silhouettes (behind stars for true depth)
+    // 3. Static Black Hole Singularity with circularly rotating accretion outliner
+    this.#drawBlackHole(ctx);
+
+    // 4. Distant planets & asteroid silhouettes (behind stars for true depth)
     if (!this.performanceMode) {
       this.#drawLandmarks(ctx);
     }
@@ -477,6 +497,86 @@ export class GalaxyBackground {
       ctx.fillStyle = vigGrad;
       ctx.fillRect(0, 0, this.width, this.height);
     }
+  }
+
+  #drawBlackHole(ctx) {
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.42;
+    const coreR = Math.max(46, Math.min(this.width, this.height) * 0.145);
+    const t = this.blackHoleTime;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // 1. Gravitational lensing outer plasma halo (stationary center, subtle breathing glow)
+    if (typeof ctx.createRadialGradient === 'function') {
+      const haloGrad = ctx.createRadialGradient(0, 0, coreR * 0.92, 0, 0, coreR * 2.35);
+      haloGrad.addColorStop(0, 'rgba(0, 0, 0, 0.98)');
+      haloGrad.addColorStop(0.28, this.#rgb(this.currentTheme.nebulaPrimary, 0.28));
+      haloGrad.addColorStop(0.55, this.#rgb(this.currentTheme.nebulaSecondary, 0.14));
+      haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * 2.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Circularly moving accretion outliner arcs (layered photon rings rotating in circles)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const arc of this.blackHoleArcs) {
+      const r = coreR * arc.radiusMult;
+      ctx.strokeStyle = arc.hot
+        ? `rgba(224, 248, 255, ${arc.alpha})`
+        : this.#rgb(this.currentTheme.vignette, arc.alpha * 0.85);
+      ctx.lineWidth = arc.width;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, arc.angle, arc.angle + arc.span);
+      ctx.stroke();
+    }
+
+    // Bright rotating dual-hotspot photon sphere rim right around the still black core
+    ctx.rotate(t * 0.95);
+    if (typeof ctx.createLinearGradient === 'function') {
+      const rimGrad = ctx.createLinearGradient(-coreR * 1.15, -coreR * 1.15, coreR * 1.15, coreR * 1.15);
+      rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+      rimGrad.addColorStop(0.35, this.#rgb(this.currentTheme.nebulaPrimary, 0.65));
+      rimGrad.addColorStop(0.65, this.#rgb(this.currentTheme.nebulaSecondary, 0.35));
+      rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.88)');
+      ctx.strokeStyle = rimGrad;
+    } else {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    }
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.03, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner counter-rotating ionized plasma ring with crisp orbiting highlight beads
+    ctx.rotate(-t * 1.6);
+    ctx.strokeStyle = this.#rgb(this.currentTheme.nebulaPrimary, 0.45);
+    ctx.lineWidth = 1.6;
+    if (ctx.setLineDash) ctx.setLineDash([14, 10, 5, 9]);
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.16, 0, Math.PI * 2);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+    ctx.restore();
+
+    // 3. Pitch-black static Event Horizon shadow (completely still core)
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 0.985, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp dark-edge to bright-outliner separation bezel
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
   }
 }
 
@@ -643,6 +743,21 @@ export class GameCamera {
     this.followPlayer = Boolean(options.followPlayer);
 
     this.shakeTrauma = 0;
+    this.cinematicTargetX = null;
+    this.cinematicTargetY = null;
+    this.cinematicZoom = null;
+  }
+
+  setCinematicFocus(x, y, zoom) {
+    this.cinematicTargetX = x;
+    this.cinematicTargetY = y;
+    this.cinematicZoom = zoom;
+  }
+
+  clearCinematicFocus() {
+    this.cinematicTargetX = null;
+    this.cinematicTargetY = null;
+    this.cinematicZoom = null;
   }
 
   resize(width, height) {
@@ -660,6 +775,15 @@ export class GameCamera {
   }
 
   update(dt, player, maxSpeed = 380) {
+    if (this.cinematicZoom !== null && this.cinematicTargetX !== null && this.cinematicTargetY !== null) {
+      const camSmooth = 1 - Math.exp(-5.0 * dt);
+      this.zoom += (this.cinematicZoom - this.zoom) * camSmooth;
+      this.x += (this.cinematicTargetX - this.x) * camSmooth;
+      this.y += (this.cinematicTargetY - this.y) * camSmooth;
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 1.4);
+      return;
+    }
+
     if (!player) return;
     const velRatioX = Math.max(-1, Math.min(1, (player.vx || 0) / maxSpeed));
     const velRatioY = Math.max(-1, Math.min(1, (player.vy || 0) / maxSpeed));

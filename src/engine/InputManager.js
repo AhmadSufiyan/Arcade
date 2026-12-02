@@ -31,6 +31,7 @@ export class InputManager {
     this.dashJustTriggered = false;
     this.dashBufferTimer = 0; // 100ms dash input buffering window
     this.bombJustTriggered = false;
+    this.tsarJustTriggered = false;
     this.weaponSwitchJustTriggered = false;
 
     // Gamepad controller state
@@ -289,6 +290,7 @@ export class InputManager {
     const fireBtn = options.btnMobileFire || options.fireBtn;
     const dashBtn = options.btnMobileDash || options.dashBtn;
     const atomBtn = options.btnMobileAtom;
+    const tsarBtn = options.btnMobileTsar;
     const weaponBtn = options.btnMobileWeapon;
 
     let fadeTimer = null;
@@ -498,6 +500,24 @@ export class InputManager {
       };
       atomBtn.addEventListener('pointerup', endAtom);
       atomBtn.addEventListener('pointercancel', endAtom);
+    }
+
+    // 5b. Tsar Bomba Blood-Red Nuclear Trigger Button
+    if (tsarBtn) {
+      tsarBtn.addEventListener('pointerdown', (e) => {
+        this._notifyGesture();
+        wakeOverlay();
+        e.preventDefault();
+        e.stopPropagation();
+        this.tsarJustTriggered = true;
+        tsarBtn.classList.add('active');
+      });
+      const endTsar = (e) => {
+        if (e) e.stopPropagation();
+        tsarBtn.classList.remove('active');
+      };
+      tsarBtn.addEventListener('pointerup', endTsar);
+      tsarBtn.addEventListener('pointercancel', endTsar);
     }
 
     // 6. Weapon Toggle Button
@@ -905,6 +925,14 @@ export class InputManager {
     );
   }
 
+  triggerTsarAction() {
+    this.tsarJustTriggered = true;
+  }
+
+  wasTsarPressed() {
+    return this.tsarJustTriggered || this.keysJustPressed.has('KeyT');
+  }
+
   triggerWeaponSwitchAction() {
     this.weaponSwitchJustTriggered = true;
   }
@@ -1100,6 +1128,7 @@ export class InputManager {
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
     this.bombJustTriggered = false;
+    this.tsarJustTriggered = false;
     this.weaponSwitchJustTriggered = false;
   }
 }

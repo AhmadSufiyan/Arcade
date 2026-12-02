@@ -115,7 +115,7 @@ export class SoundEngine {
 
   /**
    * Device tactile haptic feedback with graceful fallback for non-mobile browsers.
-   * @param {'light'|'medium'|'heavy'|'nuke'} type
+   * @param {'light'|'medium'|'heavy'|'nuke'|'tsar'} type
    */
   triggerHaptic(type = 'light') {
     if (typeof navigator === 'undefined' || !navigator.vibrate) return;
@@ -124,6 +124,29 @@ export class SoundEngine {
       else if (type === 'medium') navigator.vibrate([24, 18, 24]);
       else if (type === 'heavy') navigator.vibrate([45, 25, 45]);
       else if (type === 'nuke') navigator.vibrate([80, 40, 180, 60, 260]);
+      else if (type === 'tsar') {
+        if (this._tsarVibTimer) {
+          clearInterval(this._tsarVibTimer);
+          this._tsarVibTimer = 0;
+        }
+        // Continuous 10-second seismic haptic vibration wave
+        const pattern = [420, 50, 420, 50];
+        navigator.vibrate(pattern);
+        if (typeof setInterval === 'function') {
+          let elapsed = 0;
+          this._tsarVibTimer = setInterval(() => {
+            elapsed += 940;
+            if (elapsed >= 10000) {
+              clearInterval(this._tsarVibTimer);
+              this._tsarVibTimer = 0;
+              return;
+            }
+            try {
+              navigator.vibrate?.(pattern);
+            } catch (_) {}
+          }, 940);
+        }
+      }
     } catch (_) {}
   }
 
@@ -1135,6 +1158,126 @@ export class SoundEngine {
     }
   }
 
+  /**
+   * Slow-motion B-2 bomb bay release & descending AN602 Tsar Bomba whine.
+   */
+  playTsarRelease() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      // Deep hydraulic bay unlatch + descending falling bomb turbine pitch
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(190, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + 1.8);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(620, t);
+      filter.frequency.exponentialRampToValueAtTime(160, t + 1.8);
+      filter.Q.value = 3.2;
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.42, t + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.85);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.9);
+    } catch (_) {}
+  }
+
+  /**
+   * Tsar Bomba 50-Megaton Thermonuclear Detonation:
+   * 5x acoustic scale relative to standard Atom + 10-second seismic infrasound rumble
+   * and continuous 10-second device vibration.
+   */
+  playTsarBomba() {
+    if (!this._ready()) {
+      this.triggerHaptic('tsar');
+      return;
+    }
+    this.triggerHaptic('tsar');
+    const t = this.ctx.currentTime;
+    const totalTail = 10.0;
+
+    try {
+      // 1. 5x Multi-layered Nuclear Airburst Core (stacked staggered hits for colossal magnitude)
+      this.playAtomicBomb(0);
+      this.playAtomicBomb(0.18);
+      this.playAtomicBomb(0.45);
+
+      // 2. Massive 5x Subterranean Infrasound Engine (16 Hz - 44 Hz for full 10 seconds)
+      const subGain = this.ctx.createGain();
+      const bassShelf = this.ctx.createBiquadFilter();
+      const subLP = this.ctx.createBiquadFilter();
+
+      bassShelf.type = 'lowshelf';
+      bassShelf.frequency.setValueAtTime(85, t);
+      bassShelf.gain.setValueAtTime(20, t); // +20 dB monumental earth-shaking weight
+
+      subLP.type = 'lowpass';
+      subLP.frequency.setValueAtTime(135, t);
+      subLP.exponentialRampToValueAtTime(42, t + totalTail);
+      subLP.Q.value = 3.8;
+
+      subGain.gain.setValueAtTime(0.001, t);
+      subGain.gain.linearRampToValueAtTime(2.6, t + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(1.1, t + 3.0);
+      subGain.gain.exponentialRampToValueAtTime(0.42, t + 7.2);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, t + totalTail);
+
+      subLP.connect(bassShelf);
+      bassShelf.connect(subGain);
+      subGain.connect(this.masterGain);
+
+      for (const [type, fStart, fEnd] of [
+        ['sine', 44, 16],
+        ['triangle', 66, 22],
+        ['sawtooth', 36, 18],
+      ]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = type;
+        osc.frequency.setValueAtTime(fStart, t);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t + totalTail);
+        osc.connect(subLP);
+        osc.start(t);
+        osc.stop(t + totalTail + 0.1);
+      }
+
+      // 3. 10-Second Rolling Thermonuclear Pressure Roar (looped filtered noise)
+      if (this.noiseBuffer) {
+        const roarSrc = this.ctx.createBufferSource();
+        roarSrc.buffer = this.noiseBuffer;
+        roarSrc.loop = true;
+
+        const roarLP = this.ctx.createBiquadFilter();
+        roarLP.type = 'lowpass';
+        roarLP.frequency.setValueAtTime(480, t);
+        roarLP.frequency.exponentialRampToValueAtTime(140, t + 3.5);
+        roarLP.frequency.exponentialRampToValueAtTime(45, t + totalTail);
+        roarLP.Q.value = 2.8;
+
+        const roarGain = this.ctx.createGain();
+        roarGain.gain.setValueAtTime(0.001, t);
+        roarGain.gain.linearRampToValueAtTime(1.35, t + 0.08);
+        roarGain.gain.exponentialRampToValueAtTime(0.55, t + 4.5);
+        roarGain.gain.exponentialRampToValueAtTime(0.18, t + 8.0);
+        roarGain.gain.exponentialRampToValueAtTime(0.0001, t + totalTail);
+
+        roarSrc.connect(roarLP);
+        roarLP.connect(roarGain);
+        roarGain.connect(this.masterGain);
+        roarSrc.start(t);
+        roarSrc.stop(t + totalTail + 0.1);
+      }
+    } catch (_) {}
+  }
+
   _startBassScheduler() {
     if (this._bassTimerId) return;
     const pattern = [55, 55, 65.41, 55, 73.42, 55, 65.41, 82.41]; // A1-C2-D2-E2 synthwave groove
@@ -1309,6 +1452,10 @@ export class SoundEngine {
     if (this._bassTimerId) {
       clearInterval(this._bassTimerId);
       this._bassTimerId = 0;
+    }
+    if (this._tsarVibTimer) {
+      clearInterval(this._tsarVibTimer);
+      this._tsarVibTimer = 0;
     }
     if (this.ctx) {
       this.ctx.close().catch(() => {});
