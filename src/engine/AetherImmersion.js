@@ -132,18 +132,6 @@ export class GalaxyBackground {
     this.shootingStars = [];
     this.shootingStarTimer = 3.2;
 
-    // Static Black Hole Singularity with circularly rotating accretion outliner
-    this.blackHoleTime = 0;
-    this.blackHoleArcs = Array.from({ length: 18 }, (_, i) => ({
-      angle: (i / 18) * Math.PI * 2 + Math.random() * 0.35,
-      span: 0.38 + (i % 4) * 0.16,
-      radiusMult: 1.04 + (i % 6) * 0.085,
-      speed: (0.42 + (i % 5) * 0.14) * (i % 2 === 0 ? 1 : 0.72),
-      width: 1.2 + (i % 3) * 1.1,
-      alpha: 0.34 + (i % 4) * 0.14,
-      hot: i % 3 === 0,
-    }));
-
     // Offscreen canvases for alpha masks and cached tinted clouds (only in browser Canvas environments)
     this._canUseOffscreen = typeof document !== 'undefined' && typeof document.createElement === 'function';
     if (this._canUseOffscreen) {
@@ -575,11 +563,6 @@ export class GalaxyBackground {
       }
     }
 
-    this.blackHoleTime += dt;
-    for (const arc of this.blackHoleArcs) {
-      arc.angle = (arc.angle + arc.speed * dt) % (Math.PI * 2);
-    }
-
     for (const s of this.stars) {
       s.x += this.velX * s.speedMult * dt;
       s.y += (s.driftY * fs + this.velY * s.speedMult) * 0.55 * dt;
@@ -617,10 +600,7 @@ export class GalaxyBackground {
       ctx.restore();
     }
 
-    // 3. Static Gargantua Black Hole with Rotating Circular Photon Outliner & Relativistic Accretion Disk
-    this.#drawBlackHole(ctx);
-
-    // 4. Distant planets, asteroids, blazing meteorites & background alien invasion fleet
+    // 3. Distant planets, asteroids, blazing meteorites & background alien invasion fleet
     if (!this.performanceMode) {
       this.#drawLandmarks(ctx);
       this.#drawBackdropInvasion(ctx);
@@ -715,148 +695,6 @@ export class GalaxyBackground {
       ctx.fillStyle = vigGrad;
       ctx.fillRect(0, 0, this.width, this.height);
     }
-  }
-
-  #drawBlackHole(ctx) {
-    // Reference Gargantua composition: offset slightly right/upper-center with sweeping -18 deg accretion plane
-    const cx = this.width * 0.63;
-    const cy = this.height * 0.37;
-    const coreR = Math.max(54, Math.min(this.width, this.height) * 0.185);
-    const t = this.blackHoleTime;
-    const tilt = -0.31;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-
-    // 1. Wide Golden-Amber Relativistic Lensing Aura behind the static black sphere
-    if (typeof ctx.createRadialGradient === 'function') {
-      const lensedHalo = ctx.createRadialGradient(0, 0, coreR * 0.94, 0, 0, coreR * 2.55);
-      lensedHalo.addColorStop(0, 'rgba(255, 245, 224, 0.92)');
-      lensedHalo.addColorStop(0.14, 'rgba(255, 206, 134, 0.72)');
-      lensedHalo.addColorStop(0.36, 'rgba(220, 108, 42, 0.36)');
-      lensedHalo.addColorStop(0.65, 'rgba(110, 34, 12, 0.14)');
-      lensedHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = lensedHalo;
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR * 2.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 2. Gravitationally Bent Upper & Lower Einstein Halo Domes with Circularly Moving Outliner Arcs
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const arc of this.blackHoleArcs) {
-      const r = coreR * (1.03 + (arc.radiusMult - 1.0) * 1.45);
-      ctx.strokeStyle = arc.hot
-        ? `rgba(255, 244, 218, ${arc.alpha * 0.95})`
-        : `rgba(245, 148, 66, ${arc.alpha * 0.72})`;
-      ctx.lineWidth = arc.width * 1.35;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, arc.angle, arc.angle + arc.span);
-      ctx.stroke();
-    }
-
-    // Bright rotating Einstein ring outliner hugging the lensed perimeter
-    ctx.save();
-    ctx.rotate(t * 0.85);
-    ctx.strokeStyle = 'rgba(255, 232, 185, 0.78)';
-    ctx.lineWidth = 2.8;
-    if (ctx.setLineDash) ctx.setLineDash([42, 16, 22, 12]);
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR * 1.15, 0, Math.PI * 2);
-    ctx.stroke();
-    if (ctx.setLineDash) ctx.setLineDash([]);
-    ctx.restore();
-    ctx.restore();
-
-    // 3. Backside Accretion Sheet stretching far down-left and up-right (Doppler-shifted warm amber/copper)
-    ctx.save();
-    ctx.rotate(tilt);
-    ctx.globalCompositeOperation = 'lighter';
-    const diskSpan = Math.max(this.width, coreR * 6.5);
-    if (typeof ctx.createLinearGradient === 'function') {
-      const diskGrad = ctx.createLinearGradient(-diskSpan * 0.65, 0, diskSpan * 0.52, 0);
-      diskGrad.addColorStop(0, 'rgba(95, 26, 8, 0)');
-      diskGrad.addColorStop(0.28, 'rgba(205, 86, 30, 0.42)');
-      diskGrad.addColorStop(0.5, 'rgba(255, 232, 188, 0.92)');
-      diskGrad.addColorStop(0.75, 'rgba(248, 178, 92, 0.56)');
-      diskGrad.addColorStop(1, 'rgba(110, 38, 12, 0)');
-      ctx.fillStyle = diskGrad;
-    } else {
-      ctx.fillStyle = 'rgba(255, 204, 120, 0.65)';
-    }
-    if (typeof ctx.ellipse === 'function') {
-      ctx.beginPath();
-      ctx.ellipse(-coreR * 0.35, 0, diskSpan * 0.62, coreR * 0.34, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // 4. Pitch-Black Static Event Horizon Shadow (completely still circle)
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Razor-sharp glowing creamy-white photon sphere edge hugging the static shadow
-    ctx.strokeStyle = 'rgba(255, 248, 232, 0.95)';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR * 1.01, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 5. Foreground Sweeping Accretion Band slicing across the front of the black hole + animated circular plasma streams
-    ctx.save();
-    ctx.rotate(tilt);
-    ctx.globalCompositeOperation = 'lighter';
-    const streamCount = 6;
-    for (let i = 0; i < streamCount; i++) {
-      const flowShift = ((t * 0.38 + i / streamCount) % 1) * 2 - 1;
-      const sx = flowShift * coreR * 3.8;
-      const sy = (i - streamCount * 0.5) * 4.5;
-      const sw = coreR * (1.4 + (i % 3) * 0.55);
-      const sg = typeof ctx.createLinearGradient === 'function'
-        ? ctx.createLinearGradient(sx - sw, sy, sx + sw, sy)
-        : null;
-      if (sg) {
-        sg.addColorStop(0, 'rgba(220, 90, 28, 0)');
-        sg.addColorStop(0.5, i % 2 === 0 ? 'rgba(255, 248, 224, 0.85)' : 'rgba(255, 174, 86, 0.62)');
-        sg.addColorStop(1, 'rgba(220, 90, 28, 0)');
-        ctx.strokeStyle = sg;
-      } else {
-        ctx.strokeStyle = 'rgba(255, 230, 180, 0.7)';
-      }
-      ctx.lineWidth = 3.5 + (i % 3) * 2.2;
-      ctx.beginPath();
-      ctx.moveTo(sx - sw, sy);
-      ctx.lineTo(sx + sw, sy);
-      ctx.stroke();
-    }
-
-    // Incandescent front accretion beam bar
-    ctx.fillStyle = 'rgba(255, 242, 214, 0.82)';
-    if (typeof ctx.ellipse === 'function') {
-      ctx.beginPath();
-      ctx.ellipse(-coreR * 0.25, 0, coreR * 3.1, coreR * 0.085, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // 6. Small Backlit Silhouette Exoplanet beside the flaring accretion tail (matching reference photo)
-    const moonX = -coreR * 1.92;
-    const moonY = -coreR * 0.14;
-    const moonR = Math.max(6, coreR * 0.085);
-    ctx.fillStyle = '#070609';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 214, 156, 0.85)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR, -Math.PI * 0.45, Math.PI * 0.45);
-    ctx.stroke();
-
-    ctx.restore();
   }
 
   #drawBackdropInvasion(ctx) {

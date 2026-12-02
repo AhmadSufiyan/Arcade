@@ -1519,23 +1519,53 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
   throw new Error('Expected blood-red Tsar Bomba button btnMobileTsar in index.html & style.css');
 }
 
-// Verify Moving Black Hole Background, B-2 Bomber, Alien Ships, and Tsar Bomba 10th-Wave Superweapon
+// Verify Deep-Space Backdrop (Black Hole removed), 1.1x B-2 Bomber, Sensor Speed -5%, and Tsar Bomba 10th-Wave Superweapon
 {
-  const prevBhTime = game.background.blackHoleTime || 0;
   game.background.update(0.2, 0, 380, false); // even when flying downward at 380, background stays moving continuously downward
   if (
     game.background.velY <= 0 ||
-    game.background.blackHoleTime <= prevBhTime ||
-    !Array.isArray(game.background.blackHoleArcs) ||
-    game.background.blackHoleArcs.length < 6 ||
+    game.background.blackHoleTime !== undefined ||
+    game.background.blackHoleArcs !== undefined ||
     !Array.isArray(game.background.invasionShips) ||
     game.background.invasionShips.length < 3 ||
     !Array.isArray(game.background.landmarks) ||
     game.background.landmarks.length < 2
   ) {
-    throw new Error('Expected continuous downward flow, Gargantua blackhole, planets/asteroids, and alien invasion fleet');
+    throw new Error('Expected black hole removed while keeping continuous downward flow, planets/asteroids, and alien invasion fleet');
   }
   game.background.render(mockCtx);
+
+  // Verify 10% larger B-2 ship draw scale (1.1)
+  let capturedShipScale = null;
+  const origDrawFighter = game.renderer._drawArmoredFighter;
+  game.renderer._drawArmoredFighter = function (...args) {
+    capturedShipScale = args[3];
+    return origDrawFighter.apply(this, args);
+  };
+  game.renderer._renderPlayer(mockCtx, game.player, false);
+  game.renderer._drawArmoredFighter = origDrawFighter;
+  if (Math.abs((capturedShipScale || 0) - 1.1) > 0.001) {
+    throw new Error(`Expected hero B-2 scale 1.1 (+10%), got ${capturedShipScale}`);
+  }
+
+  // Verify sensor movement speed reduced by 5% (0.95x)
+  const prevTiltEn = game.input.tiltEnabled;
+  const prevHasMotion = game.input.hasMotionData;
+  const prevTiltX = game.input.tiltX;
+  const prevTiltY = game.input.tiltY;
+  game.input.tiltEnabled = true;
+  game.input.hasMotionData = true;
+  game.input.tiltX = 1.0;
+  game.input.tiltY = 0;
+  const sensorVec = game.input.getMoveVector();
+  game.input.tiltEnabled = prevTiltEn;
+  game.input.hasMotionData = prevHasMotion;
+  game.input.tiltX = prevTiltX;
+  game.input.tiltY = prevTiltY;
+  if (Math.abs(sensorVec.x - 0.95) > 0.001) {
+    throw new Error(`Expected tilt sensor speed 0.95 (-5%), got ${sensorVec.x}`);
+  }
+
   game.renderer._drawHeartHealthMeter(mockCtx, 16, 12, 180, 16, 0.72, '72%', false, 0);
 
   game.startGame(false);

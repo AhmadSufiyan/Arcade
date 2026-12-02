@@ -350,7 +350,7 @@ export class InputManager {
           moveKnob.style.transform = `translate(calc(-50% + ${dx * 0.55}px), calc(-50% + ${dy * 0.55}px))`;
           return;
         }
-        const effMag = Math.min(1, ((dist - deadzonePx) / (maxRadius - deadzonePx)) * sens);
+        const effMag = Math.min(1, ((dist - deadzonePx) / (maxRadius - deadzonePx)) * sens) * 0.9;
         this.touchMoveX = (dx / dist) * effMag;
         this.touchMoveY = (dy / dist) * effMag;
         this.touchMoveActive = true;
@@ -653,8 +653,8 @@ export class InputManager {
     if (this.tiltEnabled && this.hasMotionData && !hasWASD && Math.hypot(x, y) === 0) {
       // Must exceed explicit intentional tilt deadzone so neutral hold NEVER moves the ship
       if (Math.hypot(this.tiltX, this.tiltY) > 0.08) {
-        x = this.tiltX;
-        y = this.tiltY;
+        x = this.tiltX * 0.95;
+        y = this.tiltY * 0.95;
         this.isTiltActive = true;
       }
     }

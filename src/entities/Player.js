@@ -470,7 +470,12 @@ export class Player {
     } else if (hasMove) {
       // Slight post-dash recovery damping for physical ship weight
       const recoveryMult = this.dashRecoveryTimer > 0 ? 0.72 : 1.0;
-      this.bankAngle *= Math.max(0, 1 - dt * 8);
+      if (input.isTiltActive) {
+        const targetBank = Math.max(-0.35, Math.min(0.35, moveX * 0.32));
+        this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 12);
+      } else {
+        this.bankAngle *= Math.max(0, 1 - dt * 8);
+      }
       const moveSpeed = 380 * focusSpeedMult * recoveryMult;
       this.vx = moveX * moveSpeed;
       this.vy = moveY * moveSpeed;

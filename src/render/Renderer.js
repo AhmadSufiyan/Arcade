@@ -597,12 +597,12 @@ export class Renderer {
 
       // High-tech stealth wingtip ion contrails
       if (plumeIntensity > 0.5) {
-        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.5)' : 'rgba(56, 242, 255, 0.36)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.55)' : 'rgba(56, 242, 255, 0.45)';
+        ctx.lineWidth = 1.4;
         for (const side of [-1, 1]) {
           ctx.beginPath();
-          ctx.moveTo(-9, side * 28.5);
-          ctx.lineTo(-9 - outerLen * 1.4, side * 29.2);
+          ctx.moveTo(-10, side * 31.35);
+          ctx.lineTo(-10 - outerLen * 1.4, side * 32.1);
           ctx.stroke();
         }
       }
@@ -641,43 +641,43 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Skin palettes: Authentic Matte-Black Stealth Carbon Composite B-2 with subtle skin-tinted accents
+    // Skin palettes: High-Contrast Stealth Carbon Composite B-2 with vivid tactical edge illumination
     const skinPalettes = {
       cyan: {
         skin: 'cyan',
         main: '#38f2ff',
-        armor: '#13161d',
-        plate: '#1d222c',
-        dark: '#090b10',
-        metal: '#94a3b8',
-        highlight: '#475569',
+        armor: '#1e2736',
+        plate: '#2e3c52',
+        dark: '#0f141e',
+        metal: '#cbd5e1',
+        highlight: '#7dd3fc',
       },
       gold: {
         skin: 'gold',
         main: '#ffbe4d',
-        armor: '#191612',
-        plate: '#292216',
-        dark: '#0b0907',
-        metal: '#eab308',
-        highlight: '#a16207',
+        armor: '#292218',
+        plate: '#3f3320',
+        dark: '#14100a',
+        metal: '#fde047',
+        highlight: '#f59e0b',
       },
       crimson: {
         skin: 'crimson',
         main: '#ff5277',
-        armor: '#1a1115',
-        plate: '#2d161f',
-        dark: '#0c0709',
-        metal: '#fb7185',
-        highlight: '#881337',
+        armor: '#2b1921',
+        plate: '#44202d',
+        dark: '#140b0f',
+        metal: '#fda4af',
+        highlight: '#fb7185',
       },
       void: {
         skin: 'void',
         main: '#a78bfa',
-        armor: '#141122',
-        plate: '#231b3d',
-        dark: '#090712',
-        metal: '#c4b5fd',
-        highlight: '#5b21b6',
+        armor: '#211b38',
+        plate: '#35295a',
+        dark: '#110d20',
+        metal: '#ddd6fe',
+        highlight: '#c4b5fd',
       },
     };
     const currentSkin = skinPalettes[player.skin] || skinPalettes.cyan;
@@ -691,11 +691,26 @@ export class Renderer {
             ? '#ffd700'
             : currentSkin.main;
 
+    // Subtle luminous under-hull backdrop halo so B-2 stealth silhouette reads sharply against dark space
+    if (typeof ctx.createRadialGradient === 'function') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 38);
+      glowGrad.addColorStop(0, player.isHyperOverdrive ? 'rgba(255, 215, 0, 0.28)' : 'rgba(56, 242, 255, 0.22)');
+      glowGrad.addColorStop(0.55, 'rgba(56, 242, 255, 0.08)');
+      glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const isBayOpen = Boolean(player._bombBayOpen);
     const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const roll3D = (player.bankAngle || 0) + Math.sin(nowSec * 1.4) * 0.14;
     const pitch3D = Math.max(-0.35, Math.min(0.35, ((player.vy || 0) * -0.00055) + 0.16));
-    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1, isBayOpen, { roll: roll3D, pitch: pitch3D });
+    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1, isBayOpen, { roll: roll3D, pitch: pitch3D });
 
     // Hyper Overdrive dynamic energy aura
     if (player.isHyperOverdrive && !isDemo) {
@@ -704,7 +719,7 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255, 215, 0, 0.78)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 26 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 29 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -859,8 +874,21 @@ export class Renderer {
     tracePoly(topPts);
     ctx.fill();
     ctx.strokeStyle = trimCol;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.45;
     ctx.stroke();
+
+    // Crisp luminous forward leading-edge trim so B-2 wing silhouette reads clearly over space
+    ctx.save();
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(topPts[2].x, topPts[2].y);
+    ctx.lineTo(topPts[1].x, topPts[1].y);
+    ctx.lineTo(topPts[0].x, topPts[0].y);
+    ctx.lineTo(topPts[13].x, topPts[13].y);
+    ctx.lineTo(topPts[12].x, topPts[12].y);
+    ctx.stroke();
+    ctx.restore();
 
     // Micro-textured RAM sawtooth panel seams & access hatches on Port Wing (y < 0)
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
