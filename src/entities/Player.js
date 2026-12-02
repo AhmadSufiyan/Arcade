@@ -5,9 +5,14 @@
 export class Player {
   static DASH_DURATION = 0.20;
   static DASH_GRACE = 0.05; // 0.05s grace window following dash
-  static DASH_COOLDOWN = 1.8;
+  static DASH_BASE_COOLDOWN = 2.8;
+  static DASH_COOLDOWN = 2.8;
+  static DASH_MAX_CHARGES = 3;
+  static DASH_REGEN_TIME = 4.5;
   static DASH_SPEED = 940;
   static HIT_INVULN_DURATION = 1.35; // Generous 1.35s i-frame buffer with holographic blinking
+  static ATOM_BASE_COOLDOWN = 18;
+  static ATOM_MAX_CHARGES = 2;
 
   constructor(x, y, skin = 'cyan') {
     this.skin = skin;
@@ -56,13 +61,52 @@ export class Player {
     this.overchargeTimer = 0;
     this.empTriggered = false;
 
+    // Dash Charges & Cooldown Scaling
     this.dashTimer = 0;
     this.dashGraceTimer = 0;
+    this.dashRecoveryTimer = 0;
     this.dashCooldown = 0;
+    this.dashCharges = Player.DASH_MAX_CHARGES;
+    this.dashMaxCharges = Player.DASH_MAX_CHARGES;
+    this.dashRegenTimer = 0;
     this.dashJustRecharged = false;
     this.dashDirX = 0;
     this.dashDirY = -1;
     this._afterimageTimer = 0;
+
+    // Atom (Clear) Charges & Cooldown Scaling
+    this.nukeCount = 1; // Starts with 1 charge, regenerates up to ATOM_MAX_CHARGES
+    this.atomMaxCharges = Player.ATOM_MAX_CHARGES;
+    this.atomCooldown = 0;
+    this.atomRegenTimer = 0;
+
+    // Weapon Heat / Overheat System
+    this.weaponHeat = 0;
+    this.isOverheated = false;
+    this.heatBuildupMult = 1.0;
+
+    // Hangar & Between-Wave Upgrade Modifiers
+    this.hangarWeapon = 'standard';
+    this.hangarDash = 'standard_phase';
+    this.hangarPassives = [];
+    this.hangarAtomCore = 'standard_atom';
+    this.extraDashCharge = 0;
+    this.dashCooldownFactor = 1.0;
+    this.dashRangeMult = 1.0;
+    this.atomCooldownReduction = 0;
+    this.atomRadiusMult = 1.0;
+    this.atomDamageMult = 1.0;
+    this.atomChainReaction = false;
+    this.atomPullEnemies = false;
+    this.overclockCoreRisk = false;
+    this.fireRateMult = 1.0;
+    this.extraPierce = 0;
+    this.collisionDamageMult = 1.0;
+    this.comboDecayMult = 1.0;
+    this.scannerBoost = false;
+    this.emergencyRepairUsed = false;
+    this.weaponOverclockWaves = 0;
+    this.weaponOverclockBonus = 0;
 
     this.atomShieldActive = false; // Impenetrable energy shield protecting player from Atom detonation
     this.atomShieldTimer = 0;
@@ -165,9 +209,106 @@ export class Player {
     this.atomShieldTimer = Math.max(this.atomShieldTimer, duration);
   }
 
+  getDashCooldown(wave = 1) {
+    const base = Player.DASH_BASE_COOLDOWN * (1 + 0.04 * Math.min(wave, 15));
+    const skinFactor = this.skin === 'void' ? 0.85 : 1.0;
+    return Math.max(0.9, base * (this.dashCooldownFactor || 1.0) * skinFactor);
+  }
+
+  getMaxDashCharges(wave = 1) {
+    let charges = Player.DASH_MAX_CHARGES + (this.extraDashCharge || 0);
+    if (wave >= 10) charges = Math.max(2, charges - 1);
+    return charges;
+  }
+
+  getAtomCooldown(wave = 1) {
+    let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.035 * wave);
+    cd *= (1 - Math.min(0.65, this.atomCooldownReduction || 0));
+    return Math.max(11, cd);
+  }
+
+  getAtomRadius(wave = 1) {
+    return Math.round((140 + 8 * wave) * (this.atomRadiusMult || 1.0));
+  }
+
+  getAtomDamage(wave = 1) {
+    return Math.round(85 * Math.pow(1 + 0.07 * wave, 1.1) * (this.atomDamageMult || 1.0));
+  }
+
+  applyHangarLoadout(loadout = {}) {
+    this.hangarWeapon = loadout.weapon || 'standard';
+    this.hangarDash = loadout.dash || 'standard_phase';
+    this.hangarPassives = Array.isArray(loadout.passives) ? loadout.passives.slice(0, 2) : [];
+    this.hangarAtomCore = loadout.atomCore || 'standard_atom';
+
+    // Reset module baselines before applying
+    this.extraDashCharge = 0;
+    this.dashCooldownFactor = 1.0;
+    this.dashRangeMult = 1.0;
+    this.fireRateMult = 1.0;
+    this.extraPierce = 0;
+    this.heatBuildupMult = 1.0;
+    this.atomRadiusMult = 1.0;
+    this.atomDamageMult = 1.0;
+    this.atomChainReaction = false;
+    this.atomPullEnemies = false;
+
+    if (this.hangarWeapon === 'heavy_cannon') {
+      this.powerMultiplier = Math.max(this.powerMultiplier, 1.4);
+      this.fireRateMult = 0.8;
+    } else if (this.hangarWeapon === 'twin_linked') {
+      this.spreadTier = Math.max(1, this.spreadTier);
+      this.powerMultiplier = Math.max(0.88, this.powerMultiplier * 0.88);
+    } else if (this.hangarWeapon === 'spread_shot') {
+      this.spreadTier = Math.max(2, this.spreadTier);
+    } else if (this.hangarWeapon === 'rail_lance') {
+      this.powerMultiplier = Math.max(this.powerMultiplier, 1.55);
+      this.fireRateMult = 0.72;
+      this.extraPierce += 2;
+    }
+
+    if (this.hangarDash === 'blink') {
+      this.dashRangeMult = 1.35;
+      this.dashCooldownFactor *= 1.2;
+    } else if (this.hangarDash === 'capacitor_dash') {
+      this.extraDashCharge += 1;
+      this.dashCooldownFactor *= 1.1;
+    }
+
+    this.dashCharges = this.getMaxDashCharges(1);
+    this.dashMaxCharges = this.dashCharges;
+
+    if (this.hangarPassives.includes('orb_attractor')) {
+      this.magnetMultiplier = (this.magnetMultiplier || 1.0) * 1.45;
+    }
+    if (this.hangarPassives.includes('combo_stabilizer')) {
+      this.comboDecayMult = 0.65;
+    }
+    if (this.hangarPassives.includes('threat_scanner')) {
+      this.scannerBoost = true;
+    }
+    if (this.hangarPassives.includes('heat_sink')) {
+      this.heatBuildupMult *= 0.7;
+    }
+
+    if (this.hangarAtomCore === 'wide_burst') {
+      this.atomRadiusMult = 1.3;
+      this.atomDamageMult = 0.9;
+    } else if (this.hangarAtomCore === 'focused_singularity') {
+      this.atomRadiusMult = 0.75;
+      this.atomDamageMult = 1.55;
+      this.atomPullEnemies = true;
+    } else if (this.hangarAtomCore === 'chain_reaction') {
+      this.atomChainReaction = true;
+    }
+  }
+
   get dashReadyRatio() {
-    if (this.dashCooldown <= 0) return 1;
-    return Math.max(0, 1 - this.dashCooldown / (this.dashCooldownMax || Player.DASH_COOLDOWN));
+    if (this.dashCooldown <= 0 && (this.dashCharges ?? 1) > 0) return 1;
+    if (this.dashCooldown > 0) {
+      return Math.max(0, 1 - this.dashCooldown / Math.max(0.5, this.dashCooldownMax || Player.DASH_BASE_COOLDOWN));
+    }
+    return Math.max(0, Math.min(1, (this.dashRegenTimer || 0) / Player.DASH_REGEN_TIME));
   }
 
   /**
@@ -223,6 +364,11 @@ export class Player {
     if (this.overchargeTimer > 0) {
       this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
     }
+    const curWave = Math.max(1, input.wave || 1);
+    this.dashMaxCharges = this.getMaxDashCharges(curWave);
+    if (this.dashCharges > this.dashMaxCharges) this.dashCharges = this.dashMaxCharges;
+
+    if (this.dashRecoveryTimer > 0) this.dashRecoveryTimer = Math.max(0, this.dashRecoveryTimer - dt);
     // Desperation mode: if HP <= 30, dash cooldown recovers 25% faster for urgent survival evasion
     const dashDt = this.hp <= 30 ? dt * 1.25 : dt;
     const prevDashCd = this.dashCooldown;
@@ -231,6 +377,42 @@ export class Player {
       if (this.dashCooldown === 0 && prevDashCd > 0) {
         this.dashJustRecharged = true;
         callbacks.onDashRecharged?.();
+      }
+    }
+    // Regenerate dash charges over DASH_REGEN_TIME (4.5s)
+    if (this.dashCharges < this.dashMaxCharges) {
+      this.dashRegenTimer = (this.dashRegenTimer || 0) + dashDt;
+      if (this.dashRegenTimer >= Player.DASH_REGEN_TIME) {
+        this.dashRegenTimer -= Player.DASH_REGEN_TIME;
+        this.dashCharges = Math.min(this.dashMaxCharges, this.dashCharges + 1);
+        callbacks.onDashRecharged?.();
+      }
+    } else {
+      this.dashRegenTimer = 0;
+    }
+
+    // Atom cooldown & slow charge regeneration up to ATOM_MAX_CHARGES (2)
+    if (this.atomCooldown > 0) {
+      this.atomCooldown = Math.max(0, this.atomCooldown - dt);
+    }
+    if ((this.nukeCount || 0) < (this.atomMaxCharges || Player.ATOM_MAX_CHARGES)) {
+      const atomCycle = this.getAtomCooldown(curWave);
+      this.atomRegenTimer = (this.atomRegenTimer || 0) + dt;
+      if (this.atomRegenTimer >= atomCycle) {
+        this.atomRegenTimer -= atomCycle;
+        this.nukeCount = Math.min(this.atomMaxCharges || Player.ATOM_MAX_CHARGES, (this.nukeCount || 0) + 1);
+        callbacks.onAtomRecharged?.();
+      }
+    } else {
+      this.atomRegenTimer = 0;
+    }
+
+    // Weapon heat cooling
+    const coolRate = input.fireHeld ? 16 : 36;
+    if (this.weaponHeat > 0) {
+      this.weaponHeat = Math.max(0, this.weaponHeat - coolRate * dt);
+      if (this.isOverheated && this.weaponHeat <= 35) {
+        this.isOverheated = false;
       }
     }
     if (this.fireTimer > 0) this.fireTimer = Math.max(0, this.fireTimer - dt);
@@ -268,8 +450,12 @@ export class Player {
     // 1. Movement integration (Touch Drag, Tilt Motion, or Keyboard/Joystick)
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
-      this.vx = this.dashDirX * Player.DASH_SPEED;
-      this.vy = this.dashDirY * Player.DASH_SPEED;
+      if (this.dashTimer === 0) {
+        this.dashRecoveryTimer = 0.14;
+      }
+      const dSpd = Player.DASH_SPEED * (this.dashRangeMult || 1.0) * (this.skin === 'void' ? 1.15 : 1.0);
+      this.vx = this.dashDirX * dSpd;
+      this.vy = this.dashDirY * dSpd;
       this.thrustIntensity = 1.4;
 
       this._afterimageTimer -= dt;
@@ -278,9 +464,10 @@ export class Player {
         callbacks.onAfterimage(this);
       }
     } else if (hasMove) {
-      // Direct, crisp, instant velocity scaled by Focus mode
+      // Slight post-dash recovery damping for physical ship weight
+      const recoveryMult = this.dashRecoveryTimer > 0 ? 0.72 : 1.0;
       this.bankAngle *= Math.max(0, 1 - dt * 8);
-      const moveSpeed = 380 * focusSpeedMult;
+      const moveSpeed = 380 * focusSpeedMult * recoveryMult;
       this.vx = moveX * moveSpeed;
       this.vy = moveY * moveSpeed;
       this.thrustIntensity = 1.0;
@@ -381,11 +568,14 @@ export class Player {
       this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
     }
 
-    // 3. Trigger Phase Dash (Direction Priority: movement vector > aim direction > heading)
-    if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0) {
+    // 3. Trigger Phase Dash (Charge-based + Wave-scaled cooldown)
+    if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0 && (this.dashCharges ?? 0) > 0) {
+      this.dashCharges = Math.max(0, (this.dashCharges || 1) - 1);
       this.dashTimer = Player.DASH_DURATION;
       this.dashGraceTimer = Player.DASH_GRACE;
-      this.dashCooldown = this.dashCooldownMax || Player.DASH_COOLDOWN;
+      const cd = this.getDashCooldown(curWave);
+      this.dashCooldownMax = cd;
+      this.dashCooldown = cd;
       this._afterimageTimer = 0;
 
       if (Math.hypot(this.vx - this.recoilVx, this.vy - this.recoilVy) > 20) {
@@ -455,14 +645,21 @@ export class Player {
       }
     }
 
-    // Primary weapon firing with weapon-specific recoil kick (weaker starter cadence, scales via Overdrive)
+    // Primary weapon firing with weapon-specific recoil kick + Weapon Heat buildup
     if (input.fireHeld && this.fireTimer <= 0) {
-      let fireInterval = 0.195 * Math.pow(0.82, this.overdriveTier);
+      let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.82, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
+      if (this.isOverheated) fireInterval *= 1.75; // Venting throttle when overheated
       this.fireTimer = fireInterval;
 
       const activeGun = this.laserTimer > 0 ? 'rail' : (this.weaponMode === 'shotgun' || this.weaponMode === 'flak' ? 'flak' : this.weaponMode === 'laser' || this.weaponMode === 'rail' ? 'rail' : 'vulcan');
+      const baseHeat = activeGun === 'rail' ? 6.5 : activeGun === 'flak' ? 6.0 : 4.2;
+      this.weaponHeat = Math.min(100, (this.weaponHeat || 0) + baseHeat * (this.heatBuildupMult || 1.0));
+      if (this.weaponHeat >= 100) {
+        this.isOverheated = true;
+      }
+
       if (activeGun === 'flak') {
         this.recoilVx -= Math.cos(this.angle) * 75;
         this.recoilVy -= Math.sin(this.angle) * 75;
@@ -622,12 +819,13 @@ export class Player {
       }
     }
 
-    // Apply Piercing Core & Crit Matrix perk traits
+    // Apply Piercing Core, Piercing Rounds, Rail Lance & Crit Matrix perk traits
     const hasPierce = this.hasPerk('piercing_core');
+    const totalPierce = (hasPierce ? 1 : 0) + (this.extraPierce || 0);
     const hasCrit = this.hasPerk('crit_matrix');
     for (const s of shots) {
-      if (hasPierce && !s.isLaser) {
-        s.pierce = 1;
+      if (totalPierce > 0 && !s.isLaser) {
+        s.pierce = totalPierce;
       }
       if (hasCrit && Math.random() < 0.18) {
         s.damage = Math.round(s.damage * 2.5);
@@ -669,9 +867,27 @@ export class Player {
     if (this.skin === 'crimson') {
       effDamage = Math.max(1, Math.round(amount * 0.9)); // Titan 10% kinetic damage reduction
     }
+    if ((this.collisionDamageMult || 1.0) !== 1.0 && arguments[1] === true) {
+      effDamage = Math.max(1, Math.round(effDamage * this.collisionDamageMult));
+    }
     this.hp = Math.max(0, this.hp - effDamage);
     this.invulnTimer = Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
+
+    // Emergency Repair Hangar Passive (once per run: auto +30 HP when <= 15% HP)
+    if (
+      this.hp > 0 &&
+      this.hp <= this.maxHp * 0.15 &&
+      !this.emergencyRepairUsed &&
+      Array.isArray(this.hangarPassives) &&
+      this.hangarPassives.includes('emergency_repair')
+    ) {
+      this.emergencyRepairUsed = true;
+      this.hp = Math.min(this.maxHp, this.hp + 30);
+      this.lastEmergencyHeal = 30;
+    } else {
+      this.lastEmergencyHeal = 0;
+    }
 
     // Automatically redeem held life when HP drops below 100% capacity
     let redeemed = 0;

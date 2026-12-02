@@ -1054,10 +1054,44 @@ if (shotSpd !== 738 || slowedShot.damage !== 11) {
   throw new Error(`Expected 10% slower vulcan bullet speed (738) and nerfed starter dmg (11), got ${shotSpd} / ${slowedShot.damage}`);
 }
 
+// Verify Dash & Atom Resource Formulas + Weapon Heat + Weighted Choices + Hangar Scrap/Unlocks
+pl.reset(640, 360);
+if (Math.abs(pl.getDashCooldown(1) - 2.8 * 1.04) > 0.01 || pl.getMaxDashCharges(1) !== 3 || pl.getMaxDashCharges(10) !== 2) {
+  throw new Error('Expected Dash cooldown & wave-scaled charge formulas (3 early, 2 wave 10+)');
+}
+if (pl.getAtomCooldown(1) < 11 || pl.getAtomRadius(5) !== 180 || pl.getAtomDamage(1) <= 85) {
+  throw new Error('Expected Atom cooldown, radius (140+8w), and damage formulas');
+}
+const genA = game.generateWaveChoices(4);
+const genB = game.generateWaveChoices(4);
+if (genA.length !== 3 || genB.length !== 3 || genB.some((c) => genA.some((a) => a.id === c.id))) {
+  throw new Error('Expected 3 weighted choices without repeating the exact same choice consecutively');
+}
+const scrapEarned = Storage.computeRunScrap(12500, 4, 1, 8);
+if (scrapEarned !== 125 + 60 + 40 + 50) {
+  throw new Error(`Expected computeRunScrap(12500, 4, 1, 8) === 275, got ${scrapEarned}`);
+}
+Storage.addScrap(5000);
+const unlHeavy = Storage.unlockHangarModule('heavy_cannon', 1800);
+if (!unlHeavy.ok) throw new Error('Expected unlockHangarModule to spend Scrap and unlock Heavy Cannon');
+Storage.equipHangarModule('weapons', 'heavy_cannon');
+Storage.equipHangarModule('passives', 'orb_attractor');
+Storage.equipHangarModule('passives', 'heat_sink');
+Storage.equipHangarModule('passives', 'emergency_repair', 0);
+const eqLoadout = Storage.getHangarLoadout();
+if (eqLoadout.weapon !== 'heavy_cannon' || eqLoadout.passives.length !== 2 || !eqLoadout.passives.includes('emergency_repair')) {
+  throw new Error(`Expected Hangar loadout with heavy_cannon & 2-passive slot limit, got ${JSON.stringify(eqLoadout)}`);
+}
+pl.applyHangarLoadout(eqLoadout);
+if (pl.hangarWeapon !== 'heavy_cannon' || pl.powerMultiplier < 1.4) {
+  throw new Error('Expected applyHangarLoadout to boost damage for Heavy Cannon');
+}
+Storage.equipHangarModule('weapons', 'standard');
+
 // Verify responsive Title/Hangar/Scores/Settings layouts stay inside viewport on narrow portrait & short landscape phones
 const prevRespW = game.renderer.width;
 const prevRespH = game.renderer.height;
-for (const [vw, vh] of [[320, 568], [390, 844], [667, 375]]) {
+for (const [vw, vh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
   game.renderer.width = vw;
   game.renderer.height = vh;
   for (const sub of [null, 'hangar', 'scores', 'settings']) {
@@ -1268,7 +1302,7 @@ game.titleSubscreen = 'hangar';
 game.renderer.buttons = [];
 game.renderer._renderTitleOverlay(mockCtx, game);
 const hangarBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
-for (const reqBtn of ['skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'close_settings']) {
+for (const reqBtn of ['hangar_tab_weapons', 'hangar_tab_dash', 'hangar_tab_passives', 'hangar_tab_atomCore', 'hangar_launch', 'hangar_cycle_skin', 'close_settings']) {
   if (!hangarBtnIds.has(reqBtn)) {
     throw new Error(`Expected Hangar subscreen button "${reqBtn}" to be registered`);
   }

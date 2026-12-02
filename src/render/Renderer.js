@@ -3994,13 +3994,53 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Top-Left subtle FPS readout tucked cleanly under gauges (avoids corner joystick)
-    if (!isMobile) {
+    // Top-Left Dash Charges, Weapon Heat, Atom Cooldown & FPS micro-strip
+    {
+      const stripY = barTop + barH + 7;
+      ctx.save();
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = 'rgba(126, 150, 184, 0.55)';
-      ctx.fillText(`${fps} FPS`, padX + 4, barTop + barH + 8);
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
+
+      // Dash Charge Pips
+      const dMax = player.dashMaxCharges || 3;
+      const dCur = player.dashCharges ?? dMax;
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText('DASH', padX + 2, stripY + 6);
+      for (let d = 0; d < dMax; d++) {
+        const px = padX + 32 + d * 12;
+        ctx.fillStyle = d < dCur ? '#38f2ff' : 'rgba(56, 242, 255, 0.18)';
+        ctx.strokeStyle = '#5ba3d0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px + 4, stripY + 1);
+        ctx.lineTo(px + 8, stripY + 6);
+        ctx.lineTo(px + 4, stripY + 11);
+        ctx.lineTo(px, stripY + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Weapon Heat Gauge
+      const heatX = padX + 36 + dMax * 12 + 4;
+      const heatW = isMobile ? 46 : 62;
+      const heatRatio = Math.max(0, Math.min(1, (player.weaponHeat || 0) / 100));
+      ctx.fillStyle = 'rgba(7, 17, 32, 0.85)';
+      ctx.fillRect(heatX, stripY + 2, heatW, 7);
+      ctx.fillStyle = player.isOverheated ? '#ff385c' : heatRatio > 0.7 ? '#f59e0b' : '#38bdf8';
+      ctx.fillRect(heatX, stripY + 2, heatW * heatRatio, 7);
+      ctx.strokeStyle = player.isOverheated ? '#ff385c' : 'rgba(91, 163, 208, 0.6)';
+      ctx.strokeRect(heatX, stripY + 2, heatW, 7);
+
+      if ((player.atomCooldown || 0) > 0 && !isMobile) {
+        ctx.fillStyle = '#fda4af';
+        ctx.fillText(`⚛CD ${Math.ceil(player.atomCooldown)}s`, heatX + heatW + 8, stripY + 6);
+      } else if (!isMobile) {
+        ctx.fillStyle = 'rgba(126, 150, 184, 0.55)';
+        ctx.fillText(`${fps} FPS`, heatX + heatW + 8, stripY + 6);
+      }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -4212,88 +4252,364 @@ export class Renderer {
 
   _renderHangarSubscreen(ctx, game) {
     const cx = this.width / 2;
+    const isDesktop = this.width >= 680 && this.height >= 480;
     const isShort = this.height < 580;
-    const isTightW = this.width < 400;
-    const safeTop = this.width < 760 ? 54 : 16;
-    const panelW = Math.min(540, this.width - 16);
-    const panelH = Math.min(this.height - safeTop - 14, isShort ? 410 : 480);
-    const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 14 - panelH) / 2));
+    const safeTop = this.width < 760 ? 52 : 12;
+    const panelW = Math.min(900, this.width - 14);
+    const panelH = Math.min(this.height - safeTop - 12, isDesktop ? 560 : 620);
+    const leftX = Math.floor(cx - panelW / 2);
+    const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 12 - panelH) / 2));
+
+    const catalog = Storage.HANGAR_CATALOG || { weapons: [], dash: [], passives: [], atomCore: [] };
+    const unlocked = Storage.getHangarUnlocks?.() || ['standard', 'standard_phase', 'standard_atom'];
+    const loadout = Storage.getHangarLoadout?.() || { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
+    const scrap = Storage.getScrap?.() ?? 0;
+    const rank = Storage.getPilotRank?.() || { name: 'CADET' };
+
+    const tabs = [
+      { id: 'weapons', label: 'WEAPONS', color: '#00f0ff', short: 'WPN' },
+      { id: 'dash', label: 'DASH', color: '#bf5fff', short: 'DSH' },
+      { id: 'passives', label: 'PASSIVES', color: '#60a5fa', short: 'PAS' },
+      { id: 'atomCore', label: 'ATOM CORE', color: '#ff2d95', short: 'ATM' },
+    ];
+    const activeTab = game.hangarTab || 'weapons';
+    const tabColor = (tabs.find((t) => t.id === activeTab) || tabs[0]).color;
+    const modules = catalog[activeTab] || [];
+    const selectedMod = modules.find((m) => m.id === game.hangarSelectedId) || modules[0];
 
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 7, 17, 0.78)';
+    ctx.fillStyle = 'rgba(5, 7, 17, 0.86)';
     ctx.fillRect(0, 0, this.width, this.height);
-    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
+    this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
 
-    ctx.textAlign = 'center';
+    // 1. TOP BAR (SHIP HANGAR | RANK | SCRAP)
+    const headerH = 38;
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${isTightW ? 18 : 22}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#ffc66d';
-    ctx.fillText('SHIP HANGAR', cx, topY + (isShort ? 20 : 26));
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${panelW < 420 ? 14 : 18}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#00f0ff';
+    ctx.fillText('SHIP HANGAR', leftX + 14, topY + 20);
 
-    ctx.font = `600 ${isTightW ? 9 : 10}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#91a1bd';
-    ctx.fillText('SELECT INTERCEPTOR CHASSIS & PASSIVE CORE', cx, topY + (isShort ? 38 : 48));
+    if (panelW >= 460) {
+      ctx.textAlign = 'center';
+      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(rank.name, cx, topY + 20);
+    }
 
-    const skins = [
-      { id: 'skin_cyan', key: 'cyan', name: 'INTERCEPTOR CYAN', color: '#43eaff', passive: 'BALANCED AGILITY' },
-      { id: 'skin_gold', key: 'gold', name: 'SOLARIS GOLD', color: '#ffd700', passive: '+15% SCORE & MAGNET' },
-      { id: 'skin_crimson', key: 'crimson', name: 'TITAN CRIMSON', color: '#ff647c', passive: '+15 SHIELD & +10% ARMOR' },
-      { id: 'skin_void', key: 'void', name: 'PHANTOM VOID', color: '#a78bfa', passive: '+20% DASH SPD / -15% CD' },
-    ];
-    const unlockedList = Storage.getUnlockedSkins?.() || [];
-    const headerOff = isShort ? 54 : 68;
-    const footerOff = 48;
-    const gap = isShort ? 5 : 8;
-    const cardW = panelW - (isTightW ? 20 : 32);
-    const cardH = Math.max(44, Math.min(72, Math.floor((panelH - headerOff - footerOff - gap * 3) / 4)));
-    let curY = topY + headerOff;
-    const eqBtnW = isTightW ? 72 : 84;
+    ctx.textAlign = 'right';
+    ctx.font = `800 ${panelW < 420 ? 11 : 13}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`⬡ ${scrap.toLocaleString()} SCRAP`, leftX + panelW - 14, topY + 20);
 
-    for (const s of skins) {
-      const unl = unlockedList.find((u) => u.id === s.key);
-      const isUnlocked = unl ? unl.unlocked : true;
-      const isEquipped = game.player.skin === s.key;
-      const x = cx - cardW / 2;
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftX + 10, topY + headerH);
+    ctx.lineTo(leftX + panelW - 10, topY + headerH);
+    ctx.stroke();
 
-      ctx.save();
-      ctx.fillStyle = isEquipped ? 'rgba(20, 38, 72, 0.92)' : 'rgba(10, 17, 34, 0.76)';
-      ctx.strokeStyle = isEquipped ? s.color : 'rgba(125, 178, 220, 0.25)';
-      ctx.lineWidth = isEquipped ? 1.8 : 1;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, x, curY, cardW, cardH, 10);
+    // Footer Buttons ([LAUNCH RUN] & [BACK])
+    const footerH = 44;
+    const footY = topY + panelH - footerH + 6;
+    const footBtnW = Math.min(180, Math.floor((panelW - 36) / 2));
+    this._drawButton(ctx, 'hangar_launch', cx - footBtnW - 6, footY, footBtnW, 30, 'LAUNCH RUN', '#00f0ff');
+    this._drawButton(ctx, 'close_settings', cx + 6, footY, footBtnW, 30, 'BACK TO TITLE', '#94a3b8');
+
+    const bodyTop = topY + headerH + 6;
+    const bodyH = footY - bodyTop - 8;
+
+    const isEquippedMod = (cat, modId) => {
+      if (cat === 'weapons') return loadout.weapon === modId;
+      if (cat === 'dash') return loadout.dash === modId;
+      if (cat === 'atomCore') return loadout.atomCore === modId;
+      return Array.isArray(loadout.passives) && loadout.passives.includes(modId);
+    };
+
+    if (isDesktop) {
+      // DESKTOP 3-COLUMN HANGAR LAYOUT (Left Nav | Center Ship + Grid | Right Detail Panel)
+      const navW = 128;
+      const detailW = 212;
+      const centerW = panelW - navW - detailW - 32;
+      const navX = leftX + 10;
+      const centerX = navX + navW + 8;
+      const detailX = centerX + centerW + 8;
+
+      // Left Vertical Tabs
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i];
+        const ty = bodyTop + i * 44;
+        const isAct = t.id === activeTab;
+        this.buttons.push({ id: `hangar_tab_${t.id}`, x: navX, y: ty, w: navW, h: 36 });
+        ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
+        ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
+        ctx.lineWidth = isAct ? 1.8 : 1;
+        this._drawRoundedRect(ctx, navX, ty, navW, 36, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isAct ? t.color : '#cbd5e1';
+        ctx.fillText(t.label, navX + 12, ty + 18);
+      }
+
+      // Center Top: Live Rotating Ship Preview + Chassis Button + Loadout Strip
+      const prevH = Math.min(148, Math.floor(bodyH * 0.36));
+      ctx.fillStyle = 'rgba(7, 15, 30, 0.8)';
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+      ctx.lineWidth = 1;
+      this._drawRoundedRect(ctx, centerX, bodyTop, centerW, prevH, 8);
       ctx.fill();
       ctx.stroke();
 
-      // Mini armored fighter preview silhouette
+      const shipRot = -Math.PI / 2 + Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0014) * 0.22;
+      const skinCols = { cyan: '#58d8ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
+      const skCol = skinCols[game.player.skin] || '#58d8ff';
       ctx.save();
-      ctx.translate(x + (isTightW ? 22 : 28), curY + cardH / 2);
+      ctx.translate(centerX + centerW / 2, bodyTop + prevH * 0.44);
+      ctx.rotate(shipRot);
+      this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, 1.45);
+      ctx.restore();
+
+      // Chassis cycle pill at top-right of preview
+      this._drawButton(ctx, 'hangar_cycle_skin', centerX + centerW - 116, bodyTop + 6, 110, 22, `CHASSIS:${(game.player.skin || 'cyan').toUpperCase()}`, skCol);
+
+      // Loadout strip directly under ship inside preview box
+      const wName = (catalog.weapons.find((m) => m.id === loadout.weapon) || catalog.weapons[0])?.name || 'STANDARD';
+      const dName = (catalog.dash.find((m) => m.id === loadout.dash) || catalog.dash[0])?.name || 'STANDARD';
+      const aName = (catalog.atomCore.find((m) => m.id === loadout.atomCore) || catalog.atomCore[0])?.name || 'STANDARD';
+      const p1Name = (catalog.passives.find((m) => m.id === loadout.passives?.[0]))?.name || 'EMPTY';
+      const p2Name = (catalog.passives.find((m) => m.id === loadout.passives?.[1]))?.name || 'EMPTY';
+      const slots = [
+        { cat: 'weapons', label: wName.split(' ')[0], col: '#00f0ff' },
+        { cat: 'dash', label: dName.split(' ')[0], col: '#bf5fff' },
+        { cat: 'passives', label: p1Name.split(' ')[0], col: '#60a5fa' },
+        { cat: 'passives', label: p2Name.split(' ')[0], col: '#60a5fa' },
+        { cat: 'atomCore', label: aName.split(' ')[0], col: '#ff2d95' },
+      ];
+      const slotGap = 4;
+      const slotW = Math.floor((centerW - 16 - slotGap * 4) / 5);
+      const slotY = bodyTop + prevH - 28;
+      for (let i = 0; i < slots.length; i++) {
+        const sl = slots[i];
+        const sx = centerX + 8 + i * (slotW + slotGap);
+        this.buttons.push({ id: `hangar_loadout_${sl.cat}`, x: sx, y: slotY, w: slotW, h: 22 });
+        ctx.fillStyle = 'rgba(10, 22, 44, 0.9)';
+        ctx.strokeStyle = sl.col;
+        ctx.lineWidth = 1;
+        this._drawRoundedRect(ctx, sx, slotY, slotW, 22, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = sl.col;
+        ctx.fillText(sl.label, sx + slotW / 2, slotY + 11);
+      }
+
+      // Center Bottom: Module Card Grid (2-3 columns)
+      const gridTop = bodyTop + prevH + 8;
+      const gridH = bodyH - prevH - 8;
+      const cols = modules.length <= 4 ? 2 : 3;
+      const rows = Math.ceil(modules.length / cols);
+      const cGap = 6;
+      const cardW = Math.floor((centerW - cGap * (cols - 1)) / cols);
+      const cardH = Math.min(96, Math.floor((gridH - cGap * (rows - 1)) / Math.max(1, rows)));
+
+      for (let i = 0; i < modules.length; i++) {
+        const mod = modules[i];
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const mx = centerX + c * (cardW + cGap);
+        const my = gridTop + r * (cardH + cGap);
+        const isUnl = unlocked.includes(mod.id);
+        const isEq = isEquippedMod(activeTab, mod.id);
+        const isSel = selectedMod?.id === mod.id;
+
+        this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
+        ctx.save();
+        ctx.globalAlpha = isUnl ? 1 : 0.72;
+        ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
+        ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
+        ctx.lineWidth = isEq || isSel ? 1.8 : 1;
+        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isEq ? '#42ff9e' : tabColor;
+        ctx.fillText(mod.name, mx + cardW / 2, my + 16);
+
+        ctx.font = '600 8px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(mod.benefit, mx + cardW / 2, my + 34);
+
+        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
+        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString()}`, mx + cardW / 2, my + cardH - 14);
+        ctx.restore();
+      }
+
+      // Right Module Detail Panel
+      ctx.fillStyle = 'rgba(7, 15, 30, 0.88)';
+      ctx.strokeStyle = tabColor;
+      ctx.lineWidth = 1.2;
+      this._drawRoundedRect(ctx, detailX, bodyTop, detailW, bodyH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      if (selectedMod) {
+        const isUnl = unlocked.includes(selectedMod.id);
+        const isEq = isEquippedMod(activeTab, selectedMod.id);
+        ctx.textAlign = 'center';
+        ctx.font = '900 12.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = tabColor;
+        ctx.fillText(selectedMod.name, detailX + detailW / 2, bodyTop + 26);
+
+        ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#42ff9e';
+        ctx.fillText(selectedMod.stats, detailX + detailW / 2, bodyTop + 52);
+
+        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(selectedMod.effect, detailX + detailW / 2, bodyTop + 76);
+
+        // Wrap flavor text cleanly
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 8.5px "JetBrains Mono", Consolas, monospace';
+        const words = (selectedMod.flavor || '').split(' ');
+        let line = '';
+        let ly = bodyTop + 108;
+        for (const wd of words) {
+          if ((line + ' ' + wd).trim().length > 26) {
+            ctx.fillText(line.trim(), detailX + detailW / 2, ly);
+            ly += 14;
+            line = wd;
+          } else {
+            line = (line + ' ' + wd).trim();
+          }
+        }
+        if (line) ctx.fillText(line, detailX + detailW / 2, ly);
+
+        if (game.hangarReplacePassivePrompt === selectedMod.id) {
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+          ctx.fillText('REPLACE PASSIVE SLOT:', detailX + detailW / 2, bodyTop + bodyH - 96);
+          this._drawButton(ctx, 'hangar_replace_0', detailX + 12, bodyTop + bodyH - 80, detailW - 24, 24, 'REPLACE SLOT 1', '#60a5fa');
+          this._drawButton(ctx, 'hangar_replace_1', detailX + 12, bodyTop + bodyH - 52, detailW - 24, 24, 'REPLACE SLOT 2', '#60a5fa');
+          this._drawButton(ctx, 'hangar_replace_cancel', detailX + 12, bodyTop + bodyH - 24, detailW - 24, 20, 'CANCEL', '#94a3b8');
+        } else {
+          const actLabel = isEq
+            ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED')
+            : isUnl
+              ? 'EQUIP MODULE'
+              : game.hangarConfirmId === selectedMod.id
+                ? `CONFIRM ⬡ ${selectedMod.cost}?`
+                : `UNLOCK ⬡ ${selectedMod.cost.toLocaleString()}`;
+          const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : (scrap >= selectedMod.cost ? '#fbbf24' : '#ff385c');
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol);
+        }
+      }
+    } else {
+      // MOBILE / COMPACT RESPONSIVE HANGAR LAYOUT
+      const tabGap = 4;
+      const tabW = Math.floor((panelW - 20 - tabGap * 3) / 4);
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i];
+        const tx = leftX + 10 + i * (tabW + tabGap);
+        const isAct = t.id === activeTab;
+        this.buttons.push({ id: `hangar_tab_${t.id}`, x: tx, y: bodyTop, w: tabW, h: 28 });
+        ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
+        ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
+        ctx.lineWidth = isAct ? 1.6 : 1;
+        this._drawRoundedRect(ctx, tx, bodyTop, tabW, 28, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isAct ? t.color : '#cbd5e1';
+        ctx.fillText(panelW < 380 ? t.short : t.label, tx + tabW / 2, bodyTop + 14);
+      }
+
+      // Compact Ship Preview Strip
+      const prevY = bodyTop + 34;
+      const prevH = isShort ? 44 : 56;
+      ctx.fillStyle = 'rgba(7, 15, 30, 0.8)';
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+      this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      const skinCols = { cyan: '#58d8ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
+      const skCol = skinCols[game.player.skin] || '#58d8ff';
+      ctx.save();
+      ctx.translate(leftX + 36, prevY + prevH / 2);
       ctx.rotate(-Math.PI / 2);
-      const previewPalette = {
-        armor: isUnlocked ? 'rgba(16, 37, 66, 0.92)' : 'rgba(51, 65, 85, 0.5)',
-        plate: isUnlocked ? 'rgba(29, 59, 102, 0.9)' : 'rgba(71, 85, 105, 0.5)',
-      };
-      this._drawArmoredFighter(ctx, isUnlocked ? s.color : '#64748b', previewPalette, isTightW ? 0.6 : 0.72);
+      this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, 0.85);
       ctx.restore();
+      this._drawButton(ctx, 'hangar_cycle_skin', leftX + panelW - 114, prevY + (prevH - 24) / 2, 98, 24, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol);
 
-      const textX = x + (isTightW ? 42 : 54);
-      ctx.textAlign = 'left';
-      ctx.font = `800 ${isTightW ? 10.5 : 12}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = isUnlocked ? s.color : '#91a1bd';
-      ctx.fillText(s.name, textX, curY + cardH / 2 - 9);
+      // Compact 2-Column Module Grid
+      const gridTop = prevY + prevH + 6;
+      const detailH = isShort ? 66 : 82;
+      const gridH = Math.max(80, bodyH - (prevH + 40 + detailH + 8));
+      const cols = 2;
+      const rows = Math.ceil(modules.length / cols);
+      const cGap = 5;
+      const cardW = Math.floor((panelW - 20 - cGap) / cols);
+      const cardH = Math.max(36, Math.min(54, Math.floor((gridH - cGap * (rows - 1)) / Math.max(1, rows))));
 
-      ctx.font = `600 ${isTightW ? 8.5 : 9.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(isUnlocked ? s.passive : (unl?.desc || 'LOCKED'), textX, curY + cardH / 2 + 9);
+      for (let i = 0; i < modules.length; i++) {
+        const mod = modules[i];
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const mx = leftX + 10 + c * (cardW + cGap);
+        const my = gridTop + r * (cardH + cGap);
+        const isUnl = unlocked.includes(mod.id);
+        const isEq = isEquippedMod(activeTab, mod.id);
+        const isSel = selectedMod?.id === mod.id;
+        this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
+        ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
+        ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
+        ctx.lineWidth = isEq || isSel ? 1.6 : 1;
+        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 6);
+        ctx.fill();
+        ctx.stroke();
 
-      const actionLabel = isEquipped ? '✓ ON' : isUnlocked ? 'EQUIP' : 'LOCKED';
-      this._drawButton(ctx, s.id, x + cardW - eqBtnW - 6, curY + cardH / 2 - 13, eqBtnW, 26, actionLabel, isEquipped ? '#5ee6ae' : isUnlocked ? s.color : '#64748b');
-      ctx.restore();
+        ctx.textAlign = 'center';
+        ctx.font = '800 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isEq ? '#42ff9e' : tabColor;
+        ctx.fillText(mod.name, mx + cardW / 2, my + 13);
+        ctx.font = '700 8px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
+        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`, mx + cardW / 2, my + cardH - 11);
+      }
 
-      curY += cardH + gap;
+      // Bottom Mobile Detail Sheet
+      const detY = footY - detailH - 6;
+      ctx.fillStyle = 'rgba(7, 15, 30, 0.9)';
+      ctx.strokeStyle = tabColor;
+      this._drawRoundedRect(ctx, leftX + 10, detY, panelW - 20, detailH, 7);
+      ctx.fill();
+      ctx.stroke();
+      if (selectedMod) {
+        const isUnl = unlocked.includes(selectedMod.id);
+        const isEq = isEquippedMod(activeTab, selectedMod.id);
+        ctx.textAlign = 'left';
+        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = tabColor;
+        ctx.fillText(selectedMod.name, leftX + 18, detY + 16);
+        ctx.font = '600 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(selectedMod.stats, leftX + 18, detY + 34);
+
+        const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost}`;
+        const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : '#fbbf24';
+        this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 134, detY + detailH - 34, 116, 26, actLabel, actCol);
+      }
     }
 
-    const backW = Math.min(240, panelW - 36);
-    this._drawButton(ctx, 'close_settings', cx - backW / 2, topY + panelH - 40, backW, 30, 'BACK TO MAIN MENU', '#43eaff');
     ctx.restore();
   }
 
@@ -4664,7 +4980,14 @@ export class Renderer {
         cx,
         curY
       );
-      curY += isShort ? 22 : 28;
+      curY += isShort ? 18 : 22;
+    }
+
+    if ((game.lastScrapEarned || 0) > 0) {
+      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(`+⬡ ${game.lastScrapEarned.toLocaleString()} SCRAP SALVAGED`, cx, curY);
+      curY += isShort ? 16 : 20;
     }
 
     // 4. Interactive Buttons or Record Input

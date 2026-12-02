@@ -138,6 +138,18 @@ export class Game {
     this.spawnPortals = [];
     this.dangerZones = [];
     this.waveChoiceOffer = null;
+    this.lastWaveChoiceIds = [];
+    this.waveEnemySpeedMult = 1.0;
+    this.scoreMultiplierBonus = 0;
+    this.perfectWavesThisRun = 0;
+    this.damageTakenThisWave = false;
+    this.lastScrapEarned = 0;
+
+    // Ship Hangar UI state
+    this.hangarTab = 'weapons';
+    this.hangarSelectedId = Storage.getHangarLoadout?.().weapon || 'standard';
+    this.hangarConfirmId = null;
+    this.hangarReplacePassivePrompt = null;
 
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = 8.0;
@@ -226,6 +238,12 @@ export class Game {
     this.spawnPortals.length = 0;
     this.dangerZones.length = 0;
     this.waveChoiceOffer = null;
+    this.lastWaveChoiceIds = [];
+    this.waveEnemySpeedMult = 1.0;
+    this.scoreMultiplierBonus = 0;
+    this.perfectWavesThisRun = 0;
+    this.damageTakenThisWave = false;
+    this.lastScrapEarned = 0;
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -243,6 +261,7 @@ export class Game {
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
     this.player.setSkin(Storage.getShipSkin?.() || 'cyan');
+    this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
 
     this.dailyChallenge = Storage.getDailyChallenge?.() || null;
     if (this.dailyChallenge) {
@@ -333,63 +352,164 @@ export class Game {
     return this.grantRandomPerk();
   }
 
-  openWaveChoices() {
-    const canAddDrone = (this.player.wingmanDrones || 0) < 2;
-    const repairAmount = this.waveManager.tuning?.repairAmount
-      ?? Math.floor(18 * (1.1 - 0.04 * Math.min(this.waveManager.wave || 1, 12)));
-    const thirdChoice = canAddDrone && (this.waveManager.wave % 2 === 1 || this.waveManager.isBossWave)
-      ? { id: 'drone', title: 'ESCORT DRONE', desc: '+1 Auto Wingman Pod', color: '#38f2ff' }
-      : { id: 'reroll', title: 'REROLL WAVE +400', desc: 'Swap Mix & Score', color: '#c084fc' };
+  static WAVE_CHOICE_POOL = {
+    repair: [
+      { id: 'minor_repair', title: 'MINOR REPAIR', desc: '+22 HP Hull Patch', color: '#42ff9e' },
+      { id: 'full_check', title: 'FULL SYSTEM CHECK', desc: '+40 HP, +10% Foe Spd', color: '#42ff9e' },
+      { id: 'emergency_patch', title: 'EMERGENCY PATCH', desc: '+15 HP & +1 Dash', color: '#42ff9e' },
+    ],
+    offense: [
+      { id: 'weapon_overclock', title: 'WEAPON OVERCLOCK', desc: '+18% Dmg (2 Waves)', color: '#ffbe4d' },
+      { id: 'rapid_fire', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffbe4d' },
+      { id: 'piercing_rounds', title: 'PIERCING ROUNDS', desc: '+1 Bullet Penetration', color: '#ffbe4d' },
+    ],
+    defense: [
+      { id: 'shield_capacitor', title: 'SHIELD CAPACITOR', desc: '+15 Max Shield Layer', color: '#38bdf8' },
+      { id: 'phase_stabilizer', title: 'PHASE STABILIZER', desc: '-15% Dash Cooldown', color: '#38bdf8' },
+      { id: 'reactive_armor', title: 'REACTIVE ARMOR', desc: '-20% Collision Dmg', color: '#38bdf8' },
+    ],
+    utility: [
+      { id: 'orb_magnet', title: 'ORB MAGNET', desc: '+40% Pickup Pull', color: '#a78bfa' },
+      { id: 'combo_keeper', title: 'COMBO KEEPER', desc: '-40% Combo Decay', color: '#a78bfa' },
+      { id: 'scanner_boost', title: 'SCANNER BOOST', desc: 'Elite Lock +20% Pts', color: '#a78bfa' },
+    ],
+    risk: [
+      { id: 'glass_protocol', title: 'GLASS PROTOCOL', desc: '+35% Dmg, -25% Max HP', color: '#ff5277' },
+      { id: 'overclock_core', title: 'OVERCLOCK CORE', desc: '-30% Atom CD, -12 HP', color: '#ff5277' },
+      { id: 'swarm_attract', title: 'SWARM ATTRACT', desc: '+2x Combo, +25% Spawns', color: '#ff5277' },
+    ],
+  };
 
+  generateWaveChoices(wave = 1) {
+    const w = Math.max(1, wave || 1);
+    const pool = [
+      { type: 'repair', weight: Math.max(0.2, 1.4 - 0.06 * w) },
+      { type: 'offense', weight: 1.0 + 0.03 * w + (w >= 10 ? 0.3 : 0) },
+      { type: 'defense', weight: 1.1 },
+      { type: 'utility', weight: 0.9 + 0.02 * w },
+      { type: 'risk', weight: 0.5 + 0.04 * w + (w >= 10 ? 0.4 : 0) },
+    ];
+
+    const chosenTypes = [];
+    const remaining = [...pool];
+    while (chosenTypes.length < 3 && remaining.length > 0) {
+      const totalW = remaining.reduce((acc, item) => acc + item.weight, 0);
+      let roll = Math.random() * totalW;
+      let pickedIdx = 0;
+      for (let i = 0; i < remaining.length; i++) {
+        roll -= remaining[i].weight;
+        if (roll <= 0) {
+          pickedIdx = i;
+          break;
+        }
+      }
+      chosenTypes.push(remaining.splice(pickedIdx, 1)[0].type);
+    }
+
+    const prevIds = new Set(this.lastWaveChoiceIds || []);
+    const choices = chosenTypes.map((cat) => {
+      const list = Game.WAVE_CHOICE_POOL[cat];
+      const filtered = list.filter((opt) => !prevIds.has(opt.id));
+      const candidates = filtered.length > 0 ? filtered : list;
+      const opt = candidates[Math.floor(Math.random() * candidates.length)];
+      return { ...opt, category: cat };
+    });
+
+    // High-skill Skip / Bank 1500 score option replaces 3rd card ~30% of waves from Wave 2+
+    if (w >= 2 && Math.random() < 0.3 && !prevIds.has('bank_score')) {
+      choices[2] = {
+        id: 'bank_score',
+        category: 'skip',
+        title: 'BANK +1,500 PTS',
+        desc: 'Skip Upgrade for Score',
+        color: '#fde047',
+      };
+    }
+
+    this.lastWaveChoiceIds = choices.map((c) => c.id);
+    return choices;
+  }
+
+  openWaveChoices() {
+    const choices = this.generateWaveChoices(this.waveManager.wave || 1);
     this.waveChoiceOffer = {
-      timer: 5.5,
-      maxTimer: 5.5,
-      repairAmount,
-      choices: [
-        { id: 'repair', title: `REPAIR +${repairAmount} HP`, desc: 'Restore Hull Shield', color: '#42ff9e', amount: repairAmount },
-        { id: 'damage', title: '+18% WEAPON DMG', desc: 'Permanent Firepower', color: '#ffbe4d' },
-        thirdChoice,
-      ],
+      timer: 6.5,
+      maxTimer: 6.5,
+      choices,
     };
   }
 
   selectWaveChoice(index) {
     if (!this.waveChoiceOffer || !Array.isArray(this.waveChoiceOffer.choices)) return null;
     const picked = this.waveChoiceOffer.choices[index];
-    const repairAmt = picked?.amount ?? this.waveChoiceOffer.repairAmount ?? 18;
     this.waveChoiceOffer = null;
     if (!picked) return null;
 
-    if (picked.id === 'repair') {
-      const healed = this.player.heal(repairAmt);
-      this.particles.spawnPopup(
-        this.player.x,
-        this.player.y - 30,
-        healed > 0 ? `+${healed} HULL REPAIRED` : `+${repairAmt} RESERVE HULL`,
-        '#42ff9e',
-        1.25
-      );
-      this.showToast(`TACTICAL CHOICE: +${repairAmt} HP REPAIRED`, '#42ff9e', 1.8);
-    } else if (picked.id === 'damage') {
-      this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1) + 0.18) * 100) / 100);
-      this.particles.spawnPopup(this.player.x, this.player.y - 30, '+18% WEAPON POWER', '#ffbe4d', 1.25);
-      this.showToast('TACTICAL CHOICE: +18% WEAPON DMG', '#ffbe4d', 1.8);
-    } else if (picked.id === 'drone') {
-      this.player.wingmanDrones = Math.min(2, (this.player.wingmanDrones || 0) + 1);
-      this.particles.spawnPopup(this.player.x, this.player.y - 30, `WINGMAN DRONE x${this.player.wingmanDrones}`, '#38f2ff', 1.25);
-      this.showToast(`TACTICAL CHOICE: ESCORT DRONE DEPLOYED`, '#38f2ff', 1.8);
-    } else if (picked.id === 'reroll') {
-      this.score += 400;
-      const rerolled = this.waveManager.rerollWaveComposition?.();
-      this.particles.spawnPopup(
-        this.player.x,
-        this.player.y - 30,
-        rerolled ? 'WAVE REROLLED (+400)' : 'TACTICAL BONUS +400',
-        '#c084fc',
-        1.25
-      );
-      this.showToast(rerolled ? 'NEXT WAVE COMPOSITION REROLLED (+400)' : 'TACTICAL BONUS +400', '#c084fc', 1.8);
+    const pl = this.player;
+    if (picked.id === 'minor_repair') {
+      const h = pl.heal(22);
+      this.showToast(`REPAIR: +${h || 22} HP RESTORED`, picked.color, 1.8);
+    } else if (picked.id === 'full_check') {
+      const h = pl.heal(40);
+      this.waveEnemySpeedMult = 1.1;
+      this.showToast(`FULL CHECK: +${h || 40} HP (NEXT WAVE +10% FOE SPD)`, picked.color, 2.0);
+    } else if (picked.id === 'emergency_patch') {
+      const h = pl.heal(15);
+      pl.dashCharges = Math.min((pl.dashMaxCharges || 3) + 1, (pl.dashCharges || 0) + 1);
+      this.showToast(`EMERGENCY PATCH: +${h || 15} HP & +1 DASH`, picked.color, 1.8);
+    } else if (picked.id === 'weapon_overclock') {
+      pl.weaponOverclockWaves = 2;
+      pl.weaponOverclockBonus = 0.18;
+      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.18) * 100) / 100);
+      this.showToast('OFFENSE: +18% WEAPON DMG (2 WAVES)', picked.color, 1.8);
+    } else if (picked.id === 'rapid_fire') {
+      pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.25;
+      pl.heatBuildupMult = (pl.heatBuildupMult || 1.0) * 1.15;
+      this.showToast('RAPID FIRE: +25% RATE (+15% HEAT)', picked.color, 1.8);
+    } else if (picked.id === 'piercing_rounds') {
+      pl.extraPierce = (pl.extraPierce || 0) + 1;
+      this.showToast('PIERCING ROUNDS: +1 PENETRATION', picked.color, 1.8);
+    } else if (picked.id === 'shield_capacitor') {
+      pl.maxHp += 15;
+      pl.heal(15);
+      this.showToast('SHIELD CAPACITOR: +15 MAX SHIELD', picked.color, 1.8);
+    } else if (picked.id === 'phase_stabilizer') {
+      pl.dashCooldownFactor = (pl.dashCooldownFactor || 1.0) * 0.85;
+      this.showToast('PHASE STABILIZER: -15% DASH CD', picked.color, 1.8);
+    } else if (picked.id === 'reactive_armor') {
+      pl.collisionDamageMult = (pl.collisionDamageMult || 1.0) * 0.8;
+      this.showToast('REACTIVE ARMOR: -20% COLLISION DMG', picked.color, 1.8);
+    } else if (picked.id === 'orb_magnet') {
+      pl.magnetMultiplier = (pl.magnetMultiplier || 1.0) * 1.4;
+      this.showToast('ORB MAGNET: +40% PULL RANGE', picked.color, 1.8);
+    } else if (picked.id === 'combo_keeper') {
+      pl.comboDecayMult = (pl.comboDecayMult || 1.0) * 0.6;
+      this.showToast('COMBO KEEPER: -40% COMBO DECAY', picked.color, 1.8);
+    } else if (picked.id === 'scanner_boost') {
+      pl.scannerBoost = true;
+      this.showToast('SCANNER BOOST: ELITE TARGET LOCKS', picked.color, 1.8);
+    } else if (picked.id === 'glass_protocol') {
+      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.35) * 100) / 100);
+      pl.maxHp = Math.max(25, Math.round(pl.maxHp * 0.75));
+      pl.hp = Math.min(pl.hp, pl.maxHp);
+      this.showToast('RISK: +35% DMG / -25% MAX HP', picked.color, 2.0);
+    } else if (picked.id === 'overclock_core') {
+      pl.atomCooldownReduction = Math.min(0.6, (pl.atomCooldownReduction || 0) + 0.3);
+      pl.overclockCoreRisk = true;
+      this.showToast('RISK: -30% ATOM CD (COSTS 12 HP)', picked.color, 2.0);
+    } else if (picked.id === 'swarm_attract') {
+      this.scoreMultiplierBonus = (this.scoreMultiplierBonus || 0) + 2;
+      if (this.waveManager.tuning) {
+        this.waveManager.tuning.spawnRate *= 1.25;
+        this.waveManager.tuning.spawnInterval = 1 / this.waveManager.tuning.spawnRate;
+      }
+      this.showToast('RISK: +2X COMBO BONUS / +25% SPAWNS', picked.color, 2.0);
+    } else if (picked.id === 'bank_score') {
+      this.score += 1500;
+      this.showToast('SKIP: BANKED +1,500 SCORE', picked.color, 1.8);
     }
+
+    this.particles.spawnPopup(pl.x, pl.y - 30, picked.title, picked.color, 1.2);
     this.sound.playPowerUp?.(this.combo);
     this.onHudSync?.();
     return picked;
@@ -753,6 +873,93 @@ export class Game {
         this.showToast(`CHASSIS EQUIPPED: ${skinName.toUpperCase()}`, '#ffd700', 1.8);
         return;
       }
+      if (hitId === 'hangar_cycle_skin') {
+        const skins = Storage.getUnlockedSkins?.() || [];
+        const unlocked = skins.filter((s) => s.unlocked);
+        if (unlocked.length > 0) {
+          const curIdx = unlocked.findIndex((s) => s.id === this.player.skin);
+          const next = unlocked[(curIdx + 1) % unlocked.length];
+          this.player.setSkin(next.id);
+          Storage.setShipSkin?.(next.id);
+          this.showToast(`CHASSIS: ${next.name}`, next.color, 1.4);
+        }
+        return;
+      }
+      if (hitId === 'hangar_launch') {
+        this.startGame(false);
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_tab_')) {
+        const tab = hitId.replace('hangar_tab_', '');
+        this.hangarTab = tab;
+        this.hangarConfirmId = null;
+        this.hangarReplacePassivePrompt = null;
+        const list = Storage.HANGAR_CATALOG?.[tab] || [];
+        if (list.length > 0) this.hangarSelectedId = list[0].id;
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_loadout_')) {
+        const cat = hitId.replace('hangar_loadout_', '');
+        this.hangarTab = cat;
+        this.hangarConfirmId = null;
+        this.hangarReplacePassivePrompt = null;
+        const list = Storage.HANGAR_CATALOG?.[cat] || [];
+        if (list.length > 0) this.hangarSelectedId = list[0].id;
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_card_')) {
+        this.hangarSelectedId = hitId.replace('hangar_card_', '');
+        this.hangarConfirmId = null;
+        this.hangarReplacePassivePrompt = null;
+        return;
+      }
+      if (hitId === 'hangar_replace_cancel') {
+        this.hangarReplacePassivePrompt = null;
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_replace_')) {
+        const slot = parseInt(hitId.replace('hangar_replace_', ''), 10);
+        if (this.hangarReplacePassivePrompt) {
+          Storage.equipHangarModule?.('passives', this.hangarReplacePassivePrompt, slot);
+          this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+          this.showToast('PASSIVE SLOT UPDATED', '#60a5fa', 1.6);
+          this.hangarReplacePassivePrompt = null;
+        }
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_action_')) {
+        const modId = hitId.replace('hangar_action_', '');
+        const cat = this.hangarTab || 'weapons';
+        const mod = (Storage.HANGAR_CATALOG?.[cat] || []).find((m) => m.id === modId);
+        if (!mod) return;
+        const unlocked = Storage.getHangarUnlocks?.() || [];
+        if (!unlocked.includes(mod.id)) {
+          if (mod.cost >= 2400 && this.hangarConfirmId !== mod.id) {
+            this.hangarConfirmId = mod.id;
+            this.showToast(`TAP AGAIN TO UNLOCK ${mod.name} (${mod.cost} SCRAP)`, '#ffbe4d', 2.2);
+            return;
+          }
+          const res = Storage.unlockHangarModule?.(mod.id, mod.cost);
+          if (!res?.ok) {
+            this.showToast(`NEED ${mod.cost.toLocaleString()} SCRAP`, '#ff385c', 1.8);
+            return;
+          }
+          this.hangarConfirmId = null;
+          this.sound.playPowerUp?.(4);
+          this.showToast(`UNLOCKED: ${mod.name}`, mod.accent || '#00f0ff', 1.8);
+        }
+        // Equip module
+        const loadout = Storage.getHangarLoadout?.() || {};
+        if (cat === 'passives' && loadout.passives?.length >= 2 && !loadout.passives.includes(mod.id)) {
+          this.hangarReplacePassivePrompt = mod.id;
+          return;
+        }
+        Storage.equipHangarModule?.(cat, mod.id);
+        this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+        this.sound.playComboChime?.(4);
+        this.showToast(`EQUIPPED: ${mod.name}`, mod.accent || '#00f0ff', 1.6);
+        return;
+      }
 
       // Mobile friendly: If on Game Over screen and not entering initials,
       // tapping anywhere restarts the mission immediately
@@ -937,9 +1144,9 @@ export class Game {
     const worldDt = dt;
     const playerDt = dt;
 
-    // Combo decay timer
+    // Combo decay timer (Combo Stabilizer / Combo Keeper slows decay)
     if (this.combo > 1) {
-      this.comboTimer -= worldDt;
+      this.comboTimer -= worldDt * (this.player.comboDecayMult || 1.0);
       if (this.comboTimer <= 0) {
         this.combo = 1;
         this.comboTimer = 0;
@@ -1033,6 +1240,7 @@ export class Game {
         isFocused: this.input.isFocusHeld?.() || false,
         hasStragglers: Boolean(this.enemies.length > 0 && this.enemies.length <= 3 && this.waveManager._spawnQueue.length === 0),
         combo: this.combo,
+        wave: this.waveManager.wave,
         mouseX: this.input.mouseX,
         mouseY: this.input.mouseY,
       },
@@ -1111,8 +1319,24 @@ export class Game {
         onDashRecharged: () => {
           this.sound.playDashRecharge?.();
         },
+        onAtomRecharged: () => {
+          this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚛ ATOM CHARGED', '#ffbe4d', 1.15);
+          this.onHudSync?.();
+        },
         onAfterimage: (pl) => {
           this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
+          if (pl.hangarDash === 'afterimage') {
+            for (let i = this.enemies.length - 1; i >= 0; i--) {
+              const e = this.enemies[i];
+              if (distSq(pl.x, pl.y, e.x, e.y) <= (e.radius + 42) ** 2) {
+                const res = e.takeDamage(12);
+                this.particles.spawnSparks(e.x, e.y, '#bf5fff', 4, 140, 1.3);
+                if (res.killed || (typeof res === 'boolean' && res)) {
+                  this._handleEnemyKilled(i, true);
+                }
+              }
+            }
+          }
         },
         onDroneShoot: (droneCount, orbitAngle) => {
           const targetAngle = this._getTargetEnemyAngle();
@@ -1294,6 +1518,19 @@ export class Game {
         if (healBonus > 0) {
           this.player.heal(healBonus);
         }
+        if (!this.damageTakenThisWave) {
+          this.perfectWavesThisRun = (this.perfectWavesThisRun || 0) + 1;
+          this.particles.spawnPopup(this.player.x, this.player.y - 56, '★ PERFECT WAVE (+40 SCRAP) ★', '#38f2ff', 1.25);
+        }
+        this.damageTakenThisWave = false;
+        this.waveEnemySpeedMult = 1.0;
+        if (this.player.weaponOverclockWaves > 0) {
+          this.player.weaponOverclockWaves -= 1;
+          if (this.player.weaponOverclockWaves === 0 && this.player.weaponOverclockBonus > 0) {
+            this.player.powerMultiplier = Math.max(1.0, Math.round((this.player.powerMultiplier - this.player.weaponOverclockBonus) * 100) / 100);
+            this.player.weaponOverclockBonus = 0;
+          }
+        }
         this.sound.playWaveCleared?.();
         // Assign a random perk + open non-blocking 3-card between-wave decision banner
         const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
@@ -1372,8 +1609,8 @@ export class Game {
       }
     }
 
-    // Update Enemies (slow-motion during blast, +15% aggressive surge when combo >= 5)
-    const enemyDt = this.combo >= 5 ? worldDt * 1.15 : worldDt;
+    // Update Enemies (+15% aggressive surge when combo >= 5, scaled by Full System Check risk modifier)
+    const enemyDt = (this.combo >= 5 ? worldDt * 1.15 : worldDt) * (this.waveEnemySpeedMult || 1.0);
     for (const e of this.enemies) {
       e.update(
         enemyDt,
@@ -2231,10 +2468,24 @@ export class Game {
   }
 
   detonateAtomicBomb() {
-    if (this.state !== 'PLAYING' || this.player.nukeCount <= 0 || this.nuclearMissile || this.mushroomBlast) {
+    if (
+      this.state !== 'PLAYING' ||
+      this.player.nukeCount <= 0 ||
+      (this.player.atomCooldown || 0) > 0 ||
+      this.nuclearMissile ||
+      this.mushroomBlast
+    ) {
       return false;
     }
     this.player.nukeCount -= 1;
+    const wave = this.waveManager.wave || 1;
+    this.player.atomCooldown = this.player.getAtomCooldown?.(wave) || 18;
+
+    // Overclock Core risk choice: casting Atom costs 12 self HP (non-lethal floor 1)
+    if (this.player.overclockCoreRisk && this.player.hp > 1) {
+      this.player.hp = Math.max(1, this.player.hp - 12);
+      this.particles.spawnPopup(this.player.x, this.player.y - 12, '-12 HP OVERCLOCK', '#ff5277', 1.15);
+    }
 
     // Launch distinct nuclear missile from spaceship in slow motion
     const startX = this.player.x;
@@ -2346,8 +2597,19 @@ export class Game {
           180,
           3.2
         );
+        if (this.player.atomChainReaction && Math.random() < 0.4) {
+          this.particles.spawnShockwave(e.x, e.y, '#ff2d95', 95, 2.8);
+          this.score += 120;
+        }
         this.sound.playExplosion(0.85);
         this._handleEnemyKilled(i, false);
+      } else if (this.player.atomPullEnemies) {
+        // Focused Singularity Core pulls outer enemies toward ground zero
+        const pullDx = b.x - e.x;
+        const pullDy = b.y - e.y;
+        const pullLen = Math.max(1, Math.hypot(pullDx, pullDy));
+        e.x += (pullDx / pullLen) * 6.5;
+        e.y += (pullDy / pullLen) * 6.5;
       }
     }
 
@@ -2534,9 +2796,12 @@ export class Game {
       this.renderer.addShake(0, 1, 7);
     }
 
-    let gained = basePoints * this.combo;
+    let gained = basePoints * (this.combo + (this.scoreMultiplierBonus || 0));
     if (this.player.scoreMultiplier && this.player.scoreMultiplier > 1) {
       gained = Math.round(gained * this.player.scoreMultiplier);
+    }
+    if (this.player.scannerBoost && basePoints >= 400) {
+      gained = Math.round(gained * 1.2);
     }
     if (this.dailyChallenge && this.dailyChallenge.scoreMult) {
       gained = Math.round(gained * this.dailyChallenge.scoreMult);
@@ -2570,12 +2835,21 @@ export class Game {
     }
     this.lastDamageSource = sourceName;
     const hadShield = this.player.hp > 30;
-    if (!this.player.takeDamage(amount)) return false;
+    const isCollision = String(sourceName).includes('COLLISION');
+    if (!this.player.takeDamage(amount, isCollision)) return false;
+
+    this.damageTakenThisWave = true;
 
     // Reset combo on damage
     this.combo = 1;
     this.comboTimer = 0;
     this.player.isHyperOverdrive = false;
+
+    if (this.player.lastEmergencyHeal > 0) {
+      this.particles.spawnPopup(this.player.x, this.player.y - 46, '+30 EMERGENCY REPAIR', '#42ff9e', 1.35);
+      this.showToast('EMERGENCY REPAIR ACTIVATED (+30 HP)', '#42ff9e', 1.8);
+      this.player.lastEmergencyHeal = 0;
+    }
 
     const shakeMag = Math.min(26, Math.max(10, 8 + (amount / 20) * 12));
     this.renderer.addShake(dirX, dirY, shakeMag);
@@ -2636,7 +2910,18 @@ export class Game {
       reason: this.terminatedBy,
     });
 
-    // Persist meta-progression career achievements
+    // Persist meta-progression career achievements & Scrap Currency
+    const scrapEarned = Storage.computeRunScrap?.(
+      this.score,
+      this.waveManager.wave,
+      this.perfectWavesThisRun || 0,
+      this.maxCombo || 1
+    ) || 0;
+    if (scrapEarned > 0) {
+      Storage.addScrap?.(scrapEarned);
+    }
+    this.lastScrapEarned = scrapEarned;
+
     Storage.recordCareerProgress?.(
       this.waveManager.wave,
       this.enemiesKilledThisRun || 0,

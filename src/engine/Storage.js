@@ -591,4 +591,135 @@ export class Storage {
       sessionStorage.removeItem(Storage.SESSION_KEY);
     } catch (_) {}
   }
+
+  static SCRAP_KEY = 'aether_drift_scrap_v1';
+  static HANGAR_UNLOCKS_KEY = 'aether_drift_hangar_unlocks_v1';
+  static HANGAR_LOADOUT_KEY = 'aether_drift_hangar_loadout_v1';
+
+  static HANGAR_CATALOG = {
+    weapons: [
+      { id: 'standard', name: 'STANDARD BURST', cost: 0, benefit: 'Balanced Vulcan', effect: 'Default steady fire cadence', stats: '100% DMG · 100% RATE', flavor: 'Fleet-issue twin-mount rapid kinetic blaster.', accent: '#00f0ff' },
+      { id: 'heavy_cannon', name: 'HEAVY CANNON', cost: 1800, benefit: '+40% Damage, -20% Rate', effect: 'High-impact armor-breaking bolts', stats: '+40% DMG · -20% RATE', flavor: 'Brutal close-range firepower. Favored by aggressive pilots.', accent: '#00f0ff' },
+      { id: 'twin_linked', name: 'TWIN LINKED', cost: 2200, benefit: '2 Streams, -12% Dmg', effect: 'Wide dual-barrel coverage', stats: '2 STREAMS · 88% DMG', flavor: 'Dual synchronized barrels for wider lane suppression.', accent: '#00f0ff' },
+      { id: 'spread_shot', name: 'SPREAD SHOT', cost: 2600, benefit: '3-Way Wide Fan', effect: 'Effective vs fast swarms', stats: '3 STREAMS · SWARM CLEAR', flavor: 'Tri-bore scatter emitter tuned for intercepting swarm waves.', accent: '#00f0ff' },
+      { id: 'rail_lance', name: 'RAIL LANCE', cost: 3500, benefit: '+55% Dmg, +2 Pierce', effect: 'Piercing hyper-velocity bolts', stats: '+55% DMG · +2 PIERCE', flavor: 'Magnetic rail accelerator punching straight through armored ranks.', accent: '#00f0ff' },
+    ],
+    dash: [
+      { id: 'standard_phase', name: 'STANDARD PHASE', cost: 0, benefit: 'Default Phase Shift', effect: 'Balanced burst & cooldown', stats: '100% RNG · 100% CD', flavor: 'Standard military phase-thruster array.', accent: '#bf5fff' },
+      { id: 'afterimage', name: 'AFTERIMAGE', cost: 1500, benefit: 'Damaging Echoes', effect: 'Dash trail blasts hostiles', stats: '+TRAIL DMG · 100% CD', flavor: 'Unstable slipstream wakes detonate into plasma arcs behind you.', accent: '#bf5fff' },
+      { id: 'blink', name: 'BLINK', cost: 2400, benefit: '+35% Range, +20% CD', effect: 'Longer tactical warp leap', stats: '+35% RNG · +20% CD', flavor: 'Extended subspace jump for escaping tight bullet cages.', accent: '#bf5fff' },
+      { id: 'capacitor_dash', name: 'CAPACITOR DASH', cost: 2800, benefit: '+1 Max Charge, +10% CD', effect: 'Extra charge in reserve', stats: '+1 CHARGE · +10% CD', flavor: 'Dual-bank reserve cells for emergency consecutive evades.', accent: '#bf5fff' },
+    ],
+    passives: [
+      { id: 'orb_attractor', name: 'ORB ATTRACTOR', cost: 1200, benefit: '+45% Magnet Range', effect: 'Pulls drops from further away', stats: '+45% PICKUP PULL', flavor: 'Tuned tractor field sweeps loose salvage safely into your hull.', accent: '#60a5fa' },
+      { id: 'combo_stabilizer', name: 'COMBO STABILIZER', cost: 1600, benefit: '+35% Combo Duration', effect: 'Combo timer decays slower', stats: '+35% COMBO HOLD', flavor: 'Tactical telemetry buffer preserves kill chains between spawns.', accent: '#60a5fa' },
+      { id: 'emergency_repair', name: 'EMERGENCY REPAIR', cost: 2000, benefit: 'Auto +30 HP @ 15%', effect: 'Once per run life saver', stats: '1X AUTO +30 HP', flavor: 'Reserve nanite canister fires automatically at critical hull integrity.', accent: '#60a5fa' },
+      { id: 'threat_scanner', name: 'THREAT SCANNER', cost: 1800, benefit: 'Elite Target Locks', effect: 'Highlights elites & +20% pts', stats: 'ELITE WARN · +20% PTS', flavor: 'Predictive threat-radar tags high-value vanguard hulls early.', accent: '#60a5fa' },
+      { id: 'heat_sink', name: 'HEAT SINK', cost: 2200, benefit: '-30% Weapon Heat', effect: 'Sustained fire before overheat', stats: '-30% HEAT BUILDUP', flavor: 'Cryo-cooled barrel shrouds extend full-auto firing windows.', accent: '#60a5fa' },
+    ],
+    atomCore: [
+      { id: 'standard_atom', name: 'STANDARD CORE', cost: 0, benefit: 'Default Atom Charge', effect: 'Balanced blast radius & dmg', stats: '100% RAD · 100% DMG', flavor: 'Regulation orbital fusion payload.', accent: '#ff2d95' },
+      { id: 'wide_burst', name: 'WIDE BURST', cost: 2000, benefit: '+30% Radius, -10% Dmg', effect: 'Sweeps wider bullet fields', stats: '+30% RAD · -10% DMG', flavor: 'Dispersion warhead engineered for massive screen-clearing coverage.', accent: '#ff2d95' },
+      { id: 'focused_singularity', name: 'SINGULARITY', cost: 2700, benefit: '+55% Dmg + Pulls In', effect: 'Smaller radius, crushes cores', stats: '-25% RAD · +55% DMG', flavor: 'Micro-gravity implosion yanks scattered hostiles into ground zero.', accent: '#ff2d95' },
+      { id: 'chain_reaction', name: 'CHAIN REACTION', cost: 3200, benefit: '40% Mini-Blasts', effect: 'Atom kills chain-detonate', stats: '40% CHAIN BLASTS', flavor: 'Unstable fission shrapnel cascades across clustered formations.', accent: '#ff2d95' },
+    ],
+  };
+
+  static getScrap() {
+    try {
+      const val = parseInt(localStorage.getItem(Storage.SCRAP_KEY), 10);
+      return Number.isNaN(val) ? 0 : Math.max(0, val);
+    } catch {
+      return 0;
+    }
+  }
+
+  static addScrap(amount) {
+    const next = Storage.getScrap() + Math.max(0, Math.floor(amount || 0));
+    try {
+      localStorage.setItem(Storage.SCRAP_KEY, String(next));
+    } catch (_) {}
+    return next;
+  }
+
+  static spendScrap(amount) {
+    const cost = Math.max(0, Math.floor(amount || 0));
+    const cur = Storage.getScrap();
+    if (cur < cost) return { ok: false, scrap: cur };
+    const next = cur - cost;
+    try {
+      localStorage.setItem(Storage.SCRAP_KEY, String(next));
+    } catch (_) {}
+    return { ok: true, scrap: next };
+  }
+
+  static computeRunScrap(score, wave, perfectWaves = 0, maxCombo = 1) {
+    const base = Math.floor((score || 0) / 100) + Math.max(1, wave || 1) * 15;
+    const bonus = (perfectWaves || 0) * 40 + (maxCombo >= 8 ? 50 : 0);
+    return Math.max(15, base + bonus);
+  }
+
+  static getHangarUnlocks() {
+    const defaults = ['standard', 'standard_phase', 'standard_atom'];
+    try {
+      const raw = localStorage.getItem(Storage.HANGAR_UNLOCKS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.from(new Set([...defaults, ...(Array.isArray(parsed) ? parsed : [])]));
+    } catch {
+      return defaults;
+    }
+  }
+
+  static unlockHangarModule(id, cost) {
+    const unlocked = Storage.getHangarUnlocks();
+    if (unlocked.includes(id)) return { ok: true, alreadyUnlocked: true, scrap: Storage.getScrap() };
+    const spend = Storage.spendScrap(cost);
+    if (!spend.ok) return { ok: false, scrap: spend.scrap };
+    unlocked.push(id);
+    try {
+      localStorage.setItem(Storage.HANGAR_UNLOCKS_KEY, JSON.stringify(unlocked));
+    } catch (_) {}
+    return { ok: true, alreadyUnlocked: false, scrap: spend.scrap };
+  }
+
+  static getHangarLoadout() {
+    const defaults = { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
+    try {
+      const raw = localStorage.getItem(Storage.HANGAR_LOADOUT_KEY);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      return {
+        weapon: parsed.weapon || 'standard',
+        dash: parsed.dash || 'standard_phase',
+        passives: Array.isArray(parsed.passives) ? parsed.passives.slice(0, 2) : [],
+        atomCore: parsed.atomCore || 'standard_atom',
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  static equipHangarModule(category, id, replaceSlot = null) {
+    const loadout = Storage.getHangarLoadout();
+    if (category === 'weapons') loadout.weapon = id;
+    else if (category === 'dash') loadout.dash = id;
+    else if (category === 'atomCore') loadout.atomCore = id;
+    else if (category === 'passives') {
+      const list = Array.isArray(loadout.passives) ? [...loadout.passives] : [];
+      const existingIdx = list.indexOf(id);
+      if (existingIdx >= 0) {
+        list.splice(existingIdx, 1); // Toggle off if already equipped
+      } else if (list.length < 2) {
+        list.push(id);
+      } else {
+        const slot = replaceSlot === 1 ? 1 : 0;
+        list[slot] = id;
+      }
+      loadout.passives = list;
+    }
+    try {
+      localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(loadout));
+    } catch (_) {}
+    return loadout;
+  }
 }
