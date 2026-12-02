@@ -1,0 +1,879 @@
+/**
+ * Aether Drift — Galaxy Immersion, Warp Effects & Procedural Audio Module
+ * Consolidated zero-dependency HTML5 Canvas + Web Audio API suite:
+ *   1. GalaxyBackground  - 3-layer parallax starfield, dynamic speed-line stretching,
+ *                          offscreen procedural nebula with smooth wave RGB color shifts,
+ *                          and low-contrast drifting vector planets & asteroids.
+ *   2. WarpPortal        - Neon slipspace rift animation with radial sparks & Z-axis emergence.
+ *   3. WarpEmergence     - Z-axis scale-up emergence transform for spawning hostiles.
+ *   4. GameCamera        - Velocity/aim look-ahead offset, smooth boost FOV zoom-out,
+ *                          trauma-based screen shake, and screenToWorld() conversion.
+ *   5. ThrusterAudio     - Procedural Web Audio continuous engine hum + boost whoosh
+ *                          synced in real time to player velocity.
+ */
+
+export class GalaxyBackground {
+  constructor(width, height) {
+    this.width = Math.max(1, width || 1280);
+    this.height = Math.max(1, height || 720);
+    this.performanceMode = false;
+
+    // 3 depth layers: [far, mid, near space dust]
+    this.layerConfigs = [
+      { count: 90, speedMult: 0.12, sizeMin: 0.8, sizeMax: 1.5, alpha: 0.35, stretchMult: 0.2, colors: ['#8ab4f8', '#c2d9ff'] },
+      { count: 55, speedMult: 0.40, sizeMin: 1.4, sizeMax: 2.3, alpha: 0.65, stretchMult: 0.6, colors: ['#00f3ff', '#ffffff', '#a5f3fc'] },
+      { count: 28, speedMult: 1.15, sizeMin: 1.8, sizeMax: 3.0, alpha: 0.90, stretchMult: 1.5, colors: ['#00f3ff', '#ffffff', '#ff2a6d'] },
+    ];
+
+    // Wave color palettes (cycles automatically for higher waves)
+    this.waveThemes = [
+      // Wave 1: Deep Cyber Cyan & Indigo
+      {
+        bg: [5, 7, 14],
+        nebulaPrimary: [0, 180, 216],
+        nebulaSecondary: [114, 9, 183],
+        vignette: [0, 243, 255],
+      },
+      // Wave 2: Solar Amber & Deep Violet
+      {
+        bg: [12, 7, 16],
+        nebulaPrimary: [255, 158, 0],
+        nebulaSecondary: [131, 56, 236],
+        vignette: [255, 190, 11],
+      },
+      // Wave 3: Crimson Breach & Magenta
+      {
+        bg: [16, 5, 10],
+        nebulaPrimary: [255, 42, 109],
+        nebulaSecondary: [157, 2, 8],
+        vignette: [255, 42, 109],
+      },
+      // Wave 4: Emerald Nebula & Teal
+      {
+        bg: [4, 14, 12],
+        nebulaPrimary: [6, 214, 160],
+        nebulaSecondary: [17, 138, 178],
+        vignette: [6, 214, 160],
+      },
+    ];
+
+    this.currentTheme = this.#cloneTheme(this.waveThemes[0]);
+    this.targetTheme = this.#cloneTheme(this.waveThemes[0]);
+    this.colorTransitionSpeed = 1.2;
+
+    this.stars = [];
+    this.nebulaX = 0;
+    this.nebulaY = 0;
+
+    // Distant celestial landmarks (planets & asteroid silhouettes)
+    this.landmarks = [];
+    this.landmarkSpawnTimer = 4;
+
+    // Velocity & warp state
+    this.velX = 0;
+    this.velY = 80;
+    this.warpFactor = 0;
+
+    // Offscreen canvases for alpha masks and cached tinted clouds (only in browser Canvas environments)
+    this._canUseOffscreen = typeof document !== 'undefined' && typeof document.createElement === 'function';
+    if (this._canUseOffscreen) {
+      this.primaryMask = this.#createCloudMask([
+        { x: 0.25, y: 0.30, r: 0.45, alpha: 0.11 },
+        { x: 0.80, y: 0.20, r: 0.35, alpha: 0.08 },
+      ]);
+      this.secondaryMask = this.#createCloudMask([
+        { x: 0.72, y: 0.68, r: 0.50, alpha: 0.12 },
+        { x: 0.20, y: 0.80, r: 0.38, alpha: 0.07 },
+      ]);
+
+      this.tempTintCanvas = document.createElement('canvas');
+      this.tempTintCanvas.width = this.width;
+      this.tempTintCanvas.height = this.height;
+
+      this.tintedNebulaCanvas = document.createElement('canvas');
+      this.tintedNebulaCanvas.width = this.width;
+      this.tintedNebulaCanvas.height = this.height;
+      this.#rebuildTintedNebula();
+    } else {
+      this.primaryMask = null;
+      this.secondaryMask = null;
+      this.tempTintCanvas = null;
+      this.tintedNebulaCanvas = null;
+    }
+
+    this.#initStars();
+  }
+
+  setPerformanceMode(enabled) {
+    this.performanceMode = Boolean(enabled);
+  }
+
+  #cloneTheme(theme) {
+    return {
+      bg: [...theme.bg],
+      nebulaPrimary: [...theme.nebulaPrimary],
+      nebulaSecondary: [...theme.nebulaSecondary],
+      vignette: [...theme.vignette],
+    };
+  }
+
+  #lerpColor(curr, target, factor) {
+    let changed = false;
+    for (let i = 0; i < 3; i++) {
+      const diff = target[i] - curr[i];
+      if (Math.abs(diff) > 0.15) {
+        curr[i] += diff * factor;
+        changed = true;
+      } else {
+        curr[i] = target[i];
+      }
+    }
+    return changed;
+  }
+
+  #rgb(arr, alpha = 1) {
+    return `rgba(${Math.round(arr[0])}, ${Math.round(arr[1])}, ${Math.round(arr[2])}, ${alpha})`;
+  }
+
+  #initStars() {
+    this.stars = [];
+    for (const cfg of this.layerConfigs) {
+      for (let i = 0; i < cfg.count; i++) {
+        this.stars.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          size: cfg.sizeMin + Math.random() * (cfg.sizeMax - cfg.sizeMin),
+          alpha: cfg.alpha * (0.7 + Math.random() * 0.3),
+          speedMult: cfg.speedMult,
+          stretchMult: cfg.stretchMult,
+          color: cfg.colors[Math.floor(Math.random() * cfg.colors.length)],
+          twinklePhase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+  }
+
+  #createCloudMask(blobs) {
+    if (!this._canUseOffscreen) return null;
+    const off = document.createElement('canvas');
+    off.width = this.width;
+    off.height = this.height;
+    const octx = off.getContext?.('2d');
+    if (!octx) return null;
+
+    for (const b of blobs) {
+      const cx = this.width * b.x;
+      const cy = this.height * b.y;
+      const radius = this.width * b.r;
+      const grad = octx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${b.alpha})`);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      octx.fillStyle = grad;
+      octx.beginPath();
+      octx.arc(cx, cy, radius, 0, Math.PI * 2);
+      octx.fill();
+    }
+    return off;
+  }
+
+  #rebuildTintedNebula() {
+    if (!this._canUseOffscreen || !this.tintedNebulaCanvas || !this.tempTintCanvas) return;
+    const tctx = this.tintedNebulaCanvas.getContext?.('2d');
+    const c = this.tempTintCanvas.getContext?.('2d');
+    if (!tctx || !c || !this.primaryMask || !this.secondaryMask) return;
+
+    tctx.clearRect(0, 0, this.width, this.height);
+    const tintAndComposite = (mask, rgbArray) => {
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, this.width, this.height);
+      c.drawImage(mask, 0, 0);
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = this.#rgb(rgbArray, 1);
+      c.fillRect(0, 0, this.width, this.height);
+
+      tctx.globalCompositeOperation = 'lighter';
+      tctx.drawImage(this.tempTintCanvas, 0, 0);
+    };
+
+    tintAndComposite(this.primaryMask, this.currentTheme.nebulaPrimary);
+    tintAndComposite(this.secondaryMask, this.currentTheme.nebulaSecondary);
+  }
+
+  #createLandmark() {
+    const isPlanet = Math.random() < 0.45;
+    const radius = isPlanet ? 45 + Math.random() * 65 : 16 + Math.random() * 24;
+
+    const spawnFromTop = Math.abs(this.velY) >= Math.abs(this.velX);
+    const x = spawnFromTop
+      ? Math.random() * this.width
+      : (this.velX > 0 ? -radius * 2 : this.width + radius * 2);
+    const y = spawnFromTop
+      ? (this.velY > 0 ? -radius * 2 : this.height + radius * 2)
+      : Math.random() * this.height;
+
+    const vertices = [];
+    if (!isPlanet) {
+      const points = 9 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < points; i++) {
+        const angle = (i / points) * Math.PI * 2;
+        const r = radius * (0.72 + Math.random() * 0.42);
+        vertices.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+      }
+    }
+
+    return {
+      type: isPlanet ? 'planet' : 'asteroid',
+      x,
+      y,
+      radius,
+      speedMult: isPlanet ? 0.06 : 0.09,
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: isPlanet ? 0 : (Math.random() - 0.5) * 0.15,
+      hasRings: isPlanet && Math.random() < 0.65,
+      ringTilt: -0.35 + Math.random() * 0.7,
+      vertices,
+    };
+  }
+
+  #updateLandmarks(dt) {
+    this.landmarkSpawnTimer -= dt;
+    if (this.landmarkSpawnTimer <= 0 && this.landmarks.length < 3) {
+      this.landmarks.push(this.#createLandmark());
+      this.landmarkSpawnTimer = 12 + Math.random() * 10;
+    }
+
+    const margin = 220;
+    for (let i = this.landmarks.length - 1; i >= 0; i--) {
+      const lm = this.landmarks[i];
+      lm.x += this.velX * lm.speedMult * dt;
+      lm.y += this.velY * lm.speedMult * dt;
+      lm.rotation += lm.rotSpeed * dt;
+
+      if (
+        lm.x < -margin || lm.x > this.width + margin ||
+        lm.y < -margin || lm.y > this.height + margin
+      ) {
+        this.landmarks.splice(i, 1);
+      }
+    }
+  }
+
+  #drawLandmarks(ctx) {
+    if (this.landmarks.length === 0) return;
+
+    const bg = this.currentTheme.bg;
+    const fillCol = `rgb(${Math.round(bg[0] + 10)}, ${Math.round(bg[1] + 13)}, ${Math.round(bg[2] + 22)})`;
+    const rimCol = this.#rgb(this.currentTheme.vignette, 0.16);
+
+    ctx.save();
+    for (const lm of this.landmarks) {
+      ctx.save();
+      ctx.translate(lm.x, lm.y);
+      ctx.rotate(lm.rotation);
+
+      if (lm.type === 'planet') {
+        if (lm.hasRings && typeof ctx.ellipse === 'function') {
+          ctx.save();
+          ctx.rotate(lm.ringTilt);
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, lm.radius * 2.1, lm.radius * 0.48, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const grad = ctx.createRadialGradient(
+          -lm.radius * 0.35, -lm.radius * 0.35, lm.radius * 0.1,
+          0, 0, lm.radius
+        );
+        grad.addColorStop(0, this.#rgb(this.currentTheme.nebulaPrimary, 0.18));
+        grad.addColorStop(0.65, fillCol);
+        grad.addColorStop(1, this.#rgb(bg, 0.95));
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, lm.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = rimCol;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, lm.radius, Math.PI * 0.85, Math.PI * 1.65);
+        ctx.stroke();
+
+        if (lm.hasRings && typeof ctx.ellipse === 'function') {
+          ctx.save();
+          ctx.rotate(lm.ringTilt);
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, lm.radius * 2.1, lm.radius * 0.48, 0, 0, Math.PI);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = rimCol;
+        ctx.lineWidth = 1.2;
+
+        ctx.beginPath();
+        lm.vertices.forEach((v, idx) => {
+          if (idx === 0) ctx.moveTo(v.x, v.y);
+          else ctx.lineTo(v.x, v.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Smoothly shift space & nebula colors when advancing to a new wave (1-indexed)
+   */
+  setWave(waveNumber) {
+    const index = Math.max(0, (Math.floor(waveNumber || 1) - 1) % this.waveThemes.length);
+    this.targetTheme = this.#cloneTheme(this.waveThemes[index]);
+  }
+
+  resize(width, height) {
+    if (width <= 0 || height <= 0) return;
+    this.width = width;
+    this.height = height;
+
+    if (this._canUseOffscreen) {
+      this.primaryMask = this.#createCloudMask([
+        { x: 0.25, y: 0.30, r: 0.45, alpha: 0.11 },
+        { x: 0.80, y: 0.20, r: 0.35, alpha: 0.08 },
+      ]);
+      this.secondaryMask = this.#createCloudMask([
+        { x: 0.72, y: 0.68, r: 0.50, alpha: 0.12 },
+        { x: 0.20, y: 0.80, r: 0.38, alpha: 0.07 },
+      ]);
+
+      this.tempTintCanvas.width = this.width;
+      this.tempTintCanvas.height = this.height;
+      this.tintedNebulaCanvas.width = this.width;
+      this.tintedNebulaCanvas.height = this.height;
+      this.#rebuildTintedNebula();
+    }
+    this.#initStars();
+  }
+
+  update(dt, shipVx = 0, shipVy = 0, isBoosting = false) {
+    const factor = Math.min(1, dt * this.colorTransitionSpeed);
+    const c1 = this.#lerpColor(this.currentTheme.bg, this.targetTheme.bg, factor);
+    const c2 = this.#lerpColor(this.currentTheme.nebulaPrimary, this.targetTheme.nebulaPrimary, factor);
+    const c3 = this.#lerpColor(this.currentTheme.nebulaSecondary, this.targetTheme.nebulaSecondary, factor);
+    const c4 = this.#lerpColor(this.currentTheme.vignette, this.targetTheme.vignette, factor);
+
+    if (c1 || c2 || c3 || c4) {
+      this.#rebuildTintedNebula();
+    }
+
+    const targetWarp = isBoosting ? 1 : 0;
+    this.warpFactor += (targetWarp - this.warpFactor) * Math.min(1, dt * 6);
+
+    const baseCruiseSpeed = 90 + this.warpFactor * 650;
+    const targetVelX = -shipVx * 0.65;
+    const targetVelY = baseCruiseSpeed - shipVy * 0.65;
+
+    this.velX += (targetVelX - this.velX) * Math.min(1, dt * 8);
+    this.velY += (targetVelY - this.velY) * Math.min(1, dt * 8);
+
+    this.nebulaX = (this.nebulaX + this.velX * 0.04 * dt) % this.width;
+    this.nebulaY = (this.nebulaY + this.velY * 0.04 * dt) % this.height;
+
+    if (!this.performanceMode) {
+      this.#updateLandmarks(dt);
+    }
+
+    for (const s of this.stars) {
+      s.x += this.velX * s.speedMult * dt;
+      s.y += this.velY * s.speedMult * dt;
+      s.twinklePhase += dt * 3;
+
+      if (s.x < 0) s.x += this.width;
+      else if (s.x > this.width) s.x -= this.width;
+
+      if (s.y < 0) s.y += this.height;
+      else if (s.y > this.height) s.y -= this.height;
+    }
+  }
+
+  render(ctx) {
+    this.draw(ctx);
+  }
+
+  draw(ctx) {
+    // 1. Dynamic deep-space background fill
+    ctx.fillStyle = this.#rgb(this.currentTheme.bg, 1);
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // 2. Seamless tiled tinted nebula layer
+    if (!this.performanceMode && this.tintedNebulaCanvas) {
+      ctx.save();
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          ctx.drawImage(
+            this.tintedNebulaCanvas,
+            this.nebulaX + dx * this.width,
+            this.nebulaY + dy * this.height
+          );
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3. Distant planets & asteroid silhouettes (behind stars for true depth)
+    if (!this.performanceMode) {
+      this.#drawLandmarks(ctx);
+    }
+
+    // 4. Parallax stars & dynamic velocity streaks
+    ctx.save();
+    ctx.lineCap = 'round';
+    const speedMag = Math.hypot(this.velX, this.velY);
+    const stretchIntensity = Math.max(0, (speedMag - 110) / 500) + this.warpFactor * 0.85;
+
+    for (const s of this.stars) {
+      const twinkle = 0.85 + 0.15 * Math.sin(s.twinklePhase);
+      ctx.globalAlpha = Math.min(1, s.alpha * twinkle);
+
+      const streakScale = stretchIntensity * s.stretchMult * 0.045;
+      const tailX = s.x - this.velX * s.speedMult * streakScale;
+      const tailY = s.y - this.velY * s.speedMult * streakScale;
+      const streakLength = Math.hypot(s.x - tailX, s.y - tailY);
+
+      if (streakLength > 2.2) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(s.x, s.y);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 5. Subtle ambient edge vignette matching current wave theme
+    if (typeof ctx.createRadialGradient === 'function') {
+      const vigGrad = ctx.createRadialGradient(
+        this.width * 0.5, this.height * 0.5, this.width * 0.25,
+        this.width * 0.5, this.height * 0.5, Math.max(this.width, this.height) * 0.75
+      );
+      vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vigGrad.addColorStop(1, this.#rgb(this.currentTheme.vignette, 0.08));
+
+      ctx.fillStyle = vigGrad;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+  }
+}
+
+export class WarpPortal {
+  constructor(x, y, color = '#ff2a6d', onCompleteSpawn = null, duration = 0.75) {
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.onCompleteSpawn = onCompleteSpawn;
+
+    this.timer = 0;
+    this.duration = Math.max(0.3, duration || 0.75);
+    this.enemySpawned = false;
+    this.finished = false;
+
+    this.sparks = Array.from({ length: 14 }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      dist: 25 + Math.random() * 35,
+      speed: 40 + Math.random() * 60,
+      length: 4 + Math.random() * 8,
+    }));
+  }
+
+  update(dt) {
+    this.timer += dt;
+    const progress = Math.min(this.timer / this.duration, 1);
+
+    if (!this.enemySpawned && progress >= 0.35) {
+      this.enemySpawned = true;
+      if (this.onCompleteSpawn) {
+        this.onCompleteSpawn(this.x, this.y);
+      }
+    }
+
+    for (const s of this.sparks) {
+      if (progress < 0.4) {
+        s.dist = Math.max(2, s.dist - s.speed * dt);
+      } else {
+        s.dist += s.speed * 1.4 * dt;
+      }
+    }
+
+    if (progress >= 1) {
+      this.finished = true;
+    }
+  }
+
+  draw(ctx) {
+    const progress = Math.min(this.timer / this.duration, 1);
+    const envelope = Math.sin(progress * Math.PI);
+    const maxRadius = 34;
+    const radius = maxRadius * envelope;
+
+    if (radius <= 0.5) return;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Core slipspace flash
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.3);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.35, this.color);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    ctx.globalAlpha = envelope * 0.85;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Rotating segmented neon ring
+    ctx.rotate(this.timer * 5);
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 2.5 * envelope;
+
+    for (let i = 0; i < 3; i++) {
+      const startAngle = (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, startAngle, startAngle + Math.PI * 0.45);
+      ctx.stroke();
+    }
+
+    // 3. Horizontal slipspace slit flare
+    ctx.rotate(-this.timer * 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = envelope * 0.9;
+    if (typeof ctx.ellipse === 'function') {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 1.8, Math.max(0.5, 2 * envelope), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Radial energy streaks
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = envelope * 0.7;
+    for (const s of this.sparks) {
+      const x1 = Math.cos(s.angle) * s.dist;
+      const y1 = Math.sin(s.angle) * s.dist;
+      const x2 = Math.cos(s.angle) * (s.dist + s.length);
+      const y2 = Math.sin(s.angle) * (s.dist + s.length);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+export class WarpEmergence {
+  constructor(duration = 0.45) {
+    this.spawnTimer = 0;
+    this.spawnDuration = duration;
+    this.isActive = false;
+  }
+
+  update(dt) {
+    if (this.spawnTimer < this.spawnDuration) {
+      this.spawnTimer += dt;
+      if (this.spawnTimer >= this.spawnDuration) {
+        this.isActive = true;
+      }
+    }
+  }
+
+  get progress() {
+    return Math.min(this.spawnTimer / this.spawnDuration, 1);
+  }
+
+  get scale() {
+    const t = this.progress;
+    return 0.25 + 0.75 * (1 - Math.pow(1 - t, 3));
+  }
+
+  applyTransform(ctx, glowColor = '#ff2a6d') {
+    const t = this.progress;
+    if (t >= 1) return;
+    const s = this.scale;
+    ctx.scale(s, s);
+    ctx.globalAlpha = 0.3 + 0.7 * t;
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = 20 * (1 - t);
+  }
+}
+
+export class GameCamera {
+  constructor(width, height, options = {}) {
+    this.width = Math.max(1, width || 1280);
+    this.height = Math.max(1, height || 720);
+
+    this.x = this.width * 0.5;
+    this.y = this.height * 0.5;
+
+    this.lookOffsetX = 0;
+    this.lookOffsetY = 0;
+
+    this.zoom = 1.0;
+    this.baseZoom = options.baseZoom ?? 1.0;
+    this.boostZoom = options.boostZoom ?? 0.92;
+    this.maxLookDist = options.maxLookDist ?? 38;
+    this.followPlayer = Boolean(options.followPlayer);
+
+    this.shakeTrauma = 0;
+  }
+
+  resize(width, height) {
+    if (width <= 0 || height <= 0) return;
+    this.width = width;
+    this.height = height;
+    if (!this.followPlayer) {
+      this.x = this.width * 0.5 + this.lookOffsetX;
+      this.y = this.height * 0.5 + this.lookOffsetY;
+    }
+  }
+
+  addShake(amount) {
+    this.shakeTrauma = Math.min(1, this.shakeTrauma + amount);
+  }
+
+  update(dt, player, maxSpeed = 380) {
+    if (!player) return;
+    const velRatioX = Math.max(-1, Math.min(1, (player.vx || 0) / maxSpeed));
+    const velRatioY = Math.max(-1, Math.min(1, (player.vy || 0) / maxSpeed));
+
+    const noseX = Math.cos(player.angle || 0) * 0.25;
+    const noseY = Math.sin(player.angle || 0) * 0.25;
+
+    const targetLookX = (velRatioX * 0.75 + noseX) * this.maxLookDist;
+    const targetLookY = (velRatioY * 0.75 + noseY) * this.maxLookDist;
+
+    const lookSmooth = 1 - Math.exp(-5.5 * dt);
+    this.lookOffsetX += (targetLookX - this.lookOffsetX) * lookSmooth;
+    this.lookOffsetY += (targetLookY - this.lookOffsetY) * lookSmooth;
+
+    const targetZoom = player.isBoosting ? this.boostZoom : this.baseZoom;
+    const zoomSmooth = 1 - Math.exp(-4.0 * dt);
+    this.zoom += (targetZoom - this.zoom) * zoomSmooth;
+
+    this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.2);
+
+    const anchorX = this.followPlayer ? player.x : this.width * 0.5;
+    const anchorY = this.followPlayer ? player.y : this.height * 0.5;
+    this.x = anchorX + this.lookOffsetX;
+    this.y = anchorY + this.lookOffsetY;
+  }
+
+  applyTransform(ctx) {
+    ctx.save();
+    const shakeMag = this.shakeTrauma * this.shakeTrauma * 14;
+    const shakeX = (Math.random() * 2 - 1) * shakeMag;
+    const shakeY = (Math.random() * 2 - 1) * shakeMag;
+
+    ctx.translate(this.width * 0.5 + shakeX, this.height * 0.5 + shakeY);
+    ctx.scale(this.zoom, this.zoom);
+    ctx.translate(-this.x, -this.y);
+  }
+
+  resetTransform(ctx) {
+    ctx.restore();
+  }
+
+  screenToWorld(screenX, screenY) {
+    return {
+      x: (screenX - this.width * 0.5) / this.zoom + this.x,
+      y: (screenY - this.height * 0.5) / this.zoom + this.y,
+    };
+  }
+}
+
+export class ThrusterAudio {
+  constructor(existingAudioContext = null) {
+    this.ctx = existingAudioContext;
+    this.isInitialized = false;
+    this.isMuted = false;
+    this.volumeScale = 1.0;
+
+    this.masterGain = null;
+    this.humOsc1 = null;
+    this.humOsc2 = null;
+    this.humFilter = null;
+    this.humGain = null;
+
+    this.boostSrc = null;
+    this.boostFilter = null;
+    this.boostGain = null;
+    this.wasBoosting = false;
+  }
+
+  init(existingAudioContext = null) {
+    if (existingAudioContext && !this.ctx) {
+      this.ctx = existingAudioContext;
+    }
+    if (this.isInitialized) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume?.().catch?.(() => {});
+      }
+      return;
+    }
+
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+    } else if (this.ctx?.state === 'suspended') {
+      this.ctx.resume?.().catch?.(() => {});
+    }
+    if (!this.ctx || typeof this.ctx.createGain !== 'function') return;
+
+    const now = this.ctx.currentTime;
+
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.24 * this.volumeScale, now);
+    this.masterGain.connect(this.ctx.destination);
+
+    // 1. Continuous thruster hum (dual detuned oscillators)
+    this.humOsc1 = this.ctx.createOscillator();
+    this.humOsc2 = this.ctx.createOscillator();
+    this.humOsc1.type = 'sawtooth';
+    this.humOsc2.type = 'triangle';
+
+    this.humOsc1.frequency.setValueAtTime(52, now);
+    this.humOsc2.frequency.setValueAtTime(104.5, now);
+
+    this.humFilter = this.ctx.createBiquadFilter();
+    this.humFilter.type = 'lowpass';
+    this.humFilter.frequency.setValueAtTime(140, now);
+    this.humFilter.Q.setValueAtTime(3.2, now);
+
+    this.humGain = this.ctx.createGain();
+    this.humGain.gain.setValueAtTime(0.08, now);
+
+    this.humOsc1.connect(this.humFilter);
+    this.humOsc2.connect(this.humFilter);
+    this.humFilter.connect(this.humGain);
+    this.humGain.connect(this.masterGain);
+
+    this.humOsc1.start(now);
+    this.humOsc2.start(now);
+
+    // 2. Boost whoosh (looping bandpass-filtered pink noise)
+    const noiseBuffer = this.#createNoiseBuffer(2.0);
+    const noiseSource = this.ctx.createBufferSource();
+    noiseSource.buffer = noiseBuffer;
+    noiseSource.loop = true;
+
+    this.boostFilter = this.ctx.createBiquadFilter();
+    this.boostFilter.type = 'bandpass';
+    this.boostFilter.frequency.setValueAtTime(280, now);
+    this.boostFilter.Q.setValueAtTime(1.4, now);
+
+    this.boostGain = this.ctx.createGain();
+    this.boostGain.gain.setValueAtTime(0.0001, now);
+
+    noiseSource.connect(this.boostFilter);
+    this.boostFilter.connect(this.boostGain);
+    this.boostGain.connect(this.masterGain);
+
+    noiseSource.start(now);
+    this.boostSrc = noiseSource;
+    this.isInitialized = true;
+  }
+
+  #createNoiseBuffer(durationSec) {
+    const sampleRate = this.ctx.sampleRate;
+    const length = Math.floor(sampleRate * durationSec);
+    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.18;
+    }
+    return buffer;
+  }
+
+  update(speed, maxSpeed = 380, isBoosting = false) {
+    if (!this.isInitialized || this.isMuted || !this.ctx || this.ctx.state !== 'running') return;
+
+    const now = this.ctx.currentTime;
+    const speedRatio = Math.max(0, Math.min(1.5, speed / maxSpeed));
+
+    const targetBaseFreq = 48 + speedRatio * 42 + (isBoosting ? 24 : 0);
+    const targetFilterFreq = 130 + speedRatio * 290 + (isBoosting ? 320 : 0);
+    const targetHumVol = 0.08 + Math.min(0.14, speedRatio * 0.12);
+
+    this.humOsc1.frequency.setTargetAtTime(targetBaseFreq, now, 0.06);
+    this.humOsc2.frequency.setTargetAtTime(targetBaseFreq * 2.01, now, 0.06);
+    this.humFilter.frequency.setTargetAtTime(targetFilterFreq, now, 0.08);
+    this.humGain.gain.setTargetAtTime(targetHumVol, now, 0.08);
+
+    if (isBoosting && !this.wasBoosting) {
+      this.boostFilter.frequency.cancelScheduledValues(now);
+      this.boostFilter.frequency.setValueAtTime(220, now);
+      this.boostFilter.frequency.exponentialRampToValueAtTime(950, now + 0.25);
+    }
+
+    const targetBoostGain = isBoosting ? 0.30 : 0.0001;
+    const targetBoostFreq = isBoosting ? 650 + speedRatio * 250 : 240;
+
+    this.boostGain.gain.setTargetAtTime(targetBoostGain, now, isBoosting ? 0.05 : 0.14);
+    if (!isBoosting) {
+      this.boostFilter.frequency.setTargetAtTime(targetBoostFreq, now, 0.12);
+    }
+
+    this.wasBoosting = isBoosting;
+  }
+
+  setMuted(muted, volumeScale = this.volumeScale) {
+    this.isMuted = Boolean(muted);
+    this.volumeScale = Math.max(0, Math.min(1, Number(volumeScale)));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(
+        this.isMuted ? 0 : 0.24 * this.volumeScale,
+        this.ctx.currentTime,
+        0.05
+      );
+    }
+  }
+
+  stop() {
+    if (!this.isInitialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.humGain.gain.setTargetAtTime(0.0001, now, 0.1);
+    this.boostGain.gain.setTargetAtTime(0.0001, now, 0.1);
+  }
+
+  dispose() {
+    try { this.humOsc1?.stop(); } catch (_) {}
+    try { this.humOsc2?.stop(); } catch (_) {}
+    try { this.boostSrc?.stop(); } catch (_) {}
+    this.isInitialized = false;
+  }
+}

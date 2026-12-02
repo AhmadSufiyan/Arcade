@@ -995,8 +995,26 @@ for (const [hw, hh] of [[1280, 720], [390, 844]]) {
 game.renderer.width = savedHudW;
 game.renderer.height = savedHudH;
 
-// Verify Background cosmic horizon & armored ship hulls render cleanly
+// Verify GalaxyBackground, WarpPortal, WarpEmergence, GameCamera & ThrusterAudio immersion suite
+game.background.setWave(3);
+game.background.update(0.1, 140, -90, true);
 game.background.render(mockCtx);
+game.camera.update(0.1, { x: 640, y: 360, vx: 200, vy: -120, angle: -Math.PI / 2, isBoosting: true }, 380);
+if (game.camera.zoom >= 1.0) {
+  throw new Error(`Expected GameCamera boost zoom-out (< 1.0), got ${game.camera.zoom}`);
+}
+const worldPt = game.camera.screenToWorld(640, 360);
+if (typeof worldPt.x !== 'number' || typeof worldPt.y !== 'number') {
+  throw new Error('Expected GameCamera.screenToWorld to return numeric coordinates');
+}
+const testEnemyWarp = new Enemy('swarmer', 300, 300, 2);
+if (!testEnemyWarp.warp || testEnemyWarp.warp.scale >= 1.0) {
+  throw new Error('Expected spawned Enemy to start with WarpEmergence Z-axis scale-up');
+}
+game._queueSpawnEnemy('swarmer', 400, 200);
+if (!game.spawnPortals[game.spawnPortals.length - 1]?.warp) {
+  throw new Error('Expected queued spawn portal to include WarpPortal animation');
+}
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
 // Verify wave completion automatically assigns a random perk AND opens non-blocking 3-card choices without pausing

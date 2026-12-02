@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v12';
+const CACHE_NAME = 'aether-drift-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './assets/icon.svg',
   './src/error-handler.js',
   './src/main.js',
+  './src/engine/AetherImmersion.js',
   './src/engine/Analytics.js',
   './src/engine/Game.js',
   './src/engine/GameLoop.js',

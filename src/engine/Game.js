@@ -11,7 +11,12 @@ import {
   initProjectile,
   updateProjectile,
 } from '../entities/Projectile.js';
-import { Background } from '../render/Background.js';
+import {
+  GalaxyBackground,
+  WarpPortal,
+  GameCamera,
+  ThrusterAudio,
+} from './AetherImmersion.js';
 import { ParticleSystem } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
 
@@ -96,7 +101,9 @@ export class Game {
     this.state = 'TITLE';
     this.titleSubscreen = null;
     this.menuSelectedIndex = 0;
-    this.background = new Background(renderer.width, renderer.height);
+    this.background = new GalaxyBackground(renderer.width, renderer.height);
+    this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
+    this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
@@ -204,6 +211,7 @@ export class Game {
   resize() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
+    this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
   startGame(resume = false) {
@@ -297,6 +305,7 @@ export class Game {
     const startWave = isValid ? saved.wave : 1;
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
+    this.background.setWave?.(startWave);
 
     Storage.clearActiveSession();
 
@@ -598,6 +607,12 @@ export class Game {
       isPaused: this.state === 'PAUSED',
       isTitle: this.state === 'TITLE' || this.state === 'GAME_OVER',
     });
+    if (this.thrusterAudio) {
+      this.thrusterAudio.setMuted(this.sound.muted, (this.sound.volume ?? 0.65) * (this.sound.sfxVolume ?? 1));
+      if (this.state !== 'PLAYING') {
+        this.thrusterAudio.stop();
+      }
+    }
   }
 
   _fixedUpdate(dt) {
@@ -1220,6 +1235,7 @@ export class Game {
       this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt);
     }
 
+    const worldAim = this.camera ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY) : { x: this.input.mouseX, y: this.input.mouseY };
     this.player.update(
       playerDt,
       {
@@ -1241,8 +1257,8 @@ export class Game {
         hasStragglers: Boolean(this.enemies.length > 0 && this.enemies.length <= 3 && this.waveManager._spawnQueue.length === 0),
         combo: this.combo,
         wave: this.waveManager.wave,
-        mouseX: this.input.mouseX,
-        mouseY: this.input.mouseY,
+        mouseX: worldAim.x,
+        mouseY: worldAim.y,
       },
       w,
       h,
@@ -1544,6 +1560,7 @@ export class Game {
           combo: this.combo,
           hpRatio: this.player.hp / (this.player.maxHp || 100),
         });
+        this.background.setWave?.(nextWave);
         this.openWaveChoices();
         this._syncAudioState();
         Storage.recordCareerProgress?.(
@@ -1568,10 +1585,11 @@ export class Game {
       }
     );
 
-    // Update Spawn Warning Portals (0.8 - 1.2s pre-spawn telegraph)
+    // Update Spawn Warning Portals (Neon slipspace rift + radial sparks)
     for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
       const portal = this.spawnPortals[i];
       portal.timer -= worldDt;
+      portal.warp?.update(worldDt);
       if (portal.timer <= 0) {
         const d = portal.enemyData;
         const enemyOpts = {
@@ -1690,8 +1708,32 @@ export class Game {
     // Resolve Collisions
     this._resolveCollisions();
 
-    // Update Background, Particles, Screen Shake
-    this.background.update(worldDt, this.player.vx, this.player.vy);
+    // Update Camera, GalaxyBackground, Procedural ThrusterAudio, Particles & Shake
+    const isBoosting = this.player.dashTimer > 0 || Boolean(this.waveManager.waveClearedData);
+    this.camera?.update(
+      worldDt,
+      {
+        x: this.player.x,
+        y: this.player.y,
+        vx: this.player.vx,
+        vy: this.player.vy,
+        angle: this.player.angle,
+        isBoosting: this.player.dashTimer > 0,
+      },
+      380
+    );
+    const camLeadX = this.camera ? this.camera.lookOffsetX * 1.5 : 0;
+    const camLeadY = this.camera ? this.camera.lookOffsetY * 1.5 : 0;
+    this.background.update(worldDt, this.player.vx + camLeadX, this.player.vy + camLeadY, isBoosting);
+
+    if (this.thrusterAudio) {
+      if (this.sound.ctx && !this.thrusterAudio.isInitialized) {
+        this.thrusterAudio.init(this.sound.ctx);
+        this.thrusterAudio.setMuted(this.sound.muted, (this.sound.volume ?? 0.65) * (this.sound.sfxVolume ?? 1));
+      }
+      this.thrusterAudio.update(Math.hypot(this.player.vx, this.player.vy), 380, this.player.dashTimer > 0);
+    }
+
     this.particles.update(worldDt);
     this.renderer.updateShake(dt);
   }
@@ -1733,14 +1775,16 @@ export class Game {
       asteroid: '#94a3b8',
       orbiter: '#ffb838',
     };
+    const portalColor = colors[type] || '#ff4fd8';
     this.spawnPortals.push({
       x,
       y,
       timer: warningDuration,
       maxTimer: warningDuration,
       type,
-      color: colors[type] || '#ff4fd8',
+      color: portalColor,
       radius: 18,
+      warp: new WarpPortal(x, y, portalColor, null, warningDuration),
       enemyData: { type, x, y, wave: this.waveManager.wave, opts },
     });
   }

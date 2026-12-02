@@ -124,8 +124,12 @@ export class Renderer {
     // 1. Background parallax starfield & nebula
     game.background.render(ctx);
 
-    // 2. Apply directional screen shake for world entities
-    ctx.save();
+    // 2. Apply Camera look-ahead, boost zoom-out & directional screen shake for world entities
+    if (game.camera) {
+      game.camera.applyTransform(ctx);
+    } else {
+      ctx.save();
+    }
     if (this._shakeTime > 0) {
       const decay = this._shakeTime / this._shakeMaxTime;
       const mag = this._shakeMag * decay;
@@ -159,10 +163,11 @@ export class Renderer {
     }
     game.particles.render(ctx);
 
-    // Aim reticle during active play
+    // Aim reticle during active play (world space)
     if (game.state === 'PLAYING') {
       if (game.input.useMouseAim) {
-        this._renderReticle(ctx, game.input.mouseX, game.input.mouseY);
+        const aimPt = game.camera ? game.camera.screenToWorld(game.input.mouseX, game.input.mouseY) : { x: game.input.mouseX, y: game.input.mouseY };
+        this._renderReticle(ctx, aimPt.x, aimPt.y);
       } else if (game.player.isAiming) {
         const reticleDist = 180;
         const rx = game.player.x + Math.cos(game.player.angle) * reticleDist;
@@ -171,7 +176,11 @@ export class Renderer {
       }
     }
 
-    ctx.restore();
+    if (game.camera) {
+      game.camera.resetTransform(ctx);
+    } else {
+      ctx.restore();
+    }
 
     // Atomic bomb blinding actinic flash
     if (game.nukeFlashTimer > 0) {
@@ -811,6 +820,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
+      e.warp?.applyTransform(ctx, e.color);
       ctx.globalCompositeOperation = 'lighter';
 
       const color = e.hitFlash > 0 ? '#ffffff' : e.color;
@@ -3149,8 +3159,11 @@ export class Renderer {
   _renderSpawnPortals(ctx, spawnPortals) {
     if (!spawnPortals || spawnPortals.length === 0) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (const p of spawnPortals) {
+      if (p.warp) {
+        p.warp.draw(ctx);
+        continue;
+      }
       const progress = Math.max(0, p.timer / p.maxTimer);
       const currentR = p.radius * (1.1 + progress * 1.6);
       const alpha = 0.35 + (1 - progress) * 0.65;

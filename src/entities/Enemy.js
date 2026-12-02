@@ -1,4 +1,5 @@
 import { getWaveTuning } from '../engine/WaveManager.js';
+import { WarpEmergence } from '../engine/AetherImmersion.js';
 
 /**
  * Enemy archetypes:
@@ -29,6 +30,7 @@ export class Enemy {
     this.hitFlash = 0;
     this.age = 0;
     this.opts = opts;
+    this.warp = new WarpEmergence(0.45);
 
     const tuning = getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
     this.tuning = tuning;
@@ -240,6 +242,7 @@ export class Enemy {
    */
   update(dt, playerX, playerY, width, height, onFire, onTelegraph) {
     this.age += dt;
+    this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
     const dx = playerX - this.x;
