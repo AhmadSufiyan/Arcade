@@ -242,6 +242,7 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
     this._laserSparkTimer = 0;
     this.enteringInitials = false;
@@ -607,6 +608,7 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.65);
     this._demoSpawnTimer = 0.25;
@@ -2658,6 +2660,7 @@ export class Game {
     const targetY = Math.min(h * 0.52, Math.max(h * 0.38, this.player.y - 110));
 
     this.player.activateAtomShield(12.5);
+    this.player._bombBayOpen = true;
     this.sound.playTsarRelease?.();
 
     this.tsarBomba = {
@@ -2665,12 +2668,14 @@ export class Game {
       age: 0,
       blastAge: 0,
       blackoutTimer: 0,
-      releaseDuration: 1.85,
+      releaseDuration: 2.1,
       blastDuration: 5.0,
       blackoutDuration: 2.0,
       launchWave,
       releaseX,
       releaseY,
+      shipX: this.player.x,
+      shipY: this.player.y,
       x: releaseX,
       y: releaseY,
       targetX,
@@ -2683,10 +2688,11 @@ export class Game {
     };
 
     // Movie-scene close-up camera locked onto B-2 bomb bay release in slow motion
-    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.85);
+    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.92);
+    this.particles.spawnSparks(releaseX, releaseY, '#ef4444', 18, 220, 2.4);
     this.particles.spawnShockwave(releaseX, releaseY, '#dc2626', 110, 3.0);
-    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ TSAR BOMBA RELEASED // SLOW-MO ☢', '#dc2626', 1.55);
-    this.showToast('☢ 50 MT TSAR BOMBA RELEASED ☢', '#dc2626', 2.4);
+    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ B-2 BAY UNLOCKED // TSAR BOMBA RELEASE ☢', '#dc2626', 1.55);
+    this.showToast('☢ B-2 ROTARY BAY OPEN // TSAR BOMBA RELEASED ☢', '#dc2626', 2.6);
     this.onHudSync?.();
     return true;
   }
@@ -2699,17 +2705,21 @@ export class Game {
     this.player.atomShieldActive = true;
 
     if (tb.stage === 'release') {
+      this.player._bombBayOpen = true;
+      tb.shipX = this.player.x;
+      tb.shipY = this.player.y;
       const prog = Math.min(1, tb.age / tb.releaseDuration);
       const ease = 1 - Math.pow(1 - prog, 2.2);
       tb.x = tb.releaseX + (tb.targetX - tb.releaseX) * ease;
       tb.y = tb.releaseY + (tb.targetY - tb.releaseY) * ease + Math.sin(prog * Math.PI) * 16;
 
-      // Close-up camera smoothly frames the descending Tsar Bomba casing from B-2 ship
-      const focusX = this.player.x + (tb.x - this.player.x) * (0.35 + prog * 0.65);
-      const focusY = this.player.y + (tb.y - this.player.y) * (0.35 + prog * 0.65);
-      this.camera?.setCinematicFocus?.(focusX, focusY, 1.9 - prog * 0.28);
+      // Close-up camera smoothly frames B-2 bomb bay release -> descending AN602 warhead
+      const focusX = this.player.x + (tb.x - this.player.x) * (0.28 + prog * 0.72);
+      const focusY = this.player.y + (tb.y - this.player.y) * (0.28 + prog * 0.72);
+      this.camera?.setCinematicFocus?.(focusX, focusY, 1.95 - prog * 0.3);
 
       if (tb.age >= tb.releaseDuration) {
+        this.player._bombBayOpen = false;
         tb.stage = 'blast';
         tb.blastAge = 0;
         tb.coreSphereRadius = 10;
@@ -2812,6 +2822,7 @@ export class Game {
     const targetWave = launchWave + 2;
 
     this.tsarBomba = null;
+    this.player._bombBayOpen = false;
     this.tsarWakeFlash = 0.85;
     this.camera?.clearCinematicFocus?.();
 

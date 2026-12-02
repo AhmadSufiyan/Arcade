@@ -229,7 +229,7 @@ export class Renderer {
         ctx.restore();
       }
       if (tb.stage === 'release' || tb.stage === 'blast') {
-        const barH = Math.max(24, Math.round(this.height * 0.075));
+        const barH = Math.max(26, Math.round(this.height * 0.08));
         ctx.save();
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, this.width, barH);
@@ -238,13 +238,25 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#dc2626';
-        ctx.fillText(
-          tb.stage === 'release'
-            ? '☢ AN602 TSAR BOMBA // CLOSE-UP SLOW-MOTION RELEASE ☢'
-            : '☢ 50 MT THERMONUCLEAR DETONATION // 5X YIELD ☢',
-          this.width * 0.5,
-          barH * 0.5
-        );
+        let topBanner = '☢ 50 MT THERMONUCLEAR DETONATION // 5X YIELD ☢';
+        let botBanner = 'SEISMIC SHOCKWAVE & MONOCHROME MUSHROOM EXPANSION';
+        if (tb.stage === 'release') {
+          const rProg = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
+          if (rProg < 0.34) {
+            topBanner = '☢ STEP 01 // B-2 ROTARY WEAPONS BAY UNLOCKED & SHACKLE RELEASED';
+            botBanner = 'SLOW-MOTION CLOSE-UP TELEMETRY // SEPARATION CLEAR';
+          } else if (rProg < 0.7) {
+            topBanner = '☢ STEP 02 // AN602 DROGUE & MAIN RETARDING CHUTE DEPLOYED';
+            botBanner = 'ALTITUDE DESCENT VECTOR LOCKED // B-2 ESCAPE THRUST';
+          } else {
+            topBanner = '☢ STEP 03 // BAROMETRIC FUSE ARMED // DETONATION SYNC';
+            botBanner = 'T-MINUS ZERO // ICE-WHITE SPHERE IGNITION IMMINENT';
+          }
+        }
+        ctx.fillText(topBanner, this.width * 0.5, barH * 0.5);
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillText(botBanner, this.width * 0.5, this.height - barH * 0.5);
         ctx.restore();
       }
     }
@@ -585,43 +597,43 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Skin palettes: metallic stealth B-2 composite & accent trims
+    // Skin palettes: Authentic Matte-Black Stealth Carbon Composite B-2 with subtle skin-tinted accents
     const skinPalettes = {
       cyan: {
         skin: 'cyan',
         main: '#38f2ff',
-        armor: '#1e293b',
-        plate: '#334155',
-        dark: '#0f172a',
-        metal: '#cbd5e1',
-        highlight: '#7dd3fc',
+        armor: '#13161d',
+        plate: '#1d222c',
+        dark: '#090b10',
+        metal: '#94a3b8',
+        highlight: '#475569',
       },
       gold: {
         skin: 'gold',
         main: '#ffbe4d',
-        armor: '#3b2b10',
-        plate: '#7a5920',
-        dark: '#1b160d',
-        metal: '#fde68a',
-        highlight: '#f59e0b',
+        armor: '#191612',
+        plate: '#292216',
+        dark: '#0b0907',
+        metal: '#eab308',
+        highlight: '#a16207',
       },
       crimson: {
         skin: 'crimson',
         main: '#ff5277',
-        armor: '#3b1220',
-        plate: '#73233d',
-        dark: '#1c0d13',
-        metal: '#fecdd3',
-        highlight: '#fb7185',
+        armor: '#1a1115',
+        plate: '#2d161f',
+        dark: '#0c0709',
+        metal: '#fb7185',
+        highlight: '#881337',
       },
       void: {
         skin: 'void',
         main: '#a78bfa',
-        armor: '#251747',
-        plate: '#4a3085',
-        dark: '#140e26',
-        metal: '#ddd6fe',
-        highlight: '#a78bfa',
+        armor: '#141122',
+        plate: '#231b3d',
+        dark: '#090712',
+        metal: '#c4b5fd',
+        highlight: '#5b21b6',
       },
     };
     const currentSkin = skinPalettes[player.skin] || skinPalettes.cyan;
@@ -635,7 +647,8 @@ export class Renderer {
             ? '#ffd700'
             : currentSkin.main;
 
-    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1);
+    const isBayOpen = Boolean(player._bombBayOpen);
+    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1, isBayOpen);
 
     // Hyper Overdrive dynamic energy aura
     if (player.isHyperOverdrive && !isDemo) {
@@ -678,162 +691,230 @@ export class Renderer {
       const hpRatio = Math.max(0, Math.min(1, (player.hp || 0) / (player.maxHp || 100)));
       const barW = 28;
       const barH = 3.5;
-      const bx = player.x - barW / 2;
-      const by = player.y + 23;
+      const bx = player.x - barW / 2 + 4;
+      const by = player.y + 24;
+      // Mini Heart Emblem beside ship HP micro-gauge
+      const hs = 3.2;
+      const hcx = bx - 6;
+      const hcy = by + 1.5;
+      ctx.fillStyle = hpRatio > 0.45 ? '#f43f5e' : hpRatio >= 0.25 ? '#fbbf24' : '#ff1e42';
+      ctx.beginPath();
+      ctx.moveTo(hcx, hcy + hs * 0.8);
+      ctx.bezierCurveTo(hcx - hs * 1.2, hcy + hs * 0.1, hcx - hs * 1.1, hcy - hs * 0.85, hcx, hcy - hs * 0.25);
+      ctx.bezierCurveTo(hcx + hs * 1.1, hcy - hs * 0.85, hcx + hs * 1.2, hcy + hs * 0.1, hcx, hcy + hs * 0.8);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.fillStyle = 'rgba(8, 16, 28, 0.85)';
       ctx.fillRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
-      ctx.fillStyle = hpRatio > 0.45 ? '#52e33b' : hpRatio >= 0.25 ? '#fbbf24' : '#ff385c';
+      ctx.fillStyle = hpRatio > 0.45 ? '#f43f5e' : hpRatio >= 0.25 ? '#fbbf24' : '#ff1e42';
       ctx.fillRect(bx, by, barW * hpRatio, barH);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
       ctx.lineWidth = 0.7;
       ctx.strokeRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
       ctx.restore();
     }
   }
 
-  _drawArmoredFighter(ctx, mainColor, palette, scale = 1) {
+  _drawArmoredFighter(ctx, mainColor, palette, scale = 1, bayOpen = false) {
     ctx.save();
     if (scale !== 1) ctx.scale(scale, scale);
 
-    // B-2 Spirit Stealth Bomber Composite & Titanium Palette (skin-tinted accents)
-    const hullLight = palette?.skin === 'gold' ? '#3f341c' : palette?.skin === 'crimson' ? '#3a1822' : palette?.skin === 'void' ? '#241b40' : '#2a3444';
-    const hullMid = palette?.dark || '#141923';
-    const hullDark = '#080b12';
-    const trimCol = palette?.highlight || '#64748b';
-    const metalCol = palette?.metal || '#cbd5e1';
+    // Matte-Black Stealth Carbon-Fiber Composite Palette
+    const matteTop = palette?.plate || '#181c24';
+    const matteBase = palette?.armor || '#0f1218';
+    const matteShadow = palette?.dark || '#07090d';
+    const trimCol = palette?.highlight || '#475569';
+    const metalCol = palette?.metal || '#94a3b8';
 
-    // 1. Iconic B-2 Spirit Flying-Wing Silhouette (swept stealth leading edge + W-shaped sawtooth trailing edge)
+    // 1. Iconic B-2 Spirit Flying-Wing Silhouette (swept stealth leading edge + W-sawtooth trailing edge + outer split drag rudders)
     const drawB2Wing = () => {
       ctx.beginPath();
-      ctx.moveTo(21, 0);        // Sharp stealth nose beak
-      ctx.lineTo(7, -11.5);     // Upper swept leading edge
-      ctx.lineTo(-4, -29);      // Left swept wingtip front
-      ctx.lineTo(-10, -29);     // Left clipped stealth wingtip
-      ctx.lineTo(-15.5, -20.5); // Outer sawtooth bay
-      ctx.lineTo(-9.5, -13.5);  // Mid wing sawtooth vertex
-      ctx.lineTo(-17.5, -7);    // Inner exhaust bay outer corner
+      ctx.moveTo(22, 0);        // Sharp forward stealth nose beak
+      ctx.lineTo(7, -12);       // Upper swept leading edge
+      ctx.lineTo(-4, -30);      // Port swept wingtip front
+      ctx.lineTo(-10.5, -30);   // Port clipped wingtip
+      ctx.lineTo(-16.5, -21);   // Port outer split drag rudder & sawtooth bay
+      ctx.lineTo(-9.5, -14);    // Mid wing sawtooth vertex
+      ctx.lineTo(-18, -7);      // Inner exhaust bay outer corner
       ctx.lineTo(-12.5, 0);     // Center tail stinger (beaver-tail)
-      ctx.lineTo(-17.5, 7);
-      ctx.lineTo(-9.5, 13.5);
-      ctx.lineTo(-15.5, 20.5);
-      ctx.lineTo(-10, 29);
-      ctx.lineTo(-4, 29);
-      ctx.lineTo(7, 11.5);
+      ctx.lineTo(-18, 7);
+      ctx.lineTo(-9.5, 14);
+      ctx.lineTo(-16.5, 21);
+      ctx.lineTo(-10.5, 30);
+      ctx.lineTo(-4, 30);
+      ctx.lineTo(7, 12);
       ctx.closePath();
     };
 
-    // Metallic composite surface lighting gradient
     if (typeof ctx.createLinearGradient === 'function') {
-      const hullGrad = ctx.createLinearGradient(20, -26, -16, 26);
-      hullGrad.addColorStop(0, hullLight);
-      hullGrad.addColorStop(0.5, hullMid);
-      hullGrad.addColorStop(1, hullDark);
+      const hullGrad = ctx.createLinearGradient(22, -26, -16, 26);
+      hullGrad.addColorStop(0, matteTop);
+      hullGrad.addColorStop(0.55, matteBase);
+      hullGrad.addColorStop(1, matteShadow);
       ctx.fillStyle = hullGrad;
     } else {
-      ctx.fillStyle = hullMid;
+      ctx.fillStyle = matteBase;
     }
     drawB2Wing();
     ctx.fill();
 
-    // Subtle radar-absorbent leading-edge trim highlight
+    // Matte radar-absorbent composite studio bevel outline
     ctx.strokeStyle = trimCol;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // 2. Stepped Upper Wing Composite Panels & Stealth Seam Lines
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 0.85;
+    // 2. Partial Structural Cutaway (Port Wing y < 0): Revealed Honeycomb Radar-Absorbing Lattice Structure
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(6, -9);
+    ctx.lineTo(-3, -24);
+    ctx.lineTo(-11, -21);
+    ctx.lineTo(-7, -10.5);
+    ctx.closePath();
+    ctx.fillStyle = '#111927';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ctx.clip();
+
+    // Honeycomb RAM structural cells
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
+    ctx.lineWidth = 0.65;
+    for (let hx = -10; hx <= 6; hx += 3.2) {
+      for (let hy = -25; hy <= -9; hy += 3.0) {
+        const ox = (Math.round(hy) % 2) * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(hx + ox + 1.3, hy);
+        ctx.lineTo(hx + ox + 0.65, hy + 1.2);
+        ctx.lineTo(hx + ox - 0.65, hy + 1.2);
+        ctx.lineTo(hx + ox - 1.3, hy);
+        ctx.lineTo(hx + ox - 0.65, hy - 1.2);
+        ctx.lineTo(hx + ox + 0.65, hy - 1.2);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // 3. Outer Wingtip Split Drag Rudders (distinct split aerodynamic flaps on port & starboard tips)
     for (const side of [-1, 1]) {
+      ctx.fillStyle = '#07090e';
+      ctx.strokeStyle = metalCol;
+      ctx.lineWidth = 0.75;
       ctx.beginPath();
-      ctx.moveTo(14, side * 3.5);
-      ctx.lineTo(-9.5, side * 13.5);
-      ctx.moveTo(5, side * 11);
-      ctx.lineTo(-14.5, side * 20);
+      ctx.moveTo(-10.5, side * 29.2);
+      ctx.lineTo(-17.8, side * 24.5);
+      ctx.lineTo(-16.2, side * 21.0);
+      ctx.lineTo(-11.2, side * 24.8);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
     }
 
-    // 3. Twin Recessed Dorsal S-Duct Engine Nacelles (y = ±6.8)
+    // 4. Four Buried Non-Afterburning Turbofan Engines fed by Serpentine S-Duct Intakes (y = ±6.2 & ±8.8)
     for (const side of [-1, 1]) {
-      ctx.fillStyle = '#0c1018';
+      // Shrouded S-duct nacelle housing
+      ctx.fillStyle = '#090c12';
       ctx.strokeStyle = trimCol;
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(9, side * 4.5);
-      ctx.lineTo(1, side * 9.5);
-      ctx.lineTo(-15, side * 8.6);
-      ctx.lineTo(-15, side * 5.0);
-      ctx.lineTo(-1.5, side * 4.2);
+      ctx.moveTo(10, side * 4.5);
+      ctx.quadraticCurveTo(4, side * 11, -2, side * 10.2);
+      ctx.lineTo(-15.5, side * 9.5);
+      ctx.lineTo(-15.5, side * 4.8);
+      ctx.quadraticCurveTo(-1, side * 4.2, 10, side * 4.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing turbine intake grille & ionized exhaust lip
-      ctx.fillStyle = mainColor;
-      ctx.fillRect(2.5, side * 6.8 - 1.0, 2.2, 2.0);
-      ctx.fillStyle = '#e0f7ff';
-      ctx.fillRect(-15.5, side * 6.8 - 1.4, 1.8, 2.8);
+      // Serpentine S-duct airflow curve + twin buried turbofan cores per wing (4 engines total)
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(7.5, side * 5.6);
+      ctx.bezierCurveTo(3, side * 8.4, 0, side * 5.6, -4.5, side * 7.2);
+      ctx.stroke();
+
+      for (const ty of [side * 5.9, side * 8.2]) {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(-5.5, ty, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = mainColor;
+        ctx.fillRect(-15.6, ty - 0.65, 2.2, 1.3);
+      }
     }
 
-    // 4. Raised Central Bomb-Bay / Fuselage Spine & Alien-Hybrid Energy Conduits
-    ctx.fillStyle = '#111827';
-    ctx.strokeStyle = mainColor;
-    ctx.lineWidth = 1.05;
+    // 5. Raised Central Keel & Two Central Internal Rotary Weapons Bays (animates open on bayOpen!)
+    ctx.fillStyle = '#0c0f16';
+    ctx.strokeStyle = metalCol;
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.moveTo(20, 0);
-    ctx.lineTo(7, -4.4);
-    ctx.lineTo(-12.5, -3.4);
+    ctx.moveTo(21, 0);
+    ctx.lineTo(7, -4.2);
+    ctx.lineTo(-12.5, -3.5);
     ctx.lineTo(-13.5, 0);
-    ctx.lineTo(-12.5, 3.4);
-    ctx.lineTo(7, 4.4);
+    ctx.lineTo(-12.5, 3.5);
+    ctx.lineTo(7, 4.2);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Twin high-tech weapon bay pylons + subtle energy conduits along leading sweep
-    ctx.strokeStyle = mainColor;
-    ctx.lineWidth = 1.1;
+    // Twin Internal Rotary Weapons Bays flanking centerline
     for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(11, side * 5.5);
-      ctx.lineTo(-3, side * 21);
-      ctx.stroke();
-      // Wingtip hi-tech plasma emitter pod
-      ctx.fillStyle = metalCol;
-      ctx.fillRect(-8, side * 27.6 - (side < 0 ? 1.4 : 0), 4.5, 1.6);
-      ctx.fillStyle = mainColor;
-      ctx.beginPath();
-      ctx.arc(-4.2, side * 28.4, 1.35, 0, Math.PI * 2);
-      ctx.fill();
+      const bayY = side < 0 ? -3.0 : 0.7;
+      ctx.fillStyle = bayOpen ? '#1c090c' : '#161b26';
+      ctx.strokeStyle = bayOpen ? '#ef4444' : trimCol;
+      ctx.lineWidth = 0.75;
+      ctx.fillRect(-7.5, bayY, 9.5, 2.3);
+      ctx.strokeRect(-7.5, bayY, 9.5, 2.3);
+
+      // Visible internal rotary munitions cylinder spokes inside bay
+      ctx.fillStyle = bayOpen ? '#dc2626' : mainColor;
+      for (let rx = -6; rx <= 0.5; rx += 2.2) {
+        ctx.fillRect(rx, bayY + 0.5, 1.2, 1.3);
+      }
     }
 
-    // 5. Segmented Stealth Glass Cockpit Canopy (B-2 four-pane visor look)
-    ctx.fillStyle = '#020617';
+    // Matte Starboard RAM seam lines + alien-hybrid energy bus
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.moveTo(15.5, 0);
-    ctx.lineTo(8.5, -3.1);
-    ctx.lineTo(2.5, -1.6);
-    ctx.lineTo(2.5, 1.6);
-    ctx.lineTo(8.5, 3.1);
+    ctx.moveTo(5, 11);
+    ctx.lineTo(-14.5, 20);
+    ctx.moveTo(14, 3.5);
+    ctx.lineTo(-9.5, 14);
+    ctx.stroke();
+
+    // 6. Segmented Low-Observable B-2 4-Pane Cockpit Canopy
+    ctx.fillStyle = '#02040a';
+    ctx.beginPath();
+    ctx.moveTo(16.2, 0);
+    ctx.lineTo(9.0, -3.1);
+    ctx.lineTo(3.2, -1.6);
+    ctx.lineTo(3.2, 1.6);
+    ctx.lineTo(9.0, 3.1);
     ctx.closePath();
     ctx.fill();
 
     ctx.fillStyle = mainColor;
     ctx.beginPath();
-    ctx.moveTo(14.2, 0);
-    ctx.lineTo(8.8, -2.1);
-    ctx.lineTo(4.2, -0.9);
-    ctx.lineTo(4.2, 0.9);
-    ctx.lineTo(8.8, 2.1);
+    ctx.moveTo(14.8, 0);
+    ctx.lineTo(9.2, -2.0);
+    ctx.lineTo(4.8, -0.9);
+    ctx.lineTo(4.8, 0.9);
+    ctx.lineTo(9.2, 2.0);
     ctx.closePath();
     ctx.fill();
 
-    // Specular glass highlight
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(12.6, 0);
-    ctx.lineTo(8.8, -0.9);
-    ctx.lineTo(6.2, 0);
-    ctx.lineTo(8.8, 0.9);
+    ctx.moveTo(13.0, 0);
+    ctx.lineTo(9.2, -0.8);
+    ctx.lineTo(6.8, 0);
+    ctx.lineTo(9.2, 0.8);
     ctx.closePath();
     ctx.fill();
 
@@ -1637,20 +1718,45 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 3. Central Prismatic Octagon Crystal
+    // 3. Central Alien Prismatic Biomechanical Leviathan Carapace
     ctx.save();
     ctx.translate(boss.x, boss.y);
-    ctx.rotate(boss.age * (isRaging ? 3.0 : 1.2));
 
-    ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(0, 255, 229, 0.18)';
-    ctx.strokeStyle = coreColor;
-    ctx.lineWidth = 2.5;
     const r = boss.radius;
+    // Articulated swept outer alien mandibles & bio-spines
+    ctx.save();
+    ctx.fillStyle = isFlashing ? '#ffffff' : '#0b2229';
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = 2.0;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.25, -r * 0.45);
+      ctx.bezierCurveTo(side * r * 1.15, -r * 0.85, side * r * 1.4, r * 0.35, side * r * 0.72, r * 1.12);
+      ctx.bezierCurveTo(side * r * 0.92, r * 0.35, side * r * 0.68, -r * 0.15, side * r * 0.18, r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.rotate(boss.age * (isRaging ? 2.8 : 1.0));
+    if (!isFlashing && typeof ctx.createRadialGradient === 'function') {
+      const fg = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+      fg.addColorStop(0, '#00ffe5');
+      fg.addColorStop(0.45, '#0f3443');
+      fg.addColorStop(1, '#071019');
+      ctx.fillStyle = fg;
+    } else {
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(0, 255, 229, 0.25)';
+    }
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
+      const rad = i % 2 === 0 ? r * 1.06 : r * 0.78;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -1658,24 +1764,17 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Inner refraction facets
-    ctx.rotate(-boss.age * 2.0);
-    ctx.strokeStyle = isRaging ? '#ffd700' : 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 1.5;
+    // Inner alien ocular membrane + pulsing plasma pupil
+    ctx.rotate(-boss.age * 1.8);
+    ctx.strokeStyle = isRaging ? '#ffd700' : 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const px = Math.cos(a) * (r * 0.55);
-      const py = Math.sin(a) * (r * 0.55);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
+    ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 4.5, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1912,7 +2011,32 @@ export class Renderer {
 
     ctx.rotate(boss.age * 0.8);
 
-    ctx.fillStyle = isFlashing ? '#ffffff' : '#1a1005';
+    // Undulating Alien Bio-Tentacle Spines around Hive Dome
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2.6;
+    for (let tIdx = 0; tIdx < 8; tIdx++) {
+      const baseA = (tIdx / 8) * Math.PI * 2;
+      const wave = Math.sin(boss.age * 4.5 + tIdx) * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(baseA) * (boss.radius * 0.72), Math.sin(baseA) * (boss.radius * 0.72));
+      ctx.quadraticCurveTo(
+        Math.cos(baseA + wave) * (boss.radius * 1.18),
+        Math.sin(baseA + wave) * (boss.radius * 1.18),
+        Math.cos(baseA - wave * 0.6) * (boss.radius * 1.42),
+        Math.sin(baseA - wave * 0.6) * (boss.radius * 1.42)
+      );
+      ctx.stroke();
+    }
+
+    if (!isFlashing && typeof ctx.createRadialGradient === 'function') {
+      const hg = ctx.createRadialGradient(0, 0, 6, 0, 0, boss.radius);
+      hg.addColorStop(0, '#f59e0b');
+      hg.addColorStop(0.45, '#3b1c0a');
+      hg.addColorStop(1, '#120804');
+      ctx.fillStyle = hg;
+    } else {
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#1a1005';
+    }
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -2033,39 +2157,56 @@ export class Renderer {
       }
     }
 
-    // 3. Main Rectangular Dreadnought Fortress
+    // 3. Main Alien Biomechanical Siege Ark & Crescent Mandibles (Wave 10 / 20 / 30 Boss)
     ctx.save();
     ctx.translate(boss.x, boss.y);
 
     const halfW = (boss.rectW || 180) / 2;
     const halfH = (boss.rectH || 76) / 2;
+    const bioPulse = 0.5 + 0.5 * Math.sin(boss.age * 7);
 
-    ctx.fillStyle = isFlashing ? '#ffffff' : '#090d16';
+    if (!isFlashing && typeof ctx.createLinearGradient === 'function') {
+      const ag = ctx.createLinearGradient(0, -halfH, 0, halfH);
+      ag.addColorStop(0, '#2e1038');
+      ag.addColorStop(0.5, '#17081c');
+      ag.addColorStop(1, '#08040c');
+      ctx.fillStyle = ag;
+    } else {
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#090d16';
+    }
     ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.6;
 
+    // Swept Organic Crescent Mothership Hull with Serrated Forward Pincer Mandibles
     ctx.beginPath();
-    ctx.moveTo(-halfW, -halfH);
-    ctx.lineTo(halfW, -halfH);
-    ctx.lineTo(halfW - 20, halfH);
-    ctx.lineTo(-halfW + 20, halfH);
+    ctx.moveTo(0, -halfH * 1.15);
+    ctx.bezierCurveTo(-halfW * 0.55, -halfH * 1.1, -halfW * 1.05, -halfH * 0.55, -halfW * 1.02, halfH * 0.35);
+    ctx.lineTo(-halfW * 0.85, halfH * 1.25); // Left forward mandible fang
+    ctx.lineTo(-halfW * 0.52, halfH * 0.72);
+    ctx.lineTo(-halfW * 0.25, halfH * 1.05);
+    ctx.lineTo(0, halfH * 0.78);
+    ctx.lineTo(halfW * 0.25, halfH * 1.05);
+    ctx.lineTo(halfW * 0.52, halfH * 0.72);
+    ctx.lineTo(halfW * 0.85, halfH * 1.25);  // Right forward mandible fang
+    ctx.lineTo(halfW * 1.02, halfH * 0.35);
+    ctx.bezierCurveTo(halfW * 1.05, -halfH * 0.55, halfW * 0.55, -halfH * 1.1, 0, -halfH * 1.15);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Hazard chevrons on armor wings
-    ctx.strokeStyle = 'rgba(255, 56, 92, 0.5)';
-    ctx.lineWidth = 2;
+    // Glowing Alien Plasma Conduit Ribs & Xenotech Armor Ridges
+    ctx.strokeStyle = `rgba(244, 63, 94, ${0.42 + 0.4 * bioPulse})`;
+    ctx.lineWidth = 1.9;
     for (const side of [-1, 1]) {
-      const bx = side * (halfW - 35);
-      ctx.beginPath();
-      ctx.moveTo(bx, -halfH + 8);
-      ctx.lineTo(bx + side * 15, 0);
-      ctx.lineTo(bx, halfH - 8);
-      ctx.stroke();
+      for (const ribX of [0.36, 0.62, 0.82]) {
+        ctx.beginPath();
+        ctx.moveTo(side * halfW * ribX * 0.55, -halfH * 0.68);
+        ctx.quadraticCurveTo(side * halfW * ribX, 0, side * halfW * ribX * 0.88, halfH * 0.72);
+        ctx.stroke();
+      }
     }
 
-    // Exposed Reactor Core when Emergency Protocol is active
+    // Exposed Alien Reactor Heart when Emergency Protocol is active (or Armored Bio-Core Sac)
     if (boss.emergencyProtocol) {
       const pulse = 0.5 + 0.5 * Math.sin(boss.age * 12);
       if (boss.reactorVentTelegraph > 0) {
@@ -2089,10 +2230,17 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillText('CRITICAL CORE', 0, 4);
     } else {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(-22, -14, 44, 28);
-      ctx.strokeStyle = '#475569';
-      ctx.strokeRect(-22, -14, 44, 28);
+      ctx.fillStyle = `rgba(192, 132, 252, ${0.22 + 0.25 * bioPulse})`;
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 24, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -2970,14 +3118,43 @@ export class Renderer {
   }
 
   _renderTsarBombMunition(ctx, tb) {
+    const prog = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
+
+    // B-2 Rotary Bay Drop Telemetry Cone & Release Tether
+    if (typeof tb.shipX === 'number' && typeof tb.shipY === 'number') {
+      ctx.save();
+      ctx.strokeStyle = `rgba(220, 38, 38, ${0.75 - prog * 0.45})`;
+      ctx.lineWidth = 1.4;
+      if (ctx.setLineDash) ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(tb.shipX, tb.shipY);
+      ctx.lineTo(tb.x, tb.y);
+      ctx.stroke();
+      if (ctx.setLineDash) ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(tb.x, tb.y);
-    const prog = Math.min(1, tb.age / Math.max(0.1, tb.releaseDuration));
+
+    // Blood-red arming reticle ring & flashing barometric strobe around casing
+    const strobe = 0.5 + 0.5 * Math.sin(tb.age * (12 + prog * 18));
+    ctx.save();
+    ctx.rotate(tb.age * 1.8);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + 0.5 * strobe})`;
+    ctx.lineWidth = 1.6;
+    if (ctx.setLineDash) ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 30 - prog * 6, 0, Math.PI * 2);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+    ctx.restore();
+
     const sway = Math.sin(tb.age * 7) * 0.08;
     ctx.rotate(sway);
 
-    // 1. Retarding Parachute Chute Shroud above the Tsar Bomba casing
-    const chuteDeploy = Math.min(1, prog * 2.2);
+    // 1. Retarding Parachute Chute Shroud above the Tsar Bomba casing (deploys after initial B-2 clearance)
+    const chuteDeploy = Math.max(0, Math.min(1, (prog - 0.16) * 2.4));
     if (chuteDeploy > 0.05) {
       ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
       ctx.lineWidth = 1.1;
@@ -2997,8 +3174,8 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // 2. Massive Cylindrical AN602 Casing (Dark Steel + Ice-White Bands + Blood-Red Nuclear Sign)
-    ctx.fillStyle = '#0f172a';
+    // 2. Massive Cylindrical AN602 Casing (Matte Dark Steel + Ice-White Bands + Blood-Red Nuclear Sign)
+    ctx.fillStyle = '#0b0e14';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -3016,11 +3193,16 @@ export class Renderer {
     ctx.fillStyle = '#334155';
     ctx.fillRect(-12, -16, 24, 5);
 
-    // Glowing Blood-Red Nuclear Emblem on Tsar Bomba casing
+    // Glowing Blood-Red Nuclear Emblem + Blinking Fuse Indicator on Tsar Bomba casing
     ctx.save();
     ctx.translate(0, -1);
     this._drawRadioactiveIcon(ctx, 6.5, '#dc2626', '#ff1a1a');
     ctx.restore();
+
+    ctx.fillStyle = strobe > 0.5 ? '#ff1a1a' : '#7f1d1d';
+    ctx.beginPath();
+    ctx.arc(0, 10, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
@@ -3746,6 +3928,80 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawHeartHealthMeter(ctx, x, y, barW, barH, ratio, valueLabel, isLow = false, lowPulse = 0) {
+    ctx.save();
+    const heartCount = 5;
+    const heartSize = Math.max(7.2, Math.min(9.5, barH * 0.56));
+    const heartGap = barW < 155 ? 19 : 23;
+    const startX = x + heartSize + 2;
+    const centerY = y + barH * 0.54;
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const beatScale = isLow ? 1 + 0.14 * lowPulse : 1 + 0.04 * Math.sin(Date.now() * 0.006);
+
+    const traceHeartPath = (cx, cy, s) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + s * 0.82);
+      ctx.bezierCurveTo(cx - s * 1.25, cy + s * 0.12, cx - s * 1.12, cy - s * 0.88, cx, cy - s * 0.24);
+      ctx.bezierCurveTo(cx + s * 1.12, cy - s * 0.88, cx + s * 1.25, cy + s * 0.12, cx, cy + s * 0.82);
+      ctx.closePath();
+    };
+
+    for (let i = 0; i < heartCount; i++) {
+      const segStart = i / heartCount;
+      const segFill = Math.max(0, Math.min(1, (clamped - segStart) * heartCount));
+      const hx = startX + i * heartGap;
+      const activeScale = segFill > 0 ? beatScale : 0.94;
+
+      ctx.save();
+      ctx.translate(hx, centerY);
+      ctx.scale(activeScale, activeScale);
+
+      // Empty glass heart backing socket
+      traceHeartPath(0, 0, heartSize);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = segFill > 0 ? (isLow ? '#ff385c' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Clipped glowing Crimson-Rose Life Fill inside heart shape
+      if (segFill > 0) {
+        ctx.save();
+        traceHeartPath(0, 0, heartSize);
+        ctx.clip();
+        const fillW = heartSize * 2.5 * segFill;
+        if (typeof ctx.createLinearGradient === 'function') {
+          const hg = ctx.createLinearGradient(0, -heartSize, 0, heartSize);
+          hg.addColorStop(0, '#fecdd3');
+          hg.addColorStop(0.42, isLow ? '#ff1e42' : '#f43f5e');
+          hg.addColorStop(1, '#9f1239');
+          ctx.fillStyle = hg;
+        } else {
+          ctx.fillStyle = '#f43f5e';
+        }
+        ctx.fillRect(-heartSize * 1.25, -heartSize, fillW, heartSize * 2.1);
+
+        // Specular gloss dot on top-left lobe
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(-heartSize * 0.42, -heartSize * 0.28, heartSize * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    if (valueLabel) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 10.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = isLow ? '#fda4af' : '#ffe4e6';
+      ctx.fillText(valueLabel, startX + heartCount * heartGap - 2, centerY + 0.5);
+    }
+
+    ctx.restore();
+  }
+
   _drawTacticalGaugeCapsule(ctx, x, y, barW, barH, ratio, fillStops, valueLabel, isLow = false, lowPulse = 0) {
     ctx.save();
     const badgeR = Math.round(barH * 0.78);
@@ -3948,14 +4204,10 @@ export class Renderer {
     const gaugeH = isMobile ? 15 : 17;
     const gaugeGap = isMobile ? 6 : 8;
 
-    const lifeStops = lowShield
-      ? ['#fda4af', '#ff385c', '#9f1239']
-      : hpRatio > 0.45
-        ? ['#e0f2fe', '#38bdf8', '#0369a1']
-        : ['#fde68a', '#f59e0b', '#b45309'];
+    // Heart-Shaped Health Meter Row (5 segmented vector hearts + % readout)
     const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
-    this._drawTacticalGaugeCapsule(ctx, padX, barTop, gaugeW, gaugeH, hpRatio, lifeStops, lifeLabel, lowShield, lowPulse);
+    this._drawHeartHealthMeter(ctx, padX, barTop, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse);
 
     const odMax = 4;
     const odRatio = Math.max(
@@ -4787,22 +5039,73 @@ export class Renderer {
         ctx.fillText(t.label, navX + 12, ty + 18);
       }
 
-      // Center Top: Live Rotating Ship Preview + Chassis Button + Loadout Strip
-      const prevH = Math.min(148, Math.floor(bodyH * 0.36));
-      ctx.fillStyle = 'rgba(7, 15, 30, 0.8)';
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+      // Center Top: Aerospace Dark Slate-Blue Drafting Grid + Isometric B-2 Spirit Cutaway Blueprint Preview
+      const prevH = Math.min(156, Math.floor(bodyH * 0.37));
+      ctx.save();
+      ctx.fillStyle = '#081526';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
       ctx.lineWidth = 1;
       this._drawRoundedRect(ctx, centerX, bodyTop, centerW, prevH, 8);
       ctx.fill();
       ctx.stroke();
+      ctx.clip();
 
-      const shipRot = -Math.PI / 2 + Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0014) * 0.22;
-      const skinCols = { cyan: '#58d8ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
-      const skCol = skinCols[game.player.skin] || '#58d8ff';
+      // Dark slate-blue CAD drafting gridlines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+      ctx.lineWidth = 0.8;
+      for (let gx = centerX; gx < centerX + centerW; gx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(gx, bodyTop);
+        ctx.lineTo(gx, bodyTop + prevH);
+        ctx.stroke();
+      }
+      for (let gy = bodyTop; gy < bodyTop + prevH; gy += 16) {
+        ctx.beginPath();
+        ctx.moveTo(centerX, gy);
+        ctx.lineTo(centerX + centerW, gy);
+        ctx.stroke();
+      }
+
+      // Faint orthographic front & top silhouette wireframe schematics in blueprint backdrop
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+      ctx.lineWidth = 1;
+      // Front orthographic flying-wing profile (top-left)
+      const orthoX = centerX + 46;
+      const orthoY = bodyTop + 26;
+      ctx.beginPath();
+      ctx.moveTo(orthoX - 34, orthoY + 2);
+      ctx.lineTo(orthoX - 8, orthoY - 4);
+      ctx.lineTo(orthoX, orthoY - 7);
+      ctx.lineTo(orthoX + 8, orthoY - 4);
+      ctx.lineTo(orthoX + 34, orthoY + 2);
+      ctx.closePath();
+      ctx.stroke();
+
+      const shipRot = -Math.PI * 0.38 + Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0012) * 0.12;
+      const skinCols = { cyan: '#38f2ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
+      const skCol = skinCols[game.player.skin] || '#38f2ff';
+      const shipCx = centerX + centerW * 0.5;
+      const shipCy = bodyTop + prevH * 0.45;
       ctx.save();
-      ctx.translate(centerX + centerW / 2, bodyTop + prevH * 0.44);
+      ctx.translate(shipCx, shipCy);
+      ctx.transform(1.12, -0.14, 0.18, 0.82, 0, 0); // Subtle isometric CAD projection tilt
       ctx.rotate(shipRot);
-      this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, 1.45);
+      this._drawArmoredFighter(ctx, skCol, { armor: '#0f1218', plate: '#181c24' }, 1.6, true);
+      ctx.restore();
+
+      // Technical CAD callout leader lines
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.52)';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '700 7.5px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.beginPath();
+      ctx.moveTo(shipCx - 30, shipCy - 12);
+      ctx.lineTo(centerX + 12, bodyTop + 46);
+      ctx.moveTo(shipCx + 8, shipCy + 8);
+      ctx.lineTo(centerX + centerW - 92, bodyTop + prevH - 42);
+      ctx.stroke();
+      ctx.fillText('RAM HONEYCOMB // S-DUCT x4', centerX + 10, bodyTop + 14);
+      ctx.fillText('ROTARY BAYS x2 • SPLIT RUDDERS', centerX + 10, bodyTop + prevH - 36);
       ctx.restore();
 
       // Chassis cycle pill at top-right of preview
