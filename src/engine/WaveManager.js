@@ -1,6 +1,88 @@
 /**
+ * Pure difficulty curve helper based on wave number and player performance.
+ * @param {number} wave
+ * @param {number} [comboPeak]
+ * @param {number} [scoreThisWave]
+ * @returns {number}
+ */
+export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
+  const w = Math.max(1, Number(wave) || 1);
+  const d = 1 + 0.12 * Math.pow(w - 1, 1.15);
+  const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
+  return d * p;
+}
+
+/**
+ * Compute full wave tuning suite (difficulty, spawn rate, max enemies, elite chance,
+ * HP/DMG/speed/proj scaling, pattern complexity, drop scarcity, and repair formula).
+ * @param {number} wave
+ * @param {number} [comboPeak]
+ * @param {number} [scoreThisWave]
+ * @param {number|null} [overrideDifficulty]
+ */
+export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDifficulty = null) {
+  const w = Math.max(1, Number(wave) || 1);
+  const d = 1 + 0.12 * Math.pow(w - 1, 1.15);
+  const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
+  const D = overrideDifficulty !== null && overrideDifficulty > 0 ? overrideDifficulty : d * p;
+
+  const spawnRate = 0.7 + 0.22 * Math.pow(w, 0.95) + 0.15 * (w > 5 ? w - 5 : 0);
+  const maxEnemies = Math.floor(6 + 2.8 * Math.pow(w, 0.85) + (w >= 8 ? 4 : 0));
+  const eliteChance = Math.min(0.45, 0.04 + 0.028 * w);
+
+  const enemyHP = 18 * Math.pow(D, 1.1);
+  const enemyDMG = 8 * Math.pow(D, 0.9);
+  const speedMult = 1.0 + 0.07 * Math.pow(w, 0.9);
+  const projSpeed = 2.8 + 0.18 * w;
+  const projSpeedScale = projSpeed / 2.8;
+
+  const projectilesPerAttack = Math.floor(1 + 0.55 * Math.pow(w, 0.8));
+  const complexPatternChance = Math.min(0.7, 0.08 + 0.05 * w);
+  const homingStrength = Math.min(0.85, 0.15 + 0.04 * w);
+
+  const dropChance = Math.max(0.06, 0.22 - 0.012 * w);
+  const hpOrbWeight = Math.max(0.15, 0.45 - 0.025 * w);
+  const multiplierOrbWeight = Math.max(0.12, 0.35 - 0.018 * w);
+
+  const baseRepair = 18;
+  const repairAmount = Math.floor(baseRepair * (1.1 - 0.04 * Math.min(w, 12)));
+
+  const isMiniBossWave = w % 3 === 0 && w >= 3 && w % 10 !== 0;
+  const bossHP = Math.round(420 * Math.pow(D, 1.25) * (isMiniBossWave ? 0.65 : 1.0));
+  const bossDamageMult = 1.15 + 0.08 * w;
+  const bossPhases = 1 + Math.floor((w - 1) / 4);
+
+  return {
+    w,
+    d,
+    p,
+    D,
+    spawnRate,
+    spawnInterval: 1 / spawnRate,
+    maxEnemies,
+    eliteChance,
+    enemyHP,
+    enemyDMG,
+    speedMult,
+    projSpeed,
+    projSpeedScale,
+    projectilesPerAttack,
+    complexPatternChance,
+    homingStrength,
+    dropChance,
+    hpOrbWeight,
+    multiplierOrbWeight,
+    repairAmount,
+    isMiniBossWave,
+    bossHP,
+    bossDamageMult,
+    bossPhases,
+  };
+}
+
+/**
  * Coordinates wave escalation, enemy spawn budgets, formation clusters,
- * and every-5th-wave Dreadnought Boss encounters.
+ * and every-3rd-wave Mini-Boss / Apex Boss encounters.
  */
 export class WaveManager {
   constructor() {
@@ -21,6 +103,7 @@ export class WaveManager {
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
     this.densityScale = 1.0;
+    this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
   }
 
@@ -40,6 +123,7 @@ export class WaveManager {
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
     this.densityScale = 1.0;
+    this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
   }
 
@@ -59,12 +143,18 @@ export class WaveManager {
 
   startWave(waveNumber, perfStats = {}) {
     this.wave = waveNumber;
-    this.isBossWave = (waveNumber % 10 === 3 || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0);
+    const isMiniBoss = waveNumber % 3 === 0 && waveNumber >= 3;
+    this.isBossWave = isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
-    this._spawnTimer = waveNumber === 1 ? 0.32 : 0.4;
+    this.tuning = getWaveTuning(
+      waveNumber,
+      perfStats.comboPeak ?? perfStats.combo ?? 0,
+      perfStats.scoreThisWave ?? 0
+    );
+    this._spawnTimer = waveNumber === 1 ? 0.32 : Math.min(0.45, this.tuning.spawnInterval * 0.45);
     this._bossSpawned = false;
     this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
@@ -72,12 +162,8 @@ export class WaveManager {
     this._waveMaxBatches = 0;
     this.rerolledWave = false;
 
-    // Performance-driven dynamic density scaling (prevents passive early farming)
-    const combo = Math.max(1, perfStats.combo || 1);
-    const hpRatio = perfStats.hpRatio ?? 0.7;
-    const bonusCombo = Math.min(0.28, (combo - 1) * 0.035);
-    const bonusHealthy = hpRatio >= 0.8 ? 0.1 : 0;
-    this.densityScale = Math.round((1 + bonusCombo + bonusHealthy) * 100) / 100;
+    // Expose Final Difficulty D as densityScale (supports both d*p curve & bonus escalation)
+    this.densityScale = Math.round(this.tuning.D * 100) / 100;
 
     // Sector Anomalies (Waves 4+, non-boss encounters)
     this.anomaly = null;
@@ -111,22 +197,22 @@ export class WaveManager {
       }
     }
 
-    // Boss / Mini-Boss Wave: Custom encounters per archetype
+    // Boss / Mini-Boss Wave: Mini-boss every 3 waves (W3, W6, W9...), Apex bosses on W5, W7, W10+
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
       if (waveNumber % 10 === 3) {
-        // Wave 3: Fractal Warden Mini-Boss + aggressive swarmer flankers
         this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 4.5 });
       } else if (waveNumber % 10 === 5) {
-        // Wave 5: Vesper The Phase Weaver with swarmer flank
         this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 4.0 });
       } else if (waveNumber % 10 === 7) {
-        // Wave 7: Helix The Swarm Core
         this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'circle', delay: 3.6 });
       } else if (waveNumber % 10 === 0) {
-        // Wave 10: Oblivion Rail The Siege Platform (heavy escorts)
         this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.5 });
         this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.5 });
+      } else {
+        // Mini-Boss every 3rd wave (e.g., Wave 6, 9, 12, 15...) with scaled flankers
+        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.8 });
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 4.2 });
       }
       return;
     }
@@ -314,7 +400,7 @@ export class WaveManager {
    * @param {number} [targetWave]
    */
   getWaveSubtitle(targetWave = this.wave) {
-    const isBoss = (targetWave % 10 === 3 || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0);
+    const isBoss = (targetWave % 3 === 0 && targetWave >= 3) || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0;
     if (isBoss) {
       if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN DETECTED';
       if (targetWave % 10 === 5) return 'WARNING: APEX BOSS // VESPER THE PHASE WEAVER';
@@ -323,6 +409,7 @@ export class WaveManager {
         const mult = Math.pow(5, Math.floor(targetWave / 10));
         return `WARNING: OBLIVION RAIL // APEX SIEGE PLATFORM (${mult}X POWER)`;
       }
+      if (targetWave % 3 === 0) return `WARNING: SECTOR MINI-BOSS // WAVE ${targetWave} GUARDIAN`;
       return 'WARNING: APEX DREADNOUGHT DETECTED';
     }
     const titles = {
@@ -341,10 +428,10 @@ export class WaveManager {
    */
   getWaveShortLabel() {
     if (this.isBossWave) {
-      if (this.wave % 10 === 3) return 'MINI-BOSS';
       if (this.wave % 10 === 5) return 'PHASE WEAVER';
       if (this.wave % 10 === 7) return 'SWARM CORE';
       if (this.wave % 10 === 0) return 'APEX SIEGE';
+      if (this.wave % 3 === 0) return 'MINI-BOSS';
       return 'BOSS FIGHT';
     }
     const labels = {
@@ -447,10 +534,20 @@ export class WaveManager {
 
       this._spawnTimer -= dt;
       if (this._spawnTimer <= 0) {
-        const entry = this._spawnQueue.shift();
-        onSpawn(entry);
-        const speedScale = Math.max(0.42, (1 - this.wave * 0.03) / (this.densityScale || 1));
-        this._spawnTimer = (entry.delay || 1.0) * speedScale;
+        const maxOnScreen = this.tuning?.maxEnemies || 12;
+        if (activeEnemyCount < maxOnScreen) {
+          const entry = this._spawnQueue.shift();
+          const eliteChance = this.tuning?.eliteChance || 0.068;
+          const enriched = !entry.isElite && entry.type !== 'boss' && entry.type !== 'asteroid' && Math.random() < eliteChance
+            ? { ...entry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
+            : entry;
+          onSpawn(enriched);
+          const intervalBase = this.tuning?.spawnInterval || 1.0;
+          const countFactor = Math.max(1, (entry.count || 1) * 0.45);
+          this._spawnTimer = Math.max(0.28, intervalBase * countFactor);
+        } else {
+          this._spawnTimer = 0.25;
+        }
       }
       return;
     }

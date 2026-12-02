@@ -37,6 +37,7 @@ export function initProjectile(p, opts) {
   p.targetY = opts.targetY ?? null;
   p.homingDelay = opts.homingDelay ?? 0.45;
   p.homingWindow = opts.homingWindow ?? 1.15;
+  p.homingTurnRate = opts.homingTurnRate ?? 2.1;
 }
 
 export function updateProjectile(p, dt, width, height, enemies = null, boss = null, player = null) {
@@ -59,7 +60,7 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
       let diff = desired - p.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const maxTurn = 2.1 * dt;
+      const maxTurn = (p.homingTurnRate || 2.1) * dt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
       p.vy = Math.sin(p.angle) * p.speed;

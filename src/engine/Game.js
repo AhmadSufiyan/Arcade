@@ -122,7 +122,9 @@ export class Game {
     this.projectiles = new ObjectPool(createProjectile, 128, 768);
 
     this.score = 0;
+    this.waveStartScore = 0;
     this.combo = 1;
+    this.waveComboPeak = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
     this.comboMaxTime = 3.0;
@@ -204,7 +206,9 @@ export class Game {
     this.state = 'PLAYING';
     this.titleSubscreen = null;
     this.score = isValid ? saved.score : 0;
+    this.waveStartScore = this.score;
     this.combo = 1;
+    this.waveComboPeak = 1;
     this.maxCombo = isValid ? (saved.maxCombo || 1) : 1;
     this.comboTimer = 0;
     this.doubleBonusTimer = this.doubleBonusInterval;
@@ -331,6 +335,8 @@ export class Game {
 
   openWaveChoices() {
     const canAddDrone = (this.player.wingmanDrones || 0) < 2;
+    const repairAmount = this.waveManager.tuning?.repairAmount
+      ?? Math.floor(18 * (1.1 - 0.04 * Math.min(this.waveManager.wave || 1, 12)));
     const thirdChoice = canAddDrone && (this.waveManager.wave % 2 === 1 || this.waveManager.isBossWave)
       ? { id: 'drone', title: 'ESCORT DRONE', desc: '+1 Auto Wingman Pod', color: '#38f2ff' }
       : { id: 'reroll', title: 'REROLL WAVE +400', desc: 'Swap Mix & Score', color: '#c084fc' };
@@ -338,8 +344,9 @@ export class Game {
     this.waveChoiceOffer = {
       timer: 5.5,
       maxTimer: 5.5,
+      repairAmount,
       choices: [
-        { id: 'repair', title: 'REPAIR +30 HP', desc: 'Restore Hull Shield', color: '#42ff9e' },
+        { id: 'repair', title: `REPAIR +${repairAmount} HP`, desc: 'Restore Hull Shield', color: '#42ff9e', amount: repairAmount },
         { id: 'damage', title: '+18% WEAPON DMG', desc: 'Permanent Firepower', color: '#ffbe4d' },
         thirdChoice,
       ],
@@ -349,19 +356,20 @@ export class Game {
   selectWaveChoice(index) {
     if (!this.waveChoiceOffer || !Array.isArray(this.waveChoiceOffer.choices)) return null;
     const picked = this.waveChoiceOffer.choices[index];
+    const repairAmt = picked?.amount ?? this.waveChoiceOffer.repairAmount ?? 18;
     this.waveChoiceOffer = null;
     if (!picked) return null;
 
     if (picked.id === 'repair') {
-      const healed = this.player.heal(30);
+      const healed = this.player.heal(repairAmt);
       this.particles.spawnPopup(
         this.player.x,
         this.player.y - 30,
-        healed > 0 ? `+${healed} HULL REPAIRED` : '+30 RESERVE HULL',
+        healed > 0 ? `+${healed} HULL REPAIRED` : `+${repairAmt} RESERVE HULL`,
         '#42ff9e',
         1.25
       );
-      this.showToast('TACTICAL CHOICE: +30 HP REPAIRED', '#42ff9e', 1.8);
+      this.showToast(`TACTICAL CHOICE: +${repairAmt} HP REPAIRED`, '#42ff9e', 1.8);
     } else if (picked.id === 'damage') {
       this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1) + 0.18) * 100) / 100);
       this.particles.spawnPopup(this.player.x, this.player.y - 30, '+18% WEAPON POWER', '#ffbe4d', 1.25);
@@ -1288,8 +1296,14 @@ export class Game {
         }
         this.sound.playWaveCleared?.();
         // Assign a random perk + open non-blocking 3-card between-wave decision banner
+        const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
+        const comboPeak = this.waveComboPeak || this.combo || 1;
+        this.waveStartScore = this.score;
+        this.waveComboPeak = 1;
         this.grantRandomPerk();
         this.waveManager.startWave(nextWave, {
+          comboPeak,
+          scoreThisWave,
           combo: this.combo,
           hpRatio: this.player.hp / (this.player.maxHp || 100),
         });
@@ -1323,7 +1337,11 @@ export class Game {
       portal.timer -= worldDt;
       if (portal.timer <= 0) {
         const d = portal.enemyData;
-        this.enemies.push(new Enemy(d.type, d.x, d.y, d.wave, d.opts));
+        const enemyOpts = {
+          ...(d.opts || {}),
+          difficulty: this.waveManager.tuning?.D,
+        };
+        this.enemies.push(new Enemy(d.type, d.x, d.y, d.wave, enemyOpts));
         this.particles.spawnShockwave(d.x, d.y, portal.color, 36, 2.2);
         this.particles.spawnSparks(d.x, d.y, portal.color, 4, 120, 1.2);
         this.spawnPortals.splice(i, 1);
@@ -1398,7 +1416,11 @@ export class Game {
         h,
         (projOpts) => {
           const p = this.projectiles.acquire();
-          initProjectile(p, projOpts);
+          const dmgMult = this.boss?.damageMult || 1;
+          initProjectile(p, {
+            ...projOpts,
+            damage: Math.round((projOpts.damage ?? 14) * dmgMult),
+          });
         },
         (summonOpts) => {
           this._spawnWaveEntry(summonOpts, w, h);
@@ -1488,7 +1510,11 @@ export class Game {
 
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
-      this.boss = new Boss(w, this.waveManager.wave);
+      this.boss = new Boss(w, this.waveManager.wave, null, {
+        difficulty: this.waveManager.tuning?.D,
+        comboPeak: this.waveComboPeak || 1,
+        scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
+      });
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
       this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
       this.renderer.addShake(0, 1, 10);
@@ -2452,11 +2478,12 @@ export class Game {
 
     this._awardPoints(e.score, e.x, e.y);
 
-    // Scarcer power-up drops (keeps survival tense and decisions meaningful)
+    // Scarcer power-up drops scaled by wave formula (dropChance = max(0.06, 0.22 - 0.012 * w))
     if (!allowDrop || this.powerUps.length >= 4) return;
-    const dropChance = e.isElite ? 0.85 : e.type === 'swarmer' ? 0.09 : e.type === 'asteroid' ? 0.25 : 0.18;
+    const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.06, 0.22 - 0.012 * (this.waveManager.wave || 1));
+    const dropChance = e.isElite ? Math.min(1, baseDrop * 4) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
-      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
+      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(this.waveManager.wave || 1)));
     }
   }
 
@@ -2489,6 +2516,7 @@ export class Game {
 
   _awardPoints(basePoints, x, y, popupScale = 1) {
     this.combo = Math.min(16, this.combo + 1);
+    this.waveComboPeak = Math.max(this.waveComboPeak || 1, this.combo);
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxTime;
 

@@ -73,6 +73,7 @@ await loadMod('src/main.js');
 const { game } = globalThis.__AETHER_DRIFT__;
 const { Enemy } = (await loadMod('src/entities/Enemy.js')).namespace;
 const { Boss } = (await loadMod('src/entities/Boss.js')).namespace;
+const { getWaveDifficulty, getWaveTuning } = (await loadMod('src/engine/WaveManager.js')).namespace;
 
 // Verify core gameplay, power scaling, 5-bullet cap, and 5s atomic mushroom blast
 game.startGame();
@@ -256,20 +257,32 @@ if (!game.waveManager._spawnQueue.some((e) => e.type === 'swarmer') || !game.wav
   throw new Error('Expected Wave 1 to deploy mixed vanguard (swarmer + shielded + heavy)');
 }
 
-// Verify Boss scoring, power scaling every 10 waves, and boss archetypes
+// Verify Core Wave Difficulty & Scaling Formulas (W1, W3, W5, W8, W12)
+const d1 = getWaveDifficulty(1, 0, 0);
+const t1 = getWaveTuning(1, 0, 0);
+const t3 = getWaveTuning(3, 10, 5000);
+const t8 = getWaveTuning(8, 15, 10000);
+if (Math.abs(d1 - 1.0) > 0.001 || t1.maxEnemies !== 8 || t8.maxEnemies < 22) {
+  throw new Error(`Expected curve targets (D1=1.0, W1 max=8, W8 max>=22), got D1=${d1}, W1=${t1.maxEnemies}, W8=${t8.maxEnemies}`);
+}
+if (!t3.isMiniBossWave || t3.repairAmount !== Math.floor(18 * (1.1 - 0.04 * 3))) {
+  throw new Error('Expected Wave 3 mini-boss flag and tapered repairAmount formula');
+}
+
+// Verify Boss scoring, formula HP scaling, power scaling every 10 waves, and boss archetypes
 const bossWave3 = new Boss(1280, 3);
-if (bossWave3.bossType !== 'fractal_warden' || bossWave3.maxHp !== 450) {
-  throw new Error(`Expected Wave 3 boss to be Fractal Warden with 450 HP, got ${bossWave3.bossType}`);
+if (bossWave3.bossType !== 'fractal_warden' || !bossWave3.isMiniBoss || bossWave3.maxHp !== getWaveTuning(3).bossHP) {
+  throw new Error(`Expected Wave 3 mini-boss Fractal Warden with formula HP=${getWaveTuning(3).bossHP}, got ${bossWave3.bossType} hp=${bossWave3.maxHp}`);
 }
 
 const bossWave5 = new Boss(1280, 5);
-if (bossWave5.bossType !== 'vesper' || bossWave5.maxHp !== 800) {
-  throw new Error(`Expected Wave 5 boss to be Vesper with 800 HP, got ${bossWave5.bossType}, hp=${bossWave5.maxHp}`);
+if (bossWave5.bossType !== 'vesper' || bossWave5.maxHp < 700 || bossWave5.maxPhases < 2) {
+  throw new Error(`Expected Wave 5 boss Vesper scaled HP >= 700 & maxPhases >= 2, got ${bossWave5.bossType}, hp=${bossWave5.maxHp}`);
 }
 
 const bossWave7 = new Boss(1280, 7);
-if (bossWave7.bossType !== 'helix' || bossWave7.maxHp !== 1350) {
-  throw new Error(`Expected Wave 7 boss to be Helix with 1350 HP, got ${bossWave7.bossType}`);
+if (bossWave7.bossType !== 'helix' || bossWave7.maxHp < 950) {
+  throw new Error(`Expected Wave 7 boss Helix scaled HP >= 950, got ${bossWave7.bossType}, hp=${bossWave7.maxHp}`);
 }
 
 const bossWave10 = new Boss(1280, 10);

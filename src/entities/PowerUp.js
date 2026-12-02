@@ -1,6 +1,8 @@
+import { getWaveTuning } from '../engine/WaveManager.js';
+
 /**
  * Stackable power-up pickups dropped by defeated enemies, bosses, and timed bonuses.
- * Types: 'spread' | 'overdrive' | 'shield' | 'health' | 'double' | 'missile' | 'laser' | 'bomb'
+ * Types: 'spread' | 'overdrive' | 'shield' | 'health' | 'double' | 'missile' | 'laser' | 'bomb' | 'bait_core'
  */
 export class PowerUp {
   static TYPES = ['spread', 'overdrive', 'shield', 'health', 'missile', 'laser', 'bomb', 'bait_core'];
@@ -17,14 +19,22 @@ export class PowerUp {
     bait_core: { color: '#f97316', short: 'RSK', label: 'RISK CORE (+PWR / AMBUSH)' },
   };
 
-  static pickRandomType() {
+  static pickRandomType(wave = 1) {
+    const tuning = getWaveTuning(wave);
+    const hpW = tuning.hpOrbWeight;           // Math.max(0.15, 0.45 - 0.025 * w)
+    const multW = tuning.multiplierOrbWeight; // Math.max(0.12, 0.35 - 0.018 * w)
     const roll = Math.random();
-    if (roll < 0.07) return 'bomb';
-    if (roll < 0.23) return 'bait_core';
-    if (roll < 0.31) return 'shield';
-    if (roll < 0.36) return 'health';
-    const offensivePool = ['spread', 'overdrive', 'missile', 'laser'];
-    return offensivePool[Math.floor(Math.random() * offensivePool.length)];
+    if (roll < 0.06) return 'bomb';
+    if (roll < 0.20) return 'bait_core';
+    // Scale HP & Multiplier orb shares dynamically as wave rises
+    const rem = Math.random() * (hpW + multW + 0.55);
+    if (rem < hpW) {
+      return Math.random() < 0.68 ? 'shield' : 'health';
+    }
+    if (rem < hpW + multW) {
+      return Math.random() < 0.5 ? 'overdrive' : 'spread';
+    }
+    return Math.random() < 0.5 ? 'missile' : 'laser';
   }
 
   constructor(x, y, type) {

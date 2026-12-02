@@ -1,6 +1,8 @@
+import { getWaveTuning } from '../engine/WaveManager.js';
+
 /**
  * Multi-Phase Boss Suite for Aether Drift:
- * 1. Fractal Warden (Wave 3 Mini-Boss): Crystalline Sentry with 2 orbiting protective shards, shotgun rage, and self-destruct nova.
+ * 1. Fractal Warden (Wave 3+ Mini-Boss): Crystalline Sentry with 2 orbiting protective shards, shotgun rage, and self-destruct nova.
  * 2. Vesper – The Phase Weaver (Wave 5 Boss): Teleporting glass-cannon sniper, telegraphed piercing beams, phase-shift cloaking, echo clones, and slowing phase trails.
  * 3. Helix – The Swarm Core (Wave 7 Boss): Biomechanical hive core with rotating segmented shields, dronelet swarms, pulse rings, and homing plasma orb.
  * 4. Oblivion Rail – The Siege Platform (Wave 10 Boss): Massive rectangular artillery dreadnought with sweeping giant beams, mortar barrage, destructible side turrets, and exposed emergency reactor.
@@ -8,12 +10,18 @@
  */
 
 export class Boss {
-  constructor(width, wave, overrideType = null) {
+  constructor(width, wave, overrideType = null, opts = {}) {
     this.wave = wave;
     const tier = Math.max(1, Math.floor(wave / 5));
     this.tier = tier;
 
-    // Every 10 waves (Wave 10, 20, 30...), the Boss is 5 TIMES more powerful than before!
+    const tuning = getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
+    this.tuning = tuning;
+    this.isMiniBoss = tuning.isMiniBossWave;
+    this.damageMult = tuning.bossDamageMult; // 1.15 + 0.08 * w
+    this.maxPhases = tuning.bossPhases;       // 1 + Math.floor((w - 1) / 4)
+
+    // Every 10 waves (Wave 10, 20, 30...), Titan badge scales 5^decaTier
     const decaTier = Math.floor(wave / 10);
     const decaPowerMultiplier = Math.pow(5, decaTier);
     this.decaTier = decaTier;
@@ -30,6 +38,8 @@ export class Boss {
       this.bossType = 'helix';
     } else if (wave % 10 === 0) {
       this.bossType = 'oblivion_rail';
+    } else if (this.isMiniBoss) {
+      this.bossType = 'fractal_warden';
     } else {
       this.bossType = 'dreadnought';
     }
@@ -70,13 +80,16 @@ export class Boss {
   }
 
   _initArchetype(width, decaMult) {
+    const formulaHp = this.tuning?.bossHP || Math.round(420 * Math.pow(1.25, 1.25) * (this.isMiniBoss ? 0.65 : 1.0));
+    const lateDecaBoost = this.decaTier > 1 ? Math.pow(2.2, this.decaTier - 1) : 1;
+
     if (this.bossType === 'fractal_warden') {
-      this.name = 'FRACTAL WARDEN // PRISMATIC GUARDIAN' + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
+      this.name = (this.isMiniBoss ? `FRACTAL WARDEN [W${this.wave} MINI-BOSS]` : 'FRACTAL WARDEN // PRISMATIC GUARDIAN') + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
       this.accentColor = '#00ffe5';
       this.radius = 38;
-      this.maxHp = Math.round(450 * (this.decaTier > 0 ? decaMult : 1));
+      this.maxHp = Math.round(formulaHp * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = 800 * decaMult;
+      this.score = Math.round((this.isMiniBoss ? 800 : 1000) * decaMult);
       this.targetY = 135;
 
       // Orbiting Crystalline Shards (destructible shields)
@@ -96,7 +109,7 @@ export class Boss {
       this.isSelfDestructing = false;
       this.selfDestructTimer = 2.2;
 
-      const shardHp = Math.round(110 * (this.decaTier > 0 ? decaMult : 1));
+      const shardHp = Math.round(Math.max(85, formulaHp * 0.26));
       for (let i = 0; i < 2; i++) {
         this.shieldNodes.push({
           index: i,
@@ -113,7 +126,7 @@ export class Boss {
       this.name = 'VESPER // THE PHASE WEAVER' + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
       this.accentColor = '#c084fc';
       this.radius = 42;
-      this.maxHp = Math.round(800 * (this.decaTier > 0 ? decaMult : 1));
+      this.maxHp = Math.round(formulaHp * 1.1 * lateDecaBoost);
       this.hp = this.maxHp;
       this.score = 1200 * decaMult;
       this.targetY = 125;
@@ -135,7 +148,7 @@ export class Boss {
       this.name = 'HELIX // THE SWARM CORE' + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
       this.accentColor = '#f59e0b';
       this.radius = 54;
-      this.maxHp = Math.round(1350 * (this.decaTier > 0 ? decaMult : 1));
+      this.maxHp = Math.round(formulaHp * 1.25 * lateDecaBoost);
       this.hp = this.maxHp;
       this.score = 1500 * decaMult;
       this.targetY = 145;
@@ -167,13 +180,13 @@ export class Boss {
       this.radius = 74;
       this.rectW = 180;
       this.rectH = 76;
-      this.maxHp = Math.round(2400 * decaMult);
+      this.maxHp = Math.round(formulaHp * 1.4 * lateDecaBoost);
       this.hp = this.maxHp;
       this.score = 2500 * decaMult;
       this.targetY = 125;
 
       // 2 Destructible Side Turrets
-      const turretHp = Math.round(320 * decaMult);
+      const turretHp = Math.round(Math.max(160, formulaHp * 0.22));
       this.turrets = [
         { index: 0, xOffset: -72, yOffset: 12, hp: turretHp, maxHp: turretHp, alive: true, fireTimer: 0.4, hitFlash: 0 },
         { index: 1, xOffset: 72, yOffset: 12, hp: turretHp, maxHp: turretHp, alive: true, fireTimer: 0.4, hitFlash: 0 },
@@ -199,8 +212,7 @@ export class Boss {
         : 'AEGIS DREADNOUGHT';
       this.accentColor = '#ff385c';
       this.radius = Math.min(76, 50 + this.decaTier * 8);
-      const baseHp = this.wave >= 10 ? 1250 : 500 + (this.tier - 1) * 250;
-      this.maxHp = Math.round(baseHp * decaMult);
+      this.maxHp = Math.round(formulaHp * lateDecaBoost);
       this.hp = this.maxHp;
       this.score = Math.round(1000 * decaMult);
 
