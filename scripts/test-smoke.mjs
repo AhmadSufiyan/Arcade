@@ -1334,6 +1334,7 @@ if (!game.renderer.buttons.some((b) => b.id === 'close_settings')) {
 }
 
 game.titleSubscreen = 'settings';
+game.pauseTab = 'controls';
 game.renderer.buttons = [];
 game.renderer._renderTitleOverlay(mockCtx, game);
 const titleSettingsIds = new Set(game.renderer.buttons.map((b) => b.id));
@@ -1341,20 +1342,86 @@ if (!titleSettingsIds.has('close_settings') || !titleSettingsIds.has('toggle_aut
   throw new Error('Expected Title Settings subscreen to render settings controls and close_settings');
 }
 game.titleSubscreen = null;
+game.pauseTab = 'loadout';
 
 // Verify WaveManager.getWaveProgress
 game.waveManager.startWave(2);
 const wp = game.waveManager.getWaveProgress(2, null);
 if (wp <= 0 || wp > 1) throw new Error(`Expected valid wave progress in (0, 1], got ${wp}`);
 
-// Verify Pause overlay registers new settings buttons + navigation actions
+// Verify Pause overlay 3-tab decluttered structure + contextual tilt + bottom weapon switch
+game.state = 'PLAYING';
+game.boss = null;
+game.renderer.buttons = [];
+game.renderer._renderHUD(mockCtx, game, 60);
+if (!game.renderer.buttons.some((b) => b.id === 'bottom_weapon_switch')) {
+  throw new Error('Expected clickable bottom_weapon_switch button on HUD when no boss is active');
+}
+
+// 1) LOADOUT tab: chassis visual cards + weapon toggle + action bar
+game.pauseTab = 'loadout';
 game.renderer.buttons = [];
 game.renderer._renderPausedOverlay(mockCtx, game);
-const pauseBtnIds = new Set(game.renderer.buttons.map((b) => b.id));
-for (const reqBtn of ['toggle_autofire', 'cycle_btn_size', 'cycle_joy_sens', 'cycle_music_vol', 'toggle_reduced_motion', 'open_howto', 'restart', 'title']) {
-  if (!pauseBtnIds.has(reqBtn)) {
-    throw new Error(`Expected Pause overlay button "${reqBtn}" to be registered`);
+const loadoutIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['pause_tab_loadout', 'pause_tab_controls', 'pause_tab_audiovfx', 'skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'toggle_gun', 'resume', 'open_howto', 'restart', 'title']) {
+  if (!loadoutIds.has(reqBtn)) {
+    throw new Error(`Expected Pause LOADOUT button "${reqBtn}" to be registered`);
   }
+}
+
+// 2) CONTROLS tab: contextual tilt hidden when tiltEnabled=false, visible when true
+game.pauseTab = 'controls';
+game.input.tiltEnabled = false;
+game.renderer.buttons = [];
+game.renderer._renderPausedOverlay(mockCtx, game);
+const ctrlOffIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['toggle_tilt', 'toggle_hand', 'toggle_autofire', 'cycle_btn_size', 'cycle_joy_sens', 'toggle_aim_mode']) {
+  if (!ctrlOffIds.has(reqBtn)) {
+    throw new Error(`Expected Pause CONTROLS button "${reqBtn}" to be registered`);
+  }
+}
+if (ctrlOffIds.has('cycle_sens') || ctrlOffIds.has('recalibrate_tilt')) {
+  throw new Error('Expected TILT SENS & RECALIBRATE TILT to be hidden when TILT is OFF');
+}
+game.input.tiltEnabled = true;
+game.renderer.buttons = [];
+game.renderer._renderPausedOverlay(mockCtx, game);
+const ctrlOnIds = new Set(game.renderer.buttons.map((b) => b.id));
+if (!ctrlOnIds.has('cycle_sens') || !ctrlOnIds.has('recalibrate_tilt')) {
+  throw new Error('Expected TILT SENS & RECALIBRATE TILT to appear when TILT is ON');
+}
+game.input.tiltEnabled = false;
+
+// 3) AUDIO / VFX tab
+game.pauseTab = 'audiovfx';
+game.renderer.buttons = [];
+game.renderer._renderPausedOverlay(mockCtx, game);
+const audioIds = new Set(game.renderer.buttons.map((b) => b.id));
+for (const reqBtn of ['toggle_sfx', 'cycle_music_vol', 'toggle_perf', 'cycle_shake', 'toggle_reduced_motion', 'resume']) {
+  if (!audioIds.has(reqBtn)) {
+    throw new Error(`Expected Pause AUDIO/VFX button "${reqBtn}" to be registered`);
+  }
+}
+game.pauseTab = 'loadout';
+
+// 4) Platform-aware label stripping on touch devices + bottom weapon chevron bar
+const origIsTouch = game.renderer._isTouchPlatform;
+game.renderer._isTouchPlatform = () => true;
+const touchTexts = [];
+const origFillTouch = mockCtx.fillText;
+mockCtx.fillText = (text) => touchTexts.push(String(text));
+game.renderer._renderPausedOverlay(mockCtx, game);
+game.pauseTab = 'controls';
+game.renderer._renderPausedOverlay(mockCtx, game);
+game.renderer._renderHUD(mockCtx, game, 60);
+mockCtx.fillText = origFillTouch;
+game.renderer._isTouchPlatform = origIsTouch;
+game.pauseTab = 'loadout';
+if (touchTexts.some((t) => t.includes('(P)') || t.includes('[Q/E]') || t.includes('[C]'))) {
+  throw new Error(`Expected touch platform to strip keyboard hints, saw: ${touchTexts.filter((t) => /\(P\)|\[Q\/E\]|\[C\]/.test(t)).join(', ')}`);
+}
+if (!touchTexts.some((t) => t.includes('◀') && t.includes('▶'))) {
+  throw new Error('Expected bottom weapon switcher bar to display touch chevrons ◀ ▶');
 }
 
 // Verify Game Over displays BEST score readout

@@ -155,8 +155,9 @@ export class Game {
     this.damageTakenThisWave = false;
     this.lastScrapEarned = 0;
 
-    // Ship Hangar UI state
+    // Ship Hangar & Pause Menu UI state
     this.hangarTab = 'weapons';
+    this.pauseTab = 'loadout';
     this.hangarSelectedId = Storage.getHangarLoadout?.().weapon || 'standard';
     this.hangarConfirmId = null;
     this.hangarReplacePassivePrompt = null;
@@ -690,7 +691,8 @@ export class Game {
     this.renderer.hoveredButtonId = hoverHit;
     if (this.renderer.canvas?.style) {
       this.renderer.canvas.style.cursor =
-        (this.state !== 'PLAYING' && hoverHit) || (hoverHit && hoverHit.startsWith('wave_choice_'))
+        (this.state !== 'PLAYING' && hoverHit)
+        || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn'))
           ? 'pointer'
           : 'crosshair';
     }
@@ -700,6 +702,14 @@ export class Game {
       const hitId = hoverHit;
       if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
         this.detonateTsarBomba();
+        return;
+      }
+      if (this.state === 'PLAYING' && hitId === 'bottom_weapon_switch') {
+        this.input.triggerWeaponSwitchAction();
+        return;
+      }
+      if (hitId && hitId.startsWith('pause_tab_')) {
+        this.pauseTab = hitId.replace('pause_tab_', '');
         return;
       }
       if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
@@ -725,6 +735,7 @@ export class Game {
       }
       if (hitId === 'open_settings') {
         this.titleSubscreen = 'settings';
+        this.pauseTab = 'controls';
         return;
       }
       if (hitId === 'open_hangar') {

@@ -4540,6 +4540,24 @@ export class Renderer {
     const gaugeH = isMobile ? 15 : 17;
     const gaugeGap = isMobile ? 6 : 8;
 
+    // High-contrast dark backing plate behind top-left HUD cluster (ensures readability over bright plasma)
+    {
+      const tlPadX = isMobile ? 6 : 8;
+      const tlX = Math.max(2, padX - tlPadX);
+      const tlY = Math.max(4, barTop - 4);
+      const tlW = gaugeW + tlPadX * 2;
+      const tlH = gaugeH * 2 + gaugeGap + 24;
+      ctx.save();
+      ctx.fillStyle = 'rgba(4, 8, 18, 0.74)';
+      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.65)' : 'rgba(56, 242, 255, 0.36)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, tlX, tlY, tlW, tlH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Heart-Shaped Health Meter Row (5 segmented vector hearts + % readout)
     const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
@@ -4573,8 +4591,8 @@ export class Renderer {
     const pillY = barTop + 1;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(7, 17, 32, 0.88)';
-    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.8)' : '#4d8cb5';
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.82)';
+    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.85)' : 'rgba(56, 242, 255, 0.45)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
@@ -4978,19 +4996,27 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Bottom-Center Tactical Trapezoidal Nameplate (Boss / Weapon / Wave Identity)
+    // Bottom-Center Tactical Trapezoidal Nameplate (Boss Display / Touch-Friendly Weapon Switcher)
     if (game.state === 'PLAYING' || game.state === 'PAUSED') {
       ctx.save();
+      const isTouchEnv = this._isTouchPlatform();
       const safeSpan = this.width - (isMobile ? 250 : 340);
-      const plateW = Math.max(118, Math.min(280, safeSpan));
-      const plateH = isMobile ? 24 : 28;
+      const plateW = Math.max(128, Math.min(280, safeSpan));
+      const plateH = isMobile ? 26 : 28;
+      const bottomLift = isMobile ? 20 : 18;
       const px = (this.width - plateW) / 2;
-      const py = this.height - plateH - 4;
+      const py = this.height - plateH - bottomLift;
       const slant = 9;
+      const isSwitcher = !game.boss;
+      const isHovered = isSwitcher && this.hoveredButtonId === 'bottom_weapon_switch';
 
-      ctx.fillStyle = 'rgba(8, 20, 36, 0.9)';
-      ctx.strokeStyle = game.boss ? '#ff5277' : '#4d8cb5';
-      ctx.lineWidth = 1.5;
+      if (isSwitcher && game.state === 'PLAYING') {
+        this.buttons.push({ id: 'bottom_weapon_switch', x: px, y: py, w: plateW, h: plateH });
+      }
+
+      ctx.fillStyle = isHovered ? 'rgba(14, 52, 86, 0.92)' : 'rgba(4, 10, 22, 0.86)';
+      ctx.strokeStyle = game.boss ? '#ff5277' : isHovered ? '#38f2ff' : 'rgba(56, 242, 255, 0.5)';
+      ctx.lineWidth = isHovered ? 1.8 : 1.4;
       ctx.beginPath();
       ctx.moveTo(px + slant, py);
       ctx.lineTo(px + plateW - slant, py);
@@ -5002,15 +5028,17 @@ export class Renderer {
 
       const weaponTag = (player.weaponMode || 'bullet').toUpperCase();
       const plateLabel = game.boss
-        ? `${game.boss.name || 'EXTINCTOR'} [${waveManager.wave}]`
+        ? `${game.boss.name || 'EXTINCTOR'}${isTouchEnv ? '' : ` [${waveManager.wave}]`}`
         : isMobile
-          ? `AMR ${weaponTag} [${waveManager.wave}]`
-          : `AMR Extinctor // ${weaponTag} [${waveManager.wave}]`;
+          ? `◀ AMR ${weaponTag} ▶`
+          : isTouchEnv
+            ? `◀ AMR // ${weaponTag} ▶`
+            : `◀ AMR ${weaponTag} [Q/E] ▶`;
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${isMobile ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = game.boss ? '#fda4af' : '#e2e8f0';
+      ctx.font = `800 ${isMobile ? 10 : 11.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = game.boss ? '#fda4af' : isHovered ? '#ffffff' : '#38f2ff';
       ctx.fillText(plateLabel, this.width / 2, py + plateH / 2 + 0.5);
       ctx.restore();
     }
@@ -5750,9 +5778,69 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawChassisCard(ctx, s, bx, by, w, h, isEquipped, isUnlocked) {
+    this.buttons.push({ id: s.id, x: bx, y: by, w, h });
+    const isHovered = this.hoveredButtonId === s.id;
+    ctx.save();
+    let fillCol = 'rgba(12, 18, 34, 0.84)';
+    let strokeCol = '#334155';
+    let titleCol = '#cbd5e1';
+    let subCol = '#94a3b8';
+
+    if (!isUnlocked) {
+      fillCol = isHovered ? 'rgba(68, 44, 12, 0.9)' : 'rgba(38, 25, 8, 0.82)';
+      strokeCol = '#fbbf24';
+      titleCol = '#fde047';
+      subCol = '#fbbf24';
+    } else if (isEquipped) {
+      fillCol = isHovered ? 'rgba(20, 96, 134, 0.96)' : 'rgba(12, 66, 96, 0.9)';
+      strokeCol = '#38f2ff';
+      titleCol = '#ffffff';
+      subCol = '#38f2ff';
+      ctx.shadowColor = 'rgba(56, 242, 255, 0.6)';
+      ctx.shadowBlur = 10;
+    } else if (isHovered) {
+      fillCol = 'rgba(24, 38, 66, 0.92)';
+      strokeCol = '#38f2ff';
+      titleCol = '#e2e8f0';
+    }
+
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = isEquipped ? 2 : 1.4;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, bx, by, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Miniature B-2 Stealth Bomber Preview inside top area of card
+    ctx.save();
+    const shipCx = bx + w / 2;
+    const shipCy = by + Math.round(h * 0.34);
+    ctx.translate(shipCx, shipCy);
+    if (!isUnlocked) ctx.globalAlpha = 0.52;
+    const miniScale = Math.min(0.6, Math.max(0.4, h / 96));
+    this._drawArmoredFighter(ctx, s.palette.main, s.palette, miniScale, false, { roll: 0.24, pitch: 0.14 });
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const titleLabel = isEquipped ? `✓ ${s.name}` : isUnlocked ? s.name : `🔒 ${s.name}`;
+    ctx.font = `800 ${h < 52 ? 9.5 : 10.5}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = titleCol;
+    ctx.fillText(titleLabel, bx + w / 2, by + h - (h < 52 ? 19 : 21));
+
+    const traitText = isUnlocked ? s.trait : s.unlockReq;
+    ctx.font = `700 ${h < 52 ? 7.8 : 8.5}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = subCol;
+    ctx.fillText(traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9));
+    ctx.restore();
+  }
+
   _renderPausedOverlay(ctx, game, isTitleSettings = false) {
     const cx = this.width / 2;
-    const cy = this.height / 2;
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 17, 0.8)';
     ctx.fillRect(0, 0, this.width, this.height);
@@ -5760,265 +5848,285 @@ export class Renderer {
     const isNarrow = this.width < 600;
     const isShort = this.height < 580;
     const isLandscapeShort = this.height < 500 && this.width >= 500;
+    const isTouchEnv = this._isTouchPlatform();
+    const activeTab = game.pauseTab || (isTitleSettings ? 'controls' : 'loadout');
+
     const safeTop = this.width < 760 ? 52 : 10;
-    const panelW = Math.min(isLandscapeShort ? 640 : 500, this.width - 16);
-    const panelH = Math.min(this.height - safeTop - 10, isLandscapeShort ? 360 : isShort ? 470 : 576);
+    const panelW = Math.min(isLandscapeShort ? 640 : 480, this.width - 16);
+    const panelH = Math.min(this.height - safeTop - 10, isLandscapeShort ? 318 : isShort ? 388 : 424);
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 10 - panelH) / 2));
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${isLandscapeShort ? 17 : isShort ? 20 : 24}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#43eaff';
-    ctx.fillText(isTitleSettings ? 'SYSTEM SETTINGS' : 'TACTICAL PAUSE', cx, topY + (isLandscapeShort ? 15 : isShort ? 18 : 24));
+    ctx.font = `900 ${isLandscapeShort ? 16 : isShort ? 19 : 22}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#38f2ff';
+    ctx.fillText(
+      isTitleSettings ? 'SYSTEM SETTINGS' : 'TACTICAL PAUSE',
+      cx,
+      topY + (isLandscapeShort ? 16 : isShort ? 19 : 22)
+    );
 
-    let curY = topY + (isLandscapeShort ? 32 : isShort ? 38 : 48);
-    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#ffffff';
+    let curY = topY + (isLandscapeShort ? 33 : isShort ? 38 : 44);
+    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#e2e8f0';
     ctx.fillText(
       `SCORE: ${game.score.toLocaleString()}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
       cx,
       curY
     );
 
-    // Relocated Combat Loadout (PWR, UPG, Active Perks)
-    curY += 14;
-    const totalUpg = (game.player.spreadTier || 0) + (game.player.overdriveTier || 0);
-    const pwrPct = Math.round((game.player.powerMultiplier || 1) * 100);
-    const perkLabels = {
-      split_shot: '⑂SPLIT',
-      dash_emp: '⚡EMP',
-      shield_leech: '🛡LEECH',
-      nano_repair: '✚REPAIR',
-      overcharge: '🔥OVR',
-      piercing_core: '➔PIERCE',
-      crit_matrix: '✦CRIT',
-    };
-    const perksText = (game.player.perks && game.player.perks.length > 0)
-      ? game.player.perks.map((p) => perkLabels[p] || p.toUpperCase()).join(' ')
-      : 'NONE';
-    ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#ffe638';
-    ctx.fillText(
-      `PWR: ${pwrPct}%  •  UPG: L${totalUpg + 1}  •  PERKS: ${perksText}`,
-      cx,
-      curY
-    );
-
-    // Career Stats & Pilot Rank Readout (omitted on compact short landscape to guarantee full visibility)
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1 };
     const rank = Storage.getPilotRank?.() || { rank: 1, name: 'CADET', badge: '⭐', currentXp: 0 };
     const daily = Storage.getDailyChallenge?.();
 
     if (!isLandscapeShort) {
-      curY += isShort ? 15 : 18;
-      ctx.fillStyle = '#42ff9e';
-      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      curY += 15;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillText(
-        `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString()} XP)  •  BEST W${career.highestWave || 1}  •  ${career.totalKills || 0} KILLS`,
+        `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString()} XP)  •  BEST W${career.highestWave || 1}`,
         cx,
         curY
       );
-
       if (daily) {
-        curY += 12;
-        ctx.fillStyle = '#facc15';
-        ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillText(`DAILY OPERATION: ${daily.name} — ${daily.desc}`, cx, curY);
+        curY += 13;
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '700 8.8px "JetBrains Mono", Consolas, monospace';
+        ctx.fillText(`★ DAILY OPERATION: ${daily.name} — ${daily.desc}`, cx, curY);
       }
-
-      // Ship Skin Selector Header
-      curY += isShort ? 14 : 18;
-      ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#ffd700';
-      ctx.fillText('SELECT SHIP CHASSIS / SKIN:', cx, curY);
-      curY += 14;
-    } else {
-      curY += 14;
     }
 
-    const skins = [
-      { id: 'skin_cyan', name: 'CYAN', color: '#38f2ff', key: 'cyan' },
-      { id: 'skin_gold', name: 'GOLD', color: '#ffd700', key: 'gold' },
-      { id: 'skin_crimson', name: 'CRIMSON', color: '#ff385c', key: 'crimson' },
-      { id: 'skin_void', name: 'VOID', color: '#a855f7', key: 'void' },
+    // 3 Compact Navigation Tabs: LOADOUT | CONTROLS | AUDIO / VFX
+    curY += isLandscapeShort ? 13 : 16;
+    const contentW = panelW - 36;
+    const contentX = cx - contentW / 2;
+    const tabGap = 6;
+    const tabW = Math.floor((contentW - tabGap * 2) / 3);
+    const tabH = isLandscapeShort ? 24 : 26;
+    const tabs = [
+      { id: 'pause_tab_loadout', key: 'loadout', label: 'LOADOUT' },
+      { id: 'pause_tab_controls', key: 'controls', label: 'CONTROLS' },
+      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: 'AUDIO / VFX' },
     ];
-    const unlockedList = Storage.getUnlockedSkins?.() || [];
-
-    if (isNarrow && !isLandscapeShort) {
-      // 2x2 Responsive Grid on portrait / narrow screens
-      const skinBtnW = Math.floor((panelW - 44) / 2);
-      const skinStartX = cx - (panelW - 44) / 2;
-      for (let i = 0; i < skins.length; i++) {
-        const s = skins[i];
-        const unl = unlockedList.find((u) => u.id === s.key);
-        const isUnlocked = unl ? unl.unlocked : true;
-        const col = i % 2;
-        const row = Math.floor(i / 2);
-        const bx = skinStartX + col * (skinBtnW + 4);
-        const by = curY + row * 28;
-        const isEquipped = game.player.skin === s.key;
-        const label = isEquipped ? `✓ ${s.name}` : isUnlocked ? s.name : `🔒 ${s.name}`;
-        this._drawButton(ctx, s.id, bx, by, skinBtnW, 24, label, isUnlocked ? s.color : '#64748b');
-      }
-      curY += 56;
-    } else {
-      // 4-column row on standard/desktop and landscape phones
-      const skinBtnW = Math.floor((panelW - 44) / 4);
-      const skinStartX = cx - (panelW - 44) / 2;
-      const skinH = isLandscapeShort ? 22 : 26;
-      for (let i = 0; i < skins.length; i++) {
-        const s = skins[i];
-        const unl = unlockedList.find((u) => u.id === s.key);
-        const isUnlocked = unl ? unl.unlocked : true;
-        const bx = skinStartX + i * skinBtnW + 2;
-        const bw = skinBtnW - 4;
-        const isEquipped = game.player.skin === s.key;
-        const label = isEquipped ? `✓ ${s.name}` : isUnlocked ? s.name : `🔒 ${s.name}`;
-        this._drawButton(ctx, s.id, bx, curY, bw, skinH, label, isUnlocked ? s.color : '#64748b');
-      }
-      curY += skinH;
+    for (let i = 0; i < tabs.length; i++) {
+      const t = tabs[i];
+      const tx = contentX + i * (tabW + tabGap);
+      const isAct = activeTab === t.key;
+      this._drawButton(ctx, t.id, tx, curY, tabW, tabH, t.label, isAct ? '#38f2ff' : '#64748b', {
+        variant: isAct ? 'tab_active' : 'tab_inactive',
+        fontSize: isNarrow ? 9.5 : 10.5,
+        radius: 6,
+      });
     }
+    curY += tabH + (isLandscapeShort ? 10 : 12);
 
-    if (!isLandscapeShort) {
-      // 16px bottom margin under chassis buttons before passive text
-      curY += 16;
-      ctx.textAlign = 'center';
-      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-      const passives = {
-        cyan: 'PASSIVE: BALANCED INTERCEPTOR // STANDARD AGILITY',
-        gold: 'PASSIVE: HIGH-ROLLER // +15% SCORE MULTIPLIER & EXTENDED MAGNET REACH',
-        crimson: 'PASSIVE: TITAN ARMOR // +15 MAX SHIELD & 10% KINETIC RESISTANCE',
-        void: 'PASSIVE: PHANTOM JETS // +20% DASH SPEED & 15% FASTER DASH RECHARGE',
-      };
-      const equippedChassis = game.player.skin || 'cyan';
-      ctx.fillStyle = skins.find((s) => s.key === equippedChassis)?.color || '#38f2ff';
-      ctx.fillText(passives[equippedChassis] || passives.cyan, cx, curY);
-
-      // Tactical Settings Section
-      curY += isShort ? 18 : 24;
-      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillText('TACTICAL SETTINGS:', cx, curY);
-      curY += 12;
-    } else {
-      curY += 10;
-    }
-    const tiltText = game.input.tiltEnabled ? 'TILT: ON' : 'TILT: OFF';
-    const sensText = `TILT SENS: ${game.input.tiltSensitivity.toFixed(1)}x`;
-    const curHand = Storage.getHandedness?.() || 'normal';
-    const handText = curHand === 'mirrored' ? 'HAND: LEFT' : 'HAND: RIGHT';
-    const curVfx = Storage.getVfxTier?.() || 'MED';
-    const perfText = `VFX: ${curVfx}`;
-    const sfxText = game.sound.muted ? 'SFX: MUTED' : 'SFX: ON';
-    const musicPct = Math.round((game.sound.musicVolume ?? 1.0) * 100);
-    const musicText = `MUSIC: ${musicPct}%`;
-    const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
-    const aimText = `AIM: ${aimMode} [C]`;
-    const shakeVal = Math.round((Storage.getScreenShake?.() ?? 1.0) * 100);
-    const shakeText = `SHAKE: ${shakeVal}%`;
-    const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'} [Q/E]`;
+    const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'}${isTouchEnv ? '' : ' [Q/E]'}`;
     const autoPickOn = Storage.getAutoPickPerks?.() || false;
     const autoPickText = autoPickOn ? 'AUTO-PERKS: ON' : 'AUTO-PERKS: OFF';
-    const autoFireText = game.input.autoFire ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
-    const btnSize = Storage.getTouchButtonSize?.() || 'M';
-    const btnSizeText = `BTN SIZE: ${btnSize}`;
-    const joySens = (Storage.getJoystickSensitivity?.() ?? 1.0).toFixed(2).replace(/0$/, '');
-    const joySensText = `JOY SENS: ${joySens}x`;
-    const reducedMotion = Storage.getReducedMotion?.() || false;
-    const motionText = reducedMotion ? 'MOTION: REDUCED' : 'MOTION: FULL';
 
-    if (isLandscapeShort) {
-      // Compact 3-column Settings Grid for short landscape phones (320-480px tall)
-      const setGap = 5;
-      const setW = Math.floor((panelW - 40 - setGap * 2) / 3);
-      const startX = cx - (panelW - 40) / 2;
-      const setH = 22;
-      const rowGap = 4;
-      const items = [
-        ['toggle_tilt', tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8'],
-        ['cycle_sens', sensText, '#ffe638'],
-        ['recalibrate_tilt', 'RECALIBRATE', '#38f2ff'],
-        ['toggle_hand', handText, curHand === 'mirrored' ? '#ff3df2' : '#38f2ff'],
-        ['toggle_autofire', autoFireText, game.input.autoFire ? '#42ff9e' : '#ffb838'],
-        ['cycle_btn_size', btnSizeText, '#38f2ff'],
-        ['cycle_joy_sens', joySensText, '#ffe638'],
-        ['toggle_aim_mode', aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff'],
-        ['toggle_perf', perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c'],
-        ['cycle_shake', shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c'],
-        ['toggle_sfx', sfxText, game.sound.muted ? '#ff385c' : '#42ff9e'],
-        ['cycle_music_vol', musicText, musicPct > 0 ? '#38f2ff' : '#94a3b8'],
-        ['toggle_gun', gunText, '#ffd700'],
-        ['toggle_reduced_motion', motionText, reducedMotion ? '#42ff9e' : '#94a3b8'],
+    if (activeTab === 'loadout') {
+      const skins = [
+        {
+          id: 'skin_cyan',
+          name: 'CYAN',
+          key: 'cyan',
+          trait: 'BALANCED',
+          unlockReq: '',
+          palette: { skin: 'cyan', main: '#38f2ff', armor: '#13161d', plate: '#1d222c', dark: '#090b10', metal: '#94a3b8', highlight: '#475569' },
+        },
+        {
+          id: 'skin_gold',
+          name: 'GOLD',
+          key: 'gold',
+          trait: '+15% SCRAP',
+          unlockReq: 'W6 / 10K XP',
+          palette: { skin: 'gold', main: '#ffbe4d', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
+        },
+        {
+          id: 'skin_crimson',
+          name: 'CRIMSON',
+          key: 'crimson',
+          trait: '+15 SHIELD',
+          unlockReq: 'W3 / 3K XP',
+          palette: { skin: 'crimson', main: '#ff5277', armor: '#1a1115', plate: '#2d161f', dark: '#0c0709', metal: '#fb7185', highlight: '#881337' },
+        },
+        {
+          id: 'skin_void',
+          name: 'VOID',
+          key: 'void',
+          trait: '+20% DASH',
+          unlockReq: 'W10 / 25K XP',
+          palette: { skin: 'void', main: '#a78bfa', armor: '#141122', plate: '#231b3d', dark: '#090712', metal: '#c4b5fd', highlight: '#5b21b6' },
+        },
       ];
-      for (let idx = 0; idx < items.length; idx++) {
-        const col = idx % 3;
-        const row = Math.floor(idx / 3);
-        const bx = startX + col * (setW + setGap);
-        const by = curY + row * (setH + rowGap);
-        const [id, lbl, colHex] = items[idx];
-        this._drawButton(ctx, id, bx, by, setW, setH, lbl, colHex);
+      const unlockedList = Storage.getUnlockedSkins?.() || [];
+
+      if (isNarrow && !isLandscapeShort) {
+        const cardGap = 6;
+        const cardW = Math.floor((contentW - cardGap) / 2);
+        const cardH = isShort ? 50 : 56;
+        for (let i = 0; i < skins.length; i++) {
+          const s = skins[i];
+          const unl = unlockedList.find((u) => u.id === s.key);
+          const isUnlocked = unl ? unl.unlocked : true;
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const bx = contentX + col * (cardW + cardGap);
+          const by = curY + row * (cardH + 6);
+          this._drawChassisCard(ctx, s, bx, by, cardW, cardH, game.player.skin === s.key, isUnlocked);
+        }
+        curY += (cardH + 6) * 2 + 4;
+      } else {
+        const cardGap = 6;
+        const cardW = Math.floor((contentW - cardGap * 3) / 4);
+        const cardH = isLandscapeShort ? 54 : 62;
+        for (let i = 0; i < skins.length; i++) {
+          const s = skins[i];
+          const unl = unlockedList.find((u) => u.id === s.key);
+          const isUnlocked = unl ? unl.unlocked : true;
+          const bx = contentX + i * (cardW + cardGap);
+          this._drawChassisCard(ctx, s, bx, curY, cardW, cardH, game.player.skin === s.key, isUnlocked);
+        }
+        curY += cardH + 8;
       }
-      curY += 5 * (setH + rowGap);
+
+      // Passive + Run Loadout summary strip
+      const totalUpg = (game.player.spreadTier || 0) + (game.player.overdriveTier || 0);
+      const pwrPct = Math.round((game.player.powerMultiplier || 1) * 100);
+      const passives = {
+        cyan: 'PASSIVE: BALANCED INTERCEPTOR // STANDARD AGILITY',
+        gold: 'PASSIVE: HIGH-ROLLER // +15% SCRAP & EXTENDED MAGNET',
+        crimson: 'PASSIVE: TITAN ARMOR // +15 SHIELD & 10% ARMOR',
+        void: 'PASSIVE: PHANTOM JETS // +20% DASH & 15% FASTER RECHARGE',
+      };
+      const eq = game.player.skin || 'cyan';
+      ctx.fillStyle = '#38f2ff';
+      ctx.font = '700 8.8px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(passives[eq] || passives.cyan, cx, curY);
+      curY += 13;
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 8.8px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(
+        `PWR: ${pwrPct}%  •  UPG: L${totalUpg + 1}  •  PERKS: ${(game.player.perks && game.player.perks.length > 0) ? game.player.perks.length : 0} ACTIVE`,
+        cx,
+        curY
+      );
+      curY += 12;
+
+      // Weapon & Auto-Perks Quick Controls inside Loadout
+      const halfW = Math.floor((contentW - 6) / 2);
+      const rowH = isLandscapeShort ? 26 : 28;
+      this._drawButton(ctx, 'toggle_gun', contentX, curY, halfW, rowH, gunText, '#38f2ff', { variant: 'active' });
+      this._drawButton(ctx, 'toggle_autopick', contentX + halfW + 6, curY, halfW, rowH, autoPickText, autoPickOn ? '#38f2ff' : '#64748b', {
+        variant: autoPickOn ? 'active' : 'off',
+      });
+      curY += rowH + 8;
+    } else if (activeTab === 'controls') {
+      const tiltOn = Boolean(game.input.tiltEnabled);
+      const tiltText = tiltOn ? 'TILT: ON' : 'TILT: OFF';
+      const sensText = `TILT SENS: ${game.input.tiltSensitivity.toFixed(1)}x`;
+      const curHand = Storage.getHandedness?.() || 'normal';
+      const handText = curHand === 'mirrored' ? 'HAND: LEFT' : 'HAND: RIGHT';
+      const autoFireOn = Boolean(game.input.autoFire);
+      const autoFireText = autoFireOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
+      const btnSize = Storage.getTouchButtonSize?.() || 'M';
+      const btnSizeText = `BTN SIZE: ${btnSize}`;
+      const joySens = (Storage.getJoystickSensitivity?.() ?? 1.0).toFixed(2).replace(/0$/, '');
+      const joySensText = `JOY SENS: ${joySens}x`;
+      const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
+      const aimText = `AIM: ${aimMode}${isTouchEnv ? '' : ' [C]'}`;
+
+      // Build controls dynamically — HIDE Tilt Sensitivity & Recalibrate Tilt when TILT: OFF!
+      const ctrlItems = [
+        { id: 'toggle_tilt', label: tiltText, color: tiltOn ? '#38f2ff' : '#64748b', variant: tiltOn ? 'active' : 'off' },
+        { id: 'toggle_hand', label: handText, color: '#38f2ff', variant: 'active' },
+        ...(tiltOn
+          ? [
+              { id: 'cycle_sens', label: sensText, color: '#38f2ff', variant: 'active' },
+              { id: 'recalibrate_tilt', label: 'RECALIBRATE TILT', color: '#38f2ff', variant: 'active' },
+            ]
+          : []),
+        { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? '#38f2ff' : '#64748b', variant: autoFireOn ? 'active' : 'off' },
+        { id: 'cycle_btn_size', label: btnSizeText, color: '#38f2ff', variant: 'active' },
+        { id: 'cycle_joy_sens', label: joySensText, color: '#38f2ff', variant: 'active' },
+        { id: 'toggle_aim_mode', label: aimText, color: '#38f2ff', variant: 'active' },
+      ];
+
+      const colW = Math.floor((contentW - 6) / 2);
+      const btnH = isLandscapeShort ? 26 : 30;
+      const rowGap = isLandscapeShort ? 5 : 7;
+      for (let i = 0; i < ctrlItems.length; i++) {
+        const it = ctrlItems[i];
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const bx = contentX + col * (colW + 6);
+        const by = curY + row * (btnH + rowGap);
+        this._drawButton(ctx, it.id, bx, by, colW, btnH, it.label, it.color, { variant: it.variant });
+      }
+      const rows = Math.ceil(ctrlItems.length / 2);
+      curY += rows * (btnH + rowGap) + 6;
     } else {
-      // Unified responsive 2-column grid (fits cleanly on portrait mobile and desktop)
-      const setW = Math.floor((panelW - 44) / 2);
-      const setLeftX = cx - (panelW - 44) / 2;
-      const setRightX = cx + 4;
-      const setH = isShort ? 20 : 23;
-      const rowGap = isShort ? 3 : 5;
+      // AUDIO / VFX Tab
+      const curVfx = Storage.getVfxTier?.() || 'MED';
+      const perfText = `VFX: ${curVfx}`;
+      const vfxActive = curVfx !== 'LOW';
+      const sfxOn = !game.sound.muted;
+      const sfxText = sfxOn ? 'SFX: ON' : 'SFX: MUTED';
+      const musicPct = Math.round((game.sound.musicVolume ?? 1.0) * 100);
+      const musicText = `MUSIC: ${musicPct}%`;
+      const shakeVal = Math.round((Storage.getScreenShake?.() ?? 1.0) * 100);
+      const shakeText = `SHAKE: ${shakeVal}%`;
+      const reducedMotion = Storage.getReducedMotion?.() || false;
+      const motionText = reducedMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF';
 
-      // Row 1: Tilt / Tilt Sensitivity
-      this._drawButton(ctx, 'toggle_tilt', setLeftX, curY, setW, setH, tiltText, game.input.tiltEnabled ? '#42ff9e' : '#94a3b8');
-      this._drawButton(ctx, 'cycle_sens', setRightX, curY, setW, setH, sensText, '#ffe638');
+      const avItems = [
+        { id: 'toggle_sfx', label: sfxText, color: sfxOn ? '#38f2ff' : '#64748b', variant: sfxOn ? 'active' : 'off' },
+        { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? '#38f2ff' : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
+        { id: 'toggle_perf', label: perfText, color: vfxActive ? '#38f2ff' : '#64748b', variant: vfxActive ? 'active' : 'off' },
+        { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? '#38f2ff' : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
+        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? '#38f2ff' : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+      ];
 
-      // Row 2: Recalibrate / Hand
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'recalibrate_tilt', setLeftX, curY, setW, setH, 'RECALIBRATE TILT', '#38f2ff');
-      this._drawButton(ctx, 'toggle_hand', setRightX, curY, setW, setH, handText, curHand === 'mirrored' ? '#ff3df2' : '#38f2ff');
-
-      // Row 3: Auto-Fire / Mobile Button Size
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'toggle_autofire', setLeftX, curY, setW, setH, autoFireText, game.input.autoFire ? '#42ff9e' : '#ffb838');
-      this._drawButton(ctx, 'cycle_btn_size', setRightX, curY, setW, setH, btnSizeText, '#38f2ff');
-
-      // Row 4: Joystick Sensitivity / Aim Mode
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'cycle_joy_sens', setLeftX, curY, setW, setH, joySensText, '#ffe638');
-      this._drawButton(ctx, 'toggle_aim_mode', setRightX, curY, setW, setH, aimText, game.input.aimMode === 'classic' ? '#ff3df2' : '#38f2ff');
-
-      // Row 5: VFX / Screen Shake
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'toggle_perf', setLeftX, curY, setW, setH, perfText, curVfx === 'ULTRA' ? '#42ff9e' : curVfx === 'MED' ? '#ffe638' : '#ff9f1c');
-      this._drawButton(ctx, 'cycle_shake', setRightX, curY, setW, setH, shakeText, shakeVal > 0 ? '#42ff9e' : '#ff385c');
-
-      // Row 6: Audio Mute / Music Volume
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'toggle_sfx', setLeftX, curY, setW, setH, sfxText, game.sound.muted ? '#ff385c' : '#42ff9e');
-      this._drawButton(ctx, 'cycle_music_vol', setRightX, curY, setW, setH, musicText, musicPct > 0 ? '#38f2ff' : '#94a3b8');
-
-      // Row 7: Gun Mode / Reduced Motion
-      curY += setH + rowGap;
-      this._drawButton(ctx, 'toggle_gun', setLeftX, curY, setW, setH, gunText, '#ffd700');
-      this._drawButton(ctx, 'toggle_reduced_motion', setRightX, curY, setW, setH, motionText, reducedMotion ? '#42ff9e' : '#94a3b8');
-      curY += setH;
+      const colW = Math.floor((contentW - 6) / 2);
+      const btnH = isLandscapeShort ? 26 : 30;
+      const rowGap = isLandscapeShort ? 6 : 8;
+      for (let i = 0; i < avItems.length; i++) {
+        const it = avItems[i];
+        const isFullLast = i === avItems.length - 1 && avItems.length % 2 === 1;
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const bx = isFullLast ? contentX : contentX + col * (colW + 6);
+        const bw = isFullLast ? contentW : colW;
+        const by = curY + row * (btnH + rowGap);
+        this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, { variant: it.variant });
+      }
+      const rows = Math.ceil(avItems.length / 2);
+      curY += rows * (btnH + rowGap) + 6;
     }
 
-    // Action buttons
-    curY += isShort ? 8 : 10;
-    const actionW = panelW - 40;
-    const actionLeftX = cx - actionW / 2;
+    // Bottom Action Footer anchored cleanly near bottom of panel
+    const footerH = isTitleSettings ? (isShort ? 30 : 34) : (isShort ? 58 : 66);
+    const footerY = Math.max(curY + 2, topY + panelH - footerH - 12);
     if (isTitleSettings) {
-      this._drawButton(ctx, 'close_settings', actionLeftX, curY, actionW, isShort ? 28 : 32, 'BACK TO MAIN MENU', '#43eaff');
+      this._drawButton(ctx, 'close_settings', contentX, footerY, contentW, isShort ? 28 : 32, 'BACK TO MAIN MENU', '#38f2ff', {
+        variant: 'solid_cyan',
+      });
     } else {
-      this._drawButton(ctx, 'resume', actionLeftX, curY, actionW, isShort ? 26 : 30, 'RESUME (P)', '#43eaff');
-      curY += isShort ? 30 : 35;
+      const resH = isShort ? 28 : 32;
+      const resumeLabel = isTouchEnv ? 'RESUME' : 'RESUME (P)';
+      this._drawButton(ctx, 'resume', contentX, footerY, contentW, resH, resumeLabel, '#38f2ff', {
+        variant: 'solid_cyan',
+        fontSize: 12.5,
+      });
       const triGap = 6;
-      const triW = Math.floor((actionW - triGap * 2) / 3);
+      const triW = Math.floor((contentW - triGap * 2) / 3);
       const triH = isShort ? 24 : 26;
-      this._drawButton(ctx, 'open_howto', actionLeftX, curY, triW, triH, 'HOW TO PLAY', '#a78bfa');
-      this._drawButton(ctx, 'restart', actionLeftX + triW + triGap, curY, triW, triH, 'RESTART', '#f472d0');
-      this._drawButton(ctx, 'title', actionLeftX + (triW + triGap) * 2, curY, triW, triH, 'MAIN MENU', '#91a1bd');
+      const triY = footerY + resH + 6;
+      this._drawButton(ctx, 'open_howto', contentX, triY, triW, triH, 'HOW TO PLAY', '#64748b', { variant: 'off' });
+      this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, triH, 'RESTART', '#64748b', { variant: 'off' });
+      this._drawButton(ctx, 'title', contentX + (triW + triGap) * 2, triY, triW, triH, 'MAIN MENU', '#64748b', { variant: 'off' });
     }
 
     ctx.restore();
@@ -6239,29 +6347,69 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawButton(ctx, id, x, y, w, h, label, color) {
+  _isTouchPlatform() {
+    return (
+      typeof window !== 'undefined' &&
+      (('ontouchstart' in window) ||
+        (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0))
+    );
+  }
+
+  _drawButton(ctx, id, x, y, w, h, label, color, opts = {}) {
     this.buttons.push({ id, x, y, w, h });
     const isHovered = this.hoveredButtonId === id;
+    const variant = opts.variant || 'default';
     ctx.save();
-    ctx.fillStyle = isHovered ? 'rgba(24, 42, 78, 0.96)' : 'rgba(14, 24, 50, 0.9)';
-    ctx.strokeStyle = color;
-    ctx.lineWidth = isHovered ? 2.4 : 1.75;
-    if (isHovered) {
+
+    let fillCol = isHovered ? 'rgba(24, 42, 78, 0.96)' : 'rgba(14, 24, 50, 0.9)';
+    let strokeCol = color;
+    let textCol = isHovered ? '#ffffff' : color;
+    let lineW = isHovered ? 2.4 : 1.75;
+
+    if (variant === 'solid_cyan') {
+      fillCol = isHovered ? '#7df9ff' : '#38f2ff';
+      strokeCol = '#e0faff';
+      textCol = '#040a16';
+      lineW = isHovered ? 2.2 : 1.6;
+      ctx.shadowColor = '#38f2ff';
+      ctx.shadowBlur = isHovered ? 16 : 9;
+    } else if (variant === 'active' || variant === 'tab_active') {
+      fillCol = isHovered ? 'rgba(20, 96, 134, 0.96)' : 'rgba(12, 66, 96, 0.88)';
+      strokeCol = '#38f2ff';
+      textCol = '#e6fcff';
+      lineW = isHovered ? 2.2 : 1.8;
+      ctx.shadowColor = 'rgba(56, 242, 255, 0.65)';
+      ctx.shadowBlur = isHovered ? 12 : 6;
+    } else if (variant === 'off' || variant === 'tab_inactive') {
+      fillCol = isHovered ? 'rgba(26, 36, 56, 0.9)' : 'rgba(12, 18, 34, 0.78)';
+      strokeCol = isHovered ? '#64748b' : '#334155';
+      textCol = isHovered ? '#cbd5e1' : '#94a3b8';
+      lineW = 1.4;
+    } else if (variant === 'gold') {
+      fillCol = isHovered ? 'rgba(68, 44, 12, 0.92)' : 'rgba(40, 26, 8, 0.84)';
+      strokeCol = '#fbbf24';
+      textCol = isHovered ? '#fef08a' : '#fbbf24';
+      lineW = isHovered ? 2.1 : 1.6;
+    } else if (isHovered) {
       ctx.shadowColor = color;
       ctx.shadowBlur = 12;
     }
+
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = lineW;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 8);
+    this._drawRoundedRect(ctx, x, y, w, h, opts.radius ?? 8);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    const fontSize = (w < 190 || h <= 24) ? 10.5 : 13;
+    const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
     ctx.font = `800 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = isHovered ? '#ffffff' : color;
+    ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
   }
 
   _drawKeyBadge(ctx, x, y, key, label, color, ratio = 1) {
