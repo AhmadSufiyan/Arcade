@@ -33,9 +33,13 @@ export function initProjectile(p, opts) {
   p.isPlayer = Boolean(opts.isPlayer);
   p.color = opts.color ?? (p.isPlayer ? '#ffb703' : '#ff9a3d');
   p.kind = opts.kind ?? (p.isPlayer ? 'bullet' : 'plasma');
+  p.targetX = opts.targetX ?? null;
+  p.targetY = opts.targetY ?? null;
+  p.homingDelay = opts.homingDelay ?? 0.45;
+  p.homingWindow = opts.homingWindow ?? 1.15;
 }
 
-export function updateProjectile(p, dt, width, height, enemies = null, boss = null) {
+export function updateProjectile(p, dt, width, height, enemies = null, boss = null, player = null) {
   if (p.kind === 'missile' && p.isPlayer) {
     const target = findNearestTarget(p.x, p.y, enemies, boss);
     if (target) {
@@ -44,6 +48,18 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       const maxTurn = 7.4 * dt;
+      p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+      p.vx = Math.cos(p.angle) * p.speed;
+      p.vy = Math.sin(p.angle) * p.speed;
+    }
+  } else if (p.kind === 'homing_enemy' && !p.isPlayer && player) {
+    const elapsed = p.maxLife - p.life;
+    if (elapsed >= p.homingDelay && elapsed <= p.homingDelay + p.homingWindow) {
+      const desired = Math.atan2(player.y - p.y, player.x - p.x);
+      let diff = desired - p.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxTurn = 2.1 * dt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
       p.vy = Math.sin(p.angle) * p.speed;

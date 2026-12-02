@@ -3,7 +3,7 @@
  * Types: 'spread' | 'overdrive' | 'shield' | 'health' | 'double' | 'missile' | 'laser' | 'bomb'
  */
 export class PowerUp {
-  static TYPES = ['spread', 'overdrive', 'shield', 'health', 'missile', 'laser', 'bomb'];
+  static TYPES = ['spread', 'overdrive', 'shield', 'health', 'missile', 'laser', 'bomb', 'bait_core'];
 
   static CONFIG = {
     spread: { color: '#38f2ff', short: 'SPR', label: 'SPREAD' },
@@ -14,13 +14,17 @@ export class PowerUp {
     missile: { color: '#ff7b29', short: 'MSL', label: 'MISSILES' },
     laser: { color: '#00ffe5', short: 'LSR', label: 'MEGA LASER' },
     bomb: { color: '#ff385c', short: 'NUK', label: 'ATOMIC BOMB' },
+    bait_core: { color: '#f97316', short: 'RSK', label: 'RISK CORE (+PWR / AMBUSH)' },
   };
 
   static pickRandomType() {
     const roll = Math.random();
-    if (roll < 0.12) return 'bomb';
-    const pool = ['spread', 'overdrive', 'shield', 'health', 'missile', 'laser'];
-    return pool[Math.floor(Math.random() * pool.length)];
+    if (roll < 0.07) return 'bomb';
+    if (roll < 0.23) return 'bait_core';
+    if (roll < 0.31) return 'shield';
+    if (roll < 0.36) return 'health';
+    const offensivePool = ['spread', 'overdrive', 'missile', 'laser'];
+    return offensivePool[Math.floor(Math.random() * offensivePool.length)];
   }
 
   constructor(x, y, type) {

@@ -29,14 +29,16 @@ export class Enemy {
     this.opts = opts;
 
     if (type === 'scout') {
-      // Easy Introductory Target: low HP, gentle predictable drift, no shooting
+      // Tactical Flanker Scout: agile approach + occasional light plasma shot
       this.radius = 13;
-      this.maxHp = Math.round(9 + wave * 1.2); // 10-12 HP (1-shot pop from 14-dmg player bullet)
+      this.maxHp = Math.round(12 + wave * 1.6);
       this.hp = this.maxHp;
-      this.score = 100;
-      this.contactDamage = 8;
+      this.score = 120;
+      this.contactDamage = 10;
       this.color = '#42ff9e';
-      this.speed = Math.min(160, 95 + wave * 8); // Gentle slow approach
+      this.speed = Math.min(185, 112 + wave * 9);
+      this.fireTimer = 1.6 + Math.random() * 1.1;
+      this.boltSpeed = Math.min(230, 165 + wave * 6);
     } else if (type === 'swarmer') {
       // Swarmers: 10-15 HP, 8-10 contact damage, die in 1-2 hits
       this.radius = opts.isChild ? 10 : 13;
@@ -239,8 +241,8 @@ export class Enemy {
     const dirY = dy / dist;
 
     if (this.type === 'scout') {
-      // Easy Introductory Target: steady, smooth, gentle drift towards player without abrupt turns
-      const osc = Math.sin(this.age * 2.4) * 18;
+      // Agile flanker drift + occasional aimed dart
+      const osc = Math.sin(this.age * 2.8) * 26;
       const perpX = -dirY;
       const perpY = dirX;
       this.vx = dirX * this.speed + perpX * osc;
@@ -248,11 +250,28 @@ export class Enemy {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(this.vy, this.vx);
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0 && dist < 440) {
+        this.fireTimer = 2.1 + Math.random() * 0.9;
+        onFire({
+          x: this.x + dirX * (this.radius + 4),
+          y: this.y + dirY * (this.radius + 4),
+          vx: dirX * (this.boltSpeed || 175),
+          vy: dirY * (this.boltSpeed || 175),
+          isPlayer: false,
+          damage: 8,
+          color: '#42ff9e',
+          kind: 'plasma',
+          radius: 4.5,
+          maxLife: 2.8,
+        });
+      }
       return;
     }
 
     if (this.type === 'artillery') {
-      this.ringRot = (this.ringRot || 0) + dt * 1.8;
+      this.ringRot = (this.ringRot || 0) + dt * 2.1;
       const targetDist = this.preferredDist || 280;
       const distError = dist - targetDist;
       const moveSpd = distError > 25 ? this.speed : distError < -25 ? -this.speed * 0.5 : 0;
@@ -268,13 +287,14 @@ export class Enemy {
 
       this.fireTimer -= dt;
       if (this.fireTimer <= 0) {
-        this.fireTimer = this.fireCooldown || 2.8;
-        // 8-way geometric bullet hell radial burst
-        const spokes = 8;
+        this.fireTimer = this.fireCooldown || 2.5;
+        this._cycleCount = (this._cycleCount || 0) + 1;
+        // Alternate tight 10-way spiral wall and telegraphed danger-zone orbital strike
+        const spokes = 10;
         const baseRot = this.ringRot;
         for (let s = 0; s < spokes; s++) {
           const spokeAngle = baseRot + (s / spokes) * Math.PI * 2;
-          const spokeSpd = 160;
+          const spokeSpd = 170;
           onFire({
             x: this.x + Math.cos(spokeAngle) * (this.radius + 4),
             y: this.y + Math.sin(spokeAngle) * (this.radius + 4),
@@ -285,7 +305,18 @@ export class Enemy {
             color: '#38bdf8',
             kind: 'orb',
             radius: 5.5,
-            maxLife: 4.2,
+            maxLife: 4.0,
+          });
+        }
+        if (this._cycleCount % 2 === 1) {
+          onFire({
+            isDangerZone: true,
+            x: playerX,
+            y: playerY,
+            radius: 56,
+            delay: 1.15,
+            damage: 22,
+            color: '#ff5277',
           });
         }
       }
@@ -573,9 +604,10 @@ export class Enemy {
       this.fireTimer -= dt;
       if (this.fireTimer <= 0) {
         this.fireTimer = this.fireCooldown;
+        this._salvoCount = (this._salvoCount || 0) + 1;
         const perpX = -dirY;
         const perpY = dirX;
-        // Twin barrel salvo
+        // Twin barrel delayed-homing tracking salvo + occasional telegraphed danger-zone strike
         for (const offset of [-14, 14]) {
           onFire({
             x: this.x + dirX * 18 + perpX * offset,
@@ -585,9 +617,22 @@ export class Enemy {
             isPlayer: false,
             damage: this.boltDamage || 20,
             color: '#c084fc',
-            kind: 'plasma',
+            kind: 'homing_enemy',
+            homingDelay: 0.35,
+            homingWindow: 1.0,
             radius: 6.0,
             maxLife: 3.2,
+          });
+        }
+        if (this._salvoCount % 2 === 0) {
+          onFire({
+            isDangerZone: true,
+            x: playerX,
+            y: playerY,
+            radius: 50,
+            delay: 1.25,
+            damage: 20,
+            color: '#f59e0b',
           });
         }
       }

@@ -143,6 +143,7 @@ export class Renderer {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
     this._renderSpawnPortals(ctx, game.spawnPortals);
+    this._renderDangerZones(ctx, game.dangerZones);
     this._renderPowerUps(ctx, game.powerUps);
     if (game.state === 'PLAYING' && game.player.laserActive) {
       this._renderMegaLaser(ctx, game.player);
@@ -553,6 +554,27 @@ export class Renderer {
 
     // Diegetic Horizontal Green Hull Life Micro-Bar just below hero ship (matching tactical reference)
     if (!isDemo) {
+      if ((player.wingmanDrones || 0) > 0) {
+        ctx.save();
+        for (let d = 0; d < player.wingmanDrones; d++) {
+          const a = (player.droneOrbitAngle || 0) + d * Math.PI;
+          const dx = player.x + Math.cos(a) * 30;
+          const dy = player.y + Math.sin(a) * 30;
+          ctx.fillStyle = '#0f2942';
+          ctx.strokeStyle = '#38f2ff';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(dx, dy - 6);
+          ctx.lineTo(dx + 5, dy + 4);
+          ctx.lineTo(dx, dy + 2);
+          ctx.lineTo(dx - 5, dy + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.save();
       const hpRatio = Math.max(0, Math.min(1, (player.hp || 0) / (player.maxHp || 100)));
       const barW = 28;
@@ -3163,6 +3185,37 @@ export class Renderer {
     ctx.restore();
   }
 
+  _renderDangerZones(ctx, dangerZones) {
+    if (!dangerZones || dangerZones.length === 0) return;
+    ctx.save();
+    for (const dz of dangerZones) {
+      const ratio = Math.max(0, Math.min(1, 1 - dz.timer / (dz.maxTimer || 1.15)));
+      const pulse = 0.55 + 0.45 * Math.sin((dz.timer || 0) * 24);
+      const col = dz.color || '#ff5277';
+      ctx.fillStyle = `rgba(255, 56, 92, ${0.1 + 0.16 * ratio})`;
+      ctx.beginPath();
+      ctx.arc(dz.x, dz.y, dz.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.65 + 0.35 * pulse;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(dz.x, dz.y, dz.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Contracting inner detonation ring
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(dz.x, dz.y, Math.max(4, dz.radius * (1 - ratio)), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   _renderPowerUps(ctx, powerUps) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -3172,7 +3225,7 @@ export class Renderer {
 
     for (const pu of powerUps) {
       if (pu.life < 3 && Math.floor(pu.life * 10) % 2 === 0) continue;
-      const cfg = PowerUp.CONFIG[pu.type];
+      const cfg = PowerUp.CONFIG[pu.type] || PowerUp.CONFIG.spread;
       const scale = 1 + Math.sin(pu.pulse) * 0.1;
 
       ctx.save();
@@ -3186,6 +3239,21 @@ export class Renderer {
         this._drawHeartIcon(ctx, pu.radius * 0.95, cfg.color);
       } else if (pu.type === 'bomb') {
         this._drawRadioactiveIcon(ctx, pu.radius, cfg.color);
+      } else if (pu.type === 'bait_core') {
+        ctx.strokeStyle = '#f97316';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, pu.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(cfg.short, 0, 0.5);
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
@@ -3832,6 +3900,60 @@ export class Renderer {
           legY + 13
         );
       }
+      ctx.restore();
+    }
+
+    // Non-Blocking Between-Wave Tactical Decision Bar ([1] [2] [3] or Tap)
+    if (game.state === 'PLAYING' && game.waveChoiceOffer && Array.isArray(game.waveChoiceOffer.choices)) {
+      const offer = game.waveChoiceOffer;
+      const choices = offer.choices;
+      ctx.save();
+      const totalW = Math.min(this.width - 20, isMobile ? 356 : 510);
+      const gap = isMobile ? 6 : 10;
+      const cardW = Math.floor((totalW - gap * (choices.length - 1)) / choices.length);
+      const cardH = isMobile ? 46 : 50;
+      const startX = Math.floor((this.width - totalW) / 2);
+      const cardY = row2Y + row2Height + (game.boss ? 42 : 12);
+
+      // Header hint + timer bar
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${isMobile ? 9 : 10}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText(
+        `WAVE UPGRADE [1-${choices.length} OR TAP] · ${Math.max(0, offer.timer).toFixed(1)}s`,
+        this.width / 2,
+        cardY - 8
+      );
+
+      for (let idx = 0; idx < choices.length; idx++) {
+        const c = choices[idx];
+        const cx = startX + idx * (cardW + gap);
+        const btnId = `wave_choice_${idx}`;
+        const hovered = this.hoveredButtonId === btnId;
+        this.buttons.push({ id: btnId, x: cx, y: cardY, w: cardW, h: cardH });
+
+        ctx.fillStyle = hovered ? 'rgba(20, 42, 74, 0.94)' : 'rgba(8, 20, 38, 0.88)';
+        ctx.strokeStyle = hovered ? '#ffffff' : (c.color || '#58d8ff');
+        ctx.lineWidth = hovered ? 1.8 : 1.3;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cx, cardY, cardW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = `900 ${isMobile ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = c.color || '#58d8ff';
+        ctx.fillText(`[${idx + 1}] ${c.title}`, cx + cardW / 2, cardY + (isMobile ? 16 : 18));
+
+        ctx.font = `600 ${isMobile ? 8 : 9}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(c.desc, cx + cardW / 2, cardY + (isMobile ? 33 : 35));
+      }
+
+      const timerProg = Math.max(0, Math.min(1, offer.timer / (offer.maxTimer || 5.5)));
+      ctx.fillStyle = 'rgba(88, 216, 255, 0.85)';
+      ctx.fillRect(startX, cardY + cardH + 3, totalW * timerProg, 2);
       ctx.restore();
     }
 

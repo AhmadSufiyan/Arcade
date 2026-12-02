@@ -20,6 +20,8 @@ export class WaveManager {
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
+    this.densityScale = 1.0;
+    this.rerolledWave = false;
   }
 
   reset() {
@@ -37,6 +39,8 @@ export class WaveManager {
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
+    this.densityScale = 1.0;
+    this.rerolledWave = false;
   }
 
   getWaveProgress(activeEnemyCount = 0, boss = null) {
@@ -53,19 +57,27 @@ export class WaveManager {
     return activeEnemyCount === 0 ? 1 : 0.75;
   }
 
-  startWave(waveNumber) {
+  startWave(waveNumber, perfStats = {}) {
     this.wave = waveNumber;
     this.isBossWave = (waveNumber % 10 === 3 || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0);
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
-    this._spawnTimer = waveNumber === 1 ? 0.35 : 0.45;
+    this._spawnTimer = waveNumber === 1 ? 0.32 : 0.4;
     this._bossSpawned = false;
-    this.pressureSpikePending = waveNumber >= 4 && !this.isBossWave;
+    this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
     this._waveMaxBatches = 0;
+    this.rerolledWave = false;
+
+    // Performance-driven dynamic density scaling (prevents passive early farming)
+    const combo = Math.max(1, perfStats.combo || 1);
+    const hpRatio = perfStats.hpRatio ?? 0.7;
+    const bonusCombo = Math.min(0.28, (combo - 1) * 0.035);
+    const bonusHealthy = hpRatio >= 0.8 ? 0.1 : 0;
+    this.densityScale = Math.round((1 + bonusCombo + bonusHealthy) * 100) / 100;
 
     // Sector Anomalies (Waves 4+, non-boss encounters)
     this.anomaly = null;
@@ -103,13 +115,14 @@ export class WaveManager {
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
       if (waveNumber % 10 === 3) {
-        // Wave 3: Fractal Warden Mini-Boss (solo with 2 crystal shards)
+        // Wave 3: Fractal Warden Mini-Boss + aggressive swarmer flankers
+        this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 4.5 });
       } else if (waveNumber % 10 === 5) {
-        // Wave 5: Vesper The Phase Weaver with light swarmer flank
-        this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 4.2 });
+        // Wave 5: Vesper The Phase Weaver with swarmer flank
+        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 4.0 });
       } else if (waveNumber % 10 === 7) {
         // Wave 7: Helix The Swarm Core
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'circle', delay: 3.8 });
+        this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'circle', delay: 3.6 });
       } else if (waveNumber % 10 === 0) {
         // Wave 10: Oblivion Rail The Siege Platform (heavy escorts)
         this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.5 });
@@ -118,49 +131,58 @@ export class WaveManager {
       return;
     }
 
-    // Wave 1 (Tier 1: 100% Scouts - 12 ships)
+    // Wave 1 (Steep Mixed Opening: fast swarmers + frontal shielded units + slow heavy tracking gunship)
     if (waveNumber === 1) {
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.35, topOnly: true });
-      this._spawnQueue.push({ type: 'scout', count: 3, formation: 'echelon', delay: 0.55, topOnly: true });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.32, topOnly: true });
+      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 0.7 });
       this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
-      this._spawnQueue.push({ type: 'scout', count: 3, delay: 0.6, topOnly: true });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 0.95 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 0.75 });
+      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 0.85 });
+      if (this.densityScale >= 1.1) {
+        this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.8 });
+      }
       return;
     }
 
-    // Wave 2 (Tier 1: 46% Scouts, 46% Swarmers, 8% Chargers - 13 ships)
+    // Wave 2 (Tighter Mixed Strike: Swarmers, Shielded Vanguards, Chargers, Orbiters & Heavy Tank)
     if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 0.85 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'swarmer', count: 3, delay: 0.85 });
-      this._spawnQueue.push({ type: 'scout', count: 2, delay: 0.75 });
+      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.65 });
+      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.7 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 0.9 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.05 });
+      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 0.75 });
+      if (this.densityScale >= 1.12) {
+        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 0.95 });
+      }
       return;
     }
 
-    // Wave 3 (Tier 2: 36% Swarmers, 21% Chargers, 14% Splitters, 14% Orbiters, 14% Scouts - 14 ships)
+    // Wave 3 fallback (non-boss if rerolled)
     if (waveNumber === 3) {
-      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.95 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'scout', count: 2, formation: 'wall', delay: 0.85 });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 0.95 });
+      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.85 });
+      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.1 });
       return;
     }
 
-    // Wave 4 (Tier 2: 35% Swarmers, 18% Chargers, 18% Orbiters, 12% Snipers, 12% Splitters - 17 ships + asteroid + volatile mine)
+    // Wave 4 (Denser Sniper + Artillery + Shielded + Pincer Ambush)
     if (waveNumber === 4) {
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
-      this._spawnQueue.push({ type: 'carrier', count: 1, delay: 0.9 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 1.0 });
-      this._spawnQueue.push({ type: 'swarmer', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.5 });
+      this._spawnQueue.push({ type: 'artillery', count: 1, delay: 0.9 });
+      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.05 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.1 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.15 });
+      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.05 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.85 });
+      if (this.densityScale >= 1.12) {
+        this._spawnQueue.push({ type: 'carrier', count: 1, delay: 0.85 });
+      }
       return;
     }
 
@@ -304,9 +326,9 @@ export class WaveManager {
       return 'WARNING: APEX DREADNOUGHT DETECTED';
     }
     const titles = {
-      1: 'TRAINING RECON — EASY TARGETS',
-      2: 'SECTOR PATROL — SQUADRON WALL',
-      4: 'SNIPER SIGHTS & PINCER AMBUSH',
+      1: 'ORBITAL BREACH — MIXED VANGUARD',
+      2: 'SECTOR PATROL — HEAVY INTERCEPT',
+      4: 'PINCER SIEGE & MORTAR GRID',
       6: 'ARMORED INCURSION — SHIELDED VANGUARDS',
       8: 'ASTEROID BELT HAZARD — DENSE ROCK',
       9: 'NIGHTMARE SQUADRON — MAXIMUM BREACH',
@@ -326,14 +348,44 @@ export class WaveManager {
       return 'BOSS FIGHT';
     }
     const labels = {
-      1: 'EASY RECON',
-      2: 'PATROL',
-      4: 'PINCER',
+      1: 'BREACH',
+      2: 'INTERCEPT',
+      4: 'SIEGE',
       6: 'SHIELDED',
       8: 'ASTEROIDS',
       9: 'NIGHTMARE',
     };
     return labels[this.wave] || 'HAZARD';
+  }
+
+  /**
+   * Reroll remaining non-boss wave queue into an alternate tactical composition.
+   */
+  rerollWaveComposition() {
+    if (this.isBossWave) return false;
+    const altPools = [
+      [
+        { type: 'swarmer', count: 6, formation: 'v-shape', delay: 0.65 },
+        { type: 'orbiter', count: 3, formation: 'circle', delay: 0.9 },
+        { type: 'charger', count: 2, formation: 'pincer', delay: 0.95 },
+      ],
+      [
+        { type: 'shielded', count: 2, delay: 0.7 },
+        { type: 'sniper', count: 2, delay: 0.95 },
+        { type: 'splitter', count: 2, delay: 0.85 },
+      ],
+      [
+        { type: 'artillery', count: 1, delay: 0.8 },
+        { type: 'carrier', count: 2, delay: 0.9 },
+        { type: 'swarmer', count: 5, formation: 'wall', delay: 0.75 },
+      ],
+    ];
+    const pick = altPools[Math.floor(Math.random() * altPools.length)];
+    this._spawnQueue = pick.map((e) => ({ ...e }));
+    this._waveMaxBatches = this._spawnQueue.length;
+    this._spawnTimer = 0.45;
+    this.rerolledWave = true;
+    return true;
   }
 
   /**
@@ -397,7 +449,7 @@ export class WaveManager {
       if (this._spawnTimer <= 0) {
         const entry = this._spawnQueue.shift();
         onSpawn(entry);
-        const speedScale = Math.max(0.55, 1 - this.wave * 0.025);
+        const speedScale = Math.max(0.42, (1 - this.wave * 0.03) / (this.densityScale || 1));
         this._spawnTimer = (entry.delay || 1.0) * speedScale;
       }
       return;
@@ -406,25 +458,18 @@ export class WaveManager {
     // Queue empty: check if arena cleared
     if (activeEnemyCount === 0 && !activeBossAlive) {
       if (this.intermissionTimer <= 0) {
-        // Tapered overshield recovery: generous early on, leaner in deep waves
-        let healBonus = 25;
-        if (this.wave >= 11) {
-          healBonus = 5;
-        } else if (this.wave >= 8) {
-          healBonus = 10;
-        } else if (this.wave >= 5) {
-          healBonus = 18;
-        }
+        // Zero free automatic post-wave repair (players must choose repair or earn drops)
+        const healBonus = 0;
 
-        this.intermissionTimer = 2.4;
+        this.intermissionTimer = 1.1;
         const nextWave = this.wave + 1;
         this.waveClearedData = {
           wave: this.wave,
           nextWave,
           nextSubtitle: this.getWaveSubtitle(nextWave),
           healBonus,
-          timer: 2.4,
-          maxTimer: 2.4,
+          timer: 1.1,
+          maxTimer: 1.1,
         };
       } else {
         this.intermissionTimer -= dt;
@@ -432,7 +477,7 @@ export class WaveManager {
           this.waveClearedData.timer = this.intermissionTimer;
         }
         if (this.intermissionTimer <= 0) {
-          const bonus = this.waveClearedData?.healBonus ?? 25;
+          const bonus = this.waveClearedData?.healBonus ?? 0;
           this.waveClearedData = null;
           onWaveCleared(this.wave + 1, bonus);
         }

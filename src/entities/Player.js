@@ -49,6 +49,9 @@ export class Player {
     this.isHyperOverdrive = false;
 
     this.perks = [];
+    this.wingmanDrones = 0; // 0..2 autonomous escort drones
+    this.droneTimer = 0.8;
+    this.droneOrbitAngle = 0;
     this.nanoRepairTimer = 0;
     this.overchargeTimer = 0;
     this.empTriggered = false;
@@ -442,9 +445,19 @@ export class Player {
     }
     this.isAtEdge = hitEdge;
 
-    // Primary weapon firing with weapon-specific recoil kick
+    // Autonomous Wingman Escort Drones (unlocked via between-wave choices)
+    if ((this.wingmanDrones || 0) > 0) {
+      this.droneOrbitAngle = (this.droneOrbitAngle || 0) + dt * 2.4;
+      this.droneTimer = (this.droneTimer || 0) - dt;
+      if (this.droneTimer <= 0) {
+        this.droneTimer = 0.95;
+        callbacks.onDroneShoot?.(this.wingmanDrones, this.droneOrbitAngle);
+      }
+    }
+
+    // Primary weapon firing with weapon-specific recoil kick (weaker starter cadence, scales via Overdrive)
     if (input.fireHeld && this.fireTimer <= 0) {
-      let fireInterval = 0.145 * Math.pow(0.84, this.overdriveTier);
+      let fireInterval = 0.195 * Math.pow(0.82, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       this.fireTimer = fireInterval;
@@ -533,22 +546,22 @@ export class Player {
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 
-    // Bullet speeds tuned down by 10% for realistic arcade readability
+    // Bullet speeds tuned down by 10% for realistic arcade readability; starter damage nerfed to reward upgrades
     let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 0.9);
-    let baseDamage = 14 + Math.floor(this.overdriveTier * 1.5);
+    let baseDamage = 11 + Math.floor(this.overdriveTier * 2.2);
     let spreadStep = 0.115;
 
     if (isRail) {
       boltSpeed = Math.round((890 + this.overdriveTier * 80) * 0.9);
-      baseDamage = 18 + Math.floor(this.overdriveTier * 2);
+      baseDamage = 15 + Math.floor(this.overdriveTier * 2.5);
       spreadStep = 0.085;
     } else if (isFlak) {
       boltSpeed = Math.round((740 + this.overdriveTier * 60) * 0.9);
-      baseDamage = 20 + Math.floor(this.overdriveTier * 2.5);
+      baseDamage = 17 + Math.floor(this.overdriveTier * 2.8);
       spreadStep = 0.19; // Wide conical scatter
     } else if (isSeeker) {
       boltSpeed = Math.round((680 + this.overdriveTier * 60) * 0.9);
-      baseDamage = 16 + Math.floor(this.overdriveTier * 2);
+      baseDamage = 13 + Math.floor(this.overdriveTier * 2.4);
       spreadStep = 0.14;
     }
 
@@ -726,6 +739,15 @@ export class Player {
         bonusScore: 350,
         triggerBomb: false,
         storedBomb: true,
+      };
+    }
+    if (type === 'bait_core') {
+      this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
+      if (this.overdriveTier < 4) this.overdriveTier += 1;
+      return {
+        label: `⚠ RISK CORE (+50% PWR // AMBUSH!)`,
+        bonusScore: 600,
+        isRiskBait: true,
       };
     }
     return { label: `POWER UP (${pwrTag})`, bonusScore: 100 };

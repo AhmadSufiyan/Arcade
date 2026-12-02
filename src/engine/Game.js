@@ -126,14 +126,16 @@ export class Game {
     this.maxCombo = 1;
     this.comboTimer = 0;
     this.comboMaxTime = 3.0;
-    this.doubleBonusInterval = 5.0;
-    this.doubleBonusTimer = 5.0;
+    this.doubleBonusInterval = 16.0;
+    this.doubleBonusTimer = 16.0;
     this.nukeFlashTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this.bossArrivalTimer = 0;
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
+    this.dangerZones = [];
+    this.waveChoiceOffer = null;
 
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = 8.0;
@@ -218,6 +220,8 @@ export class Game {
     this.boss = null;
     this.powerUps.length = 0;
     this.spawnPortals.length = 0;
+    this.dangerZones.length = 0;
+    this.waveChoiceOffer = null;
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -325,6 +329,64 @@ export class Game {
     return this.grantRandomPerk();
   }
 
+  openWaveChoices() {
+    const canAddDrone = (this.player.wingmanDrones || 0) < 2;
+    const thirdChoice = canAddDrone && (this.waveManager.wave % 2 === 1 || this.waveManager.isBossWave)
+      ? { id: 'drone', title: 'ESCORT DRONE', desc: '+1 Auto Wingman Pod', color: '#38f2ff' }
+      : { id: 'reroll', title: 'REROLL WAVE +400', desc: 'Swap Mix & Score', color: '#c084fc' };
+
+    this.waveChoiceOffer = {
+      timer: 5.5,
+      maxTimer: 5.5,
+      choices: [
+        { id: 'repair', title: 'REPAIR +30 HP', desc: 'Restore Hull Shield', color: '#42ff9e' },
+        { id: 'damage', title: '+18% WEAPON DMG', desc: 'Permanent Firepower', color: '#ffbe4d' },
+        thirdChoice,
+      ],
+    };
+  }
+
+  selectWaveChoice(index) {
+    if (!this.waveChoiceOffer || !Array.isArray(this.waveChoiceOffer.choices)) return null;
+    const picked = this.waveChoiceOffer.choices[index];
+    this.waveChoiceOffer = null;
+    if (!picked) return null;
+
+    if (picked.id === 'repair') {
+      const healed = this.player.heal(30);
+      this.particles.spawnPopup(
+        this.player.x,
+        this.player.y - 30,
+        healed > 0 ? `+${healed} HULL REPAIRED` : '+30 RESERVE HULL',
+        '#42ff9e',
+        1.25
+      );
+      this.showToast('TACTICAL CHOICE: +30 HP REPAIRED', '#42ff9e', 1.8);
+    } else if (picked.id === 'damage') {
+      this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1) + 0.18) * 100) / 100);
+      this.particles.spawnPopup(this.player.x, this.player.y - 30, '+18% WEAPON POWER', '#ffbe4d', 1.25);
+      this.showToast('TACTICAL CHOICE: +18% WEAPON DMG', '#ffbe4d', 1.8);
+    } else if (picked.id === 'drone') {
+      this.player.wingmanDrones = Math.min(2, (this.player.wingmanDrones || 0) + 1);
+      this.particles.spawnPopup(this.player.x, this.player.y - 30, `WINGMAN DRONE x${this.player.wingmanDrones}`, '#38f2ff', 1.25);
+      this.showToast(`TACTICAL CHOICE: ESCORT DRONE DEPLOYED`, '#38f2ff', 1.8);
+    } else if (picked.id === 'reroll') {
+      this.score += 400;
+      const rerolled = this.waveManager.rerollWaveComposition?.();
+      this.particles.spawnPopup(
+        this.player.x,
+        this.player.y - 30,
+        rerolled ? 'WAVE REROLLED (+400)' : 'TACTICAL BONUS +400',
+        '#c084fc',
+        1.25
+      );
+      this.showToast(rerolled ? 'NEXT WAVE COMPOSITION REROLLED (+400)' : 'TACTICAL BONUS +400', '#c084fc', 1.8);
+    }
+    this.sound.playPowerUp?.(this.combo);
+    this.onHudSync?.();
+    return picked;
+  }
+
   _saveSession() {
     if (this.state === 'PLAYING' || this.state === 'PAUSED') {
       Storage.saveActiveSession({
@@ -392,6 +454,8 @@ export class Game {
     this.boss = null;
     this.powerUps.length = 0;
     this.spawnPortals.length = 0;
+    this.dangerZones.length = 0;
+    this.waveChoiceOffer = null;
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -449,6 +513,20 @@ export class Game {
           return;
         }
       }
+      if (this.state === 'PLAYING' && this.waveChoiceOffer) {
+        if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) {
+          this.selectWaveChoice(0);
+          return;
+        }
+        if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) {
+          this.selectWaveChoice(1);
+          return;
+        }
+        if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) {
+          this.selectWaveChoice(2);
+          return;
+        }
+      }
     }
 
     // Update hover feedback for Canvas UI buttons
@@ -456,7 +534,7 @@ export class Game {
     this.renderer.hoveredButtonId = hoverHit;
     if (this.renderer.canvas?.style) {
       this.renderer.canvas.style.cursor =
-        (this.state !== 'PLAYING' && hoverHit) || hoverHit === 'btn_open_perk_token'
+        (this.state !== 'PLAYING' && hoverHit) || (hoverHit && hoverHit.startsWith('wave_choice_'))
           ? 'pointer'
           : 'crosshair';
     }
@@ -464,6 +542,11 @@ export class Game {
     // Handle Canvas button clicks
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
+      if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
+        const idx = parseInt(hitId.replace('wave_choice_', ''), 10);
+        if (!Number.isNaN(idx)) this.selectWaveChoice(idx);
+        return;
+      }
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
         this.startGame(false);
         return;
@@ -1023,6 +1106,29 @@ export class Game {
         onAfterimage: (pl) => {
           this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
         },
+        onDroneShoot: (droneCount, orbitAngle) => {
+          const targetAngle = this._getTargetEnemyAngle();
+          for (let d = 0; d < droneCount; d++) {
+            const a = orbitAngle + d * Math.PI;
+            const dx = this.player.x + Math.cos(a) * 30;
+            const dy = this.player.y + Math.sin(a) * 30;
+            const p = this.projectiles.acquire();
+            initProjectile(p, {
+              x: dx,
+              y: dy,
+              vx: Math.cos(targetAngle) * 620,
+              vy: Math.sin(targetAngle) * 620,
+              angle: targetAngle,
+              speed: 620,
+              damage: Math.round(9 * (this.player.powerMultiplier || 1)),
+              radius: 3.8,
+              maxLife: 1.6,
+              isPlayer: true,
+              color: '#38f2ff',
+              kind: 'bullet',
+            });
+          }
+        },
         onMicroMissiles: (missiles) => {
           this.sound.playMicroMissile?.();
           for (const m of missiles) {
@@ -1176,29 +1282,18 @@ export class Game {
       this.enemies.length + this.spawnPortals.length,
       Boolean(this.boss),
       (entry) => this._spawnWaveEntry(entry, w, h),
-      (nextWave, healBonus = 25) => {
-        const healed = this.player.heal(healBonus);
-        if (this.player.storedHp > 0 && this.player.hp >= this.player.maxHp) {
-          this.particles.spawnPopup(
-            this.player.x,
-            this.player.y - 25,
-            `+${healBonus} LIFE HELD IN RESERVE`,
-            '#42ff9e',
-            1.2
-          );
-        } else if (healed > 0) {
-          this.particles.spawnPopup(
-            this.player.x,
-            this.player.y - 25,
-            `+${healed} REPAIR`,
-            '#38f2ff',
-            1.2
-          );
+      (nextWave, healBonus = 0) => {
+        if (healBonus > 0) {
+          this.player.heal(healBonus);
         }
         this.sound.playWaveCleared?.();
-        // Assign a random perk seamlessly after wave completion without pausing gameplay
+        // Assign a random perk + open non-blocking 3-card between-wave decision banner
         this.grantRandomPerk();
-        this.waveManager.startWave(nextWave);
+        this.waveManager.startWave(nextWave, {
+          combo: this.combo,
+          hpRatio: this.player.hp / (this.player.maxHp || 100),
+        });
+        this.openWaveChoices();
         this._syncAudioState();
         Storage.recordCareerProgress?.(
           nextWave - 1,
@@ -1235,6 +1330,30 @@ export class Game {
       }
     }
 
+    // Non-blocking Between-Wave Choice timer countdown
+    if (this.waveChoiceOffer) {
+      this.waveChoiceOffer.timer -= dt;
+      if (this.waveChoiceOffer.timer <= 0) {
+        // Default to weapon upgrade if ignored so player never loses flow
+        this.selectWaveChoice(1);
+      }
+    }
+
+    // Update Telegraphed Orbital Danger Zones (forces movement instead of static camping)
+    for (let i = this.dangerZones.length - 1; i >= 0; i--) {
+      const dz = this.dangerZones[i];
+      dz.timer -= worldDt;
+      if (dz.timer <= 0) {
+        this.particles.spawnShockwave(dz.x, dz.y, dz.color || '#ff5277', dz.radius, 2.6);
+        this.particles.spawnSparks(dz.x, dz.y, dz.color || '#ff5277', 10, 210, 2.0);
+        this.sound.playExplosion?.(0.9);
+        if (distSq(dz.x, dz.y, this.player.x, this.player.y) <= dz.radius * dz.radius) {
+          this._damagePlayer(dz.damage || 20, this.player.x - dz.x, this.player.y - dz.y, 'ORBITAL MORTAR ZONE');
+        }
+        this.dangerZones.splice(i, 1);
+      }
+    }
+
     // Update Enemies (slow-motion during blast, +15% aggressive surge when combo >= 5)
     const enemyDt = this.combo >= 5 ? worldDt * 1.15 : worldDt;
     for (const e of this.enemies) {
@@ -1245,6 +1364,20 @@ export class Game {
         w,
         h,
         (projOpts) => {
+          if (projOpts.isDangerZone) {
+            if (this.dangerZones.length < 4) {
+              this.dangerZones.push({
+                x: Math.max(40, Math.min(w - 40, projOpts.x)),
+                y: Math.max(60, Math.min(h - 40, projOpts.y)),
+                radius: projOpts.radius || 52,
+                timer: projOpts.delay || 1.15,
+                maxTimer: projOpts.delay || 1.15,
+                damage: projOpts.damage || 20,
+                color: projOpts.color || '#ff5277',
+              });
+            }
+            return;
+          }
           const p = this.projectiles.acquire();
           initProjectile(p, projOpts);
         },
@@ -1274,9 +1407,9 @@ export class Game {
       );
     }
 
-    // Update Projectiles (passes targets for homing missiles)
+    // Update Projectiles (passes targets for homing missiles & delayed homing enemy bolts)
     this.projectiles.update((p) => {
-      const alive = updateProjectile(p, worldDt, w, h, this.enemies, this.boss);
+      const alive = updateProjectile(p, worldDt, w, h, this.enemies, this.boss, this.player);
       if (alive && p.kind === 'missile' && Math.random() < 0.6) {
         this.particles.spawnSparks(p.x, p.y, '#ff7b29', 1, 55, 1.8);
       }
@@ -1925,6 +2058,13 @@ export class Game {
         if (res.triggerBomb) {
           this._triggerAtomicBomb();
         }
+        if (res.isRiskBait) {
+          // Risk/Reward Orb: draws hostiles & triggers a 2-ship hunter intercept flank
+          const rw = this.renderer.width;
+          const rh = this.renderer.height;
+          this._spawnWaveEntry({ type: 'swarmer', count: 2, formation: 'v-shape', delay: 0.35 }, rw, rh);
+          this.showToast('⚠ OVERCHARGE SIGNAL: HOSTILES CONVERGING!', '#f97316', 2.0);
+        }
       }
     }
   }
@@ -2312,9 +2452,9 @@ export class Game {
 
     this._awardPoints(e.score, e.x, e.y);
 
-    // Power-up drop roll (capped at 5 floating power-ups to prevent clutter; Elites always drop!)
-    if (!allowDrop || this.powerUps.length >= 5) return;
-    const dropChance = e.isElite ? 1.0 : e.type === 'swarmer' ? 0.16 : e.type === 'asteroid' ? 0.45 : 0.34;
+    // Scarcer power-up drops (keeps survival tense and decisions meaningful)
+    if (!allowDrop || this.powerUps.length >= 4) return;
+    const dropChance = e.isElite ? 0.85 : e.type === 'swarmer' ? 0.09 : e.type === 'asteroid' ? 0.25 : 0.18;
     if (Math.random() < dropChance) {
       this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType()));
     }

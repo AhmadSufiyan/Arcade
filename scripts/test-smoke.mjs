@@ -229,10 +229,10 @@ if (pl.weaponMode !== 'laser' || pl._buildShotPattern()[0].kind !== 'laser') {
   throw new Error('Expected laser shot pattern after toggle');
 }
 
-// Verify easy Scout targets and progressive difficulty scaling & scores (Boss: 1000, Heavy: 800, etc.)
+// Verify Scout flanker and progressive difficulty scaling & scores (Boss: 1000, Heavy: 800, etc.)
 const scout = new Enemy('scout', 100, 100, 1);
-if (scout.hp > 12 || scout.speed > 110 || scout.score !== 100) {
-  throw new Error(`Expected easy scout target (hp <= 12, speed <= 110, score: 100), got hp=${scout.hp}, score=${scout.score}`);
+if (scout.hp < 13 || scout.speed < 120 || scout.score !== 120) {
+  throw new Error(`Expected tactical scout flanker (hp >= 13, speed >= 120, score: 120), got hp=${scout.hp}, speed=${scout.speed}, score=${scout.score}`);
 }
 const swarmer = new Enemy('swarmer', 100, 100, 1);
 if (swarmer.score !== 200) {
@@ -252,8 +252,8 @@ if (heavy.hp < 65 || heavy.score !== 800) {
 }
 
 game.waveManager.startWave(1);
-if (game.waveManager._spawnQueue.some((e) => e.type !== 'scout')) {
-  throw new Error('Expected Wave 1 to start exclusively with easy scout targets');
+if (!game.waveManager._spawnQueue.some((e) => e.type === 'swarmer') || !game.waveManager._spawnQueue.some((e) => e.type === 'shielded')) {
+  throw new Error('Expected Wave 1 to deploy mixed vanguard (swarmer + shielded + heavy)');
 }
 
 // Verify Boss scoring, power scaling every 10 waves, and boss archetypes
@@ -986,9 +986,13 @@ game.renderer.height = savedHudH;
 game.background.render(mockCtx);
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
-// Verify wave completion automatically assigns a random perk without entering PERK_DRAFT or pausing
+// Verify wave completion automatically assigns a random perk AND opens non-blocking 3-card choices without pausing
 const perkCountBeforeWaveClear = game.player.perks.length;
-game.waveManager.startWave(2);
+game.player.hp = 60;
+game.waveManager.startWave(2, { combo: 6, hpRatio: 0.9 });
+if (game.waveManager.densityScale <= 1.0) {
+  throw new Error(`Expected performance-based densityScale > 1.0, got ${game.waveManager.densityScale}`);
+}
 game.waveManager._spawnQueue = [];
 game.enemies = [];
 game.spawnPortals = [];
@@ -1002,13 +1006,39 @@ if (game.state !== 'PLAYING') {
 if (game.player.perks.length !== perkCountBeforeWaveClear + 1) {
   throw new Error(`Expected wave completion to assign 1 random perk automatically (${perkCountBeforeWaveClear + 1}), got ${game.player.perks.length}`);
 }
+if (game.player.hp !== 60) {
+  throw new Error(`Expected zero free automatic HP repair on wave clear (60), got ${game.player.hp}`);
+}
+if (!game.waveChoiceOffer || game.waveChoiceOffer.choices.length !== 3) {
+  throw new Error('Expected non-blocking 3-card waveChoiceOffer after wave clear');
+}
+game.renderer._renderHUD(mockCtx, game, 60);
+const droneChoiceIdx = game.waveChoiceOffer.choices.findIndex((c) => c.id === 'drone');
+game.selectWaveChoice(droneChoiceIdx >= 0 ? droneChoiceIdx : 0);
+if (game.waveChoiceOffer !== null) {
+  throw new Error('Expected selectWaveChoice to resolve waveChoiceOffer');
+}
+
+// Verify Wave 1 mixed vanguard removes Easy Recon safety net
+game.waveManager.startWave(1);
+if (!game.waveManager._spawnQueue.some((e) => e.type === 'shielded') || !game.waveManager._spawnQueue.some((e) => e.type === 'heavy')) {
+  throw new Error('Expected Wave 1 to include shielded and heavy enemies instead of passive Easy Recon');
+}
+
+// Verify Danger Zone rendering & Risk Core powerup
+game.dangerZones.push({ x: 300, y: 300, radius: 50, timer: 0.5, maxTimer: 1.15, damage: 20, color: '#ff5277' });
+game.renderer._renderDangerZones(mockCtx, game.dangerZones);
+const riskRes = pl.applyPowerUp('bait_core');
+if (!riskRes.isRiskBait || riskRes.bonusScore < 500) {
+  throw new Error('Expected bait_core power-up to flag isRiskBait with bonusScore');
+}
 
 pl.reset(640, 360);
 pl.weaponMode = 'bullet';
 const slowedShot = pl._buildShotPattern(0)[0];
 const shotSpd = Math.round(Math.hypot(slowedShot.vx, slowedShot.vy));
-if (shotSpd !== 738) {
-  throw new Error(`Expected 10% slower vulcan bullet speed (738), got ${shotSpd}`);
+if (shotSpd !== 738 || slowedShot.damage !== 11) {
+  throw new Error(`Expected 10% slower vulcan bullet speed (738) and nerfed starter dmg (11), got ${shotSpd} / ${slowedShot.damage}`);
 }
 
 // Verify responsive Title/Hangar/Scores/Settings layouts stay inside viewport on narrow portrait & short landscape phones
