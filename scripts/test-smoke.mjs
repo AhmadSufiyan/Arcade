@@ -74,6 +74,7 @@ const { game } = globalThis.__AETHER_DRIFT__;
 const { Enemy } = (await loadMod('src/entities/Enemy.js')).namespace;
 const { Boss } = (await loadMod('src/entities/Boss.js')).namespace;
 const { getWaveDifficulty, getWaveTuning } = (await loadMod('src/engine/WaveManager.js')).namespace;
+const { Background } = (await loadMod('src/render/Background.js')).namespace;
 
 // Verify core gameplay, power scaling, 5-bullet cap, and 5s atomic mushroom blast
 game.startGame();
@@ -1449,6 +1450,24 @@ if (Storage.toggleCompactControls() !== true || !Storage.getCompactControls()) {
   throw new Error('Expected Storage compact controls toggle persistence');
 }
 Storage.setCompactControls(false);
+
+// Verify Flying-Forward Background & GalaxyBackground flightSpeed, 4 depth layers, dust clouds, and speed lines
+const bgTest = new Background(640, 960);
+bgTest.setFlightSpeed(2.0, true);
+if (bgTest.flightSpeed !== 2.0) throw new Error('Expected immediate Background.setFlightSpeed(2.0, true)');
+bgTest.spawnSpeedLine();
+if (bgTest.speedLines.length === 0) throw new Error('Expected Background.spawnSpeedLine() to spawn when flightSpeed >= 1.3');
+bgTest.update(0.1, 0, 0);
+bgTest.render(mockCtx);
+
+game.background.setFlightSpeed(1.85, true);
+if (game.background.flightSpeed !== 1.85 || !Array.isArray(game.background.dustClouds) || game.background.layerConfigs.length < 4) {
+  throw new Error('Expected GalaxyBackground to expose 4 star layers, dustClouds, and dynamic flightSpeed');
+}
+game.background.spawnSpeedLine();
+game.background.update(0.1, 0, 0, true);
+game.background.draw(mockCtx);
+game.background.setFlightSpeed(1.0, true);
 
 // Verify Game Over displays BEST score readout
 const gameOverTexts = [];

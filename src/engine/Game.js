@@ -657,6 +657,7 @@ export class Game {
     } else if (this.state === 'PLAYING') {
       this._updatePlaying(dt);
     } else if (this.state === 'GAME_OVER') {
+      this.background.setFlightSpeed?.(0.65);
       this.background.update(dt, 0, -35);
       this.particles.update(dt);
       this.renderer.updateShake(dt);
@@ -1190,6 +1191,7 @@ export class Game {
       }
     }
 
+    this.background.setFlightSpeed?.(1.1);
     this.background.update(dt, this.player.vx, this.player.vy);
     this.particles.update(dt);
   }
@@ -1812,7 +1814,19 @@ export class Game {
     this._resolveCollisions();
 
     // Update Camera, GalaxyBackground, Procedural ThrusterAudio, Particles & Shake
-    const isBoosting = this.player.dashTimer > 0 || Boolean(this.waveManager.waveClearedData);
+    const isOverdriveSurge = this.player.isHyperOverdrive || (this.player.overchargeTimer || 0) > 0;
+    const isBoosting = this.player.dashTimer > 0 || isOverdriveSurge || Boolean(this.waveManager.waveClearedData);
+    let targetFlightSpeed = 1.1 + Math.min(0.45, ((this.waveManager.wave || 1) - 1) * 0.045);
+    if (this.combo >= 5) targetFlightSpeed += 0.2;
+    if (this.tsarBomba) {
+      targetFlightSpeed = 0.4;
+    } else if (isBoosting) {
+      targetFlightSpeed = 1.85;
+    } else if (this.boss) {
+      targetFlightSpeed = 0.72;
+    }
+    this.background.setFlightSpeed?.(targetFlightSpeed);
+
     this.camera?.update(
       worldDt,
       {

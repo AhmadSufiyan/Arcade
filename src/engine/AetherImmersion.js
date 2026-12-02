@@ -18,11 +18,12 @@ export class GalaxyBackground {
     this.height = Math.max(1, height || 720);
     this.performanceMode = false;
 
-    // 3 depth layers: [far, mid, near space dust]
+    // 4 depth layers: [far, mid-far, near stars, ultra-close cosmic streaks]
     this.layerConfigs = [
-      { count: 90, speedMult: 0.12, sizeMin: 0.8, sizeMax: 1.5, alpha: 0.35, stretchMult: 0.2, colors: ['#8ab4f8', '#c2d9ff'] },
-      { count: 55, speedMult: 0.40, sizeMin: 1.4, sizeMax: 2.3, alpha: 0.65, stretchMult: 0.6, colors: ['#00f3ff', '#ffffff', '#a5f3fc'] },
-      { count: 28, speedMult: 1.15, sizeMin: 1.8, sizeMax: 3.0, alpha: 0.90, stretchMult: 1.5, colors: ['#00f3ff', '#ffffff', '#ff2a6d'] },
+      { count: 80, speedMult: 0.08, driftY: 22, sizeMin: 0.8, sizeMax: 1.4, alpha: 0.36, stretchMult: 0.25, colors: ['#8ab4f8', '#dbeafe', '#fde68a'] },
+      { count: 55, speedMult: 0.24, driftY: 54, sizeMin: 1.2, sizeMax: 2.0, alpha: 0.62, stretchMult: 0.65, colors: ['#93c5fd', '#e0f2fe', '#ffffff'] },
+      { count: 32, speedMult: 0.54, driftY: 104, sizeMin: 1.6, sizeMax: 2.5, alpha: 0.84, stretchMult: 1.35, colors: ['#38f2ff', '#ffffff', '#a5f3fc'] },
+      { count: 16, speedMult: 0.98, driftY: 175, sizeMin: 2.0, sizeMax: 3.1, alpha: 0.95, stretchMult: 2.2, colors: ['#e0f7ff', '#38f2ff', '#ffbe4d'] },
     ];
 
     // Wave color palettes (cycles automatically for higher waves)
@@ -111,10 +112,25 @@ export class GalaxyBackground {
       phase: i * 1.4,
     }));
 
-    // Velocity & warp state
+    // Velocity, dynamic flight speed & warp state
     this.velX = 0;
-    this.velY = 80;
+    this.velY = 120;
     this.warpFactor = 0;
+    this.flightSpeed = 1.0;
+    this.targetFlightSpeed = 1.0;
+
+    // Close fast-passing dust clouds, speed lines & shooting stars for strong forward velocity
+    this.dustClouds = Array.from({ length: 6 }, (_, i) => ({
+      x: Math.random() * this.width,
+      y: Math.random() * this.height,
+      radius: 90 + Math.random() * 140,
+      parallax: 0.42 + (i % 3) * 0.11,
+      driftY: 95 + (i % 3) * 35,
+      alpha: 0.045 + (i % 2) * 0.025,
+    }));
+    this.speedLines = [];
+    this.shootingStars = [];
+    this.shootingStarTimer = 3.2;
 
     // Static Black Hole Singularity with circularly rotating accretion outliner
     this.blackHoleTime = 0;
@@ -162,6 +178,25 @@ export class GalaxyBackground {
     this.performanceMode = Boolean(enabled);
   }
 
+  /**
+   * Smoothly modulate global flight speed (normal 1.0, boost/overdrive 1.8+, boss/slowmo 0.65).
+   */
+  setFlightSpeed(speed, immediate = false) {
+    this.targetFlightSpeed = Math.max(0.3, speed);
+    if (immediate) this.flightSpeed = this.targetFlightSpeed;
+  }
+
+  spawnSpeedLine() {
+    if (this.performanceMode || this.speedLines.length >= 30) return;
+    this.speedLines.push({
+      x: Math.random() * this.width,
+      y: -30,
+      length: 22 + Math.random() * 48,
+      speed: 420 + Math.random() * 260,
+      alpha: 0.14 + Math.random() * 0.24,
+    });
+  }
+
   #cloneTheme(theme) {
     return {
       bg: [...theme.bg],
@@ -191,7 +226,8 @@ export class GalaxyBackground {
 
   #initStars() {
     this.stars = [];
-    for (const cfg of this.layerConfigs) {
+    for (let layer = 0; layer < this.layerConfigs.length; layer++) {
+      const cfg = this.layerConfigs[layer];
       for (let i = 0; i < cfg.count; i++) {
         this.stars.push({
           x: Math.random() * this.width,
@@ -199,9 +235,11 @@ export class GalaxyBackground {
           size: cfg.sizeMin + Math.random() * (cfg.sizeMax - cfg.sizeMin),
           alpha: cfg.alpha * (0.7 + Math.random() * 0.3),
           speedMult: cfg.speedMult,
+          driftY: (cfg.driftY || 30) * (0.85 + Math.random() * 0.3),
           stretchMult: cfg.stretchMult,
           color: cfg.colors[Math.floor(Math.random() * cfg.colors.length)],
           twinklePhase: Math.random() * Math.PI * 2,
+          layer,
         });
       }
     }
@@ -470,20 +508,71 @@ export class GalaxyBackground {
 
     const targetWarp = isBoosting ? 1 : 0;
     this.warpFactor += (targetWarp - this.warpFactor) * Math.min(1, dt * 6);
+    this.flightSpeed += (this.targetFlightSpeed - this.flightSpeed) * Math.min(1, 3.6 * dt);
+    const fs = this.flightSpeed;
 
-    const baseCruiseSpeed = 135 + this.warpFactor * 680;
+    const baseCruiseSpeed = (165 + this.warpFactor * 680) * fs;
     const targetVelX = -shipVx * 0.55;
-    // Always enforce positive downward cosmic flow (+Y) relative to player flight
-    const targetVelY = Math.max(115, baseCruiseSpeed - shipVy * 0.35);
+    // Always enforce positive downward cosmic flow (+Y) scaled by global flightSpeed
+    const targetVelY = Math.max(125 * fs, baseCruiseSpeed - shipVy * 0.38);
 
     this.velX += (targetVelX - this.velX) * Math.min(1, dt * 8);
     this.velY += (targetVelY - this.velY) * Math.min(1, dt * 8);
 
     this.nebulaX = (this.nebulaX + this.velX * 0.04 * dt) % this.width;
-    this.nebulaY = (this.nebulaY + Math.max(25, this.velY) * 0.06 * dt) % this.height;
+    this.nebulaY = (this.nebulaY + Math.max(30 * fs, this.velY) * 0.065 * dt) % this.height;
 
     if (!this.performanceMode) {
       this.#updateLandmarks(dt);
+
+      // Update close fast-passing cosmic dust clouds
+      for (const dc of this.dustClouds) {
+        dc.x += this.velX * dc.parallax * 0.28 * dt;
+        dc.y += (dc.driftY * fs + this.velY * dc.parallax * 0.35) * dt;
+        if (dc.x < -dc.radius) dc.x = this.width + dc.radius;
+        else if (dc.x > this.width + dc.radius) dc.x = -dc.radius;
+        if (dc.y > this.height + dc.radius) {
+          dc.y = -dc.radius;
+          dc.x = Math.random() * this.width;
+        }
+      }
+
+      // Spawn & advance vertical speed lines when flying fast or boosting
+      if ((fs >= 1.25 || isBoosting) && Math.random() < Math.min(0.75, (fs - 1.05 + this.warpFactor) * dt * 26)) {
+        this.spawnSpeedLine();
+      }
+      for (let i = this.speedLines.length - 1; i >= 0; i--) {
+        const sl = this.speedLines[i];
+        sl.y += sl.speed * Math.max(1.0, fs) * dt;
+        if (sl.y - sl.length > this.height + 24) {
+          this.speedLines.splice(i, 1);
+        }
+      }
+
+      // Occasional distant shooting stars streaking across deep space
+      this.shootingStarTimer -= dt;
+      if (this.shootingStarTimer <= 0 && this.shootingStars.length < 2) {
+        this.shootingStarTimer = 3.5 + Math.random() * 4.5;
+        const fromLeft = Math.random() < 0.5;
+        this.shootingStars.push({
+          x: fromLeft ? -20 : this.width + 20,
+          y: Math.random() * this.height * 0.55,
+          vx: (fromLeft ? 1 : -1) * (540 + Math.random() * 320),
+          vy: 260 + Math.random() * 240 * fs,
+          life: 0,
+          maxLife: 0.75 + Math.random() * 0.35,
+          length: 55 + Math.random() * 55,
+        });
+      }
+      for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+        const ss = this.shootingStars[i];
+        ss.life += dt;
+        ss.x += ss.vx * dt;
+        ss.y += ss.vy * dt;
+        if (ss.life >= ss.maxLife) {
+          this.shootingStars.splice(i, 1);
+        }
+      }
     }
 
     this.blackHoleTime += dt;
@@ -493,8 +582,8 @@ export class GalaxyBackground {
 
     for (const s of this.stars) {
       s.x += this.velX * s.speedMult * dt;
-      s.y += this.velY * s.speedMult * dt;
-      s.twinklePhase += dt * 3;
+      s.y += (s.driftY * fs + this.velY * s.speedMult) * 0.55 * dt;
+      s.twinklePhase += dt * (2.4 + fs * 1.1);
 
       if (s.x < 0) s.x += this.width;
       else if (s.x > this.width) s.x -= this.width;
@@ -537,24 +626,40 @@ export class GalaxyBackground {
       this.#drawBackdropInvasion(ctx);
     }
 
-    // 4. Parallax stars & dynamic velocity streaks
+    // 4. Parallax stars & dynamic velocity streaks (plus close dust clouds, speed lines & shooting stars)
+    if (!this.performanceMode && typeof ctx.createRadialGradient === 'function' && this.dustClouds.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const dc of this.dustClouds) {
+        const dGrad = ctx.createRadialGradient(dc.x, dc.y, 0, dc.x, dc.y, dc.radius);
+        dGrad.addColorStop(0, this.#rgb(this.currentTheme.nebulaPrimary, dc.alpha));
+        dGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = dGrad;
+        ctx.beginPath();
+        ctx.arc(dc.x, dc.y, dc.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.lineCap = 'round';
     const speedMag = Math.hypot(this.velX, this.velY);
-    const stretchIntensity = Math.max(0, (speedMag - 110) / 500) + this.warpFactor * 0.85;
+    const blueShift = this.flightSpeed >= 1.45;
+    const stretchIntensity = Math.max(0, (speedMag - 95) / 420) + this.warpFactor * 0.95 + Math.max(0, (this.flightSpeed - 1.0) * 0.48);
 
     for (const s of this.stars) {
-      const twinkle = 0.85 + 0.15 * Math.sin(s.twinklePhase);
+      const twinkle = 0.72 + 0.28 * Math.sin(s.twinklePhase);
       ctx.globalAlpha = Math.min(1, s.alpha * twinkle);
 
-      const streakScale = stretchIntensity * s.stretchMult * 0.045;
+      const streakScale = stretchIntensity * s.stretchMult * 0.055;
       const tailX = s.x - this.velX * s.speedMult * streakScale;
-      const tailY = s.y - this.velY * s.speedMult * streakScale;
+      const tailY = s.y - (s.driftY * this.flightSpeed + this.velY * s.speedMult) * streakScale;
       const streakLength = Math.hypot(s.x - tailX, s.y - tailY);
 
-      if (streakLength > 2.2) {
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.size * 0.85;
+      if (streakLength > 2.0) {
+        ctx.strokeStyle = blueShift && s.layer >= 2 ? '#e0f7ff' : s.color;
+        ctx.lineWidth = s.size * 0.88;
         ctx.beginPath();
         ctx.moveTo(tailX, tailY);
         ctx.lineTo(s.x, s.y);
@@ -564,6 +669,36 @@ export class GalaxyBackground {
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.size * 0.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // High-speed thin velocity lines
+    if (!this.performanceMode && this.speedLines.length > 0) {
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.25;
+      for (const sl of this.speedLines) {
+        ctx.globalAlpha = sl.alpha;
+        ctx.beginPath();
+        ctx.moveTo(sl.x, sl.y);
+        ctx.lineTo(sl.x, sl.y - sl.length);
+        ctx.stroke();
+      }
+    }
+
+    // Occasional distant shooting stars
+    if (!this.performanceMode && this.shootingStars.length > 0) {
+      for (const ss of this.shootingStars) {
+        const lifeRatio = 1 - ss.life / ss.maxLife;
+        const mag = Math.max(1, Math.hypot(ss.vx, ss.vy));
+        const nx = ss.vx / mag;
+        const ny = ss.vy / mag;
+        ctx.globalAlpha = lifeRatio * 0.85;
+        ctx.strokeStyle = '#e0f7ff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(ss.x, ss.y);
+        ctx.lineTo(ss.x - nx * ss.length, ss.y - ny * ss.length);
+        ctx.stroke();
       }
     }
     ctx.restore();
