@@ -2108,6 +2108,17 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (!firstLaunch || !pickOrb?.storedBomb || !secondLaunch) {
     throw new Error('Expected Atom bomb to fire again cleanly after first explosion');
   }
+
+  // Boss elimination mirrors catastrophic hero death effect (slow-mo + camera focus + shake)
+  const { Boss: BossClass } = (await loadMod('src/entities/Boss.js')).namespace;
+  game.boss = new BossClass(800, 5, 'dreadnought');
+  game._handleBossKilled();
+  if ((game.bossKillSeqTimer || 0) <= 0 || (game.atomSlowMoTimer || 0) <= 0) {
+    throw new Error('Expected _handleBossKilled to trigger dramatic slow-mo and camera focus sequence');
+  }
+  game.bossKillSeqTimer = 0;
+  game.atomSlowMoTimer = 0;
+  game.camera?.clearCinematicFocus?.();
   game.returnToTitle?.();
 }
 

@@ -604,8 +604,15 @@ if (btnFullscreen) {
     typeof document !== 'undefined' &&
       (document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen)
   );
-  if (!canFullscreen) {
+  const isCapacitorApp = Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.Capacitor));
+  const isMobileUa =
+    typeof navigator !== 'undefined' &&
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+  const hideFullscreenOnMobile = Boolean(isTouchOrMobile || isCapacitorApp || isMobileUa);
+
+  if (!canFullscreen || hideFullscreenOnMobile) {
     btnFullscreen.classList.add('hidden');
+    btnFullscreen.style.display = 'none';
   } else {
     const syncFsIcon = () => {
       const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);

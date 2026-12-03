@@ -1280,6 +1280,12 @@ body {
    RESPONSIVE & SAFE AREA OVERRIDES
    ========================================================================== */
 
+@media (hover: none), (pointer: coarse), (max-width: 920px) {
+  #btnFullscreen {
+    display: none !important;
+  }
+}
+
 @media (max-width: 768px) {
   .hud-controls {
     top: max(6px, env(safe-area-inset-top, 6px));

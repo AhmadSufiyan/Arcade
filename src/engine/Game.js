@@ -185,6 +185,7 @@ export class Game {
     this.envHazardCooldown = 14.0;
     this.deathSeqTimer = 0;
     this.deathSeqMax = 0;
+    this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
     this.wave1MoveTime = 0;
@@ -338,6 +339,7 @@ export class Game {
     this.envHazardCooldown = 14.0;
     this.deathSeqTimer = 0;
     this.deathSeqMax = 0;
+    this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
     this.wave1MoveTime = 0;
@@ -977,6 +979,7 @@ export class Game {
     this.envHazardCooldown = 14.0;
     this.deathSeqTimer = 0;
     this.deathSeqMax = 0;
+    this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
     this.wave1MoveTime = 0;
@@ -1776,6 +1779,12 @@ export class Game {
     }
     if (this.atomSlowMoTimer > 0) {
       this.atomSlowMoTimer = Math.max(0, this.atomSlowMoTimer - dt);
+    }
+    if ((this.bossKillSeqTimer || 0) > 0) {
+      this.bossKillSeqTimer = Math.max(0, this.bossKillSeqTimer - dt);
+      if (this.bossKillSeqTimer === 0 && !this.tsarBomba) {
+        this.camera?.clearCinematicFocus?.();
+      }
     }
     this.perkResumeRampTimer = 0;
     let timeScale = 1.0;
@@ -4096,12 +4105,18 @@ export class Game {
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     this._syncAudioState();
 
-    this.particles.spawnExplosion(b.x, b.y, '#ff3df2', 2.8);
-    this.particles.spawnExplosion(b.x - 24, b.y + 18, '#ffb838', 1.8);
-    this.particles.spawnExplosion(b.x + 26, b.y - 14, '#38f2ff', 1.8);
-    this.renderer.addShake(0, 1, 20);
-    this.loop.triggerHitStop(4);
-    this.sound.playExplosion(2.5);
+    // Mirror hero-ship multi-stage catastrophic explosion + slow-mo camera zoom onto killed Boss
+    this.bossKillSeqTimer = 1.05;
+    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.72);
+    this.camera?.setCinematicFocus?.(b.x, b.y, 1.38);
+    this.particles.spawnExplosion(b.x, b.y, '#38f2ff', 2.8);
+    this.particles.spawnExplosion(b.x + 16, b.y - 12, '#ff385c', 2.2);
+    this.particles.spawnExplosion(b.x - 16, b.y + 10, '#ffd700', 2.0);
+    this.particles.spawnShockwave(b.x, b.y, '#ff3df2', 220, 4.0);
+    this.flashScreen('#ffffff', 0.14, 0.42);
+    this.renderer.addShake(0, 1, 24);
+    this.loop.triggerHitStop(5);
+    this.sound.playExplosion(2.8);
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
 
