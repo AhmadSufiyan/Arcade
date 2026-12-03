@@ -145,18 +145,33 @@ const isTouchOrMobile =
     window.innerWidth <= 920
   )) || false;
 
-let touchVisible = true;
+let touchVisible = isTouchOrMobile;
 if (touchOverlay) {
   touchOverlay.classList.toggle('hidden', !touchVisible);
 }
 
-// Ensure on any real touch event the virtual joystick and action cluster are immediately active
+// Auto-show touch controls on real touch input, auto-hide on desktop keyboard/mouse
 if (typeof window !== 'undefined') {
   window.addEventListener('touchstart', () => {
-    if (touchOverlay && touchOverlay.classList.contains('hidden')) {
+    touchVisible = true;
+    if (touchOverlay) {
       touchOverlay.classList.remove('hidden');
     }
   }, { passive: true });
+  if (!isTouchOrMobile) {
+    window.addEventListener('keydown', () => {
+      if (touchVisible) {
+        touchVisible = false;
+        touchOverlay?.classList.add('hidden');
+      }
+    }, { passive: true });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && touchVisible) {
+        touchVisible = false;
+        touchOverlay?.classList.add('hidden');
+      }
+    }, { passive: true });
+  }
 }
 
 let game = null;
@@ -340,9 +355,11 @@ function syncHudUI() {
 
   if (btnMobileAtom && mobileAtomBadge && game.player) {
     const count = game.player.nukeCount || 0;
+    const atomReady = count > 0 && (game.player.atomCooldown || 0) <= 0;
     mobileAtomBadge.textContent = String(count);
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
+    btnMobileAtom.classList.toggle('ready', atomReady);
   }
 
   if (btnMobileTsar && mobileTsarBadge && game.player) {
@@ -394,6 +411,7 @@ function syncHudUI() {
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
     touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
+    touchOverlay.classList.toggle('hidden', !touchVisible);
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
   }
 

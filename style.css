@@ -941,13 +941,22 @@ body {
 .mobile-atom-btn:not(.empty) {
   border-color: #fbbf24;
   color: #fef08a;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.6);
-  animation: atomReadyGlow 2.4s infinite alternate ease-in-out;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+}
+
+.mobile-atom-btn.ready:not(.empty) {
+  animation: atomReadyGlow 1.15s infinite alternate ease-in-out;
 }
 
 @keyframes atomReadyGlow {
-  0% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.45); }
-  100% { box-shadow: 0 0 20px rgba(251, 191, 36, 0.85); }
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.5), 0 0 0 0 rgba(251, 191, 36, 0.45);
+  }
+  100% {
+    transform: scale(1.09);
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.95), 0 0 0 6px rgba(251, 191, 36, 0.08);
+  }
 }
 
 .mobile-atom-btn.empty {

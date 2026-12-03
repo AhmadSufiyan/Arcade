@@ -23,9 +23,13 @@ export class SoundEngine {
     this._bossMode = false;
     this._pausedMode = false;
     this._titleMode = true;
+    this._comboMode = 1;
+    this._waveMode = 1;
+    this._lowHpMode = false;
     this._bassStep = 0;
     this._nextBassTime = 0;
     this._bassTimerId = 0;
+    this.musicFilter = null;
 
     // Jet Fighter Thruster Engine Sound state
     this._jetTurbineOsc = null;
@@ -57,10 +61,15 @@ export class SoundEngine {
 
       this.masterGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 18000;
+      this.musicFilter.Q.value = 0.85;
       this._applyGain();
 
       this.masterGain.connect(this.compressor);
-      this.musicGain.connect(this.compressor);
+      this.musicGain.connect(this.musicFilter);
+      this.musicFilter.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
 
       this.noiseBuffer = this._createNoiseBuffer(8.5);
@@ -94,11 +103,18 @@ export class SoundEngine {
     this._applyGain();
   }
 
-  setMusicState({ isBoss, isPaused, isTitle, combo = 1 }) {
+  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false }) {
     this._bossMode = Boolean(isBoss);
     this._pausedMode = Boolean(isPaused);
     this._titleMode = Boolean(isTitle);
     this._comboMode = combo || 1;
+    this._waveMode = wave || 1;
+    this._lowHpMode = Boolean(lowHp);
+    if (this.ctx && this.musicFilter) {
+      const targetFreq = this._lowHpMode && !this._pausedMode && !this._titleMode ? 460 : 18000;
+      this.musicFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.14);
+      this.musicFilter.Q.setTargetAtTime(this._lowHpMode ? 2.1 : 0.85, this.ctx.currentTime, 0.14);
+    }
   }
 
   _applyGain() {
@@ -1295,7 +1311,13 @@ export class SoundEngine {
           const freq = pattern[this._bassStep % pattern.length];
           this._scheduleBassNote(this._nextBassTime, freq);
         }
-        const bpm = this._bossMode ? 142 : this._titleMode ? 98 : 118;
+        const waveBpmBoost = Math.min(20, Math.max(0, (this._waveMode || 1) - 1) * 1.1);
+        const comboBpmBoost = Math.min(14, Math.max(0, (this._comboMode || 1) - 1) * 1.0);
+        const bpm = this._bossMode
+          ? Math.min(160, 140 + comboBpmBoost * 0.7)
+          : this._titleMode
+            ? 98
+            : 118 + waveBpmBoost + comboBpmBoost;
         const eighthStep = 60 / bpm / 2;
         this._nextBassTime += eighthStep;
         this._bassStep = (this._bassStep + 1) % pattern.length;
@@ -1313,12 +1335,14 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(freq, time);
 
       const isHighCombo = (this._comboMode || 1) >= 5;
-      const cutoff = this._bossMode ? 420 : isHighCombo ? 360 : 270;
+      const comboBoost = Math.min(180, Math.max(0, (this._comboMode || 1) - 1) * 14);
+      const waveBoost = Math.min(110, Math.max(0, (this._waveMode || 1) - 1) * 6);
+      const cutoff = (this._bossMode ? 420 : isHighCombo ? 360 : 270) + comboBoost + waveBoost;
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(cutoff, time);
       filter.frequency.exponentialRampToValueAtTime(110, time + 0.15);
 
-      const amp = this._titleMode ? 0.055 : this._bossMode ? 0.1 : isHighCombo ? 0.088 : 0.075;
+      const amp = this._titleMode ? 0.055 : this._bossMode ? 0.105 : isHighCombo ? 0.092 : 0.075;
       gain.gain.setValueAtTime(amp, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
 
@@ -1328,6 +1352,37 @@ export class SoundEngine {
 
       osc.start(time);
       osc.stop(time + 0.18);
+    } catch (_) {}
+  }
+
+  /**
+   * Dramatic synthwave brass + sub-bass arrival sting for Boss / Mini-Boss encounters.
+   */
+  playBossSting(isMini = false) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const root = isMini ? 110 : 82.41;
+      const freqs = isMini ? [root, root * 1.5, root * 2] : [root, root * 1.189, root * 1.5, root * 2];
+      for (const f of freqs) {
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f * 1.04, t);
+        osc.frequency.exponentialRampToValueAtTime(f, t + 0.35);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(1400, t);
+        filt.frequency.exponentialRampToValueAtTime(320, t + 0.85);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.14, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+        osc.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.musicGain || this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.95);
+      }
     } catch (_) {}
   }
 

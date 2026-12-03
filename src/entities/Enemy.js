@@ -29,6 +29,7 @@ export class Enemy {
     this.angle = 0;
     this.hitFlash = 0;
     this.age = 0;
+    this.preFireWarn = false;
     this.opts = opts;
     this.warp = new WarpEmergence(0.45);
 
@@ -297,7 +298,9 @@ export class Enemy {
       this.y = Math.max(pad, Math.min(height - pad, this.y));
 
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = this.fireCooldown || 2.5;
         this._cycleCount = (this._cycleCount || 0) + 1;
         // Alternate tight 10-way spiral wall and telegraphed danger-zone orbital strike
@@ -354,7 +357,9 @@ export class Enemy {
       this.angle = Math.atan2(dy, dx);
 
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = this.fireCooldown;
         for (const side of [-14, 14]) {
           const perpX = -dirY * side;
@@ -613,7 +618,9 @@ export class Enemy {
       this.y = Math.max(pad, Math.min(height - pad, this.y));
 
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = this.fireCooldown;
         this._salvoCount = (this._salvoCount || 0) + 1;
         const perpX = -dirY;
@@ -690,7 +697,9 @@ export class Enemy {
       this.y = Math.max(pad, Math.min(height - pad, this.y));
 
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = this.fireCooldown;
         onFire({
           x: this.x + dirX * (this.radius + 6),

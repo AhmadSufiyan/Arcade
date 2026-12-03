@@ -158,6 +158,9 @@ export class Renderer {
     }
     this._renderSpawnPortals(ctx, game.spawnPortals);
     this._renderDangerZones(ctx, game.dangerZones);
+    if (game.envHazards && game.envHazards.length > 0) {
+      this._renderEnvHazards(ctx, game.envHazards);
+    }
     this._renderPowerUps(ctx, game.powerUps);
     if (game.state === 'PLAYING' && game.player.laserActive) {
       this._renderMegaLaser(ctx, game.player);
@@ -295,8 +298,44 @@ export class Renderer {
       return;
     }
 
-    // 4. Low-Health Danger Vignette + Short Power-Up Pickup Edge Glow (screen-space)
+    // 4. Low-Health Danger Vignette + Pickup/Combo Screen-Edge Glow + Incoming Wave Scanline
     this._renderLowHealthVignette(ctx, game);
+    if (game.comboEdgeGlow && game.comboEdgeGlow.timer > 0) {
+      const cRatio = Math.max(0, Math.min(1, game.comboEdgeGlow.timer / (game.comboEdgeGlow.maxTimer || 0.42)));
+      const cAlpha = cRatio * (game.comboEdgeGlow.intensity || 0.45) * 0.42;
+      ctx.save();
+      if (typeof ctx.createRadialGradient === 'function') {
+        const cGrad = ctx.createRadialGradient(
+          this.width * 0.5, this.height * 0.5, Math.min(this.width, this.height) * 0.36,
+          this.width * 0.5, this.height * 0.5, Math.max(this.width, this.height) * 0.72
+        );
+        cGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        cGrad.addColorStop(0.74, 'rgba(0, 0, 0, 0)');
+        cGrad.addColorStop(1, game.comboEdgeGlow.color || '#38f2ff');
+        ctx.globalAlpha = cAlpha;
+        ctx.fillStyle = cGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      } else {
+        ctx.globalAlpha = cAlpha;
+        ctx.strokeStyle = game.comboEdgeGlow.color || '#38f2ff';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, this.width - 6, this.height - 6);
+      }
+      ctx.restore();
+    }
+    if (game.state === 'PLAYING' && game.waveManager?.bannerTimer > 1.2) {
+      const prog = Math.max(0, Math.min(1, 1 - (game.waveManager.bannerTimer - 1.2) / 2.3));
+      const scanY = this.height * (0.12 + prog * 0.76);
+      ctx.save();
+      ctx.globalAlpha = 0.28 * Math.sin(prog * Math.PI);
+      ctx.strokeStyle = game.waveManager.isBossWave ? '#ff385c' : '#38f2ff';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, scanY);
+      ctx.lineTo(this.width, scanY);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (game.pickupEdgeGlow && game.pickupEdgeGlow.timer > 0) {
       const glowRatio = Math.max(0, Math.min(1, game.pickupEdgeGlow.timer / (game.pickupEdgeGlow.maxTimer || 0.52)));
       ctx.save();
@@ -396,14 +435,88 @@ export class Renderer {
     }
   }
 
+  _renderEnvHazards(ctx, hazards) {
+    if (!hazards || hazards.length === 0) return;
+    const now = performance.now();
+    for (const hz of hazards) {
+      ctx.save();
+      if (hz.kind === 'meteor') {
+        if (hz.warnTimer > 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(now * 0.025);
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.35 + 0.45 * pulse})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(0, hz.y);
+          ctx.lineTo(this.width, hz.y + (hz.vy / (hz.vx || 1)) * this.width * (hz.vx > 0 ? 1 : -1));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.translate(hz.x, hz.y);
+          ctx.rotate(hz.angle || 0);
+          ctx.fillStyle = '#7c2d12';
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2;
+            const rr = hz.radius * (k % 2 === 0 ? 1.0 : 0.78);
+            const px = Math.cos(a) * rr;
+            const py = Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (hz.kind === 'scan_beam') {
+        const isWarn = hz.warnTimer > 0;
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.03);
+        ctx.fillStyle = isWarn
+          ? `rgba(255, 56, 92, ${0.1 + 0.12 * pulse})`
+          : 'rgba(255, 56, 92, 0.34)';
+        if (hz.isHorizontal) {
+          ctx.fillRect(0, hz.pos - hz.halfWidth, this.width, hz.halfWidth * 2);
+          ctx.strokeStyle = isWarn ? 'rgba(255, 56, 92, 0.8)' : '#ffffff';
+          ctx.lineWidth = isWarn ? 1.5 : 3;
+          ctx.beginPath();
+          ctx.moveTo(0, hz.pos);
+          ctx.lineTo(this.width, hz.pos);
+          ctx.stroke();
+        } else {
+          ctx.fillRect(hz.pos - hz.halfWidth, 0, hz.halfWidth * 2, this.height);
+          ctx.strokeStyle = isWarn ? 'rgba(255, 56, 92, 0.8)' : '#ffffff';
+          ctx.lineWidth = isWarn ? 1.5 : 3;
+          ctx.beginPath();
+          ctx.moveTo(hz.pos, 0);
+          ctx.lineTo(hz.pos, this.height);
+          ctx.stroke();
+        }
+      } else if (hz.kind === 'gravity_pulse') {
+        const isWarn = hz.warnTimer > 0;
+        const ringR = isWarn ? hz.radius * (0.4 + 0.6 * (1 - hz.warnTimer / (hz.maxWarn || 1.25))) : hz.radius;
+        ctx.strokeStyle = isWarn ? 'rgba(168, 85, 247, 0.55)' : 'rgba(168, 85, 247, 0.85)';
+        ctx.lineWidth = isWarn ? 1.5 : 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
   _renderLowHealthVignette(ctx, game) {
     if (game.state !== 'PLAYING') return;
     const player = game.player;
-    if (!player || player.hp <= 0 || player.hp > 35) return;
+    const hpRatio = player ? player.hp / (player.maxHp || 100) : 1;
+    if (!player || player.hp <= 0 || hpRatio >= 0.30) return;
 
     ctx.save();
-    const dangerRatio = (35 - player.hp) / 35; // 0..1
-    const isCritical = player.hp <= 15;
+    const dangerRatio = Math.min(1, (0.30 - hpRatio) / 0.30); // 0..1
+    const isCritical = hpRatio <= 0.15;
     const pulseSpeed = isCritical ? 0.012 : 0.007;
     const pulse = 0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed);
     const maxAlpha = (0.28 + dangerRatio * 0.45) * (0.65 + 0.35 * pulse);
@@ -1186,6 +1299,23 @@ export class Renderer {
           ctx.lineTo(ex, ey);
           ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      // Heavy/Artillery/Shielded pre-fire red warning telegraph ring
+      if (e.preFireWarn) {
+        ctx.save();
+        const wPulse = 0.5 + 0.5 * Math.sin((e.age || 0) * 34);
+        ctx.strokeStyle = `rgba(255, 56, 92, ${0.45 + 0.5 * wPulse})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, (e.radius || 18) + 8 + wPulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ff385c';
+        ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', e.x, e.y - (e.radius || 18) - 10);
         ctx.restore();
       }
 
@@ -4356,8 +4486,8 @@ export class Renderer {
       traceHeartPath(0, 0, heartSize);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = segFill > 0 ? (isLow ? '#ff385c' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = segFill > 0 ? (isLow ? '#ff1e42' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = isLow && segFill > 0 ? 1.8 : 1.4;
       ctx.stroke();
 
       // Clipped glowing Crimson-Rose Life Fill inside heart shape
@@ -4368,12 +4498,12 @@ export class Renderer {
         const fillW = heartSize * 2.5 * segFill;
         if (typeof ctx.createLinearGradient === 'function') {
           const hg = ctx.createLinearGradient(0, -heartSize, 0, heartSize);
-          hg.addColorStop(0, '#fecdd3');
-          hg.addColorStop(0.42, isLow ? '#ff1e42' : '#f43f5e');
-          hg.addColorStop(1, '#9f1239');
+          hg.addColorStop(0, isLow ? '#ff99aa' : '#fecdd3');
+          hg.addColorStop(0.42, isLow ? '#ff0f39' : '#f43f5e');
+          hg.addColorStop(1, isLow ? '#7f1d1d' : '#9f1239');
           ctx.fillStyle = hg;
         } else {
-          ctx.fillStyle = '#f43f5e';
+          ctx.fillStyle = isLow ? '#ff0f39' : '#f43f5e';
         }
         ctx.fillRect(-heartSize * 1.25, -heartSize, fillW, heartSize * 2.1);
 
@@ -4540,6 +4670,7 @@ export class Renderer {
 
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
+    this.lastFps = Math.max(0, Math.round(fps || 60));
     ctx.save();
 
     // Top-Edge Wave / Boss Progress Hairline Rail
@@ -4557,23 +4688,6 @@ export class Renderer {
       }
       ctx.fillStyle = railGrad;
       ctx.fillRect(0, 0, Math.max(4, this.width * waveProg), 3);
-    }
-
-    // Low-HP Desperation Vignette (pulsing red warning border when HP <= 30)
-    if (player && player.hp <= 30 && game.state === 'PLAYING') {
-      const pulse = 0.22 + Math.sin(Date.now() * 0.009) * 0.12;
-      const grad = ctx.createRadialGradient(
-        this.width / 2,
-        this.height / 2,
-        Math.min(this.width, this.height) * 0.42,
-        this.width / 2,
-        this.height / 2,
-        Math.hypot(this.width / 2, this.height / 2)
-      );
-      grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
-      grad.addColorStop(1, `rgba(239, 68, 68, ${pulse})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, this.width, this.height);
     }
 
     // Safe-area aware offset to prevent notch / Dynamic Island / #hudControls clipping
@@ -4594,26 +4708,24 @@ export class Renderer {
 
     const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
     const hpPct = Math.ceil(player.hp);
-    const lowShield = hpRatio < 0.4;
+    const lowShield = hpRatio < 0.30;
     const nowMs = performance.now();
     const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
     const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
 
-    // 1. TOP-LEFT DUAL TACTICAL CAPSULES (Life / Shield heart bar + Overdrive bar, guaranteed zero collision)
+    // 1. TOP-LEFT SURVIVAL CAPSULE ONLY (HP Hearts + Dash Charges)
     const availTopW = Math.max(196, hudLeft - padX - 8);
     const gaugeW = isMobile
       ? Math.min(174, Math.max(116, Math.floor(availTopW * 0.56)))
-      : Math.min(228, Math.max(132, hudLeft - padX - 156));
+      : Math.min(220, Math.max(132, hudLeft - padX - 156));
     const gaugeH = isMobile ? (this.width < 360 ? 13.5 : 15) : 17;
-    const gaugeGap = isMobile ? 5 : 8;
 
-    // High-contrast dark glass backing plate behind top-left HUD cluster with tactical corner accents
     {
       const tlPadX = isMobile ? 6 : 9;
       const tlX = Math.max(2, padX - tlPadX);
       const tlY = Math.max(4, barTop - 4);
       const tlW = gaugeW + tlPadX * 2;
-      const tlH = gaugeH * 2 + gaugeGap + 24;
+      const tlH = gaugeH + 26;
       ctx.save();
       if (typeof ctx.createLinearGradient === 'function') {
         const tlGrad = ctx.createLinearGradient(tlX, tlY, tlX, tlY + tlH);
@@ -4623,14 +4735,13 @@ export class Renderer {
       } else {
         ctx.fillStyle = 'rgba(4, 8, 18, 0.78)';
       }
-      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.72)' : 'rgba(56, 242, 255, 0.42)';
+      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.78)' : 'rgba(56, 242, 255, 0.42)';
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       this._drawRoundedRect(ctx, tlX, tlY, tlW, tlH, 10);
       ctx.fill();
       ctx.stroke();
 
-      // Top glass rim highlight + corner accent ticks
       ctx.strokeStyle = lowShield ? 'rgba(255, 100, 124, 0.45)' : 'rgba(186, 230, 253, 0.25)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -4644,27 +4755,6 @@ export class Renderer {
     const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
     this._drawHeartHealthMeter(ctx, padX, barTop, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse);
-
-    const odMax = 4;
-    const odRatio = Math.max(
-      0.08,
-      Math.min(1, ((player.overdriveTier || 0) + (player.overchargeTimer > 0 ? 1 : 0)) / odMax || 0.25)
-    );
-    const powerLabel = player.overchargeTimer > 0
-      ? `MAX ${player.overchargeTimer.toFixed(0)}s`
-      : `OD T${Math.max(1, (player.overdriveTier || 0) + 1)}`;
-    this._drawTacticalGaugeCapsule(
-      ctx,
-      padX,
-      barTop + gaugeH + gaugeGap,
-      gaugeW,
-      gaugeH,
-      odRatio,
-      ['#fef08a', '#f59e0b', '#b45309'],
-      powerLabel,
-      false,
-      0
-    );
 
     // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (flush left of Play/Pause toolbar)
     const pillW = isMobile
@@ -4690,7 +4780,6 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Subtle upper metallic bevel shine
     ctx.strokeStyle = 'rgba(186, 230, 253, 0.3)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -4698,7 +4787,6 @@ export class Renderer {
     ctx.lineTo(pillX + pillW - 9, pillY + 1.5);
     ctx.stroke();
 
-    // Integrated bottom hairline wave progress indicator inside Score/Wave capsule
     if (waveManager?.getWaveProgress) {
       const wp = Math.max(0.05, Math.min(1, waveManager.getWaveProgress(game.enemies?.length || 0, game.boss || null)));
       ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.72)' : 'rgba(56, 242, 255, 0.72)';
@@ -4717,93 +4805,22 @@ export class Renderer {
     ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#f8fafc';
     ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2);
-
-    // Subtle high-combo badge right below Score capsule when Combo x5+
-    if ((game.combo || 1) >= 5) {
-      const comboCol = game.combo >= 8 ? '#ffd700' : '#ff3df2';
-      const tagW = isMobile ? 64 : 78;
-      const tagH = 16;
-      const tagX = pillX + pillW - tagW;
-      const tagY = pillY + pillH + 3;
-      ctx.fillStyle = 'rgba(12, 8, 28, 0.88)';
-      ctx.strokeStyle = comboCol;
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.font = `900 ${isMobile ? 9 : 10}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = comboCol;
-      ctx.fillText(`🔥 x${game.combo}`, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
-    }
     ctx.restore();
 
     const barX = padX;
     const barW = Math.max(240, pillX + pillW - padX);
-    const barH = gaugeH * 2 + gaugeGap;
+    const barH = gaugeH;
 
-    // 5. ROW 2 (Priority 3 Secondary / Temporary): Always placed below top-left Dash strip & Combo x5+ badge
-    const row2Y = Math.max(barTop + barH + 28, pillY + pillH + ((game.combo || 1) >= 5 ? 26 : 10));
-    let leftTokenX = barX;
-    let leftRowUsed = false;
-
-    // Stored Atomic Bomb Badge (Desktop only — mobile has dedicated bottom-right Atom button)
-    if (player.nukeCount > 0 && !isMobile) {
-      const nukePulse = (Math.sin(nowMs * 0.009) + 1) * 0.5;
-      const atomCol = nukePulse > 0.4 ? '#ff385c' : '#ffe638';
-      const atomText = `⚛ x${player.nukeCount}`;
-      const atomW = this._drawHudPill(ctx, leftTokenX + 54, row2Y, atomText, atomCol, null, 0.9);
-      leftTokenX += atomW + 6;
-      leftRowUsed = true;
-    }
-
-    // Tsar Bomba Blood-Red Nuclear Sign Pill (Clickable Desktop HUD Weapon Trigger)
-    if ((player.tsarBombaCount || 0) > 0 && !isMobile) {
-      const tsarPulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
-      const tsarX = leftTokenX + 10;
-      const tsarW = 104;
-      const tsarH = 22;
-      ctx.save();
-      ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
-      ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
-      ctx.lineWidth = 1.6;
-      this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(tsarX + 14, row2Y);
-      this._drawRadioactiveIcon(ctx, 7.5, '#dc2626', '#ff1a1a');
-      ctx.restore();
-
-      ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fecaca';
-      ctx.fillText(`TSAR x${player.tsarBombaCount} [T]`, tsarX + 25, row2Y + 0.5);
-      ctx.restore();
-
-      this.buttons.push({
-        id: 'tsar_bomba_btn',
-        x: tsarX,
-        y: row2Y - tsarH / 2,
-        w: tsarW,
-        h: tsarH,
-      });
-      leftTokenX += tsarW + 12;
-      leftRowUsed = true;
-    }
-
-    // Right-aligned Temporary Effects Cluster (Combo, 2X Timer, Active Buffs)
+    // Top-Right Combo + Multiplier Cluster cleanly anchored right below Score capsule
+    const row2Y = pillY + pillH + 14;
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
-    const tempAlpha = highIntensity ? 0.78 : 0.86;
-    let clusterRightX = barX + barW;
+    const tempAlpha = highIntensity ? 0.8 : 0.9;
+    let clusterRightX = pillX + pillW;
     let rightRowUsed = false;
 
     if (game.combo > 1) {
-      const comboCol = game.combo >= 8 ? '#ff3df2' : '#ffb838';
-      const comboText = (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
+      const comboCol = game.combo >= 10 ? '#ffd700' : game.combo >= 5 ? '#ff3df2' : '#ffb838';
+      const comboText = game.combo >= 5 ? `🔥 x${game.combo}` : (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
       const wUsed = this._drawHudPill(
         ctx,
         clusterRightX,
@@ -4865,7 +4882,54 @@ export class Renderer {
       rightRowUsed = true;
     }
 
-    const row2Height = (leftRowUsed || rightRowUsed) ? 26 : 0;
+    // Stored Atom & Tsar triggers on desktop (placed neatly inside right cluster when room allows)
+    if (player.nukeCount > 0 && !isMobile) {
+      const atomReady = (player.atomCooldown || 0) <= 0;
+      const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
+      const atomCol = atomReady ? (nukePulse > 0.45 ? '#ffd700' : '#ff9f1c') : '#94a3b8';
+      const atomText = atomReady ? `⚛ x${player.nukeCount}` : `⚛ ${Math.ceil(player.atomCooldown)}s`;
+      const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, null, atomReady ? 0.96 : 0.72);
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
+    }
+
+    if ((player.tsarBombaCount || 0) > 0 && !isMobile) {
+      const tsarPulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
+      const tsarW = 104;
+      const tsarH = 22;
+      const tsarX = clusterRightX - tsarW;
+      ctx.save();
+      ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
+      ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
+      ctx.lineWidth = 1.6;
+      this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(tsarX + 14, row2Y);
+      this._drawRadioactiveIcon(ctx, 7.5, '#dc2626', '#ff1a1a');
+      ctx.restore();
+
+      ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fecaca';
+      ctx.fillText(`TSAR x${player.tsarBombaCount} [T]`, tsarX + 25, row2Y + 0.5);
+      ctx.restore();
+
+      this.buttons.push({
+        id: 'tsar_bomba_btn',
+        x: tsarX,
+        y: row2Y - tsarH / 2,
+        w: tsarW,
+        h: tsarH,
+      });
+      clusterRightX -= tsarW + 6;
+      rightRowUsed = true;
+    }
+
+    const row2Height = rightRowUsed ? 24 : 0;
 
     // 6. Boss Health Bar (below top HUD, only during Boss encounter)
     if (game.boss) {
@@ -5141,27 +5205,36 @@ export class Renderer {
       ctx.font = `800 ${plateW < 120 ? 8.8 : isMobile ? 10 : 11.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = isHovered ? '#ffffff' : weaponAccent;
       ctx.fillText(plateLabel, this.width / 2, py + plateH / 2 + 0.5);
+
+      const heatRatio = Math.max(0, Math.min(1, (player.weaponHeat || 0) / 100));
+      if (heatRatio > 0.03) {
+        const hw = (plateW - 18) * heatRatio;
+        ctx.fillStyle = player.isOverheated ? '#ff385c' : heatRatio > 0.7 ? '#f59e0b' : '#38bdf8';
+        ctx.fillRect(px + 9, py + plateH - 2.5, hw, 1.8);
+      }
       ctx.restore();
     }
 
-    // Top-Left Dash Charges, Weapon Heat, Atom Cooldown & FPS micro-strip
+    // Top-Left Dash Charges strip (Survival Only — FPS moved to Settings, heat on weapon plate)
     {
-      const stripY = barTop + barH + 7;
+      const stripY = barTop + barH + 5;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
 
-      // Dash Charge Pips
       const dMax = player.dashMaxCharges || 3;
       const dCur = player.dashCharges ?? dMax;
-      ctx.fillStyle = '#7dd3fc';
+      const dashFullShine = dCur >= dMax || (game.dashReadyFlashTimer || 0) > 0;
+      const shinePulse = dashFullShine ? (0.5 + 0.5 * Math.sin(nowMs * 0.012)) : 0;
+      ctx.fillStyle = dashFullShine ? '#e0f2fe' : '#7dd3fc';
       ctx.fillText('DASH', padX + 2, stripY + 6);
       for (let d = 0; d < dMax; d++) {
-        const px = padX + 32 + d * 12;
-        ctx.fillStyle = d < dCur ? '#38f2ff' : 'rgba(56, 242, 255, 0.18)';
-        ctx.strokeStyle = '#5ba3d0';
-        ctx.lineWidth = 1;
+        const px = padX + 34 + d * 13;
+        const filled = d < dCur;
+        ctx.fillStyle = filled ? (shinePulse > 0.6 ? '#ffffff' : '#38f2ff') : 'rgba(56, 242, 255, 0.18)';
+        ctx.strokeStyle = filled && dashFullShine ? '#e0f2fe' : '#5ba3d0';
+        ctx.lineWidth = filled && dashFullShine ? 1.4 : 1;
         ctx.beginPath();
         ctx.moveTo(px + 4, stripY + 1);
         ctx.lineTo(px + 8, stripY + 6);
@@ -5170,25 +5243,6 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-      }
-
-      // Weapon Heat Gauge (clamped strictly inside top-left HUD dark card)
-      const heatX = padX + 36 + dMax * 12 + 4;
-      const heatW = isMobile ? Math.max(22, gaugeW - (38 + dMax * 12)) : 62;
-      const heatRatio = Math.max(0, Math.min(1, (player.weaponHeat || 0) / 100));
-      ctx.fillStyle = 'rgba(7, 17, 32, 0.85)';
-      ctx.fillRect(heatX, stripY + 2, heatW, 7);
-      ctx.fillStyle = player.isOverheated ? '#ff385c' : heatRatio > 0.7 ? '#f59e0b' : '#38bdf8';
-      ctx.fillRect(heatX, stripY + 2, heatW * heatRatio, 7);
-      ctx.strokeStyle = player.isOverheated ? '#ff385c' : 'rgba(91, 163, 208, 0.6)';
-      ctx.strokeRect(heatX, stripY + 2, heatW, 7);
-
-      if ((player.atomCooldown || 0) > 0 && !isMobile) {
-        ctx.fillStyle = '#fda4af';
-        ctx.fillText(`⚛CD ${Math.ceil(player.atomCooldown)}s`, heatX + heatW + 8, stripY + 6);
-      } else if (!isMobile) {
-        ctx.fillStyle = 'rgba(126, 150, 184, 0.55)';
-        ctx.fillText(`${fps} FPS`, heatX + heatW + 8, stripY + 6);
       }
       ctx.restore();
     }
@@ -6244,7 +6298,8 @@ export class Renderer {
       const colW = Math.floor((contentW - 6) / 2);
       const rows = Math.ceil(avItems.length / 2);
       const rowGap = panelH < 300 ? 4 : 7;
-      const maxFitH = Math.max(18, Math.floor((bodyAvail - rowGap * (rows - 1)) / Math.max(1, rows)));
+      const teleH = bodyAvail > 110 ? 14 : 0;
+      const maxFitH = Math.max(18, Math.floor((bodyAvail - teleH - rowGap * (rows - 1)) / Math.max(1, rows)));
       const btnH = Math.min(isLandscapeShort ? 26 : 30, maxFitH);
       for (let i = 0; i < avItems.length; i++) {
         const it = avItems[i];
@@ -6255,6 +6310,16 @@ export class Renderer {
         const bw = isFullLast ? contentW : colW;
         const by = curY + row * (btnH + rowGap);
         this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, { variant: it.variant });
+      }
+      if (teleH > 0) {
+        const teleY = curY + rows * (btnH + rowGap) + 5;
+        if (teleY <= bodyMaxY - 4) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(`TELEMETRY: ${this.lastFps ?? 60} FPS  •  VFX TIER: ${curVfx}`, cx, teleY);
+        }
       }
     }
 
@@ -6281,6 +6346,16 @@ export class Renderer {
   }
 
   _renderGameOverOverlay(ctx, game) {
+    if ((game.deathSeqTimer || 0) > 0) {
+      const ratio = Math.min(1, game.deathSeqTimer / (game.deathSeqMax || 1.2));
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 56, 92, ${0.25 + 0.45 * ratio})`;
+      ctx.lineWidth = 4 + ratio * 4;
+      ctx.strokeRect(2, 2, this.width - 4, this.height - 4);
+      ctx.restore();
+      return;
+    }
+
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
@@ -6336,11 +6411,24 @@ export class Renderer {
     }
 
     if ((game.lastScrapEarned || 0) > 0) {
+      const scrapProg = (game.deathSeqMax || 0) > 0
+        ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85)
+        : 1;
+      const shownScrap = Math.round(game.lastScrapEarned * scrapProg);
       ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`+⬡ ${game.lastScrapEarned.toLocaleString()} SCRAP SALVAGED`, cx, curY);
-      curY += isShort ? 16 : 20;
+      ctx.fillText(`+⬡ ${shownScrap.toLocaleString()} SCRAP SALVAGED`, cx, curY);
+      curY += isShort ? 15 : 18;
     }
+
+    ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(
+      `KILLS: ${game.enemiesKilledThisRun || 0}  •  NEAR MISS: ${game.nearMissCount || 0}  •  DMG: ${game.damageTakenThisRun || 0}`,
+      cx,
+      curY
+    );
+    curY += isShort ? 15 : 18;
 
     // 4. Interactive Buttons or Record Input
     if (game.enteringInitials) {

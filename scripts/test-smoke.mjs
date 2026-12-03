@@ -1853,6 +1853,86 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.renderer.height = origH;
 }
 
+// Verify UI Cleanliness & Thrill Features (FPS in Settings only, Near-Miss, Combo Glow, Pre-fire Warn, Env Hazards, Death Summary)
+{
+  const drawn = [];
+  const spyCtx = new Proxy(mockCtx, {
+    get(target, prop) {
+      if (prop === 'fillText') {
+        return (txt) => drawn.push(String(txt));
+      }
+      return target[prop];
+    },
+  });
+
+  // 1. Steady HUD hides FPS and OD bar; Pause Audio/VFX shows FPS telemetry
+  game.startGame(false);
+  game.state = 'PLAYING';
+  drawn.length = 0;
+  game.renderer._renderHUD(spyCtx, game, 60);
+  if (drawn.some((t) => t.includes('FPS')) || drawn.some((t) => t.startsWith('OD '))) {
+    throw new Error(`Expected steady HUD to hide FPS and OD gauge; got: ${drawn.join(' | ')}`);
+  }
+  game.pauseTab = 'audiovfx';
+  drawn.length = 0;
+  game.renderer._renderPausedOverlay(spyCtx, game);
+  if (!drawn.some((t) => t.includes('TELEMETRY:') && t.includes('FPS'))) {
+    throw new Error('Expected Pause Audio/VFX tab to render FPS telemetry');
+  }
+
+  // 2. Near-Miss Graze popup & counter + Combo Edge Glow + Pre-fire Warning + Env Hazards
+  game.particles.clear();
+  const prevNm = game.nearMissCount || 0;
+  const grazer = game.projectiles.acquire();
+  Object.assign(grazer, {
+    active: true, isPlayer: false, x: game.player.x + 14, y: game.player.y,
+    vx: 0, vy: 120, radius: 5, damage: 10, life: 1, grazed: false,
+  });
+  game._resolveCollisions();
+  if (game.nearMissCount !== prevNm + 1 || !game.particles.popups.active.some((p) => String(p.text).includes('NEAR MISS'))) {
+    throw new Error('Expected Near Miss graze to increment nearMissCount and spawn NEAR MISS popup');
+  }
+
+  game._awardPoints(100, 100, 100);
+  if ((game.comboEdgeGlow?.timer || 0) <= 0) {
+    throw new Error('Expected _awardPoints to trigger comboEdgeGlow');
+  }
+
+  const hvy = new Enemy('heavy', 200, 120, 4);
+  hvy.fireTimer = 0.4;
+  hvy.update(0.05, game.player.x, game.player.y, 400, 600, () => {});
+  if (!hvy.preFireWarn) {
+    throw new Error('Expected heavy enemy with fireTimer <= 0.55 to set preFireWarn=true');
+  }
+
+  game.envHazards = [{ kind: 'scan_beam', isHorizontal: true, pos: 180, halfWidth: 20, warnTimer: 0.4, maxWarn: 1.35, activeTimer: 1.0, damage: 18, color: '#ff385c' }];
+  game._updateEnvHazards(0.1, 400, 600);
+  game.renderer._renderEnvHazards(spyCtx, game.envHazards);
+
+  // 3. Boss sting & Low-HP <30% audio filter sync + Death slow-mo sequence & Scrap/Summary
+  game.sound.playBossSting(false);
+  game.player.maxHp = 100;
+  game.player.hp = 20;
+  game._syncAudioState();
+  if (!game._lastMusicLowHp) {
+    throw new Error('Expected _syncAudioState to detect lowHp when hp/maxHp < 0.30');
+  }
+
+  game.damageTakenThisRun = 45;
+  game._triggerGameOver();
+  if ((game.deathSeqTimer || 0) <= 0) {
+    throw new Error('Expected _triggerGameOver to start dramatic deathSeqTimer');
+  }
+  game.deathSeqTimer = 0;
+  game.scrapCountAnimTimer = 1.0;
+  drawn.length = 0;
+  game.renderer._renderGameOverOverlay(spyCtx, game);
+  if (!drawn.some((t) => t.includes('NEAR MISS:') && t.includes('DMG:'))) {
+    throw new Error('Expected Game Over overlay to render performance summary');
+  }
+  game.returnToTitle?.();
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 
