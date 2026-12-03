@@ -1883,14 +1883,33 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   // 2. Near-Miss Graze popup & counter + Combo Edge Glow + Pre-fire Warning + Env Hazards
   game.particles.clear();
   const prevNm = game.nearMissCount || 0;
+  // Incoming bullet ahead should NOT trigger near miss before passing
+  const incoming = game.projectiles.acquire();
+  Object.assign(incoming, {
+    active: true, isPlayer: false, x: game.player.x + 14, y: game.player.y - 16,
+    vx: 0, vy: 120, radius: 5, damage: 10, life: 1, grazed: false,
+  });
+  game._resolveCollisions();
+  if (game.nearMissCount !== prevNm) {
+    throw new Error('Expected incoming projectile ahead not to trigger NEAR MISS prematurely');
+  }
+  incoming.life = 0;
+
+  // Bullet passing/behind ship triggers NEAR MISS
   const grazer = game.projectiles.acquire();
   Object.assign(grazer, {
-    active: true, isPlayer: false, x: game.player.x + 14, y: game.player.y,
+    active: true, isPlayer: false, x: game.player.x + 14, y: game.player.y + 12,
     vx: 0, vy: 120, radius: 5, damage: 10, life: 1, grazed: false,
   });
   game._resolveCollisions();
   if (game.nearMissCount !== prevNm + 1 || !game.particles.popups.active.some((p) => String(p.text).includes('NEAR MISS'))) {
     throw new Error('Expected Near Miss graze to increment nearMissCount and spawn NEAR MISS popup');
+  }
+
+  game.flashScreen('#00f0ff', 0.08, 0.22);
+  game.createSpeedLines(0.25);
+  if ((game.screenFlash?.timer || 0) <= 0 || (game.dashSpeedLinesTimer || 0) <= 0) {
+    throw new Error('Expected flashScreen and createSpeedLines to set transient feedback timers');
   }
 
   game._awardPoints(100, 100, 100);
@@ -1901,8 +1920,16 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   const hvy = new Enemy('heavy', 200, 120, 4);
   hvy.fireTimer = 0.4;
   hvy.update(0.05, game.player.x, game.player.y, 400, 600, () => {});
-  if (!hvy.preFireWarn) {
-    throw new Error('Expected heavy enemy with fireTimer <= 0.55 to set preFireWarn=true');
+  game.onEnemyHit(hvy);
+  if (!hvy.preFireWarn || (hvy.hitFlash || 0) <= 0) {
+    throw new Error('Expected heavy enemy preFireWarn=true and onEnemyHit to flash enemy');
+  }
+
+  const eliteScout = new Enemy('scout', game.player.x, Math.max(40, game.player.y - 180), 3, { isElite: true });
+  eliteScout.fireTimer = 0.45;
+  eliteScout.update(0.05, game.player.x, game.player.y, 400, 600, () => {});
+  if (!eliteScout.preFireWarn) {
+    throw new Error('Expected elite scout with fireTimer <= 0.55 to set preFireWarn=true');
   }
 
   game.envHazards = [{ kind: 'scan_beam', isHorizontal: true, pos: 180, halfWidth: 20, warnTimer: 0.4, maxWarn: 1.35, activeTimer: 1.0, damage: 18, color: '#ff385c' }];

@@ -159,7 +159,9 @@ export class Game {
     this.bossArrivalTimer = 0;
     this.dashReadyFlashTimer = 0;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
-    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#38f2ff', intensity: 0 };
+    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
@@ -302,7 +304,9 @@ export class Game {
     this.tsarWakeFlash = 0;
     this.dashReadyFlashTimer = 0;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
-    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#38f2ff', intensity: 0 };
+    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
     this.damageTakenThisRun = isValid && typeof saved.damageTakenThisRun === 'number' ? saved.damageTakenThisRun : 0;
@@ -910,7 +914,9 @@ export class Game {
     this.tsarWakeFlash = 0;
     this.dashReadyFlashTimer = 0;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
-    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#38f2ff', intensity: 0 };
+    this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
@@ -929,12 +935,43 @@ export class Game {
     this._demoSpawnTimer = 0.25;
   }
 
+  flashScreen(color = '#00f0ff', duration = 0.08, alpha = 0.24) {
+    this.screenFlash = {
+      timer: duration,
+      maxTimer: Math.max(0.01, duration),
+      color,
+      alpha,
+    };
+  }
+
+  createSpeedLines(duration = 0.25) {
+    this.dashSpeedLinesTimer = Math.max(this.dashSpeedLinesTimer || 0, duration);
+    for (let k = 0; k < 6; k++) {
+      this.background.spawnSpeedLine?.();
+    }
+  }
+
+  onEnemyHit(enemy, proj = null) {
+    if (!enemy) return;
+    enemy.hitFlash = Math.max(enemy.hitFlash || 0, 0.08);
+    const sx = proj ? proj.x : enemy.x;
+    const sy = proj ? proj.y : enemy.y;
+    this.particles.spawnSparks(sx, sy, '#ffffff', 4, 195, 1.5);
+    this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
+    this.sound.playHitTick?.();
+    if (enemy.isElite || enemy.isBoss) {
+      this.sound.playEliteHit?.();
+      this.renderer.addShake(0, 1, 3);
+      this.particles.spawnSparks(sx, sy, '#facc15', 7, 200, 1.8);
+    }
+  }
+
   _syncAudioState() {
     const lowHp = Boolean(
       this.state === 'PLAYING' &&
       this.player &&
       this.player.hp > 0 &&
-      (this.player.hp / (this.player.maxHp || 100)) < 0.30
+      (this.player.hp / (this.player.maxHp || 100)) <= 0.30
     );
     this._lastMusicLowHp = lowHp;
     this.sound.setMusicState({
@@ -1553,6 +1590,22 @@ export class Game {
     if (this.comboEdgeGlow && this.comboEdgeGlow.timer > 0) {
       this.comboEdgeGlow.timer = Math.max(0, this.comboEdgeGlow.timer - dt);
     }
+    if (this.screenFlash && this.screenFlash.timer > 0) {
+      this.screenFlash.timer = Math.max(0, this.screenFlash.timer - dt);
+    }
+    if (this.dashSpeedLinesTimer > 0) {
+      this.dashSpeedLinesTimer = Math.max(0, this.dashSpeedLinesTimer - dt);
+      const backAngle = this.player.angle + Math.PI + (Math.random() - 0.5) * 0.6;
+      this.particles.spawnSparks(
+        this.player.x + Math.cos(backAngle) * 14,
+        this.player.y + Math.sin(backAngle) * 14,
+        '#38f2ff',
+        2,
+        360,
+        1.4
+      );
+      this.background.spawnSpeedLine?.();
+    }
     if (this.atomSlowMoTimer > 0) {
       this.atomSlowMoTimer = Math.max(0, this.atomSlowMoTimer - dt);
     }
@@ -1747,6 +1800,8 @@ export class Game {
         onDash: () => {
           this.sound.playDash();
           this.triggerHaptic(16);
+          this.createSpeedLines(0.25);
+          this.flashScreen('#00f0ff', 0.08, 0.22);
           this.particles.spawnShockwave(
             this.player.x,
             this.player.y,
@@ -1755,13 +1810,10 @@ export class Game {
             2.4
           );
           this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 12, 290, 2.8);
-          for (let k = 0; k < 5; k++) {
-            this.background.spawnSpeedLine?.();
-          }
           this.renderer.addShake(
             -this.player.dashDirX,
             -this.player.dashDirY,
-            5.2
+            6.0
           );
           if (this.tutorialStep === 2) this.tutorialStep = 3;
         },
@@ -1877,9 +1929,9 @@ export class Game {
       }
     }
 
-    // Low-health urgent warning alarm / cardiac heartbeat pulse + music muffle sync (<30% HP)
+    // Low-health urgent warning alarm / cardiac heartbeat pulse + subtle shake + music muffle (<=30% HP)
     const hpRatio = this.player.hp > 0 ? this.player.hp / (this.player.maxHp || 100) : 0;
-    const isLowHp = hpRatio > 0 && hpRatio < 0.30;
+    const isLowHp = hpRatio > 0 && hpRatio <= 0.30;
     if (isLowHp !== Boolean(this._lastMusicLowHp)) {
       this._syncAudioState();
     }
@@ -1887,8 +1939,9 @@ export class Game {
       this.lowHpAlarmTimer -= playerDt;
       if (this.lowHpAlarmTimer <= 0) {
         const isCritical = hpRatio <= 0.15;
-        this.lowHpAlarmTimer = isCritical ? 0.55 : 0.95;
+        this.lowHpAlarmTimer = isCritical ? 0.55 : 0.7;
         this.sound.playHeartbeat?.(isCritical ? 1.5 : 1.0);
+        this.renderer.addShake(0, 1, isCritical ? 3.2 : 2.5);
       }
     } else {
       this.lowHpAlarmTimer = 0;
@@ -2733,6 +2786,8 @@ export class Game {
             p.life = 0;
             consumed = true;
             this.particles.spawnSparks(p.x, p.y, b.accentColor || '#ff3df2', 5, 160);
+            this.sound.playHitTick?.();
+            this.renderer.addShake(0, 1, 2.5);
             this._damageBossCore(effectiveBossDamage);
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
@@ -2753,16 +2808,8 @@ export class Game {
               this.particles.spawnSparks(p.x, p.y, '#ffd700', 10, 240, 2.3);
               this.particles.spawnShockwave(e.x, e.y, '#ffd700', 28, 1.8);
               this.loop.triggerHitStop(1);
-            } else {
-              this.particles.spawnSparks(p.x, p.y, '#ffffff', 4, 195, 1.5);
-              this.particles.spawnSparks(p.x, p.y, e.color, 5, 165, 1.4);
             }
-            e.hitFlash = Math.max(e.hitFlash || 0, 0.12);
-            if (e.isElite) {
-              this.sound.playEliteHit?.();
-              this.renderer.addShake(0, 1, 1.8);
-              this.particles.spawnSparks(p.x, p.y, '#facc15', 7, 200, 1.8);
-            }
+            this.onEnemyHit(e, p);
             if (p.kind === 'missile') {
               this._applyMissileSplash(p.x, p.y, p.damage);
             } else {
@@ -2812,21 +2859,27 @@ export class Game {
               p.sourceName ||
               (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
             this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src);
-          } else if (!p.grazed && dSq <= (p.radius + (pl.grazeRadius || 22)) ** 2) {
-            // Bullet hell graze system: near-miss grazes award points, cooldown refund & bonus scrap
+          } else if (
+            !p.grazed &&
+            dSq > (pl.hitboxRadius + 4) ** 2 &&
+            dSq <= Math.max(28, p.radius + (pl.grazeRadius || 22)) ** 2 &&
+            ((p.x - pl.x) * (p.vx || 0) + (p.y - pl.y) * (p.vy || 0)) >= 0
+          ) {
+            // Bullet hell graze system: near-miss grazes trigger as bullet passes ship, rewarding score & cooldown
             p.grazed = true;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
             pl.refundDashCooldown?.(0.5); // 50% dash cooldown refund on near-miss graze!
-            const grazePts = 50 * this.combo;
+            const grazePts = Math.max(25, 50 * this.combo);
             this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
-            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 130, 1.5);
-            this.particles.spawnPopup(pl.x, pl.y - 26, `NEAR MISS +${grazePts}`, '#38f2ff', 0.88);
+            this.particles.spawnSparks(p.x, p.y, '#ffe66d', 5, 140, 1.5);
+            this.particles.spawnPopup(pl.x, pl.y - 38, `NEAR MISS +${grazePts}`, '#ffe66d', 0.95);
+            this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.2);
             this.sound.playGraze?.();
             if (this.nearMissCount % 10 === 0) {
               this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 15;
               pl.applyPowerUp?.('overdrive');
-              this.particles.spawnPopup(pl.x, pl.y - 44, '⚡ 10 GRAZES: +15 SCRAP', '#ffd700', 1.15);
+              this.particles.spawnPopup(pl.x, pl.y - 54, '⚡ 10 GRAZES: +15 SCRAP', '#ffd700', 1.15);
             }
           }
         }
@@ -3191,8 +3244,10 @@ export class Game {
     this.sound.playAtomShieldActivate?.();
 
     this.nukeFlashTimer = 0.65;
-    this.atomSlowMoTimer = 0.45;
-    this.particles.spawnShockwave(blastX, blastY, '#38f2ff', maxR * 0.55, 3.6);
+    this.atomSlowMoTimer = 0.35;
+    this.flashScreen('#ffffff', 0.12, 0.55);
+    this.renderer.addShake(0, 1, 16);
+    this.particles.spawnShockwave(blastX, blastY, '#38f2ff', Math.max(280, maxR * 0.55), 3.6);
     this.mushroomBlast = {
       x: blastX,
       y: blastY,
@@ -3745,18 +3800,21 @@ export class Game {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxTime;
 
-    const edgeColor = this.combo >= 10 ? '#ffd700' : this.combo >= 5 ? '#bf5fff' : '#38f2ff';
-    const edgeIntensity = Math.min(1.0, 0.22 + (this.combo - 1) * 0.085);
-    this.comboEdgeGlow = { timer: 0.42, maxTimer: 0.42, color: edgeColor, intensity: edgeIntensity };
+    const edgeColor = this.combo >= 10 ? '#ff2d95' : '#00f0ff';
+    const edgeIntensity = Math.min(1.0, this.combo / 15);
+    this.comboEdgeGlow = { timer: 0.4, maxTimer: 0.4, color: edgeColor, intensity: edgeIntensity };
 
-    if (this.combo === 3 || this.combo === 5 || this.combo === 10 || this.combo === 12 || this.combo === 16) {
+    if (this.combo === 3 || this.combo === 5 || this.combo === 10 || this.combo === 12 || this.combo === 15 || this.combo === 16 || this.combo === 20) {
       this.particles.spawnPopup(
         this.player.x,
         this.player.y - 44,
-        `🔥 COMBO x${this.combo}!`,
+        `COMBO x${this.combo}!`,
         edgeColor,
-        Math.min(1.55, 1.05 + this.combo * 0.03)
+        Math.min(1.75, 1.05 + this.combo * 0.045)
       );
+      if (this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
+        this.renderer.addShake(0, 1, 5);
+      }
       this._syncAudioState();
     }
 

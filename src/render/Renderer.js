@@ -336,6 +336,14 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     }
+    if (game.screenFlash && game.screenFlash.timer > 0) {
+      const fRatio = Math.max(0, Math.min(1, game.screenFlash.timer / (game.screenFlash.maxTimer || 0.08)));
+      ctx.save();
+      ctx.globalAlpha = fRatio * (game.screenFlash.alpha || 0.25);
+      ctx.fillStyle = game.screenFlash.color || '#00f0ff';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
     if (game.pickupEdgeGlow && game.pickupEdgeGlow.timer > 0) {
       const glowRatio = Math.max(0, Math.min(1, game.pickupEdgeGlow.timer / (game.pickupEdgeGlow.maxTimer || 0.52)));
       ctx.save();
@@ -512,7 +520,7 @@ export class Renderer {
     if (game.state !== 'PLAYING') return;
     const player = game.player;
     const hpRatio = player ? player.hp / (player.maxHp || 100) : 1;
-    if (!player || player.hp <= 0 || hpRatio >= 0.30) return;
+    if (!player || player.hp <= 0 || hpRatio > 0.30) return;
 
     ctx.save();
     const dangerRatio = Math.min(1, (0.30 - hpRatio) / 0.30); // 0..1
@@ -1302,20 +1310,21 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Heavy/Artillery/Shielded pre-fire red warning telegraph ring
+      // Heavy/Artillery/Shielded/Elite pre-fire red warning telegraph ring
       if (e.preFireWarn) {
         ctx.save();
-        const wPulse = 0.5 + 0.5 * Math.sin((e.age || 0) * 34);
-        ctx.strokeStyle = `rgba(255, 56, 92, ${0.45 + 0.5 * wPulse})`;
-        ctx.lineWidth = 2.0;
+        const wPulse = 0.6 + 0.4 * Math.sin((e.age || 0) * 34);
+        ctx.globalAlpha = wPulse;
+        ctx.strokeStyle = '#ff2d4a';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, (e.radius || 18) + 8 + wPulse * 4, 0, Math.PI * 2);
+        ctx.arc(e.x, e.y, (e.radius || 18) + 14 + wPulse * 3, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = '#ff385c';
-        ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#ff2d4a';
+        ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('!', e.x, e.y - (e.radius || 18) - 10);
+        ctx.fillText('!', e.x, e.y - (e.radius || 18) - 18);
         ctx.restore();
       }
 
@@ -4708,7 +4717,7 @@ export class Renderer {
 
     const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
     const hpPct = Math.ceil(player.hp);
-    const lowShield = hpRatio < 0.30;
+    const lowShield = hpRatio <= 0.30;
     const nowMs = performance.now();
     const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
     const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
@@ -4819,8 +4828,13 @@ export class Renderer {
     let rightRowUsed = false;
 
     if (game.combo > 1) {
-      const comboCol = game.combo >= 10 ? '#ffd700' : game.combo >= 5 ? '#ff3df2' : '#ffb838';
+      const comboCol = game.combo >= 10 ? '#ff2d95' : game.combo >= 5 ? '#ff3df2' : '#00f0ff';
       const comboText = game.combo >= 5 ? `🔥 x${game.combo}` : (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
+      ctx.save();
+      if (game.combo >= 5) {
+        ctx.shadowColor = comboCol;
+        ctx.shadowBlur = Math.min(18, 6 + game.combo);
+      }
       const wUsed = this._drawHudPill(
         ctx,
         clusterRightX,
@@ -4830,6 +4844,7 @@ export class Renderer {
         game.comboTimer / game.comboMaxTime,
         tempAlpha
       );
+      ctx.restore();
       clusterRightX -= wUsed + 6;
       rightRowUsed = true;
     }

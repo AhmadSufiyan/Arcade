@@ -264,7 +264,13 @@ export class Enemy {
       this.angle = Math.atan2(this.vy, this.vx);
 
       this.fireTimer -= dt;
+      if (this.isElite) {
+        const nowWarn = dist < 440 && this.fireTimer > 0 && this.fireTimer <= 0.55;
+        if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
+        this.preFireWarn = nowWarn;
+      }
       if (this.fireTimer <= 0 && dist < 440) {
+        this.preFireWarn = false;
         this.fireTimer = 2.1 + Math.random() * 0.9;
         onFire({
           x: this.x + dirX * (this.radius + 4),
@@ -418,7 +424,13 @@ export class Enemy {
       this.angle = Math.atan2(this.vy, this.vx);
 
       this.fireTimer -= dt;
+      if (this.isElite) {
+        const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+        if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
+        this.preFireWarn = nowWarn;
+      }
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = 1.5 + Math.random() * 0.6;
         onFire({
           x: this.x + dirX * (this.radius + 4),
@@ -735,7 +747,13 @@ export class Enemy {
     this.angle = Math.atan2(dy, dx);
 
     this.fireTimer -= dt;
+    if (this.isElite) {
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
+      this.preFireWarn = nowWarn;
+    }
     if (this.fireTimer <= 0) {
+      this.preFireWarn = false;
       this.fireTimer = this.fireCooldown;
       onFire({
         x: this.x + dirX * (this.radius + 4),

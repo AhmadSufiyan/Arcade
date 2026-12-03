@@ -1480,6 +1480,33 @@ export class SoundEngine {
   }
 
   /**
+   * Short, rate-limited crisp hit tick for enemy projectile impacts.
+   */
+  playHitTick() {
+    if (!this.ctx || this.muted) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - (this._lastHitTickMs || 0) < 42) return;
+    this._lastHitTickMs = now;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(920, t);
+      osc.frequency.exponentialRampToValueAtTime(340, t + 0.04);
+
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.05);
+    } catch (_) {}
+  }
+
+  /**
    * Punchy, resonant hit confirmation for Elite enemies.
    */
   playEliteHit() {
