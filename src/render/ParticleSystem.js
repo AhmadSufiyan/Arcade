@@ -18,12 +18,12 @@ export class ParticleSystem {
         maxLife: 0.5,
         color: '#38f2ff',
         drag: 3,
-        kind: 'spark', // 'spark' | 'shard'
+        kind: 'spark', // 'spark' | 'shard' | 'ray' | 'core'
         angle: 0,
         spin: 0,
       }),
-      120,
-      400
+      160,
+      480
     );
 
     this.shockwaves = new ObjectPool(
@@ -186,6 +186,62 @@ export class ParticleSystem {
     sw.lineWidth = Math.min(5, 2.2 * scale);
   }
 
+  /**
+   * Rich multi-layered enemy kill animation: plasma core flash, starburst rays,
+   * dual concentric shockwave rings, spinning hull shards, and luminous sparks.
+   */
+  spawnKillEffect(x, y, color, scale = 1, isElite = false) {
+    this.spawnExplosion(x, y, color, scale);
+
+    // 1. Expanding white-hot plasma flash core
+    const core = this.particles.acquire();
+    core.x = x;
+    core.y = y;
+    core.vx = 0;
+    core.vy = 0;
+    core.size = (isElite ? 28 : 18) * scale;
+    core.maxLife = isElite ? 0.28 : 0.2;
+    core.life = core.maxLife;
+    core.color = isElite ? '#fde047' : color;
+    core.drag = 0;
+    core.kind = 'core';
+    core.angle = 0;
+    core.spin = 0;
+
+    // 2. Crisp inner white-hot shockwave ring (contrasts with outer colored ring)
+    const innerSw = this.shockwaves.acquire();
+    innerSw.x = x;
+    innerSw.y = y;
+    innerSw.radius = 3 * scale;
+    innerSw.maxRadius = (isElite ? 68 : 38) * scale;
+    innerSw.maxLife = isElite ? 0.34 : 0.22;
+    innerSw.life = innerSw.maxLife;
+    innerSw.color = '#ffffff';
+    innerSw.lineWidth = Math.min(4, 1.8 * scale);
+
+    // 3. Radiating starburst flare rays
+    const baseRays = isElite ? 10 : 6;
+    const rayCount = this.performanceMode ? Math.max(3, Math.round(baseRays * 0.5)) : baseRays;
+    const baseAngle = Math.random() * Math.PI * 2;
+    for (let i = 0; i < rayCount; i++) {
+      const ray = this.particles.acquire();
+      const angle = baseAngle + (i / rayCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+      const spd = (190 + Math.random() * 140) * Math.sqrt(scale);
+      ray.x = x;
+      ray.y = y;
+      ray.vx = Math.cos(angle) * spd;
+      ray.vy = Math.sin(angle) * spd;
+      ray.size = (isElite ? 18 : 12) * Math.min(1.6, scale);
+      ray.maxLife = isElite ? 0.34 : 0.24;
+      ray.life = ray.maxLife;
+      ray.color = i % 2 === 0 ? '#ffffff' : color;
+      ray.drag = 5.2;
+      ray.kind = 'ray';
+      ray.angle = angle;
+      ray.spin = 0;
+    }
+  }
+
   spawnShockwave(x, y, color, maxRadius = 70, lineWidth = 2.5) {
     const sw = this.shockwaves.acquire();
     sw.x = x;
@@ -291,11 +347,34 @@ export class ParticleSystem {
       ctx.stroke();
     }
 
-    // Sparks & debris shards (soften bloom during heavy swarm bursts to keep player ship crisp)
+    // Sparks, starburst rays, flash cores & debris shards
     for (const p of this.particles.active) {
-      const alpha = (p.life / p.maxLife) * crowdDamp;
+      const ratio = p.life / p.maxLife;
+      const alpha = ratio * crowdDamp;
       ctx.globalAlpha = alpha;
-      if (p.kind === 'spark') {
+      if (p.kind === 'core') {
+        const radius = p.size * (0.45 + (1 - ratio) * 0.95);
+        if (typeof ctx.createRadialGradient === 'function') {
+          const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+          cg.addColorStop(0, '#ffffff');
+          cg.addColorStop(0.45, p.color);
+          cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = cg;
+        } else {
+          ctx.fillStyle = p.color;
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'ray') {
+        const len = p.size * (0.4 + ratio * 0.9);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.2, 2.6 * ratio);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - Math.cos(p.angle) * len, p.y - Math.sin(p.angle) * len);
+        ctx.stroke();
+      } else if (p.kind === 'spark') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size * 0.9;
         ctx.beginPath();

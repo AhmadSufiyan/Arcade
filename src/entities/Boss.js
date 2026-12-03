@@ -21,11 +21,12 @@ export class Boss {
     this.damageMult = tuning.bossDamageMult; // 1.15 + 0.08 * w
     this.maxPhases = tuning.bossPhases;       // 1 + Math.floor((w - 1) / 4)
 
-    // Every 10 waves (Wave 10, 20, 30...), Titan badge scales 5^decaTier
+    // Every 10 waves (Wave 10, 20, 30...), Titan badge scales 5^decaTier; combat power scales smoothly via decaScale
     const decaTier = Math.floor(wave / 10);
     const decaPowerMultiplier = Math.pow(5, decaTier);
     this.decaTier = decaTier;
     this.decaPowerMultiplier = decaPowerMultiplier;
+    this.decaScale = 1 + decaTier * 0.28;
 
     // Determine Boss Archetype
     if (overrideType) {
@@ -80,8 +81,8 @@ export class Boss {
   }
 
   _initArchetype(width, decaMult) {
-    const formulaHp = this.tuning?.bossHP || Math.round(420 * Math.pow(1.25, 1.25) * (this.isMiniBoss ? 0.65 : 1.0));
-    const lateDecaBoost = this.decaTier > 1 ? Math.pow(2.2, this.decaTier - 1) : 1;
+    const formulaHp = this.tuning?.bossHP || Math.round(420 * Math.pow(1.25, 1.18) * (this.isMiniBoss ? 0.65 : 1.0));
+    const lateDecaBoost = this.decaTier > 1 ? 1 + (this.decaTier - 1) * 0.18 : 1;
 
     if (this.bossType === 'fractal_warden') {
       this.name = (this.isMiniBoss ? `FRACTAL WARDEN [W${this.wave} MINI-BOSS]` : 'FRACTAL WARDEN // PRISMATIC GUARDIAN') + (this.decaTier > 0 ? ` [TITAN ${decaMult}X POWER]` : '');
@@ -229,7 +230,7 @@ export class Boss {
       this.shieldOrbitAngle = 0;
 
       const nodeCount = Math.min(8, 3 + this.tier + this.decaTier);
-      const nodeHp = Math.round((70 + (this.tier - 1) * 35) * decaMult);
+      const nodeHp = Math.round((70 + (this.tier - 1) * 35) * this.decaScale);
       for (let i = 0; i < nodeCount; i++) {
         this.shieldNodes.push({
           index: i,
@@ -455,7 +456,7 @@ export class Boss {
             vx: Math.cos(a) * 230,
             vy: Math.sin(a) * 230,
             isPlayer: false,
-            damage: 9 * this.decaPowerMultiplier,
+            damage: 9 * this.decaScale,
             color: '#ff385c',
             kind: 'droplet',
             radius: 4.8,
@@ -499,7 +500,7 @@ export class Boss {
             vx: wt.fromLeft ? 240 : -240,
             vy: 0,
             isPlayer: false,
-            damage: 11 * this.decaPowerMultiplier,
+            damage: 11 * this.decaScale,
             color: '#ff3df2',
             kind: 'droplet',
             radius: 6.0,
@@ -574,7 +575,7 @@ export class Boss {
           this.y + Math.sin(this.spiralTighten) * this.radius,
           this.spiralTighten,
           255 + chargeProg * 75,
-          8 * this.decaPowerMultiplier,
+          8 * this.decaScale,
           '#ffd700',
           4.8,
           3.6,
@@ -594,7 +595,7 @@ export class Boss {
             this.y,
             aim + i * 0.2,
             320,
-            9 * this.decaPowerMultiplier,
+            9 * this.decaScale,
             '#00ffe5',
             5.2,
             3.8,
@@ -614,7 +615,7 @@ export class Boss {
             this.y + Math.sin(a) * this.radius,
             a,
             350,
-            15 * this.decaPowerMultiplier,
+            15 * this.decaScale,
             '#00ffe5',
             6.0,
             4.0,
@@ -669,7 +670,7 @@ export class Boss {
             this.y + Math.sin(a) * (this.radius + 6),
             a,
             340,
-            10 * this.decaPowerMultiplier,
+            10 * this.decaScale,
             '#00ffe5',
             5.5,
             4.2,
@@ -701,7 +702,7 @@ export class Boss {
             node.y,
             a,
             210,
-            8 * this.decaPowerMultiplier,
+            8 * this.decaScale,
             '#38f2ff',
             4.5,
             3.2,
@@ -724,7 +725,7 @@ export class Boss {
           this.y + Math.sin(this.spiralTighten) * this.radius,
           this.spiralTighten,
           265,
-          8 * this.decaPowerMultiplier,
+          8 * this.decaScale,
           '#ffd700',
           4.8,
           3.6,
@@ -798,7 +799,7 @@ export class Boss {
           c.y,
           cAim,
           560,
-          10 * this.decaPowerMultiplier,
+          10 * this.decaScale,
           '#c084fc',
           5.2,
           3.2,
@@ -827,7 +828,7 @@ export class Boss {
             m.y,
             a,
             235,
-            9 * this.decaPowerMultiplier,
+            9 * this.decaScale,
             '#c084fc',
             5.0,
             3.0,
@@ -874,7 +875,7 @@ export class Boss {
             this.y,
             backAngle + k * 0.22,
             330,
-            11 * this.decaPowerMultiplier,
+            11 * this.decaScale,
             '#c084fc',
             5.5,
             3.4,
@@ -943,7 +944,7 @@ export class Boss {
           this.y + Math.sin(a) * (this.radius + 6),
           a,
           680,
-          15 * this.decaPowerMultiplier,
+          15 * this.decaScale,
           '#00ffe5',
           6.5,
           3.5,
@@ -1131,8 +1132,8 @@ export class Boss {
           y: this.y + this.radius,
           vx: 0,
           vy: 115,
-          hp: 85 * this.decaPowerMultiplier,
-          maxHp: 85 * this.decaPowerMultiplier,
+          hp: Math.round(85 * this.decaScale),
+          maxHp: Math.round(85 * this.decaScale),
           radius: 15,
           life: 6.5,
           pulseTimer: 2.0,
@@ -1159,7 +1160,7 @@ export class Boss {
           this.y + Math.sin(a) * this.radius,
           a,
           230,
-          8 * this.decaPowerMultiplier,
+          8 * this.decaScale,
           '#f59e0b',
           4.8,
           3.4,
@@ -1174,8 +1175,8 @@ export class Boss {
           y: this.y + this.radius,
           vx: 0,
           vy: 135,
-          hp: 130 * this.decaPowerMultiplier,
-          maxHp: 130 * this.decaPowerMultiplier,
+          hp: Math.round(130 * this.decaScale),
+          maxHp: Math.round(130 * this.decaScale),
           radius: 20,
           life: 8.5,
           pulseTimer: 1.8,
@@ -1206,7 +1207,7 @@ export class Boss {
               o.y,
               pa,
               155,
-              7 * this.decaPowerMultiplier,
+              7 * this.decaScale,
               '#f59e0b',
               4.2,
               1.9,
@@ -1245,7 +1246,7 @@ export class Boss {
           ty,
           Math.PI / 2,
           370,
-          8 * this.decaPowerMultiplier,
+          8 * this.decaScale,
           '#ff385c',
           5.5,
           4.2,
@@ -1282,7 +1283,7 @@ export class Boss {
             mt.y,
             a,
             185,
-            11 * this.decaPowerMultiplier,
+            11 * this.decaScale,
             '#ff9f1c',
             5.8,
             2.1,
@@ -1324,7 +1325,7 @@ export class Boss {
             this.y + 30,
             Math.PI / 2,
             660,
-            14 * this.decaPowerMultiplier,
+            14 * this.decaScale,
             '#ff385c',
             9.0,
             2.2,
@@ -1406,7 +1407,7 @@ export class Boss {
               this.y,
               a,
               245,
-              10 * this.decaPowerMultiplier,
+              10 * this.decaScale,
               '#ff0055',
               5.5,
               3.5,
@@ -1430,7 +1431,7 @@ export class Boss {
   // 5. AEGIS DREADNOUGHT (Standard Scaling Titan)
   // =========================================================================
   _updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
-    const dropletDmg = 12 * this.decaPowerMultiplier;
+    const dropletDmg = 12 * this.decaScale;
     const bulletSpeed = 230 + this.tier * 22;
 
     // Stop moving during Final Overload; hover smoothly otherwise

@@ -7,7 +7,8 @@
  */
 export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
   const w = Math.max(1, Number(wave) || 1);
-  const d = 1 + 0.12 * Math.pow(w - 1, 1.15);
+  const effW = w <= 16 ? w : 16 + Math.sqrt(w - 16) * 1.8;
+  const d = 1 + 0.12 * Math.pow(effW - 1, 1.15);
   const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
   return d * p;
 }
@@ -22,35 +23,36 @@ export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
  */
 export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDifficulty = null) {
   const w = Math.max(1, Number(wave) || 1);
-  const d = 1 + 0.12 * Math.pow(w - 1, 1.15);
+  const effW = w <= 16 ? w : 16 + Math.sqrt(w - 16) * 1.8;
+  const d = 1 + 0.12 * Math.pow(effW - 1, 1.15);
   const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
   const D = overrideDifficulty !== null && overrideDifficulty > 0 ? overrideDifficulty : d * p;
 
-  const spawnRate = 0.7 + 0.22 * Math.pow(w, 0.95) + 0.15 * (w > 5 ? w - 5 : 0);
-  const maxEnemies = Math.floor(6 + 2.8 * Math.pow(w, 0.85) + (w >= 8 ? 4 : 0));
-  const eliteChance = Math.min(0.45, 0.04 + 0.028 * w);
+  const spawnRate = Math.min(3.5, 0.7 + 0.22 * Math.pow(effW, 0.92) + 0.12 * (effW > 5 ? effW - 5 : 0));
+  const maxEnemies = Math.min(30, Math.floor(6 + 2.8 * Math.pow(effW, 0.85) + (w >= 8 ? 4 : 0)));
+  const eliteChance = Math.min(0.4, 0.04 + 0.025 * Math.min(w, 18));
 
   const enemyHP = 18 * Math.pow(D, 1.1);
-  const enemyDMG = 8 * Math.pow(D, 0.9);
-  const speedMult = 1.0 + 0.07 * Math.pow(w, 0.9);
-  const projSpeed = 2.8 + 0.18 * w;
+  const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
+  const speedMult = Math.min(2.15, 1.0 + 0.07 * Math.pow(effW, 0.85));
+  const projSpeed = Math.min(6.2, 2.8 + 0.16 * effW);
   const projSpeedScale = projSpeed / 2.8;
 
-  const projectilesPerAttack = Math.floor(1 + 0.55 * Math.pow(w, 0.8));
-  const complexPatternChance = Math.min(0.7, 0.08 + 0.05 * w);
-  const homingStrength = Math.min(0.85, 0.15 + 0.04 * w);
+  const projectilesPerAttack = Math.min(6, Math.floor(1 + 0.48 * Math.pow(effW, 0.72)));
+  const complexPatternChance = Math.min(0.65, 0.08 + 0.04 * Math.min(w, 16));
+  const homingStrength = Math.min(0.75, 0.15 + 0.035 * Math.min(w, 18));
 
-  const dropChance = Math.max(0.06, 0.22 - 0.012 * w);
-  const hpOrbWeight = Math.max(0.15, 0.45 - 0.025 * w);
-  const multiplierOrbWeight = Math.max(0.12, 0.35 - 0.018 * w);
+  const dropChance = Math.max(0.11, 0.22 - 0.008 * w);
+  const hpOrbWeight = Math.max(0.24, 0.45 - 0.014 * w);
+  const multiplierOrbWeight = Math.max(0.15, 0.35 - 0.015 * w);
 
   const baseRepair = 18;
   const repairAmount = Math.floor(baseRepair * (1.1 - 0.04 * Math.min(w, 12)));
 
   const isMiniBossWave = w % 3 === 0 && w >= 3 && w % 10 !== 0;
-  const bossHP = Math.round(420 * Math.pow(D, 1.25) * (isMiniBossWave ? 0.65 : 1.0));
-  const bossDamageMult = 1.15 + 0.08 * w;
-  const bossPhases = 1 + Math.floor((w - 1) / 4);
+  const bossHP = Math.round(420 * Math.pow(D, 1.18) * (isMiniBossWave ? 0.65 : 1.0));
+  const bossDamageMult = Math.min(2.15, 1.12 + 0.04 * effW);
+  const bossPhases = Math.min(4, 1 + Math.floor((w - 1) / 4));
 
   return {
     w,
@@ -329,9 +331,9 @@ export class WaveManager {
       return;
     }
 
-    // Tier 5: Wave 11+ Deep Space Nightmare
-    // Exact composition shares: 25% Swarmers, 20% Shielded, 18% Heavies, 15% Snipers, 12% Chargers, 10% Orbiters/Splitters
-    const budget = 16 + Math.round(waveNumber * 1.8);
+    // Tier 5: Wave 11+ Deep Space Nightmare (tapered relative wave budget past wave 16)
+    const effBudgetW = waveNumber <= 16 ? waveNumber : 16 + Math.sqrt(waveNumber - 16) * 1.8;
+    const budget = Math.min(58, 16 + Math.round(effBudgetW * 1.65));
     let remaining = budget;
 
     // Tactical cover asteroids

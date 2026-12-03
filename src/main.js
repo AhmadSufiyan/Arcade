@@ -85,9 +85,11 @@ const mobileAtomBadge = document.getElementById('mobileAtomBadge');
 const btnMobileTsar = document.getElementById('btnMobileTsar');
 const mobileTsarBadge = document.getElementById('mobileTsarBadge');
 const btnMobileFire = document.getElementById('btnMobileFire');
+const mobileActionCluster = document.getElementById('mobileActionCluster');
 const btnMobileWeapon = document.getElementById('btnMobileWeapon');
 const mobileWeaponText = document.getElementById('mobileWeaponText');
 const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
+const mobileAutoFireText = document.getElementById('mobileAutoFireText');
 const btnMobileAimMode = document.getElementById('btnMobileAimMode');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
@@ -271,14 +273,22 @@ function syncHudUI() {
     mobileWeaponText.textContent = shortLabels[mode] || 'BULLET';
   }
 
+  const isAutoFireOn = Boolean(input.autoFire);
   if (btnMobileFire) {
-    btnMobileFire.classList.remove('hidden');
-    btnMobileFire.classList.toggle('autofire-on', Boolean(input.autoFire));
+    btnMobileFire.classList.toggle('hidden', isAutoFireOn);
+    btnMobileFire.classList.toggle('autofire-on', isAutoFireOn);
+    btnMobileFire.setAttribute?.('aria-hidden', String(isAutoFireOn));
+  }
+  if (mobileActionCluster) {
+    mobileActionCluster.classList.toggle('autofire-hidden', isAutoFireOn);
   }
 
   if (btnMobileAutoFire) {
-    btnMobileAutoFire.classList.toggle('active', Boolean(input.autoFire));
-    btnMobileAutoFire.setAttribute?.('aria-pressed', String(Boolean(input.autoFire)));
+    btnMobileAutoFire.classList.toggle('active', isAutoFireOn);
+    btnMobileAutoFire.setAttribute?.('aria-pressed', String(isAutoFireOn));
+  }
+  if (mobileAutoFireText) {
+    mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
   }
 
   if (btnMobileAimMode) {

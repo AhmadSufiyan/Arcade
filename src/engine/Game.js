@@ -341,9 +341,6 @@ export class Game {
     const choice = available[Math.floor(Math.random() * available.length)];
     this.player.addPerk(choice.id);
     Storage.setActivePerks?.(this.player.perks);
-    this.showToast(`⚡ PERK UNLOCKED: ${choice.title} (${choice.keyword})`, choice.color, 2.2);
-    this.particles.spawnPopup(this.player.x, this.player.y - 58, `+PERK: ${choice.title}`, choice.color, 1.35);
-    this.sound.playComboChime?.(6);
     this.onHudSync?.();
     return choice;
   }
@@ -457,86 +454,99 @@ export class Game {
   }
 
   openWaveChoices() {
+    // Auto-assign a random beneficial wave upgrade silently with zero popup cards
     const choices = this.generateWaveChoices(this.waveManager.wave || 1);
-    this.waveChoiceOffer = {
-      timer: 6.5,
-      maxTimer: 6.5,
-      choices,
-    };
+    const safePool = choices.filter((c) => c.category !== 'risk' && c.id !== 'bank_score');
+    const pool = safePool.length > 0 ? safePool : choices.filter((c) => c.category !== 'risk');
+    const hpRatio = (this.player?.hp || 100) / (this.player?.maxHp || 100);
+    const repairOpt = hpRatio < 0.72 ? pool.find((c) => c.category === 'repair') : null;
+    const picked = repairOpt || (pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : choices[0]);
+    this.waveChoiceOffer = null;
+    if (picked) {
+      this._applyWaveUpgrade(picked, true);
+    }
+    return picked || null;
   }
 
-  selectWaveChoice(index) {
+  selectWaveChoice(index, silent = false) {
     if (!this.waveChoiceOffer || !Array.isArray(this.waveChoiceOffer.choices)) return null;
     const picked = this.waveChoiceOffer.choices[index];
     this.waveChoiceOffer = null;
+    if (!picked) return null;
+    return this._applyWaveUpgrade(picked, silent);
+  }
+
+  _applyWaveUpgrade(picked, silent = false) {
     if (!picked) return null;
 
     const pl = this.player;
     if (picked.id === 'minor_repair') {
       const h = pl.heal(22);
-      this.showToast(`REPAIR: +${h || 22} HP RESTORED`, picked.color, 1.8);
+      if (!silent) this.showToast(`REPAIR: +${h || 22} HP RESTORED`, picked.color, 1.8);
     } else if (picked.id === 'full_check') {
       const h = pl.heal(40);
       this.waveEnemySpeedMult = 1.1;
-      this.showToast(`FULL CHECK: +${h || 40} HP (NEXT WAVE +10% FOE SPD)`, picked.color, 2.0);
+      if (!silent) this.showToast(`FULL CHECK: +${h || 40} HP (NEXT WAVE +10% FOE SPD)`, picked.color, 2.0);
     } else if (picked.id === 'emergency_patch') {
       const h = pl.heal(15);
       pl.dashCharges = Math.min((pl.dashMaxCharges || 3) + 1, (pl.dashCharges || 0) + 1);
-      this.showToast(`EMERGENCY PATCH: +${h || 15} HP & +1 DASH`, picked.color, 1.8);
+      if (!silent) this.showToast(`EMERGENCY PATCH: +${h || 15} HP & +1 DASH`, picked.color, 1.8);
     } else if (picked.id === 'weapon_overclock') {
       pl.weaponOverclockWaves = 2;
       pl.weaponOverclockBonus = 0.18;
       pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.18) * 100) / 100);
-      this.showToast('OFFENSE: +18% WEAPON DMG (2 WAVES)', picked.color, 1.8);
+      if (!silent) this.showToast('OFFENSE: +18% WEAPON DMG (2 WAVES)', picked.color, 1.8);
     } else if (picked.id === 'rapid_fire') {
       pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.25;
       pl.heatBuildupMult = (pl.heatBuildupMult || 1.0) * 1.15;
-      this.showToast('RAPID FIRE: +25% RATE (+15% HEAT)', picked.color, 1.8);
+      if (!silent) this.showToast('RAPID FIRE: +25% RATE (+15% HEAT)', picked.color, 1.8);
     } else if (picked.id === 'piercing_rounds') {
       pl.extraPierce = (pl.extraPierce || 0) + 1;
-      this.showToast('PIERCING ROUNDS: +1 PENETRATION', picked.color, 1.8);
+      if (!silent) this.showToast('PIERCING ROUNDS: +1 PENETRATION', picked.color, 1.8);
     } else if (picked.id === 'shield_capacitor') {
       pl.maxHp += 15;
       pl.heal(15);
-      this.showToast('SHIELD CAPACITOR: +15 MAX SHIELD', picked.color, 1.8);
+      if (!silent) this.showToast('SHIELD CAPACITOR: +15 MAX SHIELD', picked.color, 1.8);
     } else if (picked.id === 'phase_stabilizer') {
       pl.dashCooldownFactor = (pl.dashCooldownFactor || 1.0) * 0.85;
-      this.showToast('PHASE STABILIZER: -15% DASH CD', picked.color, 1.8);
+      if (!silent) this.showToast('PHASE STABILIZER: -15% DASH CD', picked.color, 1.8);
     } else if (picked.id === 'reactive_armor') {
       pl.collisionDamageMult = (pl.collisionDamageMult || 1.0) * 0.8;
-      this.showToast('REACTIVE ARMOR: -20% COLLISION DMG', picked.color, 1.8);
+      if (!silent) this.showToast('REACTIVE ARMOR: -20% COLLISION DMG', picked.color, 1.8);
     } else if (picked.id === 'orb_magnet') {
       pl.magnetMultiplier = (pl.magnetMultiplier || 1.0) * 1.4;
-      this.showToast('ORB MAGNET: +40% PULL RANGE', picked.color, 1.8);
+      if (!silent) this.showToast('ORB MAGNET: +40% PULL RANGE', picked.color, 1.8);
     } else if (picked.id === 'combo_keeper') {
       pl.comboDecayMult = (pl.comboDecayMult || 1.0) * 0.6;
-      this.showToast('COMBO KEEPER: -40% COMBO DECAY', picked.color, 1.8);
+      if (!silent) this.showToast('COMBO KEEPER: -40% COMBO DECAY', picked.color, 1.8);
     } else if (picked.id === 'scanner_boost') {
       pl.scannerBoost = true;
-      this.showToast('SCANNER BOOST: ELITE TARGET LOCKS', picked.color, 1.8);
+      if (!silent) this.showToast('SCANNER BOOST: ELITE TARGET LOCKS', picked.color, 1.8);
     } else if (picked.id === 'glass_protocol') {
       pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.35) * 100) / 100);
       pl.maxHp = Math.max(25, Math.round(pl.maxHp * 0.75));
       pl.hp = Math.min(pl.hp, pl.maxHp);
-      this.showToast('RISK: +35% DMG / -25% MAX HP', picked.color, 2.0);
+      if (!silent) this.showToast('RISK: +35% DMG / -25% MAX HP', picked.color, 2.0);
     } else if (picked.id === 'overclock_core') {
       pl.atomCooldownReduction = Math.min(0.6, (pl.atomCooldownReduction || 0) + 0.3);
       pl.overclockCoreRisk = true;
-      this.showToast('RISK: -30% ATOM CD (COSTS 12 HP)', picked.color, 2.0);
+      if (!silent) this.showToast('RISK: -30% ATOM CD (COSTS 12 HP)', picked.color, 2.0);
     } else if (picked.id === 'swarm_attract') {
       this.scoreMultiplierBonus = (this.scoreMultiplierBonus || 0) + 2;
       if (this.waveManager.tuning) {
         this.waveManager.tuning.spawnRate *= 1.25;
         this.waveManager.tuning.spawnInterval = 1 / this.waveManager.tuning.spawnRate;
       }
-      this.showToast('RISK: +2X COMBO BONUS / +25% SPAWNS', picked.color, 2.0);
+      if (!silent) this.showToast('RISK: +2X COMBO BONUS / +25% SPAWNS', picked.color, 2.0);
     } else if (picked.id === 'bank_score') {
       this.score += 1500;
-      this.showToast('SKIP: BANKED +1,500 SCORE', picked.color, 1.8);
+      if (!silent) this.showToast('SKIP: BANKED +1,500 SCORE', picked.color, 1.8);
     }
 
-    this.particles.spawnPopup(pl.x, pl.y - 30, picked.title, picked.color, 1.2);
-    this.sound.playPowerUp?.(this.combo);
+    if (!silent) {
+      this.particles.spawnPopup(pl.x, pl.y - 30, picked.title, picked.color, 1.2);
+      this.sound.playPowerUp?.(this.combo);
+    }
     this.onHudSync?.();
     return picked;
   }
@@ -585,6 +595,9 @@ export class Game {
 
   toggleAutoFire() {
     this.input.autoFire = !this.input.autoFire;
+    if (this.input.autoFire) {
+      this.input.touchFire = false;
+    }
     Storage.setAutoFire?.(this.input.autoFire);
     this.showToast(
       `AUTO-FIRE: ${this.input.autoFire ? 'ON' : 'OFF (MANUAL)'}`,
@@ -1442,6 +1455,8 @@ export class Game {
         },
         onDroneShoot: (droneCount, orbitAngle) => {
           const targetAngle = this._getTargetEnemyAngle();
+          const droneSpeed = Math.round(620 * 1.2);
+          const waveScale = this.player.getWavePowerScale?.() || 1;
           for (let d = 0; d < droneCount; d++) {
             const a = orbitAngle + d * Math.PI;
             const dx = this.player.x + Math.cos(a) * 30;
@@ -1450,11 +1465,11 @@ export class Game {
             initProjectile(p, {
               x: dx,
               y: dy,
-              vx: Math.cos(targetAngle) * 620,
-              vy: Math.sin(targetAngle) * 620,
+              vx: Math.cos(targetAngle) * droneSpeed,
+              vy: Math.sin(targetAngle) * droneSpeed,
               angle: targetAngle,
-              speed: 620,
-              damage: Math.round(9 * (this.player.powerMultiplier || 1)),
+              speed: droneSpeed,
+              damage: Math.round(9 * (this.player.powerMultiplier || 1) * waveScale),
               radius: 3.8,
               maxLife: 1.6,
               isPlayer: true,
@@ -1658,6 +1673,11 @@ export class Game {
         const comboPeak = this.waveComboPeak || this.combo || 1;
         this.waveStartScore = this.score;
         this.waveComboPeak = 1;
+        if (nextWave >= 15) {
+          // Relative shield capacity & hull stabilization boost for late-game waves (15+, 25+)
+          this.player.maxHp = Math.min(200, (this.player.maxHp || 100) + 4);
+          this.player.heal(10);
+        }
         this.grantRandomPerk();
         this.waveManager.startWave(nextWave, {
           comboPeak,
@@ -2260,12 +2280,11 @@ export class Game {
               p.life = 0;
             }
             if (p.isCrit) {
-              this.particles.spawnSparks(p.x, p.y, '#ffd700', 9, 230, 2.2);
-              this.particles.spawnPopup(e.x, e.y - 18, `★ CRIT -${p.damage} ★`, '#ffd700', 1.15);
+              this.particles.spawnSparks(p.x, p.y, '#ffd700', 10, 240, 2.3);
+              this.particles.spawnShockwave(e.x, e.y, '#ffd700', 28, 1.8);
               this.loop.triggerHitStop(1);
             } else {
               this.particles.spawnSparks(p.x, p.y, e.color, 6, 175);
-              this.particles.spawnPopup(e.x, e.y - 12, `-${p.damage}`, '#ffea75', 0.85);
             }
             if (e.isElite) {
               this.sound.playEliteHit?.();
@@ -2279,12 +2298,10 @@ export class Game {
               const res = e.takeDamage(p.damage, hitAngle);
               if (res.shieldDeflected) {
                 this.particles.spawnSparks(p.x, p.y, '#38bdf8', 8, 220, 2.5);
-                this.particles.spawnPopup(e.x, e.y - 18, 'SHIELD DEFLECT', '#38bdf8', 0.9);
                 this.sound.playShieldDeflect?.();
               }
               if (res.shieldBroke) {
                 this.particles.spawnShockwave(e.x, e.y, '#38bdf8', 45, 2.2);
-                this.particles.spawnPopup(e.x, e.y - 24, 'SHIELD BROKEN!', '#38bdf8', 1.1);
               }
               if (res.killed || (typeof res === 'boolean' && res)) {
                 this._handleEnemyKilled(i);
@@ -2330,14 +2347,7 @@ export class Game {
             const grazePts = 50 * this.combo;
             this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
-            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 4, 110, 1.4);
-            this.particles.spawnPopup(
-              pl.x + (p.x - pl.x) * 0.4,
-              pl.y - 12,
-              this.combo > 1 ? `GRAZE +${grazePts}` : 'GRAZE +50',
-              '#38f2ff',
-              0.85
-            );
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 130, 1.5);
             this.sound.playGraze?.();
           }
         }
@@ -2598,7 +2608,7 @@ export class Game {
     const endX = startX + Math.cos(pl.angle) * beamLen;
     const endY = startY + Math.sin(pl.angle) * beamLen;
     const beamRadius = 15;
-    const dps = 125 * pl.powerMultiplier;
+    const dps = 125 * pl.powerMultiplier * (pl.getWavePowerScale?.() || 1);
     const dmg = dps * dt;
 
     this._laserSparkTimer -= dt;
@@ -3166,7 +3176,7 @@ export class Game {
         : e.type === 'asteroid'
           ? 1.4
           : 1.25;
-    this.particles.spawnExplosion(e.x, e.y, e.color, scale);
+    this.particles.spawnKillEffect(e.x, e.y, e.color, scale, e.isElite);
     const shakeIntensity = e.isElite ? 14 : (4.5 * scale);
     this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, shakeIntensity);
     if ((e.type !== 'swarmer' || e.isElite) && allowDrop) {
@@ -3178,10 +3188,8 @@ export class Game {
 
     if (e.isElite) {
       this.particles.spawnShockwave(e.x, e.y, '#facc15', 85, 2.8);
-      this.particles.spawnPopup(e.x, e.y - 30, `★ ${e.eliteTitle} CRUSHED ★`, '#fde047', 1.45);
       if (this.player.hasPerk('shield_leech')) {
         this.player.heal(15);
-        this.particles.spawnPopup(this.player.x, this.player.y - 28, '+15 SHIELD LEECH', '#42ff9e', 1.25);
       }
     }
 
@@ -3280,18 +3288,6 @@ export class Game {
     }
     this.score += gained;
     Storage.addPilotXp?.(Math.max(1, Math.floor(gained * 0.15)));
-
-    const scaledSize = popupScale * (1 + Math.min(1.4, (this.combo - 1) * 0.12));
-    const label = this.combo > 1 ? `+${gained} x${this.combo}` : `+${gained}`;
-    const color =
-      this.combo >= 8
-        ? '#ffd700'
-        : this.combo >= 5
-          ? '#ff3df2'
-          : this.combo >= 3
-            ? '#ffb838'
-            : '#38f2ff';
-    this.particles.spawnPopup(x, y - 10, label, color, scaledSize);
 
     if (this.combo >= 2 && this.combo % 2 === 0) {
       this.sound.playComboChime(this.combo);

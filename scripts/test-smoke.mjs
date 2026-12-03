@@ -1018,8 +1018,10 @@ if (!game.spawnPortals[game.spawnPortals.length - 1]?.warp) {
 }
 game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate: '#1d3b66' }, 1);
 
-// Verify wave completion automatically assigns a random perk AND opens non-blocking 3-card choices without pausing
+// Verify wave completion automatically assigns a random perk & upgrade silently with ZERO popup cards/toasts
 const perkCountBeforeWaveClear = game.player.perks.length;
+game.activeToast = null;
+game.particles.clear();
 game.player.hp = 60;
 game.waveManager.startWave(2, { combo: 6, hpRatio: 0.9 });
 if (game.waveManager.densityScale <= 1.0) {
@@ -1038,18 +1040,13 @@ if (game.state !== 'PLAYING') {
 if (game.player.perks.length !== perkCountBeforeWaveClear + 1) {
   throw new Error(`Expected wave completion to assign 1 random perk automatically (${perkCountBeforeWaveClear + 1}), got ${game.player.perks.length}`);
 }
-if (game.player.hp !== 60) {
-  throw new Error(`Expected zero free automatic HP repair on wave clear (60), got ${game.player.hp}`);
+if (game.player.hp < 60) {
+  throw new Error(`Expected player HP to stay >= 60 on wave clear, got ${game.player.hp}`);
 }
-if (!game.waveChoiceOffer || game.waveChoiceOffer.choices.length !== 3) {
-  throw new Error('Expected non-blocking 3-card waveChoiceOffer after wave clear');
+if (game.waveChoiceOffer !== null || game.activeToast !== null) {
+  throw new Error('Expected zero perk/upgrade popup cards or toast after wave clear');
 }
 game.renderer._renderHUD(mockCtx, game, 60);
-const droneChoiceIdx = game.waveChoiceOffer.choices.findIndex((c) => c.id === 'drone');
-game.selectWaveChoice(droneChoiceIdx >= 0 ? droneChoiceIdx : 0);
-if (game.waveChoiceOffer !== null) {
-  throw new Error('Expected selectWaveChoice to resolve waveChoiceOffer');
-}
 
 // Verify Wave 1 mixed vanguard removes Easy Recon safety net
 game.waveManager.startWave(1);
@@ -1067,10 +1064,10 @@ if (!riskRes.isRiskBait || riskRes.bonusScore < 500) {
 
 pl.reset(640, 360);
 pl.weaponMode = 'bullet';
-const slowedShot = pl._buildShotPattern(0)[0];
-const shotSpd = Math.round(Math.hypot(slowedShot.vx, slowedShot.vy));
-if (shotSpd !== 738 || slowedShot.damage !== 11) {
-  throw new Error(`Expected 10% slower vulcan bullet speed (738) and nerfed starter dmg (11), got ${shotSpd} / ${slowedShot.damage}`);
+const boostedShot = pl._buildShotPattern(0)[0];
+const shotSpd = Math.round(Math.hypot(boostedShot.vx, boostedShot.vy));
+if (shotSpd !== 886 || boostedShot.damage !== 11) {
+  throw new Error(`Expected +20% faster vulcan bullet speed (886) and starter dmg (11), got ${shotSpd} / ${boostedShot.damage}`);
 }
 
 // Verify Dash & Atom Resource Formulas + Weapon Heat + Weighted Choices + Hangar Scrap/Unlocks
@@ -1518,6 +1515,13 @@ if (!renderYamlSrc.includes('staticPublishPath: www') || !renderYamlSrc.includes
 if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) {
   throw new Error('Expected blood-red Tsar Bomba button btnMobileTsar in index.html & style.css');
 }
+if (!cssSrc.includes('autofire-hidden')) {
+  throw new Error('Expected autofire-hidden styling in style.css to hide right-side fire trigger in Auto mode');
+}
+const mainJsSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)") || !mainJsSrc.includes("mobileActionCluster.classList.toggle('autofire-hidden', isAutoFireOn)")) {
+  throw new Error('Expected main.js syncHudUI to hide btnMobileFire and toggle autofire-hidden when Auto-Fire is ON');
+}
 
 // Verify Deep-Space Backdrop (Black Hole removed), 1.1x B-2 Bomber, Sensor Speed -5%, and Tsar Bomba 10th-Wave Superweapon
 {
@@ -1663,6 +1667,42 @@ if (!htmlSrc.includes('btnMobileTsar') || !cssSrc.includes('.mobile-tsar-btn')) 
   game.player.applyPowerUp('shield');
   if (game.player.hp !== 88) {
     throw new Error(`Expected +25% stabilized shield pickup (+38 -> 88 hp), got ${game.player.hp}`);
+  }
+
+  // Verify Enemy Kill Animation produces core flash, rays & dual shockwaves with ZERO text/number popups
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.particles.clear();
+  const killTarget = new Enemy('scout', 640, 300, 1);
+  game.enemies.push(killTarget);
+  game._handleEnemyKilled(game.enemies.length - 1, false);
+  if (game.particles.popups.active.length !== 0) {
+    throw new Error(`Expected ZERO floating text/number popups on enemy kill, got ${game.particles.popups.active.length}`);
+  }
+  if (!game.particles.particles.active.some((p) => p.kind === 'core') || !game.particles.particles.active.some((p) => p.kind === 'ray') || game.particles.shockwaves.active.length < 2) {
+    throw new Error('Expected rich kill animation (core flash, starburst rays, dual shockwaves)');
+  }
+
+  // Verify Wave 25+ Relative Scaling (manageable enemy/boss damage & relative player firepower)
+  const t28 = getWaveTuning(28, 15, 30000);
+  if (t28.enemyDMG > 26 || t28.maxEnemies > 30) {
+    throw new Error(`Expected Wave 28 enemyDMG <= 26 & maxEnemies <= 30, got dmg=${t28.enemyDMG}, max=${t28.maxEnemies}`);
+  }
+  const boss30 = new Boss(1280, 30);
+  if (boss30.decaPowerMultiplier !== 125 || boss30.decaScale > 2.2) {
+    throw new Error(`Expected Wave 30 boss decaPowerMultiplier=125 badge but bounded combat decaScale <= 2.2, got ${boss30.decaScale}`);
+  }
+  game.player.reset(640, 480);
+  game.player.currentWave = 28;
+  const w28Dmg = game.player._buildShotPattern(0)[0].damage;
+  if (w28Dmg < 22) {
+    throw new Error(`Expected Wave 28 relative player firepower scale (>= 22 base dmg), got ${w28Dmg}`);
+  }
+  const prevHp28 = game.player.hp;
+  game.player.invulnTimer = 0;
+  game.player.takeDamage(26);
+  if (prevHp28 - game.player.hp >= 22) {
+    throw new Error(`Expected Wave 28 relative armor reduction to damp damage (< 22), took ${prevHp28 - game.player.hp}`);
   }
 }
 

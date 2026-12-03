@@ -198,13 +198,13 @@ export class Enemy {
       this.boltSpeed = Math.min(340, Math.round(178 * projMult));
     }
 
-    // Elite Modifier: 2.2 - 2.8x HP, +40% damage, 3x score
+    // Elite Modifier: 2.2x HP, +25% damage (capped relatively), 3x score
     this.isElite = Boolean(opts.isElite);
     if (this.isElite) {
-      this.maxHp = Math.round(this.maxHp * 2.5);
+      this.maxHp = Math.round(this.maxHp * 2.25);
       this.hp = this.maxHp;
-      this.contactDamage = Math.round((this.contactDamage || 15) * 1.4);
-      if (this.boltDamage) this.boltDamage = Math.round(this.boltDamage * 1.4);
+      this.contactDamage = Math.min(48, Math.round((this.contactDamage || 15) * 1.25));
+      if (this.boltDamage) this.boltDamage = Math.min(34, Math.round(this.boltDamage * 1.25));
       this.score = Math.round(this.score * 3.0);
       this.radius = Math.round(this.radius * 1.35);
       this.speed = Math.round(this.speed * 1.15);
@@ -698,7 +698,7 @@ export class Enemy {
           vx: dirX * this.boltSpeed,
           vy: dirY * this.boltSpeed,
           isPlayer: false,
-          damage: 20,
+          damage: this.boltDamage || 18,
           color: '#38bdf8',
           kind: 'plasma',
           radius: 5.5,

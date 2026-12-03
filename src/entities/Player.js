@@ -43,6 +43,7 @@ export class Player {
     this.spreadTier = 0; // 0..4 (1 to 5 laser streams)
     this.overdriveTier = 0; // 0..4 (fire rate & velocity stacks)
     this.powerMultiplier = 1.0; // +25% fire power on every bonus
+    this.currentWave = 1; // Tracks active wave for relative firepower & armor scaling
     this.doubleFireTimer = 0; // Timed 2x bullets bonus
     this.missileTimer = 0; // Timed homing missiles bonus
     this.missileCooldown = 0;
@@ -369,6 +370,7 @@ export class Player {
       this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
     }
     const curWave = Math.max(1, input.wave || 1);
+    this.currentWave = curWave;
     this.dashMaxCharges = this.getMaxDashCharges(curWave);
     if (this.dashCharges > this.dashMaxCharges) this.dashCharges = this.dashMaxCharges;
 
@@ -709,9 +711,14 @@ export class Player {
     return 'KINETIC VULCAN';
   }
 
+  getWavePowerScale() {
+    // Scales firepower relatively with wave escalation so wave 25+ enemies stay killable
+    return 1 + Math.max(0, (this.currentWave || 1) - 1) * 0.05;
+  }
+
   _buildMicroMissiles() {
-    const missileSpeed = 480;
-    const damage = Math.round(22 * this.powerMultiplier);
+    const missileSpeed = Math.round(480 * 1.2);
+    const damage = Math.round(22 * this.powerMultiplier * this.getWavePowerScale());
     const missiles = [];
     for (const side of [-1, 1]) {
       const launchAngle = this.angle + side * 0.52;
@@ -752,26 +759,26 @@ export class Player {
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 
-    // Bullet speeds tuned down by 10% for realistic arcade readability; starter damage nerfed to reward upgrades
-    let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 0.9);
+    // Bullet speeds increased by +20% (from 0.9x baseline -> 1.08x) for crisp arcade responsiveness
+    let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 1.08);
     let baseDamage = 11 + Math.floor(this.overdriveTier * 2.2);
     let spreadStep = 0.115;
 
     if (isRail) {
-      boltSpeed = Math.round((890 + this.overdriveTier * 80) * 0.9);
+      boltSpeed = Math.round((890 + this.overdriveTier * 80) * 1.08);
       baseDamage = 15 + Math.floor(this.overdriveTier * 2.5);
       spreadStep = 0.085;
     } else if (isFlak) {
-      boltSpeed = Math.round((740 + this.overdriveTier * 60) * 0.9);
+      boltSpeed = Math.round((740 + this.overdriveTier * 60) * 1.08);
       baseDamage = 17 + Math.floor(this.overdriveTier * 2.8);
       spreadStep = 0.19; // Wide conical scatter
     } else if (isSeeker) {
-      boltSpeed = Math.round((680 + this.overdriveTier * 60) * 0.9);
+      boltSpeed = Math.round((680 + this.overdriveTier * 60) * 1.08);
       baseDamage = 13 + Math.floor(this.overdriveTier * 2.4);
       spreadStep = 0.14;
     }
 
-    const damage = Math.round(baseDamage * this.powerMultiplier);
+    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale());
     const noseOffset = 18;
     const shots = [];
 
@@ -846,8 +853,8 @@ export class Player {
   }
 
   _buildMissileSalvo() {
-    const missileSpeed = 520;
-    const damage = Math.round(34 * this.powerMultiplier);
+    const missileSpeed = Math.round(520 * 1.2);
+    const damage = Math.round(34 * this.powerMultiplier * this.getWavePowerScale());
     const missiles = [];
     for (const side of [-1, 1]) {
       const launchAngle = this.angle + side * 0.42;
@@ -878,6 +885,11 @@ export class Player {
     }
     if ((this.collisionDamageMult || 1.0) !== 1.0 && arguments[1] === true) {
       effDamage = Math.max(1, Math.round(effDamage * this.collisionDamageMult));
+    }
+    // Relative late-wave hull armor scaling so wave 25+ hits stay survivable
+    if ((this.currentWave || 1) > 12) {
+      const waveArmor = 1 / (1 + ((this.currentWave || 1) - 12) * 0.035);
+      effDamage = Math.max(1, Math.round(effDamage * waveArmor));
     }
     this.hp = Math.max(0, this.hp - effDamage);
     this.invulnTimer = Player.HIT_INVULN_DURATION;

@@ -4607,20 +4607,35 @@ export class Renderer {
     const gaugeH = isMobile ? (this.width < 360 ? 13.5 : 15) : 17;
     const gaugeGap = isMobile ? 5 : 8;
 
-    // High-contrast dark backing plate behind top-left HUD cluster (ensures readability over bright plasma)
+    // High-contrast dark glass backing plate behind top-left HUD cluster with tactical corner accents
     {
-      const tlPadX = isMobile ? 6 : 8;
+      const tlPadX = isMobile ? 6 : 9;
       const tlX = Math.max(2, padX - tlPadX);
       const tlY = Math.max(4, barTop - 4);
       const tlW = gaugeW + tlPadX * 2;
       const tlH = gaugeH * 2 + gaugeGap + 24;
       ctx.save();
-      ctx.fillStyle = 'rgba(4, 8, 18, 0.74)';
-      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.65)' : 'rgba(56, 242, 255, 0.36)';
-      ctx.lineWidth = 1.2;
+      if (typeof ctx.createLinearGradient === 'function') {
+        const tlGrad = ctx.createLinearGradient(tlX, tlY, tlX, tlY + tlH);
+        tlGrad.addColorStop(0, 'rgba(9, 20, 42, 0.84)');
+        tlGrad.addColorStop(1, 'rgba(3, 8, 18, 0.76)');
+        ctx.fillStyle = tlGrad;
+      } else {
+        ctx.fillStyle = 'rgba(4, 8, 18, 0.78)';
+      }
+      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.72)' : 'rgba(56, 242, 255, 0.42)';
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       this._drawRoundedRect(ctx, tlX, tlY, tlW, tlH, 10);
       ctx.fill();
+      ctx.stroke();
+
+      // Top glass rim highlight + corner accent ticks
+      ctx.strokeStyle = lowShield ? 'rgba(255, 100, 124, 0.45)' : 'rgba(186, 230, 253, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tlX + 10, tlY + 1.5);
+      ctx.lineTo(tlX + tlW - 10, tlY + 1.5);
       ctx.stroke();
       ctx.restore();
     }
@@ -4653,28 +4668,42 @@ export class Renderer {
 
     // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (flush left of Play/Pause toolbar)
     const pillW = isMobile
-      ? Math.max(78, Math.min(122, availTopW - gaugeW - 6))
-      : Math.min(172, Math.max(96, hudLeft - (padX + gaugeW + 8)));
+      ? Math.max(78, Math.min(126, availTopW - gaugeW - 6))
+      : Math.min(182, Math.max(102, hudLeft - (padX + gaugeW + 8)));
     const pillH = isMobile ? 28 : 32;
     const pillX = Math.max(padX + gaugeW + 6, hudLeft - pillW - 6);
     const pillY = barTop + 1;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 8, 18, 0.82)';
-    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.85)' : 'rgba(56, 242, 255, 0.45)';
+    if (typeof ctx.createLinearGradient === 'function') {
+      const pGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
+      pGrad.addColorStop(0, 'rgba(9, 20, 42, 0.88)');
+      pGrad.addColorStop(1, 'rgba(4, 9, 20, 0.82)');
+      ctx.fillStyle = pGrad;
+    } else {
+      ctx.fillStyle = 'rgba(4, 8, 18, 0.82)';
+    }
+    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.88)' : 'rgba(56, 242, 255, 0.5)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
+    this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 9);
     ctx.fill();
     ctx.stroke();
 
     // Subtle upper metallic bevel shine
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.3)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(pillX + 8, pillY + 2);
-    ctx.lineTo(pillX + pillW - 8, pillY + 2);
+    ctx.moveTo(pillX + 9, pillY + 1.5);
+    ctx.lineTo(pillX + pillW - 9, pillY + 1.5);
     ctx.stroke();
+
+    // Integrated bottom hairline wave progress indicator inside Score/Wave capsule
+    if (waveManager?.getWaveProgress) {
+      const wp = Math.max(0.05, Math.min(1, waveManager.getWaveProgress(game.enemies?.length || 0, game.boss || null)));
+      ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.72)' : 'rgba(56, 242, 255, 0.72)';
+      ctx.fillRect(pillX + 8, pillY + pillH - 3, (pillW - 16) * wp, 1.8);
+    }
 
     const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
     const scoreStr = game.score.toLocaleString();
@@ -4682,12 +4711,12 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
-    ctx.fillText(waveTag, pillX + 9, pillY + pillH / 2 + 0.5);
+    ctx.fillText(waveTag, pillX + 9, pillY + pillH / 2);
 
     ctx.textAlign = 'right';
     ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2 + 0.5);
+    ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2);
 
     // Subtle high-combo badge right below Score capsule when Combo x5+
     if ((game.combo || 1) >= 5) {
@@ -5056,59 +5085,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Non-Blocking Between-Wave Tactical Decision Bar ([1] [2] [3] or Tap)
-    if (game.state === 'PLAYING' && game.waveChoiceOffer && Array.isArray(game.waveChoiceOffer.choices)) {
-      const offer = game.waveChoiceOffer;
-      const choices = offer.choices;
-      ctx.save();
-      const totalW = Math.min(this.width - 20, isMobile ? 356 : 510);
-      const gap = isMobile ? 6 : 10;
-      const cardW = Math.floor((totalW - gap * (choices.length - 1)) / choices.length);
-      const cardH = isMobile ? 46 : 50;
-      const startX = Math.floor((this.width - totalW) / 2);
-      const cardY = row2Y + row2Height + (game.boss ? 42 : 12);
-
-      // Header hint + timer bar
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `800 ${isMobile ? 9 : 10}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillText(
-        `WAVE UPGRADE [1-${choices.length} OR TAP] · ${Math.max(0, offer.timer).toFixed(1)}s`,
-        this.width / 2,
-        cardY - 8
-      );
-
-      for (let idx = 0; idx < choices.length; idx++) {
-        const c = choices[idx];
-        const cx = startX + idx * (cardW + gap);
-        const btnId = `wave_choice_${idx}`;
-        const hovered = this.hoveredButtonId === btnId;
-        this.buttons.push({ id: btnId, x: cx, y: cardY, w: cardW, h: cardH });
-
-        ctx.fillStyle = hovered ? 'rgba(20, 42, 74, 0.94)' : 'rgba(8, 20, 38, 0.88)';
-        ctx.strokeStyle = hovered ? '#ffffff' : (c.color || '#58d8ff');
-        ctx.lineWidth = hovered ? 1.8 : 1.3;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, cx, cardY, cardW, cardH, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.textAlign = 'center';
-        ctx.font = `900 ${cardW < 108 ? 8.5 : isMobile ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = c.color || '#58d8ff';
-        ctx.fillText(`[${idx + 1}] ${c.title}`, cx + cardW / 2, cardY + (isMobile ? 16 : 18));
-
-        ctx.font = `600 ${cardW < 108 ? 7.2 : isMobile ? 8 : 9}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(c.desc, cx + cardW / 2, cardY + (isMobile ? 33 : 35));
-      }
-
-      const timerProg = Math.max(0, Math.min(1, offer.timer / (offer.maxTimer || 5.5)));
-      ctx.fillStyle = 'rgba(88, 216, 255, 0.85)';
-      ctx.fillRect(startX, cardY + cardH + 3, totalW * timerProg, 2);
-      ctx.restore();
-    }
+    // Perks & wave upgrades are auto-assigned seamlessly without popups.
 
     // Bottom-Center Tactical Trapezoidal Nameplate (sized cleanly to clear bottom touch decks on any screen)
     if (game.state === 'PLAYING' || game.state === 'PAUSED') {
@@ -5123,13 +5100,21 @@ export class Renderer {
       const slant = plateW < 120 ? 6 : 9;
       const isSwitcher = !game.boss;
       const isHovered = isSwitcher && this.hoveredButtonId === 'bottom_weapon_switch';
+      const wModeKey = player.laserTimer > 0 ? 'laser' : (player.weaponMode || 'bullet');
+      const wAccentMap = {
+        bullet: '#ffbe4d',
+        laser: '#00ffe5',
+        shotgun: '#ff8822',
+        seeker: '#c084fc',
+      };
+      const weaponAccent = game.boss ? '#ff5277' : (wAccentMap[wModeKey] || '#38f2ff');
 
       if (isSwitcher && game.state === 'PLAYING') {
         this.buttons.push({ id: 'bottom_weapon_switch', x: px, y: py, w: plateW, h: plateH });
       }
 
-      ctx.fillStyle = isHovered ? 'rgba(14, 52, 86, 0.92)' : 'rgba(4, 10, 22, 0.86)';
-      ctx.strokeStyle = game.boss ? '#ff5277' : isHovered ? '#38f2ff' : 'rgba(56, 242, 255, 0.5)';
+      ctx.fillStyle = isHovered ? 'rgba(14, 52, 86, 0.94)' : 'rgba(5, 12, 26, 0.88)';
+      ctx.strokeStyle = isHovered ? '#ffffff' : weaponAccent;
       ctx.lineWidth = isHovered ? 1.8 : 1.4;
       ctx.beginPath();
       ctx.moveTo(px + slant, py);
@@ -5154,7 +5139,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `800 ${plateW < 120 ? 8.8 : isMobile ? 10 : 11.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = game.boss ? '#fda4af' : isHovered ? '#ffffff' : '#38f2ff';
+      ctx.fillStyle = isHovered ? '#ffffff' : weaponAccent;
       ctx.fillText(plateLabel, this.width / 2, py + plateH / 2 + 0.5);
       ctx.restore();
     }
@@ -6058,8 +6043,8 @@ export class Renderer {
     curY += tabH + (isLandscapeShort ? 7 : 10);
 
     const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'}${isTouchEnv ? '' : ' [Q/E]'}`;
-    const autoPickOn = Storage.getAutoPickPerks?.() || false;
-    const autoPickText = autoPickOn ? 'AUTO-PERKS: ON' : 'AUTO-PERKS: OFF';
+    const autoFireLoadoutOn = Boolean(game.input.autoFire);
+    const autoFireLoadoutText = autoFireLoadoutOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
     const bodyAvail = Math.max(96, bodyMaxY - curY);
 
     if (activeTab === 'loadout') {
@@ -6176,12 +6161,12 @@ export class Renderer {
       ctx.fillText(`PWR: ${pwrPct}%  •  PERKS: ${perksList}`, cx, curY + 3);
       curY += 11;
 
-      // Weapon & Auto-Perks Quick Controls strictly clamped above footerY
+      // Weapon & Auto-Fire Quick Controls strictly clamped above footerY
       const halfW = Math.floor((contentW - 6) / 2);
       const safeBtnY = Math.min(curY + 2, bodyMaxY - rowH);
       this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, '#38f2ff', { variant: 'active' });
-      this._drawButton(ctx, 'toggle_autopick', contentX + halfW + 6, safeBtnY, halfW, rowH, autoPickText, autoPickOn ? '#38f2ff' : '#64748b', {
-        variant: autoPickOn ? 'active' : 'off',
+      this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38f2ff' : '#64748b', {
+        variant: autoFireLoadoutOn ? 'active' : 'off',
       });
     } else if (activeTab === 'controls') {
       const tiltOn = Boolean(game.input.tiltEnabled);
@@ -6491,13 +6476,14 @@ export class Renderer {
     ctx.save();
     if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, 'rgba(10, 17, 34, 0.93)');
-      grad.addColorStop(1, 'rgba(16, 27, 48, 0.88)');
+      grad.addColorStop(0, 'rgba(11, 20, 42, 0.94)');
+      grad.addColorStop(0.55, 'rgba(13, 24, 46, 0.91)');
+      grad.addColorStop(1, 'rgba(7, 13, 28, 0.93)');
       ctx.fillStyle = grad;
     } else {
       ctx.fillStyle = 'rgba(10, 17, 34, 0.92)';
     }
-    ctx.strokeStyle = 'rgba(125, 178, 220, 0.34)';
+    ctx.strokeStyle = 'rgba(125, 196, 255, 0.36)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     this._drawRoundedRect(ctx, x, y, w, h, 14);
@@ -6505,11 +6491,34 @@ export class Renderer {
     ctx.stroke();
 
     // Subtle top cyan glass highlight
-    ctx.strokeStyle = 'rgba(67, 234, 255, 0.24)';
+    ctx.strokeStyle = 'rgba(88, 216, 255, 0.32)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x + 14, y + 1);
     ctx.lineTo(x + w - 14, y + 1);
+    ctx.stroke();
+
+    // Tactical corner L-bracket accents
+    const bl = 12;
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x + 2, y + 14 + bl);
+    ctx.lineTo(x + 2, y + 8);
+    ctx.lineTo(x + 14 + bl, y + 2);
+    // Top-right
+    ctx.moveTo(x + w - 14 - bl, y + 2);
+    ctx.lineTo(x + w - 2, y + 8);
+    ctx.lineTo(x + w - 2, y + 14 + bl);
+    // Bottom-left
+    ctx.moveTo(x + 2, y + h - 14 - bl);
+    ctx.lineTo(x + 2, y + h - 8);
+    ctx.lineTo(x + 14 + bl, y + h - 2);
+    // Bottom-right
+    ctx.moveTo(x + w - 14 - bl, y + h - 2);
+    ctx.lineTo(x + w - 2, y + h - 8);
+    ctx.lineTo(x + w - 2, y + h - 14 - bl);
     ctx.stroke();
     ctx.restore();
   }
@@ -6651,238 +6660,6 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = toast.color || '#ffd700';
     ctx.fillText(toast.text, this.width / 2, by + bannerH / 2);
-
-    ctx.restore();
-  }
-
-  _renderPerkDraftOverlay(ctx, game) {
-    const cx = this.width / 2;
-    const cy = this.height / 2;
-    ctx.save();
-
-    // 1. Subtle Tactical Radial Vignette for Perk Draft Clarity
-    const minR = Math.min(this.width, this.height) * 0.22;
-    const maxR = Math.max(this.width, this.height) * 0.78;
-    const grad = ctx.createRadialGradient(cx, cy, minR, cx, cy, maxR);
-    grad.addColorStop(0, 'rgba(3, 8, 20, 0.08)');
-    grad.addColorStop(0.55, 'rgba(4, 12, 28, 0.45)');
-    grad.addColorStop(1, 'rgba(2, 6, 16, 0.84)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    // Tactical Draft HUD Horizon Header
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = 'rgba(88, 216, 255, 0.9)';
-    ctx.fillText('⚡ TACTICAL PERK DRAFT // SELECT UPGRADE MODULE', cx, 24);
-
-    const isNarrow = this.width < 720;
-    const choices = game.activePerkChoices || [];
-    const isLocked = (game.perkDraftInputTimer || 0) > 0;
-    const lockoutPct = isLocked ? Math.max(0, Math.min(1, game.perkDraftInputTimer / 0.4)) : 0;
-    const rerollsLeft = game.perkRerollsLeft ?? 2;
-
-    if (isNarrow) {
-      // Mobile Portrait Docked Bottom Drawer (bottom 170px)
-      const drawerH = 170;
-      const drawerW = Math.min(this.width - 16, 540);
-      const drawerX = (this.width - drawerW) / 2;
-      const drawerY = this.height - drawerH - 10;
-
-      this._drawGlassPanel(ctx, drawerX, drawerY, drawerW, drawerH);
-
-      // Drawer Header
-      ctx.textAlign = 'left';
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillText('TACTICAL DRAFT', drawerX + 12, drawerY + 16);
-
-      // Lockout / Status banner
-      if (isLocked) {
-        ctx.textAlign = 'center';
-        ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffb838';
-        ctx.fillText(`ENGAGING (${(game.perkDraftInputTimer * 1000).toFixed(0)}ms)...`, drawerX + drawerW / 2, drawerY + 16);
-      }
-
-      // Reroll Button
-      const rerollW = 104;
-      const rerollH = 20;
-      const rerollX = drawerX + drawerW - rerollW - 8;
-      const rerollY = drawerY + 6;
-      this._drawButton(
-        ctx,
-        'perk_reroll',
-        rerollX,
-        rerollY,
-        rerollW,
-        rerollH,
-        `[R] REROLL (${rerollsLeft})`,
-        rerollsLeft > 0 ? '#38f2ff' : '#64748b'
-      );
-
-      // Lockout line
-      if (isLocked) {
-        ctx.fillStyle = '#ffb838';
-        ctx.fillRect(drawerX + 12, drawerY + 28, (drawerW - 24) * (1 - lockoutPct), 2);
-      }
-
-      // 3 horizontal glanceable cards side-by-side
-      const cardSpacing = 6;
-      const cardW = Math.floor((drawerW - 24 - cardSpacing * (choices.length - 1)) / choices.length);
-      const cardH = drawerH - 42;
-      const cardY = drawerY + 32;
-
-      for (let i = 0; i < choices.length; i++) {
-        const perk = choices[i];
-        const cardX = drawerX + 12 + i * (cardW + cardSpacing);
-        const tag = perk.category || 'TACTICAL';
-
-        if (isLocked) {
-          ctx.save();
-          ctx.globalAlpha = 0.65;
-        }
-
-        this._drawButton(
-          ctx,
-          `perk_${perk.id}`,
-          cardX,
-          cardY,
-          cardW,
-          cardH,
-          '',
-          perk.color
-        );
-
-        ctx.textAlign = 'center';
-        // Keycap & Tag
-        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(`[${i + 1}] ${tag}`, cardX + cardW / 2, cardY + 12);
-
-        // Center Icon
-        ctx.font = '900 24px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(perk.icon, cardX + cardW / 2, cardY + 38);
-
-        // Title
-        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(perk.title, cardX + cardW / 2, cardY + 58);
-
-        // Scannable Stat Line Keyword (Bold, Highlighted)
-        ctx.font = '700 8.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        this._renderWrappedText(ctx, perk.keyword || perk.desc, cardX + cardW / 2, cardY + 74, cardW - 6, 11, 'center');
-
-        if (isLocked) {
-          ctx.restore();
-        }
-      }
-    } else {
-      // Standard / Desktop Sleek Translucent 3-Card Strip Docked at Bottom
-      const stripW = Math.min(960, this.width - 32);
-      const stripH = 148;
-      const stripX = (this.width - stripW) / 2;
-      const stripY = this.height - stripH - 14;
-
-      this._drawGlassPanel(ctx, stripX, stripY, stripW, stripH);
-
-      // Drawer Top Header Bar
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '900 12px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillText('TACTICAL PERK DRAFT  //  KEYS [1, 2, 3] OR CLICK TO EQUIP', stripX + 16, stripY + 17);
-
-      if (isLocked) {
-        ctx.textAlign = 'center';
-        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffb838';
-        ctx.fillText(`ENGAGING CONTROLS (${(game.perkDraftInputTimer * 1000).toFixed(0)}ms)...`, cx, stripY + 17);
-
-        // Smooth buffer indicator bar
-        ctx.fillStyle = '#ffb838';
-        ctx.fillRect(stripX + 16, stripY + 28, (stripW - 32) * (1 - lockoutPct), 2);
-      }
-
-      // Quick Reroll Button
-      const rerollW = 148;
-      const rerollH = 22;
-      const rerollX = stripX + stripW - rerollW - 14;
-      const rerollY = stripY + 7;
-      this._drawButton(
-        ctx,
-        'perk_reroll',
-        rerollX,
-        rerollY,
-        rerollW,
-        rerollH,
-        `[R] REROLL (${rerollsLeft})`,
-        rerollsLeft > 0 ? '#38f2ff' : '#64748b'
-      );
-
-      // 3 Glanceable Cards Side-by-Side
-      const cardSpacing = 14;
-      const cardW = Math.floor((stripW - 32 - cardSpacing * (choices.length - 1)) / choices.length);
-      const cardH = stripH - 42;
-      const cardY = stripY + 32;
-
-      for (let i = 0; i < choices.length; i++) {
-        const perk = choices[i];
-        const cardX = stripX + 16 + i * (cardW + cardSpacing);
-        const tag = perk.category || 'TACTICAL';
-
-        if (isLocked) {
-          ctx.save();
-          ctx.globalAlpha = 0.65;
-        }
-
-        // Color-Coded Silhouette & Border
-        this._drawButton(
-          ctx,
-          `perk_${perk.id}`,
-          cardX,
-          cardY,
-          cardW,
-          cardH,
-          '',
-          perk.color
-        );
-
-        // Top Keycap Badge & Category
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(`KEY [${i + 1}]`, cardX + 14, cardY + 16);
-
-        ctx.textAlign = 'right';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(`[${tag}]`, cardX + cardW - 14, cardY + 16);
-
-        // Center Large Icon
-        ctx.textAlign = 'center';
-        ctx.font = '900 32px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(perk.icon, cardX + cardW / 2, cardY + 44);
-
-        // Bold Scannable Keyword Stat Line (Largest Text Element)
-        ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(perk.keyword || perk.desc, cardX + cardW / 2, cardY + 72);
-
-        // Perk Title Subtitle
-        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = perk.color;
-        ctx.fillText(perk.title, cardX + cardW / 2, cardY + 90);
-
-        if (isLocked) {
-          ctx.restore();
-        }
-      }
-    }
 
     ctx.restore();
   }
