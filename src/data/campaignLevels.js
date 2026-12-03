@@ -3,6 +3,14 @@
  * Data-driven schema validated by LevelManager & test-level-configs.mjs.
  */
 
+export const WORLDS = [
+  { world: 1, name: 'THE DRIFT PLAINS', subtitle: 'Outer Frontier & Orbital Ruins', accent: '#43eaff', bgTint: '#0d2c48', levels: [1, 10] },
+  { world: 2, name: 'THE VOID SPIRES', subtitle: 'Nebula Rift & Asteroid Channels', accent: '#818cf8', bgTint: '#1f1646', levels: [11, 20] },
+  { world: 3, name: 'THE NEBULA WASTES', subtitle: 'Shattered Moon & Deep Rift', accent: '#c084fc', bgTint: '#31124a', levels: [21, 30] },
+  { world: 4, name: 'THE CHRONO EXPANSE', subtitle: 'Quantum Forge & Solar Inferno', accent: '#fbbf24', bgTint: '#3b1d0e', levels: [31, 40] },
+  { world: 5, name: 'THE AETHER CORE', subtitle: 'AETHER Expanse & Final Citadel', accent: '#ff3df2', bgTint: '#2b0f3e', levels: [41, 50] },
+];
+
 export const SECTORS = [
   { sector: 1, name: 'Outer Frontier', environment: 'outer-frontier', levels: [1, 5], boss: 'frontier_guardian' },
   { sector: 2, name: 'Nebula Rift', environment: 'nebula-rift', levels: [6, 10], boss: 'rift_hunter' },
@@ -117,8 +125,11 @@ export const CAMPAIGN_LEVELS = LEVEL_SPECS.map((spec) => {
         },
       ];
 
+  const worldObj = WORLDS.find((w) => spec.id >= w.levels[0] && spec.id <= w.levels[1]) || WORLDS[0];
   return {
     id: spec.id,
+    world: worldObj.world,
+    worldName: worldObj.name,
     sector: sectorObj.sector,
     sectorName: sectorObj.name,
     name: spec.name,

@@ -374,6 +374,9 @@ export class Player {
     if (this.overchargeTimer > 0) {
       this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
     }
+    if ((this.magnetBoostTimer || 0) > 0) {
+      this.magnetBoostTimer = Math.max(0, this.magnetBoostTimer - dt);
+    }
     const curWave = Math.max(1, input.wave || 1);
     this.currentWave = curWave;
     this.dashMaxCharges = this.getMaxDashCharges(curWave);
@@ -981,6 +984,22 @@ export class Player {
         bonusScore: 350,
         triggerBomb: false,
         storedBomb: true,
+      };
+    }
+    if (type === 'coin') {
+      return {
+        label: '+15 CREDITS',
+        bonusScore: 100,
+        creditsBonus: 15,
+        isCoin: true,
+      };
+    }
+    if (type === 'magnet') {
+      this.magnetBoostTimer = Math.max(this.magnetBoostTimer || 0, 10.0);
+      return {
+        label: 'ORB MAGNET (10s)',
+        bonusScore: 150,
+        isMagnet: true,
       };
     }
     if (type === 'bait_core') {

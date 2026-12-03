@@ -18,6 +18,11 @@ export class EnvironmentEffects {
     this.dust = [];
     this.speedLines = [];
     this.invasionShips = [];
+    this.warpRings = [
+      { progress: 0.12, offsetX: 0 },
+      { progress: 0.48, offsetX: -0.06 },
+      { progress: 0.84, offsetX: 0.05 },
+    ];
 
     this._initParticles();
   }
@@ -168,10 +173,53 @@ export class EnvironmentEffects {
       if (s.y < -70) s.y = this.height + 70;
       else if (s.y > this.height + 70) s.y = -70;
     }
+
+    // Advance perspective orbital Aether Warp Rings down the flight corridor
+    for (let i = 0; i < this.warpRings.length; i++) {
+      const r = this.warpRings[i];
+      r.progress += dt * (0.14 * flightSpeed + warpFactor * 0.28);
+      if (r.progress >= 1.18) {
+        r.progress -= 1.18;
+        r.offsetX = (Math.random() - 0.5) * 0.14;
+      }
+    }
   }
 
   renderPreStars(ctx, theme) {
     if (this.performanceMode) return;
+
+    // 0. Perspective Aether Warp Gate Rings (recessed glowing arches down flight corridor)
+    if (typeof ctx.ellipse === 'function') {
+      ctx.save();
+      const vCol = theme.vignette || [67, 234, 255];
+      const sCol = theme.nebulaSecondary || [168, 85, 247];
+      for (let i = 0; i < this.warpRings.length; i++) {
+        const ring = this.warpRings[i];
+        const p = Math.max(0.02, ring.progress);
+        const depthScale = Math.pow(p, 1.35);
+        const cx = this.width * (0.5 + ring.offsetX * (1 - p * 0.5));
+        const cy = this.height * (0.18 + p * 0.72);
+        const rx = Math.max(24, this.width * 0.44 * depthScale);
+        const ry = Math.max(8, rx * 0.26);
+        const alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.14 * (1 - this.bossFactor * 0.35);
+        if (alpha <= 0.01) continue;
+
+        ctx.strokeStyle = `rgba(${Math.round(vCol[0])}, ${Math.round(vCol[1])}, ${Math.round(vCol[2])}, ${alpha})`;
+        ctx.lineWidth = 1.4 + depthScale * 2.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(${Math.round(sCol[0])}, ${Math.round(sCol[1])}, ${Math.round(sCol[2])}, ${alpha * 0.6})`;
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([10, 12]);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 1.06, ry * 1.06, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
 
     // Distant alien fleet silhouettes passing silently in the deep backdrop
     ctx.save();

@@ -5,33 +5,40 @@ import { AsteroidField } from './AsteroidField.js';
 import { EnvironmentEffects } from './EnvironmentEffects.js';
 
 const WAVE_THEMES = [
-  // Sector 1: Deep Cyber Cyan & Indigo
+  // World 1 (L1-10): The Drift Plains — Cyber Cyan & Emerald Horizons
   {
-    bg: [5, 7, 14],
-    nebulaPrimary: [0, 180, 216],
-    nebulaSecondary: [114, 9, 183],
-    vignette: [0, 243, 255],
+    bg: [5, 10, 22],
+    nebulaPrimary: [0, 200, 240],
+    nebulaSecondary: [16, 185, 129],
+    vignette: [67, 234, 255],
   },
-  // Sector 2: Solar Amber & Deep Violet
+  // World 2 (L11-20): The Void Spires — Deep Indigo & Sapphire Ruins
   {
-    bg: [12, 7, 16],
-    nebulaPrimary: [255, 158, 0],
-    nebulaSecondary: [131, 56, 236],
-    vignette: [255, 190, 11],
+    bg: [10, 8, 26],
+    nebulaPrimary: [99, 102, 241],
+    nebulaSecondary: [56, 189, 248],
+    vignette: [129, 140, 248],
   },
-  // Sector 3: Crimson Breach & Magenta
+  // World 3 (L21-30): The Nebula Wastes — Magenta & Deep Purple Rift
   {
-    bg: [16, 5, 10],
-    nebulaPrimary: [255, 42, 109],
-    nebulaSecondary: [157, 2, 8],
-    vignette: [255, 42, 109],
+    bg: [18, 6, 26],
+    nebulaPrimary: [192, 132, 252],
+    nebulaSecondary: [236, 72, 153],
+    vignette: [244, 114, 182],
   },
-  // Sector 4: Emerald Nebula & Teal
+  // World 4 (L31-40): The Chrono Expanse — Solar Amber & Golden Forge
   {
-    bg: [4, 14, 12],
-    nebulaPrimary: [6, 214, 160],
-    nebulaSecondary: [17, 138, 178],
-    vignette: [6, 214, 160],
+    bg: [18, 10, 8],
+    nebulaPrimary: [251, 191, 36],
+    nebulaSecondary: [234, 88, 12],
+    vignette: [251, 191, 36],
+  },
+  // World 5 (L41-50): The Aether Core — Radiant Violet & Ice Cyan Finale
+  {
+    bg: [10, 6, 28],
+    nebulaPrimary: [56, 242, 255],
+    nebulaSecondary: [255, 61, 242],
+    vignette: [168, 85, 247],
   },
 ];
 
@@ -98,8 +105,10 @@ export class SpaceBackground {
   }
 
   setWave(waveNumber) {
-    const idx = Math.max(0, (Math.floor(waveNumber || 1) - 1) % this.waveThemes.length);
-    this.nebula.setTargetTheme(this.waveThemes[idx]);
+    const w = Math.max(1, Math.floor(waveNumber || 1));
+    // Map Levels 1..50 cleanly onto Worlds 1..5 (10 levels per World)
+    const worldIdx = Math.min(this.waveThemes.length - 1, Math.floor((w - 1) / 10));
+    this.nebula.setTargetTheme(this.waveThemes[worldIdx]);
   }
 
   setBossMode(active, accentColor = null) {

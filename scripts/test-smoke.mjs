@@ -1841,6 +1841,12 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.renderer._renderTitleOverlay(mockCtx, game);
     assertNoOverlapOrClip('HANGAR', vp.w, vp.h, game.renderer.buttons);
 
+    game.titleSubscreen = 'campaign';
+    game.campaignWorldView = 1;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    assertNoOverlapOrClip('CAMPAIGN', vp.w, vp.h, game.renderer.buttons);
+
     game.titleSubscreen = 'scores';
     game.renderer.buttons = [];
     game.renderer._renderTitleOverlay(mockCtx, game);
@@ -2044,6 +2050,21 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.difficultyMode = 'normal';
   game.gameMode = 'standard';
+
+  // 6. 5-World Campaign Map & Hybrid Rewards (Coin + Magnet)
+  const { WORLDS } = (await loadMod('src/data/campaignLevels.js')).namespace;
+  const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
+  if (!Array.isArray(WORLDS) || WORLDS.length !== 5) {
+    throw new Error('Expected 5 thematic Campaign Worlds in campaignLevels.js');
+  }
+  if (!PowerUp.CONFIG?.coin || !PowerUp.CONFIG?.magnet) {
+    throw new Error('Expected PowerUp.CONFIG to define coin and magnet hybrid rewards');
+  }
+  const pCoinRes = game.player.applyPowerUp('coin');
+  const pMagRes = game.player.applyPowerUp('magnet');
+  if (pCoinRes?.creditsBonus !== 15 || !pMagRes?.isMagnet || game.player.magnetBoostTimer < 10) {
+    throw new Error('Expected player coin & magnet power-ups to grant credits and boost magnetBoostTimer');
+  }
   game.returnToTitle?.();
 }
 

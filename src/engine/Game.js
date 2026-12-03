@@ -133,6 +133,8 @@ export class Game {
     this.analytics.init();
     Storage.migrateSaveData?.();
     this.campaignLevel = Storage.getCampaignProgress?.().selectedLevel || 1;
+    this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
+    this.coinsEarnedThisRun = 0;
     this.shipIdentityId = Storage.getShipIdentity?.() || 'interceptor';
 
     this.activeToast = null;
@@ -366,6 +368,7 @@ export class Game {
     this.dashUsesThisRun = 0;
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
+    this.coinsEarnedThisRun = 0;
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
@@ -1163,6 +1166,37 @@ export class Game {
       }
       if (hitId === 'open_hangar') {
         this.titleSubscreen = 'hangar';
+        return;
+      }
+      if (hitId === 'open_campaign') {
+        this.titleSubscreen = 'campaign';
+        this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
+        return;
+      }
+      if (hitId && hitId.startsWith('campaign_world_')) {
+        const wId = parseInt(hitId.replace('campaign_world_', ''), 10);
+        if (!Number.isNaN(wId)) {
+          this.campaignWorldView = Math.max(1, Math.min(5, wId));
+        }
+        return;
+      }
+      if (hitId && hitId.startsWith('campaign_level_')) {
+        const lvlId = parseInt(hitId.replace('campaign_level_', ''), 10);
+        const prog = Storage.getCampaignProgress?.() || { highestUnlockedLevel: 1 };
+        const maxUnlocked = Math.max(1, prog.highestUnlockedLevel || 1);
+        if (!Number.isNaN(lvlId)) {
+          if (lvlId <= maxUnlocked) {
+            this.campaignLevel = lvlId;
+            Storage.setSelectedLevel?.(lvlId);
+          } else {
+            this.showToast(`LOCKED — CLEAR LEVEL ${lvlId - 1} FIRST`, '#ff5277', 1.4);
+          }
+        }
+        return;
+      }
+      if (hitId === 'start_campaign_level') {
+        this.gameMode = 'campaign';
+        this.startGame(false);
         return;
       }
       if (hitId === 'open_scores') {
@@ -2396,9 +2430,10 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps
+    // Update PowerUps (Magnet boost multiplies orb attraction radius)
+    const activeMagnetMult = (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0);
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
-      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, this.player.magnetMultiplier || 1.0)) {
+      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, activeMagnetMult)) {
         this.powerUps.splice(i, 1);
       }
     }
@@ -3186,9 +3221,14 @@ export class Game {
         const iconMap = {
           shield: '🛡', heal: '💚', overdrive: '⚡', rapid: '🔥',
           spread: '⑂', missile: '🚀', laser: '🔦', bomb: '⚛', double_fire: '🔥',
+          coin: '🪙', magnet: '🧲',
         };
         const pIcon = iconMap[pu.type] || '✦';
         this.score += res.bonusScore * this.combo;
+        if (res.creditsBonus) {
+          this.bonusScrapEarned = (this.bonusScrapEarned || 0) + res.creditsBonus;
+          this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + res.creditsBonus;
+        }
         this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
         this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
         this.sound.playPowerUp(this.combo);
@@ -3925,6 +3965,8 @@ export class Game {
     const dropChance = e.isElite ? Math.min(1, baseDrop * 4) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
       this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(this.waveManager.wave || 1)));
+    } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
+      this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }
   }
 

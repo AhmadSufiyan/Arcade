@@ -17,6 +17,8 @@ export class PowerUp {
     laser: { color: '#00ffe5', short: 'LSR', label: 'MEGA LASER' },
     bomb: { color: '#ff385c', short: 'NUK', label: 'ATOMIC BOMB' },
     bait_core: { color: '#f97316', short: 'RSK', label: 'RISK CORE (+PWR / AMBUSH)' },
+    coin: { color: '#fbbf24', short: '$', label: 'AETHER COIN' },
+    magnet: { color: '#a855f7', short: 'MAG', label: 'ORB MAGNET' },
   };
 
   static pickRandomType(wave = 1) {
@@ -25,7 +27,8 @@ export class PowerUp {
     const multW = tuning.multiplierOrbWeight; // Math.max(0.12, 0.35 - 0.018 * w)
     const roll = Math.random();
     if (roll < 0.06) return 'bomb';
-    if (roll < 0.20) return 'bait_core';
+    if (roll < 0.14) return 'magnet';
+    if (roll < 0.24) return 'bait_core';
     // Scale HP & Multiplier orb shares dynamically as wave rises
     const rem = Math.random() * (hpW + multW + 0.55);
     if (rem < hpW) {
