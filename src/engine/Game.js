@@ -21,6 +21,9 @@ import { ParticleSystem } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
 import { DifficultyDirector } from './DifficultyDirector.js';
 import { SpawnDirector } from '../systems/SpawnDirector.js';
+import { RewardSystem } from '../systems/RewardSystem.js';
+import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
+import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
 
 /**
  * Central game coordinator and state machine:
@@ -128,6 +131,9 @@ export class Game {
 
     this.analytics = new Analytics();
     this.analytics.init();
+    Storage.migrateSaveData?.();
+    this.campaignLevel = Storage.getCampaignProgress?.().selectedLevel || 1;
+    this.shipIdentityId = Storage.getShipIdentity?.() || 'interceptor';
 
     this.activeToast = null;
     this.activePerkChoices = null;
@@ -372,6 +378,15 @@ export class Game {
     this.player.setSkin((isValid && saved.player?.skin) || Storage.getShipSkin?.() || 'cyan');
     this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
 
+    const shipId = SHIP_IDENTITIES[this.shipIdentityId || 'interceptor'];
+    if (shipId && !dailyChallengeMode) {
+      this.player.maxHp = Math.max(25, Math.round(this.player.maxHp * shipId.hpMult));
+      this.player.hp = this.player.maxHp;
+      this.player.powerMultiplier = Math.min(2.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
+      this.player.speedMultiplier = Math.round((this.player.speedMultiplier || 1.0) * shipId.speedMult * 100) / 100;
+      this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
+    }
+
     this.dailyChallenge = dailyChallengeMode ? (Storage.getDailyChallenge?.() || null) : null;
     if (this.dailyChallenge) {
       if (this.dailyChallenge.speedMult) {
@@ -441,7 +456,14 @@ export class Game {
       Storage.clearActivePerks?.();
     }
 
-    const startWave = isValid ? saved.wave : 1;
+    if (dailyChallengeMode) {
+      this.gameMode = 'daily';
+    }
+    const startWave = isValid
+      ? saved.wave
+      : this.gameMode === 'campaign'
+        ? Math.max(1, Math.min(50, this.campaignLevel || 1))
+        : 1;
     this.player.currentWave = startWave;
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
@@ -1159,10 +1181,28 @@ export class Game {
         return;
       }
       if (hitId === 'cycle_mode') {
-        const order = ['standard', 'survival', 'boss_rush'];
+        const order = ['standard', 'campaign', 'endless', 'boss_rush', 'daily'];
         this.gameMode = order[(order.indexOf(this.gameMode) + 1) % order.length];
         const m = DifficultyDirector.getMode(this.gameMode);
-        this.showToast(`MODE: ${m.label} — ${m.desc}`, '#43eaff', 1.6);
+        const extra = this.gameMode === 'campaign' ? ` [LV ${this.campaignLevel || 1}]` : '';
+        this.showToast(`MODE: ${m.label}${extra} — ${m.desc}`, '#43eaff', 1.6);
+        return;
+      }
+      if (hitId === 'cycle_ship') {
+        const ships = ['interceptor', 'striker', 'phantom', 'tank'];
+        this.shipIdentityId = ships[(ships.indexOf(this.shipIdentityId || 'interceptor') + 1) % ships.length];
+        Storage.setShipIdentity?.(this.shipIdentityId);
+        const cfg = SHIP_IDENTITIES[this.shipIdentityId];
+        this.player?.setSkin?.(cfg.skinId);
+        this.showToast(`SHIP: ${cfg.name} (${cfg.tradeoff})`, cfg.accent, 1.8);
+        return;
+      }
+      if (hitId === 'campaign_level_step') {
+        const prog = Storage.getCampaignProgress?.() || { highestUnlockedLevel: 1 };
+        const maxLvl = Math.max(1, prog.highestUnlockedLevel || 1);
+        this.campaignLevel = ((this.campaignLevel || 1) % maxLvl) + 1;
+        Storage.setSelectedLevel?.(this.campaignLevel);
+        this.showToast(`CAMPAIGN LEVEL ${this.campaignLevel} / ${maxLvl} SELECTED`, '#42ff9e', 1.4);
         return;
       }
       if (hitId && hitId.startsWith('scores_tab_')) {
@@ -2149,12 +2189,33 @@ export class Game {
           this.player.maxHp = Math.min(200, (this.player.maxHp || 100) + 4);
           this.player.heal(10);
         }
+        if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
+          const clearedCfg = this.waveManager.currentLevelConfig;
+          const rew = RewardSystem.claimLevelRewards(clearedCfg, {
+            noDamage: !this.damageTakenThisWave,
+            maxCombo: this.maxCombo || 1,
+          });
+          if (rew.credits > 0) {
+            this.bonusScrapEarned = (this.bonusScrapEarned || 0) + rew.credits;
+            const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
+            this.particles.spawnPopup(this.player.x, this.player.y - 64, `${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
+          }
+          if (clearedCfg.id >= 50) {
+            this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
+            this.gameMode = 'endless';
+            this.waveManager.setRunConfig?.(this.difficultyMode, 'endless');
+          } else {
+            this.campaignLevel = Math.min(50, nextWave);
+            Storage.setSelectedLevel?.(this.campaignLevel);
+          }
+        }
         this.grantRandomPerk();
         this.waveManager.startWave(nextWave, {
           comboPeak,
           scoreThisWave,
           combo: this.combo,
           hpRatio: this.player.hp / (this.player.maxHp || 100),
+          damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
         });
         this.background.setWave?.(nextWave);
         this.openWaveChoices();
@@ -2227,17 +2288,53 @@ export class Game {
     // Update periodic environmental threats (crossing meteors, scanning beams, gravity pulses)
     this._updateEnvHazards(worldDt, w, h);
 
-    // Update Enemies (aggression scales progressively with high combo + risk modifiers)
+    // Update Enemies (aggression scales progressively with high combo, risk modifiers & Commander buff aura)
     const comboAggr = 1 + Math.min(0.28, Math.max(0, (this.combo || 1) - 2) * 0.025);
     const enemyDt = worldDt * comboAggr * (this.waveEnemySpeedMult || 1.0);
+    const commanders = this.enemies.filter((f) => f.type === 'commander');
     for (const e of this.enemies) {
+      let unitDt = enemyDt;
+      if (e.type !== 'commander' && commanders.length > 0) {
+        for (const cmd of commanders) {
+          if (distSq(e.x, e.y, cmd.x, cmd.y) <= (cmd.buffRadius || 175) ** 2) {
+            unitDt *= 1.18;
+            break;
+          }
+        }
+      }
       e.update(
-        enemyDt,
+        unitDt,
         this.player.x,
         this.player.y,
         w,
         h,
         (projOpts) => {
+          if (projOpts.isSummonDrone) {
+            if (this.enemies.length < (this.waveManager.tuning?.maxEnemies || 20)) {
+              this.enemies.push(new Enemy('swarm_drone', projOpts.x, projOpts.y, this.waveManager.wave));
+              this.particles.spawnSparks(projOpts.x, projOpts.y, '#ff4fd8', 6, 150, 1.4);
+            }
+            return;
+          }
+          if (projOpts.isRepairPulse) {
+            let bestTarget = null;
+            let bestMissing = 0;
+            for (const ally of this.enemies) {
+              if (ally === e || ally.hp >= ally.maxHp) continue;
+              if (distSq(e.x, e.y, ally.x, ally.y) <= (projOpts.radius || 190) ** 2) {
+                const missing = ally.maxHp - ally.hp;
+                if (missing > bestMissing) {
+                  bestMissing = missing;
+                  bestTarget = ally;
+                }
+              }
+            }
+            if (bestTarget) {
+              bestTarget.hp = Math.min(bestTarget.maxHp, bestTarget.hp + (projOpts.amount || 18));
+              this.particles.spawnSparks(bestTarget.x, bestTarget.y, '#34d399', 6, 120, 1.5);
+            }
+            return;
+          }
           if (projOpts.isDangerZone) {
             if (this.dangerZones.length < 4) {
               this.dangerZones.push({
@@ -2523,7 +2620,12 @@ export class Game {
 
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
+      const bossCfg = entry.bossId
+        ? getBossConfigById(entry.bossId)
+        : this.waveManager.currentBossConfig ||
+          (this.gameMode === 'boss_rush' ? BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length] : null);
       this.boss = new Boss(w, this.waveManager.wave, null, {
+        bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),

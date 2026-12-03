@@ -1332,8 +1332,36 @@ export class Renderer {
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
       e.warp?.applyTransform(ctx, e.color);
+      if (e.type === 'phase_enemy' && e.isPhased) {
+        ctx.globalAlpha = 0.36;
+      }
       // Realistic alien biomechanical armor base with luminous high-tech accents
       ctx.globalCompositeOperation = 'source-over';
+
+      if (e.type === 'commander') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.24)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.buffRadius || 175, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (e.type === 'mirror_drone' && Array.isArray(e.decoyOffsets)) {
+        ctx.save();
+        ctx.globalAlpha = 0.34;
+        ctx.strokeStyle = '#67e8f9';
+        for (const off of e.decoyOffsets) {
+          ctx.beginPath();
+          ctx.moveTo(off.dx + 10, off.dy);
+          ctx.lineTo(off.dx - 8, off.dy - 8);
+          ctx.lineTo(off.dx - 8, off.dy + 8);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       const color = e.hitFlash > 0 ? '#ffffff' : e.color;
       ctx.strokeStyle = color;
@@ -1661,6 +1689,31 @@ export class Renderer {
           ctx.stroke();
           ctx.restore();
         }
+      } else if (e.type === 'repair_drone') {
+        ctx.fillStyle = 'rgba(16, 65, 48, 0.9)';
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(-6, -2, 12, 4);
+        ctx.fillRect(-2, -6, 4, 12);
+      } else if (e.type === 'bomber' || e.type === 'burner' || e.type === 'mine_layer') {
+        ctx.fillStyle = 'rgba(42, 16, 28, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(4, -15);
+        ctx.lineTo(-14, -11);
+        ctx.lineTo(-10, 0);
+        ctx.lineTo(-14, 11);
+        ctx.lineTo(4, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -5297,7 +5350,14 @@ export class Renderer {
 
     const diffLabels = { normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
     const diffColors = { normal: '#43eaff', hard: '#ffbe4d', nightmare: '#ff385c' };
-    const modeLabels = { standard: 'MODE: ARCADE', survival: 'MODE: SURVIVAL', boss_rush: 'MODE: BOSS RUSH' };
+    const modeLabels = {
+      standard: 'MODE: ARCADE',
+      campaign: `MODE: CAMP L${game.campaignLevel || 1}`,
+      endless: 'MODE: ENDLESS',
+      survival: 'MODE: ENDLESS',
+      boss_rush: 'MODE: RUSH',
+      daily: 'MODE: DAILY',
+    };
     const curDiff = game.difficultyMode || 'normal';
     const curMode = game.gameMode || 'standard';
     const diffLabel = diffLabels[curDiff] || 'DIFF: NORMAL';

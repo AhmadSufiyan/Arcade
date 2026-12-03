@@ -22,11 +22,14 @@ export class Enemy {
    */
   constructor(type, x, y, wave, opts = {}) {
     const aliasMap = {
+      drone: 'scout',
       viper: 'charger',
       juggernaut: 'heavy',
       phantom: 'sniper',
       swarm: 'swarmer',
+      swarm_drone: 'swarmer',
       nemesis: 'artillery',
+      shield_carrier: 'shielded',
     };
     const origRole = type;
     type = aliasMap[type] || type;
@@ -179,18 +182,88 @@ export class Enemy {
       this.fireCooldown = Math.max(1.9, 3.1 - wave * 0.08);
       this.boltSpeed = Math.min(330, Math.round(165 * projMult));
       this.ringRot = 0;
-    } else if (type === 'carrier' || type === 'mine') {
-      this.radius = 18;
-      this.maxHp = Math.round(baseHP * 1.15);
+    } else if (type === 'carrier' || type === 'mine' || type === 'mine_layer') {
+      this.radius = type === 'mine_layer' ? 20 : 18;
+      this.maxHp = Math.round(baseHP * (type === 'mine_layer' ? 1.3 : 1.15));
       this.hp = this.maxHp;
-      this.score = 350;
-      this.contactDamage = Math.round(baseDMG * 2.2);
+      this.score = type === 'mine_layer' ? 450 : 350;
+      this.contactDamage = Math.round(baseDMG * 2.1);
       this.color = '#f59e0b';
       this.speed = Math.min(155, Math.round(68 * spdMult));
-      this.detonatesOnDeath = true;
+      this.detonatesOnDeath = type === 'carrier' || type === 'mine' || origRole === 'mine';
       this.explosionRadius = 160;
       this.explosionDamage = Math.round(baseHP * 2.0);
       this.pulsePhase = Math.random() * Math.PI * 2;
+      this.actionTimer = 2.6 + Math.random() * 0.8;
+    } else if (type === 'bomber') {
+      this.radius = 20;
+      this.maxHp = Math.round(baseHP * 1.4);
+      this.hp = this.maxHp;
+      this.score = 520;
+      this.contactDamage = Math.round(baseDMG * 1.5);
+      this.boltDamage = Math.round(baseDMG * 1.6);
+      this.color = '#fb7185';
+      this.speed = Math.min(190, Math.round(98 * spdMult));
+      this.fireTimer = 2.2 + Math.random() * 0.6;
+      this.fireCooldown = Math.max(2.1, 3.2 - wave * 0.05);
+    } else if (type === 'commander') {
+      this.radius = 21;
+      this.maxHp = Math.round(baseHP * 1.75);
+      this.hp = this.maxHp;
+      this.score = 780;
+      this.contactDamage = Math.round(baseDMG * 1.4);
+      this.boltDamage = Math.round(baseDMG * 1.25);
+      this.color = '#fde047';
+      this.speed = Math.min(165, Math.round(85 * spdMult));
+      this.buffRadius = 175;
+      this.fireTimer = 1.6 + Math.random() * 0.5;
+      this.fireCooldown = 2.1;
+      this.boltSpeed = Math.min(360, Math.round(185 * projMult));
+    } else if (type === 'phase_enemy') {
+      this.radius = 17;
+      this.maxHp = Math.round(baseHP * 1.35);
+      this.hp = this.maxHp;
+      this.score = 620;
+      this.contactDamage = Math.round(baseDMG * 1.4);
+      this.boltDamage = Math.round(baseDMG * 1.25);
+      this.color = '#a78bfa';
+      this.speed = Math.min(240, Math.round(118 * spdMult));
+      this.isPhased = false;
+      this.phaseCycleTimer = 2.2;
+      this.fireTimer = 1.3;
+      this.boltSpeed = Math.min(370, Math.round(195 * projMult));
+    } else if (type === 'mirror_drone') {
+      this.radius = 15;
+      this.maxHp = Math.round(baseHP * 1.15);
+      this.hp = this.maxHp;
+      this.score = 480;
+      this.contactDamage = Math.round(baseDMG * 1.2);
+      this.boltDamage = Math.round(baseDMG * 1.0);
+      this.color = '#67e8f9';
+      this.speed = Math.min(245, Math.round(125 * spdMult));
+      this.decoyOffsets = [{ dx: -36, dy: 14 }, { dx: 36, dy: 14 }];
+      this.fireTimer = 1.5;
+      this.boltSpeed = Math.min(350, Math.round(185 * projMult));
+    } else if (type === 'repair_drone') {
+      this.radius = 15;
+      this.maxHp = Math.round(baseHP * 1.15);
+      this.hp = this.maxHp;
+      this.score = 460;
+      this.contactDamage = Math.round(baseDMG * 1.1);
+      this.color = '#34d399';
+      this.speed = Math.min(200, Math.round(104 * spdMult));
+      this.actionTimer = 1.4;
+      this.healRadius = 190;
+    } else if (type === 'burner') {
+      this.radius = 18;
+      this.maxHp = Math.round(baseHP * 1.3);
+      this.hp = this.maxHp;
+      this.score = 540;
+      this.contactDamage = Math.round(baseDMG * 1.6);
+      this.boltDamage = Math.round(baseDMG * 1.35);
+      this.color = '#fb923c';
+      this.speed = Math.min(220, Math.round(115 * spdMult));
+      this.actionTimer = 1.9;
     } else {
       // Orbiters
       this.radius = 16;
@@ -224,6 +297,9 @@ export class Enemy {
   }
 
   takeDamage(amount, hitAngle = null) {
+    if (this.type === 'phase_enemy' && this.isPhased) {
+      return { killed: false, shieldDeflected: true, shieldBroke: false };
+    }
     // If shielded and energy barrier is active, check if hit is in frontal arc
     if (this.type === 'shielded' && this.shieldHp > 0 && hitAngle !== null) {
       let angleDiff = Math.abs(hitAngle - this.angle);
@@ -353,14 +429,188 @@ export class Enemy {
       return;
     }
 
-    if (this.type === 'carrier' || this.type === 'mine') {
-      // Volatile Mine: drifts towards player with pulsing amber aura
+    if (this.type === 'carrier' || this.type === 'mine' || this.type === 'mine_layer') {
       this.pulsePhase = (this.pulsePhase || 0) + dt * 4;
       this.vx = dirX * this.speed;
       this.vy = dirY * this.speed;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(dy, dx);
+
+      this.actionTimer = (this.actionTimer ?? 2.5) - dt;
+      if (this.actionTimer <= 0) {
+        if (this.type === 'mine_layer') {
+          this.actionTimer = 3.1;
+          onFire({
+            isDangerZone: true,
+            x: this.x,
+            y: this.y,
+            radius: 48,
+            delay: 1.5,
+            damage: 20,
+            color: '#f59e0b',
+          });
+        } else if (this.type === 'carrier' && !this.detonatesOnDeath) {
+          this.actionTimer = 4.5;
+          onFire({ isSummonDrone: true, x: this.x, y: this.y + 18 });
+        } else {
+          this.actionTimer = 9.0;
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'bomber') {
+      const targetDist = 220;
+      const spd = dist > targetDist ? this.speed : 0;
+      this.vx = dirX * spd + Math.cos(this.age * 2.2) * 35;
+      this.vy = dirY * spd;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
+        this.fireTimer = this.fireCooldown || 2.8;
+        onFire({
+          isDangerZone: true,
+          x: playerX,
+          y: playerY,
+          radius: 58,
+          delay: 1.15,
+          damage: this.boltDamage || 20,
+          color: '#fb7185',
+        });
+      }
+      return;
+    }
+
+    if (this.type === 'commander') {
+      const targetDist = 250;
+      const spd = dist > targetDist ? this.speed : dist < 170 ? -this.speed * 0.5 : 0;
+      this.vx = dirX * spd;
+      this.vy = dirY * spd;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown || 2.1;
+        onFire({
+          x: this.x + dirX * (this.radius + 4),
+          y: this.y + dirY * (this.radius + 4),
+          vx: dirX * (this.boltSpeed || 185),
+          vy: dirY * (this.boltSpeed || 185),
+          isPlayer: false,
+          damage: this.boltDamage || 14,
+          color: '#fde047',
+          kind: 'plasma',
+          radius: 5.5,
+          maxLife: 3.0,
+        });
+      }
+      return;
+    }
+
+    if (this.type === 'phase_enemy') {
+      this.phaseCycleTimer -= dt;
+      if (this.phaseCycleTimer <= 0) {
+        this.isPhased = !this.isPhased;
+        this.phaseCycleTimer = this.isPhased ? 1.35 : 2.25;
+      }
+      this.vx = dirX * this.speed + Math.sin(this.age * 3.0) * 40;
+      this.vy = dirY * this.speed;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      if (!this.isPhased) {
+        this.fireTimer -= dt;
+        if (this.fireTimer <= 0) {
+          this.fireTimer = 1.7;
+          onFire({
+            x: this.x + dirX * (this.radius + 4),
+            y: this.y + dirY * (this.radius + 4),
+            vx: dirX * (this.boltSpeed || 195),
+            vy: dirY * (this.boltSpeed || 195),
+            isPlayer: false,
+            damage: this.boltDamage || 13,
+            color: '#a78bfa',
+            kind: 'plasma',
+            radius: 5.0,
+            maxLife: 3.0,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'mirror_drone') {
+      const weave = Math.cos(this.age * 3.4) * 55;
+      this.vx = dirX * this.speed + (-dirY) * weave;
+      this.vy = dirY * this.speed + dirX * weave;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = 1.9;
+        for (const offset of [-0.18, 0, 0.18]) {
+          const a = this.angle + offset;
+          onFire({
+            x: this.x + Math.cos(a) * (this.radius + 4),
+            y: this.y + Math.sin(a) * (this.radius + 4),
+            vx: Math.cos(a) * (this.boltSpeed || 185),
+            vy: Math.sin(a) * (this.boltSpeed || 185),
+            isPlayer: false,
+            damage: offset === 0 ? (this.boltDamage || 11) : 7,
+            color: offset === 0 ? '#67e8f9' : 'rgba(103, 232, 249, 0.55)',
+            kind: 'plasma',
+            radius: 4.5,
+            maxLife: 2.8,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'repair_drone') {
+      const targetDist = 260;
+      const spd = dist > targetDist ? this.speed * 0.7 : -this.speed * 0.5;
+      this.vx = dirX * spd + Math.sin(this.age * 2.5) * 45;
+      this.vy = dirY * spd;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.actionTimer -= dt;
+      if (this.actionTimer <= 0) {
+        this.actionTimer = 2.0;
+        onFire({ isRepairPulse: true, x: this.x, y: this.y, radius: this.healRadius || 190, amount: 18 });
+      }
+      return;
+    }
+
+    if (this.type === 'burner') {
+      const tangX = -dirY;
+      const tangY = dirX;
+      this.vx = dirX * this.speed * 0.8 + tangX * 45;
+      this.vy = dirY * this.speed * 0.8 + tangY * 45;
+      this.x = Math.max(24, Math.min(width - 24, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
+      this.angle = Math.atan2(this.vy, this.vx);
+      this.actionTimer -= dt;
+      if (this.actionTimer <= 0) {
+        this.actionTimer = 2.1;
+        onFire({
+          isDangerZone: true,
+          x: this.x,
+          y: this.y,
+          radius: 42,
+          delay: 1.3,
+          damage: this.boltDamage || 16,
+          color: '#fb923c',
+        });
+      }
       return;
     }
 

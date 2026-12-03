@@ -1,5 +1,8 @@
 import { DifficultyDirector } from './DifficultyDirector.js';
-import { buildDirectorWaveQueue } from '../systems/EnemyPatterns.js';
+import { LevelManager } from './LevelManager.js';
+import { ModeManager } from './ModeManager.js';
+import { ThreatBudget } from './ThreatBudget.js';
+import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS } from '../systems/EnemyPatterns.js';
 
 /**
  * Pure difficulty curve helper based on wave number and player performance.
@@ -110,15 +113,20 @@ export class WaveManager {
     this.densityScale = 1.0;
     this.difficultyMode = 'normal';
     this.gameMode = 'standard';
+    this.levelManager = new LevelManager();
+    this.modeManager = new ModeManager();
+    this.currentLevelConfig = null;
+    this.currentBossConfig = null;
     this.directorEval = DifficultyDirector.evaluateWave(1, 'normal', 'standard');
     this.stage = this.directorEval.stage;
     this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
   }
 
-  setRunConfig(difficultyMode = 'normal', gameMode = 'standard') {
+  setRunConfig(difficultyMode = 'normal', gameMode = 'standard', dailyDateStr = null) {
     this.difficultyMode = difficultyMode || 'normal';
     this.gameMode = gameMode || 'standard';
+    this.modeManager.setMode(this.gameMode, dailyDateStr);
   }
 
   reset() {
@@ -159,14 +167,27 @@ export class WaveManager {
 
   startWave(waveNumber, perfStats = {}) {
     this.wave = waveNumber;
+    const isCampaign = this.gameMode === 'campaign' && waveNumber <= 50;
     const isBossRush = this.gameMode === 'boss_rush';
-    const isSurvival = this.gameMode === 'survival';
-    const isMiniBoss = !isBossRush && !isSurvival && waveNumber % 3 === 0 && waveNumber >= 3;
-    this.isBossWave = isBossRush
-      ? true
-      : isSurvival
-        ? waveNumber % 4 === 0
-        : isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
+    const isEndless = this.gameMode === 'survival' || this.gameMode === 'endless';
+    this.currentLevelConfig = null;
+    this.currentBossConfig = null;
+
+    if (isCampaign) {
+      const built = this.levelManager.buildLevelSpawnQueue(waveNumber);
+      this.currentLevelConfig = built.level;
+      this.currentBossConfig = built.bossConfig;
+      this.isBossWave = Boolean(built.level.boss);
+      this._preBuiltCampaignQueue = built.queue;
+    } else {
+      this._preBuiltCampaignQueue = null;
+      const isMiniBoss = !isBossRush && !isEndless && waveNumber % 3 === 0 && waveNumber >= 3;
+      this.isBossWave = isBossRush
+        ? true
+        : isEndless
+          ? waveNumber % 4 === 0
+          : isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
+    }
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
@@ -241,6 +262,16 @@ export class WaveManager {
         };
         this.anomalyAlertTimer = 2.4;
       }
+    }
+
+    // Campaign 50-level authored progression (strictly bounded by ThreatBudget)
+    if (this._preBuiltCampaignQueue) {
+      this._spawnQueue = ThreatBudget.trimQueueToBudget(
+        this._preBuiltCampaignQueue,
+        this.directorEval.threatBudget,
+        ENEMY_THREAT_COSTS
+      );
+      return;
     }
 
     // Boss / Mini-Boss Wave: Mini-boss every 3 waves (W3, W6, W9...), Apex bosses on W5, W7, W10+
@@ -382,8 +413,12 @@ export class WaveManager {
     }
 
     // Tier 5 / Stage 4-5: Wave 11+ Deep Space Nightmare managed by Threat Director + EnemyPatterns
-    if (waveNumber >= 11 || (this.gameMode === 'survival' && waveNumber >= 5)) {
-      this._spawnQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
+    if (waveNumber >= 11 || ((this.gameMode === 'survival' || this.gameMode === 'endless') && waveNumber >= 5)) {
+      this._spawnQueue = ThreatBudget.trimQueueToBudget(
+        buildDirectorWaveQueue(waveNumber, this.directorEval),
+        this.directorEval.threatBudget,
+        ENEMY_THREAT_COSTS
+      );
       return;
     }
     const effBudgetW = waveNumber <= 16 ? waveNumber : 16 + Math.sqrt(waveNumber - 16) * 1.8;
@@ -456,6 +491,14 @@ export class WaveManager {
    * @param {number} [targetWave]
    */
   getWaveSubtitle(targetWave = this.wave) {
+    if (this.gameMode === 'campaign' && targetWave <= 50) {
+      const lvl = this.levelManager.getLevel(targetWave);
+      if (lvl) {
+        return lvl.boss
+          ? `SECTOR ${lvl.sector}: ${lvl.sectorName.toUpperCase()} // BOSS: ${lvl.name.toUpperCase()}`
+          : `S${lvl.sector}-L${lvl.id}: ${lvl.sectorName.toUpperCase()} — ${lvl.name.toUpperCase()}`;
+      }
+    }
     const isBoss = (targetWave % 3 === 0 && targetWave >= 3) || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0;
     if (isBoss) {
       if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN DETECTED';

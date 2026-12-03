@@ -1,0 +1,76 @@
+/**
+ * Hybrid Reward, Ship Identity & Achievement definitions for Aether Drift.
+ */
+
+export const SHIP_IDENTITIES = {
+  interceptor: {
+    id: 'interceptor',
+    name: 'INTERCEPTOR',
+    identity: 'Balanced Starter',
+    tradeoff: 'Balanced speed, durability, and weapons.',
+    hpMult: 1.0,
+    dmgMult: 1.0,
+    dashCdMult: 1.0,
+    speedMult: 1.0,
+    skinId: 'cyan',
+    accent: '#43eaff',
+  },
+  striker: {
+    id: 'striker',
+    name: 'STRIKER',
+    identity: 'Offensive',
+    tradeoff: '+22% weapon damage, -15% max HP.',
+    hpMult: 0.85,
+    dmgMult: 1.22,
+    dashCdMult: 1.0,
+    speedMult: 1.04,
+    skinId: 'crimson',
+    accent: '#ff5277',
+  },
+  phantom: {
+    id: 'phantom',
+    name: 'PHANTOM',
+    identity: 'Evasive',
+    tradeoff: '-25% Dash cooldown, +8% speed, -15% max HP.',
+    hpMult: 0.85,
+    dmgMult: 1.0,
+    dashCdMult: 0.75,
+    speedMult: 1.08,
+    skinId: 'void',
+    accent: '#a855f7',
+  },
+  tank: {
+    id: 'tank',
+    name: 'TANK',
+    identity: 'Defensive',
+    tradeoff: '+35% max HP, -10% movement speed.',
+    hpMult: 1.35,
+    dmgMult: 1.0,
+    dashCdMult: 1.05,
+    speedMult: 0.90,
+    skinId: 'emerald',
+    accent: '#42ff9e',
+  },
+};
+
+export const RUN_UPGRADE_CARDS = [
+  { id: 'damage_boost', name: 'PLASMA CORE', desc: '+18% Weapon Damage', category: 'offense', color: '#ffbe4d' },
+  { id: 'fire_rate', name: 'CYCLONE FEED', desc: '+22% Fire Rate', category: 'offense', color: '#ffbe4d' },
+  { id: 'spread_module', name: 'PRISM ARRAY', desc: '+1 Weapon Spread Tier', category: 'offense', color: '#ff9f1c' },
+  { id: 'piercing_rounds', name: 'RAIL TIPPED', desc: '+1 Bullet Pierce', category: 'offense', color: '#38bdf8' },
+  { id: 'shield_recharge', name: 'AEGIS CELL', desc: '+25 Shield Restore & +10 Max', category: 'defense', color: '#42ff9e' },
+  { id: 'dash_cooldown', name: 'THRUST CAPACITOR', desc: '-15% Dash Cooldown', category: 'mobility', color: '#38f2ff' },
+  { id: 'atom_recharge', name: 'FISSION CORE', desc: '-20% Atom Cooldown', category: 'special', color: '#facc15' },
+  { id: 'crit_chance', name: 'PRECISION OPTICS', desc: '+20% Critical Hit Chance', category: 'offense', color: '#f43f5e' },
+  { id: 'combo_mult', name: 'COMBO AMPLIFIER', desc: '+1x Base Score Multiplier', category: 'utility', color: '#a78bfa' },
+  { id: 'drone_companion', name: 'WINGMAN DRONE', desc: 'Adds Autonomous Escort Drone', category: 'utility', color: '#00ffe5' },
+];
+
+export const ACHIEVEMENTS = [
+  { id: 'first_clear', name: 'FIRST BREACH', desc: 'Clear Sector Level 1', credits: 100 },
+  { id: 'frontier_boss', name: 'GUARDIAN BREAKER', desc: 'Defeat Frontier Guardian (Level 5)', credits: 250 },
+  { id: 'no_damage_level', name: 'UNTOUCHED PILOT', desc: 'Clear any level without taking damage', credits: 300 },
+  { id: 'combo_12', name: 'HYPER FLOW', desc: 'Reach x12 Combo in any mode', credits: 200 },
+  { id: 'sector_5_clear', name: 'MOONBREAKER', desc: 'Complete Sector 5 (Level 25)', credits: 500 },
+  { id: 'campaign_complete', name: 'AETHER SOVEREIGN', desc: 'Defeat Aether Prime (Level 50)', credits: 1500 },
+];

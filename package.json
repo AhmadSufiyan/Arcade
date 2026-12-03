@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "test": "node --experimental-vm-modules scripts/test-smoke.mjs",
+    "test:all": "node --experimental-vm-modules scripts/test-smoke.mjs && node --experimental-vm-modules scripts/test-level-configs.mjs && node --experimental-vm-modules scripts/test-campaign-progression.mjs && node --experimental-vm-modules scripts/test-difficulty-director.mjs && node --experimental-vm-modules scripts/test-rewards.mjs && node --experimental-vm-modules scripts/test-save-migration.mjs && node --experimental-vm-modules scripts/test-boss-phases.mjs && node --experimental-vm-modules scripts/test-mode-manager.mjs",
     "sync:www": "node scripts/sync-www.mjs",
     "cap:sync": "node scripts/sync-www.mjs && npx cap sync android",
     "apk:debug": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat assembleDebug"

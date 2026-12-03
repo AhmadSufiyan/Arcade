@@ -818,4 +818,132 @@ export class Storage {
     } catch (_) {}
     return cur;
   }
+
+  static CAMPAIGN_SAVE_KEY = 'aether_drift_campaign_v1';
+
+  static getCampaignProgress() {
+    const defaults = {
+      version: 2,
+      highestUnlockedLevel: 1,
+      selectedLevel: 1,
+      completedLevels: [],
+      completedSectors: [],
+      rewardUnlocks: [],
+      achievements: [],
+      shipIdentity: 'interceptor',
+      bestEndlessScore: 0,
+    };
+    try {
+      const raw = localStorage.getItem(Storage.CAMPAIGN_SAVE_KEY);
+      if (!raw) return defaults;
+      const p = JSON.parse(raw);
+      return {
+        ...defaults,
+        ...p,
+        highestUnlockedLevel: Math.max(1, Math.min(50, Number(p?.highestUnlockedLevel) || 1)),
+        selectedLevel: Math.max(1, Math.min(50, Number(p?.selectedLevel) || 1)),
+        completedLevels: Array.isArray(p?.completedLevels) ? p.completedLevels : [],
+        completedSectors: Array.isArray(p?.completedSectors) ? p.completedSectors : [],
+        rewardUnlocks: Array.isArray(p?.rewardUnlocks) ? p.rewardUnlocks : [],
+        achievements: Array.isArray(p?.achievements) ? p.achievements : [],
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  static saveCampaignProgress(next) {
+    try {
+      localStorage.setItem(Storage.CAMPAIGN_SAVE_KEY, JSON.stringify(next));
+    } catch (_) {}
+    return next;
+  }
+
+  static migrateSaveData() {
+    // Non-destructive migration from legacy v1 storage keys into versioned v2 campaign state
+    const cur = Storage.getCampaignProgress();
+    const legacyCareer = Storage.getCareerStats?.() || {};
+    const legacyUnlocks = Storage.getHangarUnlocks?.() || [];
+    const legacyScores = Storage.getHighScores?.('normal') || [];
+    let changed = false;
+
+    if ((legacyCareer.highestWave || 1) > cur.highestUnlockedLevel && cur.completedLevels.length === 0) {
+      cur.highestUnlockedLevel = Math.min(50, Math.max(cur.highestUnlockedLevel, legacyCareer.highestWave));
+      changed = true;
+    }
+    const bestLegacyScore = legacyScores[0]?.score || 0;
+    if (bestLegacyScore > (cur.bestEndlessScore || 0)) {
+      cur.bestEndlessScore = bestLegacyScore;
+      changed = true;
+    }
+    for (const u of legacyUnlocks) {
+      const tok = `legacy:${u}`;
+      if (!cur.rewardUnlocks.includes(tok)) {
+        cur.rewardUnlocks.push(tok);
+        changed = true;
+      }
+    }
+    if (changed) Storage.saveCampaignProgress(cur);
+    return cur;
+  }
+
+  static setSelectedLevel(levelId) {
+    const cur = Storage.getCampaignProgress();
+    cur.selectedLevel = Math.max(1, Math.min(cur.highestUnlockedLevel, Math.floor(Number(levelId) || 1)));
+    return Storage.saveCampaignProgress(cur);
+  }
+
+  static markLevelCompleted(levelId, sectorId = null) {
+    const cur = Storage.getCampaignProgress();
+    const id = Math.max(1, Math.min(50, Math.floor(Number(levelId) || 1)));
+    if (!cur.completedLevels.includes(id)) {
+      cur.completedLevels.push(id);
+      cur.completedLevels.sort((a, b) => a - b);
+    }
+    if (id >= cur.highestUnlockedLevel && id < 50) {
+      cur.highestUnlockedLevel = id + 1;
+    }
+    let newlyCompletedSector = false;
+    if (sectorId && id % 5 === 0 && !cur.completedSectors.includes(sectorId)) {
+      cur.completedSectors.push(sectorId);
+      cur.completedSectors.sort((a, b) => a - b);
+      newlyCompletedSector = true;
+    }
+    Storage.saveCampaignProgress(cur);
+    return { ...cur, newlyCompletedSector };
+  }
+
+  static unlockRewardToken(token) {
+    if (!token) return false;
+    const cur = Storage.getCampaignProgress();
+    if (cur.rewardUnlocks.includes(token)) return false;
+    cur.rewardUnlocks.push(token);
+    if (token.startsWith('skin:')) {
+      const skinId = token.slice(5);
+      Storage.unlockShipSkin?.(skinId);
+    }
+    Storage.saveCampaignProgress(cur);
+    return true;
+  }
+
+  static unlockAchievement(achievementId) {
+    if (!achievementId) return false;
+    const cur = Storage.getCampaignProgress();
+    if (cur.achievements.includes(achievementId)) return false;
+    cur.achievements.push(achievementId);
+    Storage.saveCampaignProgress(cur);
+    return true;
+  }
+
+  static getShipIdentity() {
+    return Storage.getCampaignProgress().shipIdentity || 'interceptor';
+  }
+
+  static setShipIdentity(identityId) {
+    const valid = ['interceptor', 'striker', 'phantom', 'tank'];
+    const cur = Storage.getCampaignProgress();
+    cur.shipIdentity = valid.includes(identityId) ? identityId : 'interceptor';
+    Storage.saveCampaignProgress(cur);
+    return cur.shipIdentity;
+  }
 }

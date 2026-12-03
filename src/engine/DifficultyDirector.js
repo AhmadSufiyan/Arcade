@@ -43,9 +43,12 @@ export const DIFFICULTY_PRESETS = {
 };
 
 export const GAME_MODES = {
+  campaign: { id: 'campaign', label: 'CAMPAIGN', desc: '50-Level Sector Progression' },
   standard: { id: 'standard', label: 'ARCADE', desc: 'Progressive Stages & Bosses' },
+  endless: { id: 'endless', label: 'ENDLESS', desc: 'Continuous Threat Escalation' },
   survival: { id: 'survival', label: 'SURVIVAL', desc: 'Continuous Threat Escalation' },
   boss_rush: { id: 'boss_rush', label: 'BOSS RUSH', desc: 'Back-to-Back Boss Gauntlet' },
+  daily: { id: 'daily', label: 'DAILY', desc: 'Fixed-Seed Challenge' },
 };
 
 export const PROGRESSION_STAGES = [
@@ -114,6 +117,53 @@ export class DifficultyDirector {
   }
 
   /**
+   * Section 8 bounded adaptive difficulty adjustment with freeze on Daily Challenge & Boss Rush.
+   */
+  static computeAdaptiveBounds(perfStats = {}, modeId = 'campaign', freezeAdaptation = false) {
+    if (modeId === 'daily' || modeId === 'boss_rush' || freezeAdaptation) {
+      return {
+        adaptiveEnabled: false,
+        spawnBudgetMult: 1.0,
+        eliteBonus: 0.0,
+        enemySpeedMult: 1.0,
+        projSpeedMult: 1.0,
+        recoveryMult: 1.0,
+        band: 'FIXED',
+      };
+    }
+
+    const deaths = Math.max(0, Number(perfStats.recentDeaths) || 0);
+    const hpRatio = typeof perfStats.hpRatio === 'number' ? perfStats.hpRatio : 1.0;
+    const comboPeak = Math.max(1, Number(perfStats.comboPeak ?? perfStats.combo ?? 1));
+    const dmgTaken = Math.max(0, Number(perfStats.damageTakenThisWave) || 0);
+
+    let score = 0; // -2 (struggling) .. +2 (exceptional)
+    if (deaths >= 2 || hpRatio < 0.25) score -= 1.5;
+    else if (hpRatio < 0.45 || dmgTaken >= 45) score -= 0.75;
+
+    if (comboPeak >= 10 && dmgTaken <= 10 && hpRatio >= 0.75) score += 1.5;
+    else if (comboPeak >= 6 && hpRatio >= 0.55) score += 0.75;
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v * 1000) / 1000));
+    const spawnBudgetMult = clamp(1.0 + score * 0.20, 0.75, 1.35);
+    const eliteBonus = clamp(Math.max(0, score * 0.12), 0, 0.25);
+    const enemySpeedMult = clamp(1.0 + score * 0.08, 0.90, 1.15);
+    const projSpeedMult = clamp(1.0 + score * 0.07, 0.90, 1.15);
+    const recoveryMult = clamp(1.0 - score * 0.14, 0.90, 1.25);
+    const band = score <= -1.2 ? 'EASE' : score < -0.3 ? 'SUPPORT' : score > 1.0 ? 'EXCEPTIONAL' : score > 0.4 ? 'STRONG' : 'TARGET';
+
+    return {
+      adaptiveEnabled: true,
+      spawnBudgetMult,
+      eliteBonus,
+      enemySpeedMult,
+      projSpeedMult,
+      recoveryMult,
+      band,
+    };
+  }
+
+  /**
    * Compute balanced wave multipliers + threat budget without letting spawnRate and projSpeed spiral together.
    */
   static evaluateWave(wave = 1, difficultyId = 'normal', modeId = 'standard', perfStats = {}) {
@@ -121,24 +171,20 @@ export class DifficultyDirector {
     const stage = DifficultyDirector.getStageForWave(w);
     const preset = DifficultyDirector.getPreset(difficultyId);
     const mode = DifficultyDirector.getMode(modeId);
+    const adaptive = DifficultyDirector.computeAdaptiveBounds(perfStats, mode.id, Boolean(perfStats.freezeAdaptation));
 
-    // Smooth performance adjustment based on combo & wave HP ratio
-    const comboPeak = perfStats.comboPeak ?? perfStats.combo ?? 1;
-    const hpRatio = typeof perfStats.hpRatio === 'number' ? perfStats.hpRatio : 1;
-    const skillFactor = 1 + Math.min(0.22, Math.max(0, comboPeak - 3) * 0.018) - (hpRatio < 0.35 ? 0.10 : 0);
-
-    const spawnRate = Math.min(2.15, (1.0 + Math.min(18, w - 1) * 0.055) * preset.spawnRateMult * (mode.id === 'survival' ? 1.15 : 1.0));
+    const isEndless = mode.id === 'survival' || mode.id === 'endless';
+    const spawnRate = Math.min(2.15, (1.0 + Math.min(18, w - 1) * 0.055) * preset.spawnRateMult * (isEndless ? 1.15 : 1.0));
     const enemyHealth = Math.min(2.35, (1.0 + Math.min(22, w - 1) * 0.045) * preset.hpMult);
-    const enemySpeed = Math.min(1.68, (1.0 + Math.min(18, w - 1) * 0.032) * preset.speedMult);
-    const projectileSpeed = Math.min(1.52, (1.0 + Math.min(20, w - 1) * 0.022) * preset.projSpeedMult);
-    const eliteChance = Math.min(0.38, Math.max(0, (w - 4) * 0.025) + preset.eliteBonus);
+    const enemySpeed = Math.min(1.68, (1.0 + Math.min(18, w - 1) * 0.032) * preset.speedMult * adaptive.enemySpeedMult);
+    const projectileSpeed = Math.min(1.52, (1.0 + Math.min(20, w - 1) * 0.022) * preset.projSpeedMult * adaptive.projSpeedMult);
+    const eliteChance = Math.min(0.42, Math.max(0, (w - 4) * 0.025) + preset.eliteBonus + adaptive.eliteBonus);
 
-    const threatBudget = Math.round(
-      (stage.threatBudgetBase + w * 2.5) * preset.hpMult * Math.max(0.85, Math.min(1.25, skillFactor))
-    );
+    const rawBudget = (stage.threatBudgetBase + w * 2.5) * preset.hpMult * adaptive.spawnBudgetMult;
+    const threatBudget = Math.max(10, Math.min(110, Math.round(rawBudget)));
     const maxEnemies = Math.min(
       32,
-      Math.floor((7 + stage.stage * 3 + Math.min(10, w * 0.6)) * (mode.id === 'survival' ? 1.15 : 1.0))
+      Math.floor((7 + stage.stage * 3 + Math.min(10, w * 0.6)) * (isEndless ? 1.15 : 1.0))
     );
 
     return {
@@ -146,6 +192,7 @@ export class DifficultyDirector {
       stage,
       preset,
       mode,
+      adaptive,
       spawnRate,
       enemyHealth,
       enemySpeed,
@@ -153,8 +200,8 @@ export class DifficultyDirector {
       eliteChance,
       threatBudget,
       maxEnemies,
-      dropMult: preset.dropBonus * (mode.id === 'boss_rush' ? 0.72 : 1.0) * (stage.stage >= 5 ? 0.82 : 1.0),
-      recoveryMult: mode.id === 'boss_rush' ? 0.65 : stage.stage >= 5 ? 0.75 : 1.0,
+      dropMult: preset.dropBonus * adaptive.recoveryMult * (mode.id === 'boss_rush' ? 0.72 : 1.0) * (stage.stage >= 5 ? 0.82 : 1.0),
+      recoveryMult: (mode.id === 'boss_rush' ? 0.65 : stage.stage >= 5 ? 0.75 : 1.0) * adaptive.recoveryMult,
       scoreMult: preset.scoreMult,
     };
   }

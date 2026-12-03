@@ -28,8 +28,12 @@ export class Boss {
     this.decaPowerMultiplier = decaPowerMultiplier;
     this.decaScale = 1 + decaTier * 0.28;
 
-    // Determine Boss Archetype
-    if (overrideType) {
+    // Determine Boss Archetype (supports named bossConfig for all 10 campaign bosses)
+    const cfg = opts.bossConfig || null;
+    this.bossConfig = cfg;
+    if (cfg && cfg.bossType) {
+      this.bossType = cfg.bossType;
+    } else if (overrideType) {
       this.bossType = overrideType;
     } else if (wave % 10 === 3) {
       this.bossType = 'fractal_warden';
@@ -79,6 +83,15 @@ export class Boss {
 
     // Configure specific Boss Archetype properties
     this._initArchetype(width, decaPowerMultiplier);
+    if (this.bossConfig) {
+      this.name = this.bossConfig.name || this.name;
+      this.accentColor = this.bossConfig.accentColor || this.accentColor;
+      this.signatureMechanic = this.bossConfig.signatureMechanic || '';
+      if (this.bossConfig.hpScale && this.bossConfig.hpScale !== 1) {
+        this.maxHp = Math.round(this.maxHp * this.bossConfig.hpScale);
+        this.hp = this.maxHp;
+      }
+    }
   }
 
   _initArchetype(width, decaMult) {
