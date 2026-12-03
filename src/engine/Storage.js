@@ -278,7 +278,7 @@ export class Storage {
   static setHandedness(val) {
     try {
       localStorage.setItem(Storage.HANDEDNESS_KEY, String(val));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getPerformanceMode() {
@@ -313,7 +313,7 @@ export class Storage {
       const normalized = tier === 'LOW' ? 'LOW' : tier === 'MED' ? 'MED' : 'ULTRA';
       localStorage.setItem(Storage.VFX_TIER_KEY, normalized);
       localStorage.setItem(Storage.PERF_KEY, String(normalized === 'LOW'));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleVfxTier() {
@@ -335,13 +335,13 @@ export class Storage {
   static setActivePerks(perks) {
     try {
       localStorage.setItem(Storage.PERKS_KEY, JSON.stringify(perks || []));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static clearActivePerks() {
     try {
       localStorage.removeItem(Storage.PERKS_KEY);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getAutoPickPerks() {
@@ -355,7 +355,7 @@ export class Storage {
   static setAutoPickPerks(val) {
     try {
       localStorage.setItem(Storage.AUTO_PICK_PERKS_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleAutoPickPerks() {
@@ -376,7 +376,7 @@ export class Storage {
   static setAimMode(mode) {
     try {
       localStorage.setItem(Storage.AIM_MODE_KEY, mode === 'classic' ? 'classic' : '360');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleAimMode() {
@@ -398,7 +398,7 @@ export class Storage {
   static setScreenShake(val) {
     try {
       localStorage.setItem(Storage.SCREEN_SHAKE_KEY, String(val));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleScreenShake() {
@@ -420,7 +420,7 @@ export class Storage {
   static setSeenTouchOverlay(val = true) {
     try {
       localStorage.setItem(Storage.TOUCH_OVERLAY_KEY, String(val));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getCareerStats() {
@@ -447,7 +447,7 @@ export class Storage {
       cur.bossesDefeated += bossKillsGained;
       cur.highestWave = Math.max(cur.highestWave, wave);
       localStorage.setItem(Storage.CAREER_KEY, JSON.stringify(cur));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static recordRunCompleted() {
@@ -455,7 +455,7 @@ export class Storage {
       const cur = Storage.getCareerStats();
       cur.totalRuns += 1;
       localStorage.setItem(Storage.CAREER_KEY, JSON.stringify(cur));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getShipSkin() {
@@ -469,7 +469,7 @@ export class Storage {
   static setShipSkin(skin) {
     try {
       localStorage.setItem(Storage.SKIN_KEY, skin);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static isTutorialCompleted() {
@@ -483,7 +483,7 @@ export class Storage {
   static setTutorialCompleted(val = true) {
     try {
       localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getAutoFire() {
@@ -498,7 +498,7 @@ export class Storage {
   static setAutoFire(val) {
     try {
       localStorage.setItem(Storage.AUTO_FIRE_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getTouchButtonSize() {
@@ -514,7 +514,7 @@ export class Storage {
     try {
       const normalized = size === 'S' || size === 'L' ? size : 'M';
       localStorage.setItem(Storage.TOUCH_BTN_SIZE_KEY, normalized);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleTouchButtonSize() {
@@ -535,7 +535,7 @@ export class Storage {
   static setCompactControls(enabled) {
     try {
       localStorage.setItem(Storage.COMPACT_CONTROLS_KEY, enabled ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleCompactControls() {
@@ -558,7 +558,7 @@ export class Storage {
     try {
       const clamped = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
       localStorage.setItem(Storage.JOYSTICK_SENS_KEY, String(clamped));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleJoystickSensitivity() {
@@ -584,7 +584,7 @@ export class Storage {
   static setReducedMotion(val) {
     try {
       localStorage.setItem(Storage.REDUCED_MOTION_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleReducedMotion() {
@@ -595,13 +595,22 @@ export class Storage {
 
   static saveActiveSession(data) {
     try {
-      sessionStorage.setItem(Storage.SESSION_KEY, JSON.stringify(data));
-    } catch (_) {}
+      const json = JSON.stringify(data);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(Storage.SESSION_KEY, json);
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(Storage.SESSION_KEY, json);
+      }
+    } catch (_) { }
   }
 
   static getActiveSession() {
     try {
-      const raw = sessionStorage.getItem(Storage.SESSION_KEY);
+      let raw = typeof localStorage !== 'undefined' ? localStorage.getItem(Storage.SESSION_KEY) : null;
+      if (!raw && typeof sessionStorage !== 'undefined') {
+        raw = sessionStorage.getItem(Storage.SESSION_KEY);
+      }
       return raw ? JSON.parse(raw) : null;
     } catch (_) {
       return null;
@@ -610,8 +619,13 @@ export class Storage {
 
   static clearActiveSession() {
     try {
-      sessionStorage.removeItem(Storage.SESSION_KEY);
-    } catch (_) {}
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(Storage.SESSION_KEY);
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(Storage.SESSION_KEY);
+      }
+    } catch (_) { }
   }
 
   static SCRAP_KEY = 'aether_drift_scrap_v1';
@@ -660,7 +674,7 @@ export class Storage {
     const next = Storage.getScrap() + Math.max(0, Math.floor(amount || 0));
     try {
       localStorage.setItem(Storage.SCRAP_KEY, String(next));
-    } catch (_) {}
+    } catch (_) { }
     return next;
   }
 
@@ -671,7 +685,7 @@ export class Storage {
     const next = cur - cost;
     try {
       localStorage.setItem(Storage.SCRAP_KEY, String(next));
-    } catch (_) {}
+    } catch (_) { }
     return { ok: true, scrap: next };
   }
 
@@ -700,7 +714,7 @@ export class Storage {
     unlocked.push(id);
     try {
       localStorage.setItem(Storage.HANGAR_UNLOCKS_KEY, JSON.stringify(unlocked));
-    } catch (_) {}
+    } catch (_) { }
     return { ok: true, alreadyUnlocked: false, scrap: spend.scrap };
   }
 
@@ -741,7 +755,7 @@ export class Storage {
     }
     try {
       localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(loadout));
-    } catch (_) {}
+    } catch (_) { }
     return loadout;
   }
 }

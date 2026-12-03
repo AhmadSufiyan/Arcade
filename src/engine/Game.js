@@ -91,12 +91,25 @@ export class Game {
     },
   ];
 
-  constructor({ renderer, input, sound, onHudSync, onOpenHowToPlay }) {
+  constructor({
+    renderer,
+    input,
+    sound,
+    onHudSync,
+    onOpenHowToPlay,
+    onRequestExitConfirm,
+    isDomModalOpen,
+    onCloseDomModals,
+  }) {
     this.renderer = renderer;
     this.input = input;
     this.sound = sound;
     this.onHudSync = onHudSync;
     this.onOpenHowToPlay = onOpenHowToPlay;
+    this.onRequestExitConfirm = onRequestExitConfirm;
+    this.isDomModalOpen = isDomModalOpen;
+    this.onCloseDomModals = onCloseDomModals;
+    this._sessionSaveTimer = 1.5;
 
     this.state = 'TITLE';
     this.titleSubscreen = null;
@@ -193,14 +206,32 @@ export class Game {
   start() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
-    this._setupTitleDemo();
-    this._syncAudioState();
-    this.onHudSync?.();
+
+    const saved = Storage.getActiveSession?.();
+    const hasResumableRun = Boolean(
+      saved &&
+      typeof saved.score === 'number' &&
+      typeof saved.wave === 'number' &&
+      saved.wave >= 1 &&
+      (saved.player?.hp ?? 1) > 0
+    );
+
+    if (hasResumableRun) {
+      this.startGame(true, Boolean(saved.dailyChallengeId), true);
+    } else {
+      this._setupTitleDemo();
+      this._syncAudioState();
+      this.onHudSync?.();
+    }
 
     if (typeof window !== 'undefined') {
       window.addEventListener('visibilitychange', () => {
-        if (document.hidden && this.state === 'PLAYING') {
-          this.togglePause();
+        if (document.hidden) {
+          if (this.state === 'PLAYING') {
+            this.togglePause();
+          } else {
+            this._saveSession();
+          }
         }
       });
       window.addEventListener('blur', () => {
@@ -208,8 +239,18 @@ export class Game {
           this.togglePause();
         }
       });
+      window.addEventListener('pagehide', () => {
+        this._saveSession();
+      });
       window.addEventListener('beforeunload', () => {
         this._saveSession();
+      });
+      window.addEventListener('aetherAppBackground', () => {
+        if (this.state === 'PLAYING') {
+          this.togglePause();
+        } else {
+          this._saveSession();
+        }
       });
     }
 
@@ -222,7 +263,7 @@ export class Game {
     this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
-  startGame(resume = false, dailyChallengeMode = false) {
+  startGame(resume = false, dailyChallengeMode = false, startPaused = false) {
     const saved = resume ? Storage.getActiveSession() : null;
     const isValid = Boolean(
       saved &&
@@ -231,14 +272,15 @@ export class Game {
       saved.wave >= 1
     );
 
-    this.state = 'PLAYING';
+    this.state = isValid && startPaused ? 'PAUSED' : 'PLAYING';
     this.titleSubscreen = null;
+    this.pauseTab = 'loadout';
     this.score = isValid ? saved.score : 0;
-    this.waveStartScore = this.score;
-    this.combo = 1;
-    this.waveComboPeak = 1;
+    this.waveStartScore = isValid && typeof saved.waveStartScore === 'number' ? saved.waveStartScore : this.score;
+    this.combo = isValid && typeof saved.combo === 'number' ? Math.max(1, saved.combo) : 1;
+    this.waveComboPeak = isValid && typeof saved.waveComboPeak === 'number' ? Math.max(1, saved.waveComboPeak) : 1;
     this.maxCombo = isValid ? (saved.maxCombo || 1) : 1;
-    this.comboTimer = 0;
+    this.comboTimer = isValid && typeof saved.comboTimer === 'number' ? saved.comboTimer : 0;
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
     this.bossArrivalTimer = 0;
@@ -254,6 +296,7 @@ export class Game {
     this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
     this._laserSparkTimer = 0;
+    this._sessionSaveTimer = 1.5;
     this.enteringInitials = false;
     this.playerInitials = '';
 
@@ -266,7 +309,7 @@ export class Game {
     this.lastWaveChoiceIds = [];
     this.waveEnemySpeedMult = 1.0;
     this.scoreMultiplierBonus = 0;
-    this.perfectWavesThisRun = 0;
+    this.perfectWavesThisRun = isValid && typeof saved.perfectWavesThisRun === 'number' ? saved.perfectWavesThisRun : 0;
     this.damageTakenThisWave = false;
     this.lastScrapEarned = 0;
     this.projectiles.clear();
@@ -274,18 +317,18 @@ export class Game {
     this.mushroomBlast = null;
     this.nuclearMissile = null;
 
-    this.enemiesKilledThisRun = 0;
-    this.bossKillsThisRun = 0;
+    this.enemiesKilledThisRun = isValid && typeof saved.enemiesKilledThisRun === 'number' ? saved.enemiesKilledThisRun : 0;
+    this.bossKillsThisRun = isValid && typeof saved.bossKillsThisRun === 'number' ? saved.bossKillsThisRun : 0;
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
     this.lowHpAlarmTimer = 0;
-    this.desktopControlsTimer = 8.0;
+    this.desktopControlsTimer = isValid ? 0 : 8.0;
 
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
-    this.player.setSkin(Storage.getShipSkin?.() || 'cyan');
+    this.player.setSkin((isValid && saved.player?.skin) || Storage.getShipSkin?.() || 'cyan');
     this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
 
     this.dailyChallenge = dailyChallengeMode ? (Storage.getDailyChallenge?.() || null) : null;
@@ -308,8 +351,46 @@ export class Game {
       }
     }
 
+    if (isValid && saved.player) {
+      const sp = saved.player;
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      if (typeof sp.x === 'number') this.player.x = Math.max(24, Math.min(rw - 24, sp.x));
+      if (typeof sp.y === 'number') this.player.y = Math.max(24, Math.min(rh - 24, sp.y));
+      if (typeof sp.maxHp === 'number') this.player.maxHp = Math.max(25, sp.maxHp);
+      if (typeof sp.hp === 'number') this.player.hp = Math.max(1, Math.min(this.player.maxHp, sp.hp));
+      if (typeof sp.storedHp === 'number') this.player.storedHp = Math.max(0, sp.storedHp);
+      if (typeof sp.spreadTier === 'number') this.player.spreadTier = sp.spreadTier;
+      if (typeof sp.overdriveTier === 'number') this.player.overdriveTier = sp.overdriveTier;
+      if (typeof sp.powerMultiplier === 'number') this.player.powerMultiplier = sp.powerMultiplier;
+      if (sp.weaponMode) this.player.weaponMode = sp.weaponMode;
+      if (typeof sp.doubleFireTimer === 'number') this.player.doubleFireTimer = sp.doubleFireTimer;
+      if (typeof sp.missileTimer === 'number') this.player.missileTimer = sp.missileTimer;
+      if (typeof sp.laserTimer === 'number') this.player.laserTimer = sp.laserTimer;
+      if (typeof sp.nukeCount === 'number') this.player.nukeCount = sp.nukeCount;
+      if (typeof sp.tsarBombaCount === 'number') this.player.tsarBombaCount = sp.tsarBombaCount;
+      if (typeof sp.dashCharges === 'number') this.player.dashCharges = sp.dashCharges;
+      if (typeof sp.atomCooldown === 'number') this.player.atomCooldown = sp.atomCooldown;
+      if (typeof sp.extraPierce === 'number') this.player.extraPierce = sp.extraPierce;
+      if (typeof sp.fireRateMult === 'number') this.player.fireRateMult = sp.fireRateMult;
+      if (typeof sp.heatBuildupMult === 'number') this.player.heatBuildupMult = sp.heatBuildupMult;
+      if (typeof sp.dashCooldownFactor === 'number') this.player.dashCooldownFactor = sp.dashCooldownFactor;
+      if (typeof sp.collisionDamageMult === 'number') this.player.collisionDamageMult = sp.collisionDamageMult;
+      if (typeof sp.magnetMultiplier === 'number') this.player.magnetMultiplier = sp.magnetMultiplier;
+      if (typeof sp.comboDecayMult === 'number') this.player.comboDecayMult = sp.comboDecayMult;
+      if (typeof sp.scannerBoost === 'boolean') this.player.scannerBoost = sp.scannerBoost;
+      if (typeof sp.atomCooldownReduction === 'number') this.player.atomCooldownReduction = sp.atomCooldownReduction;
+      if (typeof sp.overclockCoreRisk === 'boolean') this.player.overclockCoreRisk = sp.overclockCoreRisk;
+      if (typeof sp.weaponOverclockWaves === 'number') this.player.weaponOverclockWaves = sp.weaponOverclockWaves;
+      if (typeof sp.weaponOverclockBonus === 'number') this.player.weaponOverclockBonus = sp.weaponOverclockBonus;
+      if (typeof sp.emergencyRepairUsed === 'boolean') this.player.emergencyRepairUsed = sp.emergencyRepairUsed;
+    }
+
     if (resume) {
-      this.player.perks = Storage.getActivePerks?.() || [];
+      this.player.perks = Array.isArray(saved?.player?.perks)
+        ? [...saved.player.perks]
+        : (Storage.getActivePerks?.() || []);
+      Storage.setActivePerks?.(this.player.perks);
     } else {
       this.player.perks = [];
       this.perksReady = 0;
@@ -320,11 +401,73 @@ export class Game {
     }
 
     const startWave = isValid ? saved.wave : 1;
+    this.player.currentWave = startWave;
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
     this.background.setWave?.(startWave);
 
-    Storage.clearActiveSession();
+    if (isValid && saved.waveState) {
+      const ws = saved.waveState;
+      this.waveManager.isBossWave = Boolean(ws.isBossWave);
+      if (typeof ws.waveTimer === 'number') this.waveManager.waveTimer = ws.waveTimer;
+      if (typeof ws.pressureSpikePending === 'boolean') this.waveManager.pressureSpikePending = ws.pressureSpikePending;
+      if (typeof ws._bossSpawned === 'boolean') this.waveManager._bossSpawned = ws._bossSpawned;
+      if (typeof ws._spawnTimer === 'number') this.waveManager._spawnTimer = ws._spawnTimer;
+      if (typeof ws._waveMaxBatches === 'number') this.waveManager._waveMaxBatches = ws._waveMaxBatches;
+      if (typeof ws.densityScale === 'number') this.waveManager.densityScale = ws.densityScale;
+      if (Array.isArray(ws.spawnQueue)) {
+        this.waveManager._spawnQueue = ws.spawnQueue.map((entry) => ({ ...entry }));
+      }
+      this.waveManager.bannerTimer = 0;
+    }
+
+    if (isValid && Array.isArray(saved.enemies)) {
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      for (const se of saved.enemies) {
+        if (!se || !se.type) continue;
+        const ex = Math.max(24, Math.min(rw - 24, se.x ?? rw / 2));
+        const ey = Math.max(24, Math.min(rh - 24, se.y ?? 120));
+        const enemy = new Enemy(se.type, ex, ey, startWave, {
+          ...(se.opts || {}),
+          isElite: Boolean(se.isElite),
+          eliteTitle: se.eliteTitle,
+        });
+        if (typeof se.maxHp === 'number') enemy.maxHp = se.maxHp;
+        if (typeof se.hp === 'number') enemy.hp = Math.max(1, Math.min(enemy.maxHp, se.hp));
+        if (typeof se.shieldHp === 'number') enemy.shieldHp = Math.max(0, se.shieldHp);
+        if (typeof se.shieldMaxHp === 'number') enemy.shieldMaxHp = se.shieldMaxHp;
+        if (typeof se.angle === 'number') enemy.angle = se.angle;
+        if (enemy.warp) enemy.warp.timer = 0;
+        this.enemies.push(enemy);
+      }
+    }
+
+    if (isValid && saved.boss && saved.boss.hp > 0) {
+      const b = new Boss(this.renderer.width, startWave, saved.boss.bossType || null, {
+        difficulty: this.waveManager.tuning?.D,
+        comboPeak: this.waveComboPeak || 1,
+        scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
+      });
+      b.entering = false;
+      b.y = saved.boss.y ?? b.targetY;
+      b.x = Math.max(60, Math.min((this.renderer.width || 640) - 60, saved.boss.x ?? b.x));
+      b.age = Math.max(6.0, b.age);
+      if (typeof saved.boss.maxHp === 'number') b.maxHp = saved.boss.maxHp;
+      b.hp = Math.max(1, Math.min(b.maxHp, saved.boss.hp));
+      if (typeof saved.boss.phase === 'number') b.phase = saved.boss.phase;
+      this.boss = b;
+      this.bossArrivalTimer = 1.2;
+    }
+
+    if (!isValid) {
+      Storage.clearActiveSession();
+    } else {
+      if (startPaused) {
+        this.showToast(`MISSION RESTORED (WAVE ${startWave}) — TAP RESUME`, '#38f2ff', 2.6);
+      }
+      this._saveSession();
+    }
 
     this.analytics?.onGameStart?.();
     this._syncAudioState();
@@ -552,17 +695,127 @@ export class Game {
   }
 
   _saveSession() {
-    if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+    if ((this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
+      const pl = this.player;
+      const wm = this.waveManager;
       Storage.saveActiveSession({
+        version: 2,
+        savedAt: Date.now(),
+        state: this.state,
         score: this.score,
-        wave: this.waveManager.wave,
+        wave: wm.wave,
+        combo: this.combo,
+        comboTimer: this.comboTimer,
         maxCombo: this.maxCombo,
+        waveStartScore: this.waveStartScore,
+        waveComboPeak: this.waveComboPeak,
+        enemiesKilledThisRun: this.enemiesKilledThisRun,
+        bossKillsThisRun: this.bossKillsThisRun,
+        perfectWavesThisRun: this.perfectWavesThisRun,
+        dailyChallengeId: this.dailyChallenge?.id || null,
         upgrades: {
-          spreadTier: this.player.spreadTier,
-          overdriveTier: this.player.overdriveTier,
+          spreadTier: pl.spreadTier,
+          overdriveTier: pl.overdriveTier,
         },
+        player: {
+          x: pl.x,
+          y: pl.y,
+          hp: pl.hp,
+          maxHp: pl.maxHp,
+          storedHp: pl.storedHp || 0,
+          skin: pl.skin,
+          spreadTier: pl.spreadTier,
+          overdriveTier: pl.overdriveTier,
+          powerMultiplier: pl.powerMultiplier,
+          weaponMode: pl.weaponMode,
+          doubleFireTimer: pl.doubleFireTimer || 0,
+          missileTimer: pl.missileTimer || 0,
+          laserTimer: pl.laserTimer || 0,
+          nukeCount: pl.nukeCount || 0,
+          tsarBombaCount: pl.tsarBombaCount || 0,
+          dashCharges: pl.dashCharges || 0,
+          atomCooldown: pl.atomCooldown || 0,
+          perks: Array.isArray(pl.perks) ? [...pl.perks] : [],
+          extraPierce: pl.extraPierce || 0,
+          fireRateMult: pl.fireRateMult || 1.0,
+          heatBuildupMult: pl.heatBuildupMult || 1.0,
+          dashCooldownFactor: pl.dashCooldownFactor || 1.0,
+          collisionDamageMult: pl.collisionDamageMult || 1.0,
+          magnetMultiplier: pl.magnetMultiplier || 1.0,
+          comboDecayMult: pl.comboDecayMult || 1.0,
+          scannerBoost: Boolean(pl.scannerBoost),
+          atomCooldownReduction: pl.atomCooldownReduction || 0,
+          overclockCoreRisk: Boolean(pl.overclockCoreRisk),
+          weaponOverclockWaves: pl.weaponOverclockWaves || 0,
+          weaponOverclockBonus: pl.weaponOverclockBonus || 0,
+          emergencyRepairUsed: Boolean(pl.emergencyRepairUsed),
+        },
+        waveState: {
+          isBossWave: Boolean(wm.isBossWave),
+          waveTimer: wm.waveTimer || 0,
+          pressureSpikePending: Boolean(wm.pressureSpikePending),
+          _bossSpawned: Boolean(wm._bossSpawned),
+          _spawnTimer: wm._spawnTimer || 0,
+          _waveMaxBatches: wm._waveMaxBatches || 0,
+          densityScale: wm.densityScale || 1.0,
+          spawnQueue: Array.isArray(wm._spawnQueue) ? wm._spawnQueue.map((q) => ({ ...q })) : [],
+        },
+        enemies: this.enemies.slice(0, 40).map((e) => ({
+          type: e.type,
+          x: e.x,
+          y: e.y,
+          hp: e.hp,
+          maxHp: e.maxHp,
+          shieldHp: e.shieldHp || 0,
+          shieldMaxHp: e.shieldMaxHp || 0,
+          angle: e.angle || 0,
+          isElite: Boolean(e.isElite),
+          eliteTitle: e.eliteTitle || null,
+          opts: e.opts || {},
+        })),
+        boss: this.boss
+          ? {
+              bossType: this.boss.bossType,
+              hp: this.boss.hp,
+              maxHp: this.boss.maxHp,
+              phase: this.boss.phase,
+              x: this.boss.x,
+              y: this.boss.y,
+            }
+          : null,
       });
     }
+  }
+
+  handleBackNavigation() {
+    if (this.isDomModalOpen?.()) {
+      this.onCloseDomModals?.();
+      return true;
+    }
+    if (this.state === 'TITLE') {
+      if (this.titleSubscreen) {
+        this.titleSubscreen = null;
+        this.onHudSync?.();
+        return true;
+      }
+      this.onRequestExitConfirm?.();
+      return true;
+    }
+    if (this.state === 'PLAYING') {
+      this.togglePause();
+      return true;
+    }
+    if (this.state === 'PAUSED') {
+      this._saveSession();
+      this.onRequestExitConfirm?.();
+      return true;
+    }
+    if (this.state === 'GAME_OVER') {
+      this.returnToTitle();
+      return true;
+    }
+    this.onRequestExitConfirm?.();
+    return true;
   }
 
   togglePause() {
@@ -681,6 +934,9 @@ export class Game {
   }
 
   _handleGlobalInputs() {
+    if (this.isDomModalOpen?.()) {
+      return;
+    }
     const typingInitials = this.state === 'GAME_OVER' && this.enteringInitials;
 
     if (!typingInitials) {
@@ -693,6 +949,10 @@ export class Game {
       if (this.input.wasPausePressed()) {
         if (this.state === 'PLAYING' || this.state === 'PAUSED') {
           this.togglePause();
+          return;
+        }
+        if (this.state === 'TITLE' && !this.titleSubscreen && this.input.wasPressed('Escape')) {
+          this.onRequestExitConfirm?.();
           return;
         }
       }
@@ -1213,6 +1473,13 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
+    // Periodic background checkpoint so closing the tab/app mid-run preserves progress
+    this._sessionSaveTimer -= dt;
+    if (this._sessionSaveTimer <= 0) {
+      this._sessionSaveTimer = 1.5;
+      this._saveSession();
+    }
+
     // Full 1.0x real-time simulation during normal play; slow-motion ONLY during Tsar Bomba cinematic scene
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
@@ -1687,6 +1954,7 @@ export class Game {
         });
         this.background.setWave?.(nextWave);
         this.openWaveChoices();
+        this._saveSession();
         this._syncAudioState();
         Storage.recordCareerProgress?.(
           nextWave - 1,

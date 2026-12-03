@@ -2,6 +2,8 @@ package com.aetherdrift.arcade;
 
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JavascriptInterface;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -9,6 +11,32 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         enableImmersiveFullscreen();
+
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().addJavascriptInterface(new NativeBridge(), "__AETHER_NATIVE__");
+        }
+
+        getOnBackPressedDispatcher().addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+                @Override
+                public void handleOnBackPressed() {
+                    if (bridge != null && bridge.getWebView() != null) {
+                        bridge.triggerWindowJSEvent("aetherBackPressed");
+                    } else {
+                        finish();
+                    }
+                }
+            }
+        );
+    }
+
+    @Override
+    public void onPause() {
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.triggerWindowJSEvent("aetherAppBackground");
+        }
+        super.onPause();
     }
 
     @Override
@@ -29,5 +57,12 @@ public class MainActivity extends BridgeActivity {
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
         );
+    }
+
+    private class NativeBridge {
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> finishAffinity());
+        }
     }
 }

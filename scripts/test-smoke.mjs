@@ -1704,6 +1704,88 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (prevHp28 - game.player.hp >= 22) {
     throw new Error(`Expected Wave 28 relative armor reduction to damp damage (< 22), took ${prevHp28 - game.player.hp}`);
   }
+
+  // Verify Mid-Run Session Persistence (localStorage) & Automatic Resume from Closed State
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.score = 14250;
+  game.waveManager.startWave(7);
+  game.player.hp = 68;
+  game.player.weaponMode = 'laser';
+  game.player.perks = ['split_shot', 'crit_matrix'];
+  game.enemies = [new Enemy('scout', 320, 220, 7)];
+  game._saveSession();
+  const savedSess = Storage.getActiveSession();
+  if (!savedSess || savedSess.score !== 14250 || savedSess.wave !== 7 || savedSess.player?.hp !== 68) {
+    throw new Error(`Expected active session saved in localStorage, got ${JSON.stringify(savedSess)}`);
+  }
+  game.score = 0;
+  game.enemies = [];
+  game.startGame(true, false, true);
+  if (
+    game.state !== 'PAUSED' ||
+    game.score !== 14250 ||
+    game.waveManager.wave !== 7 ||
+    game.player.hp !== 68 ||
+    game.player.weaponMode !== 'laser' ||
+    !game.player.hasPerk('split_shot') ||
+    game.enemies.length !== 1
+  ) {
+    throw new Error(`Expected startGame(true,false,true) to restore full mid-run state into PAUSED`);
+  }
+
+  // Verify Back Navigation & Exit Confirmation Hook Flow across all states
+  let exitPromptCalls = 0;
+  let modalOpen = false;
+  let closedModals = 0;
+  const origReqExit = game.onRequestExitConfirm;
+  const origIsModal = game.isDomModalOpen;
+  const origCloseModal = game.onCloseDomModals;
+  game.onRequestExitConfirm = () => {
+    exitPromptCalls += 1;
+    modalOpen = true;
+  };
+  game.isDomModalOpen = () => modalOpen;
+  game.onCloseDomModals = () => {
+    modalOpen = false;
+    closedModals += 1;
+  };
+
+  game.state = 'PLAYING';
+  game.handleBackNavigation();
+  if (game.state !== 'PAUSED') throw new Error('Expected Back while PLAYING to pause game');
+
+  game.handleBackNavigation();
+  if (exitPromptCalls !== 1 || !modalOpen) throw new Error('Expected Back while PAUSED to open Exit Confirmation modal');
+
+  game.handleBackNavigation();
+  if (modalOpen || closedModals !== 1) throw new Error('Expected Back while Exit Confirmation open to dismiss modal');
+
+  game.state = 'GAME_OVER';
+  game.handleBackNavigation();
+  if (game.state !== 'TITLE') throw new Error('Expected Back from GAME_OVER to return to TITLE');
+  if (Storage.getActiveSession() !== null) throw new Error('Expected returnToTitle() to clear saved active session');
+
+  game.titleSubscreen = 'hangar';
+  game.handleBackNavigation();
+  if (game.titleSubscreen !== null) throw new Error('Expected Back from TITLE subscreen to return to main TITLE menu');
+
+  game.handleBackNavigation();
+  if (exitPromptCalls !== 2 || !modalOpen) throw new Error('Expected Back from main TITLE menu to open Exit Confirmation modal');
+
+  game.onRequestExitConfirm = origReqExit;
+  game.isDomModalOpen = origIsModal;
+  game.onCloseDomModals = origCloseModal;
+
+  const mainActivitySrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/aetherdrift/arcade/MainActivity.java'), 'utf8');
+  if (!mainActivitySrc.includes('OnBackPressedCallback') || !mainActivitySrc.includes('__AETHER_NATIVE__') || !mainActivitySrc.includes('aetherBackPressed')) {
+    throw new Error('Expected MainActivity.java to wire OnBackPressedCallback and __AETHER_NATIVE__.exitApp');
+  }
+  const idxHtmlLatest = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  const mainJsLatest = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+  if (!idxHtmlLatest.includes('exitConfirmModal') || !mainJsLatest.includes('popstate') || !mainJsLatest.includes('aetherBackPressed')) {
+    throw new Error('Expected exitConfirmModal in index.html and popstate/aetherBackPressed listeners in src/main.js');
+  }
 }
 
 // Verify Responsive Zero-Overlap & In-Bounds UI Layout Across Tiny Portrait, Landscape, Standard Mobile & Desktop

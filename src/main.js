@@ -94,6 +94,10 @@ const btnMobileAimMode = document.getElementById('btnMobileAimMode');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
 const btnSkipTouchTutorial = document.getElementById('btnSkipTouchTutorial');
+const exitConfirmModal = document.getElementById('exitConfirmModal');
+const exitConfirmDesc = document.getElementById('exitConfirmDesc');
+const btnCancelExit = document.getElementById('btnCancelExit');
+const btnConfirmExit = document.getElementById('btnConfirmExit');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -156,10 +160,14 @@ if (typeof window !== 'undefined') {
 }
 
 let game = null;
+let tutorialModalOpen = false;
+let exitConfirmOpen = false;
+let allowBrowserExit = false;
 
 // First-time touch tutorial / universal How-To-Play initiation
 function openHowToPlay() {
   if (!touchTutorialModal) return;
+  tutorialModalOpen = true;
   touchTutorialModal.classList.remove('hidden');
   if (btnDismissTouchTutorial) {
     btnDismissTouchTutorial.textContent =
@@ -168,20 +176,102 @@ function openHowToPlay() {
   }
 }
 
+function closeHowToPlay() {
+  if (!touchTutorialModal) return;
+  tutorialModalOpen = false;
+  touchTutorialModal.classList.add('hidden');
+  Storage.setSeenTouchOverlay?.(true);
+}
+
+function openExitConfirm() {
+  if (!exitConfirmModal) return;
+  exitConfirmOpen = true;
+  if (exitConfirmDesc) {
+    const midRun = game && (game.state === 'PLAYING' || game.state === 'PAUSED');
+    exitConfirmDesc.textContent = midRun
+      ? `Your active mission (Wave ${game.waveManager?.wave || 1}) is saved automatically. Continue from where you left off anytime.`
+      : 'Are you sure you want to exit Aether Drift? Your high scores and hangar progress are saved.';
+  }
+  exitConfirmModal.classList.remove('hidden');
+  btnCancelExit?.focus?.();
+}
+
+function closeExitConfirm() {
+  if (!exitConfirmModal) return;
+  exitConfirmOpen = false;
+  exitConfirmModal.classList.add('hidden');
+}
+
+function confirmExit() {
+  game?._saveSession?.();
+  closeExitConfirm();
+  if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.exitApp) {
+    window.__AETHER_NATIVE__.exitApp();
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    allowBrowserExit = true;
+    try {
+      window.history?.back?.();
+    } catch (_) {}
+    setTimeout(() => {
+      allowBrowserExit = false;
+      try {
+        window.close?.();
+      } catch (_) {}
+      game?.showToast?.('PROGRESS SAVED — SAFE TO CLOSE TAB', '#42ff9e', 2.4);
+    }, 220);
+  }
+}
+
+function isDomModalOpen() {
+  return Boolean(tutorialModalOpen || exitConfirmOpen);
+}
+
+function closeDomModals() {
+  if (exitConfirmOpen) {
+    closeExitConfirm();
+    return;
+  }
+  if (tutorialModalOpen) {
+    closeHowToPlay();
+  }
+}
+
 if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
   openHowToPlay();
 }
 if (btnDismissTouchTutorial && touchTutorialModal) {
   const dismissTutorial = () => {
-    touchTutorialModal.classList.add('hidden');
-    Storage.setSeenTouchOverlay?.(true);
+    closeHowToPlay();
     sound.unlock();
   };
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
   btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
   window.addEventListener('keydown', (e) => {
-    if (!touchTutorialModal.classList.contains('hidden') && (e.code === 'Escape' || e.code === 'Enter')) {
+    if (tutorialModalOpen && (e.code === 'Escape' || e.code === 'Enter')) {
       dismissTutorial();
+    }
+  });
+}
+
+if (exitConfirmModal) {
+  btnCancelExit?.addEventListener('click', () => {
+    sound.unlock();
+    closeExitConfirm();
+  });
+  btnConfirmExit?.addEventListener('click', () => {
+    sound.unlock();
+    confirmExit();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!exitConfirmOpen) return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeExitConfirm();
+    } else if (e.code === 'Enter') {
+      e.preventDefault();
+      confirmExit();
     }
   });
 }
@@ -340,7 +430,36 @@ game = new Game({
   sound,
   onHudSync: syncHudUI,
   onOpenHowToPlay: openHowToPlay,
+  onRequestExitConfirm: openExitConfirm,
+  isDomModalOpen,
+  onCloseDomModals: closeDomModals,
 });
+
+// Unified Browser Back (popstate) & Android Capacitor Back (aetherBackPressed) navigation
+if (typeof window !== 'undefined') {
+  const pushHistoryGuard = () => {
+    try {
+      if (window.history?.pushState && window.history.state?.aetherGuard !== true) {
+        window.history.pushState({ aetherGuard: true }, '');
+      }
+    } catch (_) {}
+  };
+  pushHistoryGuard();
+  window.addEventListener('pointerdown', pushHistoryGuard, { passive: true });
+  window.addEventListener('keydown', pushHistoryGuard, { passive: true });
+
+  window.addEventListener('popstate', () => {
+    if (allowBrowserExit) return;
+    try {
+      window.history?.pushState?.({ aetherGuard: true }, '');
+    } catch (_) {}
+    game?.handleBackNavigation?.();
+  });
+
+  window.addEventListener('aetherBackPressed', () => {
+    game?.handleBackNavigation?.();
+  });
+}
 
 // Restore performance mode setting
 const perfMode = Storage.getPerformanceMode?.() || false;

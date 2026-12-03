@@ -157,6 +157,20 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261203a"></script>
+  <!-- Exit Confirmation Modal (Android Back & Browser Back Guard) -->
+  <div id="exitConfirmModal" class="exit-confirm-modal hidden" aria-modal="true" role="dialog" aria-labelledby="exitConfirmTitle">
+    <div class="exit-confirm-card">
+      <div id="exitConfirmTitle" class="exit-confirm-title">CONFIRM EXIT</div>
+      <div id="exitConfirmDesc" class="exit-confirm-desc">
+        Are you sure you want to exit Aether Drift?
+      </div>
+      <div class="exit-confirm-actions">
+        <button id="btnCancelExit" class="hud-btn exit-btn-cancel" type="button">CANCEL</button>
+        <button id="btnConfirmExit" class="hud-btn exit-btn-confirm" type="button">EXIT</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js?v=20261203b"></script>
 </body>
 </html>
