@@ -58,16 +58,29 @@ globalThis.localStorage = {
 };
 globalThis.document = { getElementById: () => mockEl() };
 
-const cache = new Map();
-async function loadMod(filePath) {
-  const abs = path.resolve(filePath);
-  if (cache.has(abs)) return cache.get(abs);
-  const mod = new vm.SourceTextModule(fs.readFileSync(abs, 'utf8'), { identifier: abs });
-  cache.set(abs, mod);
-  await mod.link(async (spec, ref) => loadMod(path.resolve(path.dirname(ref.identifier), spec)));
-  await mod.evaluate();
-  return mod;
+function makeModuleLoader() {
+  const mods = new Map();
+  const links = new Map();
+  async function load(filePath) {
+    const abs = path.resolve(filePath);
+    if (mods.has(abs)) return mods.get(abs);
+    if (links.has(abs)) return links.get(abs);
+    const linkPromise = (async () => {
+      const mod = new vm.SourceTextModule(fs.readFileSync(abs, 'utf8'), { identifier: abs });
+      await mod.link(async (spec, ref) => load(path.resolve(path.dirname(ref.identifier), spec)));
+      mods.set(abs, mod);
+      return mod;
+    })();
+    links.set(abs, linkPromise);
+    const mod = await linkPromise;
+    if (mod.status === 'linked') {
+      await mod.evaluate();
+    }
+    return mod;
+  }
+  return load;
 }
+const loadMod = makeModuleLoader();
 
 await loadMod('src/main.js');
 const { game } = globalThis.__AETHER_DRIFT__;
@@ -1973,6 +1986,65 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected SpaceBackground modules (StarField, PlanetRenderer, AsteroidField, EnvironmentEffects) to update and render cleanly');
   }
   game.background.setBossMode(false);
+
+  // 5. DifficultyDirector, SpawnDirector, 4-Phase Boss, Strategy Enemy Aliases, Timed Dodge & Per-Difficulty Leaderboards
+  const { DifficultyDirector } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
+  const { SpawnDirector } = (await loadMod('src/systems/SpawnDirector.js')).namespace;
+  if (
+    DifficultyDirector.getStageForWave(1).stage !== 1 ||
+    DifficultyDirector.getStageForWave(4).stage !== 2 ||
+    DifficultyDirector.getStageForWave(7).stage !== 3 ||
+    DifficultyDirector.getStageForWave(12).stage !== 4 ||
+    DifficultyDirector.getStageForWave(16).stage !== 5
+  ) {
+    throw new Error('Expected DifficultyDirector to map waves 1-16+ across Stages 1-5');
+  }
+  const nmEval = DifficultyDirector.evaluateWave(12, 'nightmare', 'survival', { comboPeak: 8 });
+  if (nmEval.enemyHealth <= 1.5 || nmEval.threatBudget < 50) {
+    throw new Error('Expected Nightmare + Survival director evaluation to scale HP and threat budget');
+  }
+
+  const safePos = SpawnDirector.pickSafeEdgePos(640, 800, 320, 500, false, 165);
+  if (Math.hypot(safePos.x - 320, safePos.y - 500) < 160) {
+    throw new Error('Expected SpawnDirector.pickSafeEdgePos to preserve >= 165px safety clearance');
+  }
+
+  const viper = new Enemy('viper', 100, 100, 3);
+  const jugg = new Enemy('juggernaut', 100, 100, 3);
+  const phant = new Enemy('phantom', 100, 100, 3);
+  const nem = new Enemy('nemesis', 100, 100, 3);
+  if (viper.type !== 'charger' || jugg.type !== 'heavy' || phant.type !== 'sniper' || nem.type !== 'artillery') {
+    throw new Error('Expected Enemy strategy aliases (viper, juggernaut, phantom, nemesis) to map cleanly');
+  }
+
+  const b4 = new Boss(800, 10, 'dreadnought');
+  b4.entering = false;
+  b4.hp = b4.maxHp * 0.14;
+  const pRes = b4.damageCore(10);
+  if (b4.phase !== 4 || !pRes.phaseChanged || !b4.getPhaseTitle(4).includes('PHASE 4')) {
+    throw new Error(`Expected Boss below 15% HP to enter Phase 4 Enrage, got phase=${b4.phase}`);
+  }
+
+  // Timed Perfect Dodge check + Boss Rush queue check
+  game.startGame(false);
+  game.difficultyMode = 'hard';
+  game.gameMode = 'boss_rush';
+  game.waveManager.setRunConfig('hard', 'boss_rush');
+  game.waveManager.startWave(1);
+  if (!game.waveManager.isBossWave) {
+    throw new Error('Expected Boss Rush mode to mark every wave as a boss encounter');
+  }
+  const hardScores = Storage.saveHighScore('TST', 12500, 8, 'hard');
+  if (hardScores[0].initials !== 'TST' || Storage.getHighScores('nightmare').length !== 0) {
+    throw new Error('Expected per-difficulty leaderboards to isolate hard/nightmare scores cleanly');
+  }
+  const tele = Storage.getBalanceTelemetry();
+  if (typeof tele.runs !== 'number' || typeof tele.totalPerfectDodges !== 'number') {
+    throw new Error('Expected Storage.getBalanceTelemetry() to return tracked difficulty telemetry');
+  }
+  game.difficultyMode = 'normal';
+  game.gameMode = 'standard';
+  game.returnToTitle?.();
 }
 
 game.analytics?.dispose?.();
@@ -1985,16 +2057,7 @@ game.sound?.dispose?.();
   storageMap.clear();
   globalThis.innerWidth = 390;
   globalThis.navigator = { maxTouchPoints: 5 };
-  const mobCache = new Map();
-  const loadMobMod = async (filePath) => {
-    const abs = path.resolve(filePath);
-    if (mobCache.has(abs)) return mobCache.get(abs);
-    const mod = new vm.SourceTextModule(fs.readFileSync(abs, 'utf8'), { identifier: abs });
-    mobCache.set(abs, mod);
-    await mod.link(async (spec, ref) => loadMobMod(path.resolve(path.dirname(ref.identifier), spec)));
-    await mod.evaluate();
-    return mod;
-  };
+  const loadMobMod = makeModuleLoader();
   await loadMobMod('src/main.js');
   globalThis.__AETHER_DRIFT__?.game?.analytics?.dispose?.();
   globalThis.__AETHER_DRIFT__?.game?.sound?.dispose?.();

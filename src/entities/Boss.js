@@ -67,6 +67,7 @@ export class Boss {
     this.overloadTimer = 4.5;
     this.staggerTimer = 0;
     this.phaseTransitionTimer = 0;
+    this._phase3SummonDone = false;
     this.hoverPhase = 0;
 
     // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
@@ -281,6 +282,9 @@ export class Boss {
   }
 
   getPhaseTitle(phase = this.phase) {
+    if (phase >= 4) {
+      return '☠ PHASE 4: BERSERK ENRAGE // CRITICAL OVERDRIVE ☠';
+    }
     const titles = {
       fractal_warden: {
         2: '⚠ PHASE 2: FRACTURED FOCUS // CRYSTAL SPIRAL ⚠',
@@ -328,32 +332,21 @@ export class Boss {
 
     let phaseChanged = false;
     const oldPhase = this.phase;
+    const hpRatio = this.hp / Math.max(1, this.maxHp);
 
-    if (this.bossType === 'helix') {
-      if (this.hp <= this.maxHp * 0.30) {
-        this.phase = 3;
-      } else if (this.hp <= this.maxHp * 0.70) {
-        this.phase = 2;
-      }
+    if (hpRatio < 0.148) {
+      this.phase = 4;
+    } else if (hpRatio <= 0.40) {
+      this.phase = 3;
+    } else if (hpRatio <= 0.70) {
+      this.phase = 2;
     } else if (this.bossType === 'oblivion_rail') {
       const aliveTurrets = this.turrets ? this.turrets.filter((t) => t.alive).length : 0;
-      if (this.hp <= this.maxHp * 0.40) {
-        this.phase = 3;
-      } else if (this.hp <= this.maxHp * 0.65 || aliveTurrets <= 1) {
-        this.phase = 2;
-      }
-    } else if (this.bossType === 'fractal_warden') {
-      if (this.hp <= this.maxHp * 0.25) {
-        this.phase = 3;
-      } else if (this.hp <= this.maxHp * 0.60 || this.activeShieldCount <= 1) {
-        this.phase = 2;
-      }
-    } else {
-      if (this.hp <= this.maxHp * 0.25) {
-        this.phase = 3;
-      } else if (this.hp <= this.maxHp * 0.60 || this.activeShieldCount === 0) {
-        this.phase = 2;
-      }
+      if (aliveTurrets <= 1) this.phase = Math.max(this.phase, 2);
+    } else if (this.bossType === 'fractal_warden' && this.activeShieldCount <= 1) {
+      this.phase = Math.max(this.phase, 2);
+    } else if (this.activeShieldCount === 0 && this.shieldNodes.length > 0) {
+      this.phase = Math.max(this.phase, 2);
     }
 
     if (this.phase !== oldPhase) {
@@ -362,7 +355,7 @@ export class Boss {
     }
 
     // Trigger archetype-specific phase events
-    if (this.bossType === 'fractal_warden' && this.phase === 3 && !this.isSelfDestructing) {
+    if (this.bossType === 'fractal_warden' && this.phase >= 3 && !this.isSelfDestructing) {
       this.isSelfDestructing = true;
       this.selfDestructTimer = 2.2;
       for (const s of this.shieldNodes) s.alive = false;
@@ -381,7 +374,7 @@ export class Boss {
       }
     }
 
-    if (this.bossType === 'dreadnought' && this.phase === 3 && this.hp <= this.maxHp * 0.12 && !this.isOverloading && !this.overloadCompleted) {
+    if (this.bossType === 'dreadnought' && this.phase >= 3 && this.hp <= this.maxHp * 0.12 && !this.isOverloading && !this.overloadCompleted) {
       this.isOverloading = true;
       this.overloadTimer = 4.5;
     }
@@ -424,17 +417,25 @@ export class Boss {
       return;
     }
 
+    // Phase 3 minion support reinforcement & Phase 4 Enraged aggression scaling
+    if (this.phase >= 3 && !this._phase3SummonDone) {
+      this._phase3SummonDone = true;
+      onSummon?.({ type: 'swarmer', count: 3, formation: 'v-shape' });
+      onEvent?.({ type: 'swarm_warning', label: '⚠ BOSS REINFORCEMENTS INBOUND ⚠' });
+    }
+    const phaseDt = dt * (this.phase >= 4 ? 1.32 : this.phase === 3 ? 1.14 : 1.0);
+
     // Dispatch to specific boss archetype update routine
     if (this.bossType === 'fractal_warden') {
-      this._updateFractalWarden(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
+      this._updateFractalWarden(phaseDt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'vesper') {
-      this._updateVesper(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
+      this._updateVesper(phaseDt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'helix') {
-      this._updateHelix(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
+      this._updateHelix(phaseDt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else if (this.bossType === 'oblivion_rail') {
-      this._updateOblivionRail(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
+      this._updateOblivionRail(phaseDt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     } else {
-      this._updateDreadnought(dt, playerX, playerY, width, height, onFire, onSummon, onEvent);
+      this._updateDreadnought(phaseDt, playerX, playerY, width, height, onFire, onSummon, onEvent);
     }
   }
 

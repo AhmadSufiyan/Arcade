@@ -327,6 +327,11 @@ export class Player {
     }
   }
 
+  triggerPerfectDodge() {
+    this.dashGraceTimer = Math.max(this.dashGraceTimer || 0, 0.34);
+    this.refundDashCooldown(0.65);
+  }
+
   /**
    * @param {number} dt
    * @param {{moveX:number, moveY:number, fireHeld:boolean, dashPressed:boolean, useMouseAim:boolean, mouseX:number, mouseY:number}} input

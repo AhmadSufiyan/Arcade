@@ -19,6 +19,8 @@ import {
 import { SpaceBackground } from '../render/SpaceBackground.js';
 import { ParticleSystem } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
+import { DifficultyDirector } from './DifficultyDirector.js';
+import { SpawnDirector } from '../systems/SpawnDirector.js';
 
 /**
  * Central game coordinator and state machine:
@@ -200,10 +202,18 @@ export class Game {
     this.activeTutorialHint = null;
     this.enemiesKilledThisRun = 0;
     this.bossKillsThisRun = 0;
+    this.bossAttemptsThisRun = 0;
+    this.runSurvivalSeconds = 0;
+    this.dashUsesThisRun = 0;
+    this.perfectDodgesThisRun = 0;
+    this.atomUsesThisRun = 0;
+    this.difficultyMode = 'normal';
+    this.gameMode = 'standard';
+    this.scoresDifficultyTab = 'normal';
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
 
-    this.highScores = Storage.getHighScores();
+    this.highScores = Storage.getHighScores(this.difficultyMode);
     this.enteringInitials = false;
     this.playerInitials = '';
 
@@ -345,6 +355,11 @@ export class Game {
 
     this.enemiesKilledThisRun = isValid && typeof saved.enemiesKilledThisRun === 'number' ? saved.enemiesKilledThisRun : 0;
     this.bossKillsThisRun = isValid && typeof saved.bossKillsThisRun === 'number' ? saved.bossKillsThisRun : 0;
+    this.bossAttemptsThisRun = 0;
+    this.runSurvivalSeconds = 0;
+    this.dashUsesThisRun = 0;
+    this.perfectDodgesThisRun = 0;
+    this.atomUsesThisRun = 0;
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
@@ -428,6 +443,7 @@ export class Game {
 
     const startWave = isValid ? saved.wave : 1;
     this.player.currentWave = startWave;
+    this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
     this.background.setWave?.(startWave);
@@ -1129,6 +1145,29 @@ export class Game {
       }
       if (hitId === 'open_scores') {
         this.titleSubscreen = 'scores';
+        this.scoresDifficultyTab = this.difficultyMode || 'normal';
+        this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
+        return;
+      }
+      if (hitId === 'cycle_difficulty') {
+        const order = ['normal', 'hard', 'nightmare'];
+        this.difficultyMode = order[(order.indexOf(this.difficultyMode) + 1) % order.length];
+        this.scoresDifficultyTab = this.difficultyMode;
+        this.highScores = Storage.getHighScores(this.difficultyMode);
+        const p = DifficultyDirector.getPreset(this.difficultyMode);
+        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
+        return;
+      }
+      if (hitId === 'cycle_mode') {
+        const order = ['standard', 'survival', 'boss_rush'];
+        this.gameMode = order[(order.indexOf(this.gameMode) + 1) % order.length];
+        const m = DifficultyDirector.getMode(this.gameMode);
+        this.showToast(`MODE: ${m.label} — ${m.desc}`, '#43eaff', 1.6);
+        return;
+      }
+      if (hitId && hitId.startsWith('scores_tab_')) {
+        this.scoresDifficultyTab = hitId.replace('scores_tab_', '');
+        this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         return;
       }
       if (hitId === 'close_settings') {
@@ -1473,11 +1512,14 @@ export class Game {
   }
 
   _commitInitials() {
+    const diff = this.difficultyMode || 'normal';
     this.highScores = Storage.saveHighScore(
       this.playerInitials || 'ACE',
       this.score,
-      this.waveManager.wave
+      this.waveManager.wave,
+      diff
     );
+    this.scoresDifficultyTab = diff;
     this.enteringInitials = false;
   }
 
@@ -1571,6 +1613,7 @@ export class Game {
   _updatePlaying(dt) {
     const w = this.renderer.width;
     const h = this.renderer.height;
+    this.runSurvivalSeconds = (this.runSurvivalSeconds || 0) + dt;
 
     // Periodic background checkpoint so closing the tab/app mid-run preserves progress
     this._sessionSaveTimer -= dt;
@@ -1818,6 +1861,35 @@ export class Game {
             -this.player.dashDirY,
             6.0
           );
+          this.dashUsesThisRun = (this.dashUsesThisRun || 0) + 1;
+
+          // Timed Skill Dash: reward dashing right before a projectile/charger connects
+          const px = this.player.x;
+          const py = this.player.y;
+          let timedThreatClose = false;
+          for (const proj of this.projectiles.active) {
+            if (!proj.isPlayer && proj.life > 0 && distSq(px, py, proj.x, proj.y) <= 58 * 58) {
+              timedThreatClose = true;
+              break;
+            }
+          }
+          if (!timedThreatClose) {
+            for (const fo of this.enemies) {
+              if (distSq(px, py, fo.x, fo.y) <= (fo.radius + 42) ** 2) {
+                timedThreatClose = true;
+                break;
+              }
+            }
+          }
+          if (timedThreatClose) {
+            this.player.triggerPerfectDodge?.();
+            this.perfectDodgesThisRun = (this.perfectDodgesThisRun || 0) + 1;
+            const bonus = 150 * (this.combo || 1);
+            this.score += bonus;
+            this.particles.spawnPopup(px, py - 38, `⚡ PERFECT DODGE +${bonus}`, '#38f2ff', 1.15);
+            this.sound.playGraze?.();
+          }
+
           if (this.tutorialStep === 2) this.tutorialStep = 3;
         },
         onDashRecharged: () => {
@@ -2457,6 +2529,7 @@ export class Game {
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
       });
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
+      this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
       this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.32);
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
       this.sound.playBossSting?.(this.waveManager.tuning?.isMiniBossWave);
@@ -2629,15 +2702,7 @@ export class Game {
   }
 
   _randomEdgePos(w, h, topOnly = false) {
-    if (topOnly) {
-      return { x: 45 + Math.random() * (w - 90), y: -28 };
-    }
-    const edge = Math.floor(Math.random() * 4);
-    const pad = 28;
-    if (edge === 0) return { x: Math.random() * w, y: -pad };
-    if (edge === 1) return { x: w + pad, y: Math.random() * h };
-    if (edge === 2) return { x: Math.random() * w, y: h + pad };
-    return { x: -pad, y: Math.random() * h };
+    return SpawnDirector.pickSafeEdgePos(w, h, this.player?.x, this.player?.y, topOnly, 165);
   }
 
   /**
@@ -3195,6 +3260,7 @@ export class Game {
       return false;
     }
     this.player.nukeCount -= 1;
+    this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
     this.triggerHaptic([24, 20, 42]);
     const wave = this.waveManager.wave || 1;
     this.player.atomCooldown = this.player.getAtomCooldown?.(wave) || 18;
@@ -3849,6 +3915,10 @@ export class Game {
     if (this.dailyChallenge && this.dailyChallenge.scoreMult) {
       gained = Math.round(gained * this.dailyChallenge.scoreMult);
     }
+    const diffMult = DifficultyDirector.getPreset(this.difficultyMode || 'normal').scoreMult || 1.0;
+    if (diffMult !== 1.0) {
+      gained = Math.round(gained * diffMult);
+    }
     this.score += gained;
     Storage.addPilotXp?.(Math.max(1, Math.floor(gained * 0.15)));
 
@@ -3947,16 +4017,36 @@ export class Game {
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
 
-    // Telemetry: record run score and duration
+    // Telemetry: record run score, survival time, ability usage, and balance stats
     this.analytics?.onGameOver?.({
       score: this.score,
       wave: this.waveManager.wave,
       maxCombo: this.maxCombo,
       enemiesKilled: this.enemiesKilledThisRun || 0,
       bossKills: this.bossKillsThisRun || 0,
+      difficulty: this.difficultyMode || 'normal',
+      gameMode: this.gameMode || 'standard',
+      dashUses: this.dashUsesThisRun || 0,
+      perfectDodges: this.perfectDodgesThisRun || 0,
+      atomUses: this.atomUsesThisRun || 0,
+      damageTaken: this.damageTakenThisRun || 0,
+      nearMisses: this.nearMissCount || 0,
+      bossAttempts: this.bossAttemptsThisRun || 0,
       skin: this.player?.skin || 'cyan',
       perks: this.player?.perks || [],
       reason: this.terminatedBy,
+    });
+
+    Storage.recordBalanceTelemetry?.({
+      survivalSeconds: this.runSurvivalSeconds || 0,
+      damageTaken: this.damageTakenThisRun || 0,
+      wavesCleared: Math.max(0, (this.waveManager.wave || 1) - 1),
+      dashUses: this.dashUsesThisRun || 0,
+      perfectDodges: this.perfectDodgesThisRun || 0,
+      atomUses: this.atomUsesThisRun || 0,
+      bossAttempts: this.bossAttemptsThisRun || 0,
+      bossKills: this.bossKillsThisRun || 0,
+      terminatedBy: this.terminatedBy,
     });
 
     // Persist meta-progression career achievements & Scrap Currency
@@ -3994,8 +4084,10 @@ export class Game {
     this.renderer.addShake(0, 1, 24);
     this.sound.playExplosion(2.8);
 
-    this.highScores = Storage.getHighScores();
-    this.enteringInitials = Storage.isHighScore(this.score);
+    const activeDiff = this.difficultyMode || 'normal';
+    this.scoresDifficultyTab = activeDiff;
+    this.highScores = Storage.getHighScores(activeDiff);
+    this.enteringInitials = Storage.isHighScore(this.score, activeDiff);
     this.playerInitials = '';
     this._syncAudioState();
     this.onHudSync?.();

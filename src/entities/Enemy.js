@@ -21,6 +21,16 @@ export class Enemy {
    * @param {object} [opts]
    */
   constructor(type, x, y, wave, opts = {}) {
+    const aliasMap = {
+      viper: 'charger',
+      juggernaut: 'heavy',
+      phantom: 'sniper',
+      swarm: 'swarmer',
+      nemesis: 'artillery',
+    };
+    const origRole = type;
+    type = aliasMap[type] || type;
+    this.roleName = origRole;
     this.type = type;
     this.x = x;
     this.y = y;
@@ -33,7 +43,7 @@ export class Enemy {
     this.opts = opts;
     this.warp = new WarpEmergence(0.45);
 
-    const tuning = getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
+    const tuning = opts.tuning || getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
     this.tuning = tuning;
     const baseHP = tuning.enemyHP;   // 18 * D^1.1
     const baseDMG = tuning.enemyDMG; // 8 * D^0.9

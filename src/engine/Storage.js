@@ -1,4 +1,10 @@
 const SCORES_KEY = 'aether_drift_highscores_v1';
+const SCORES_KEY_BY_DIFF = {
+  normal: SCORES_KEY,
+  hard: 'aether_drift_highscores_hard_v1',
+  nightmare: 'aether_drift_highscores_nightmare_v1',
+};
+const TELEMETRY_KEY = 'aether_drift_telemetry_v1';
 const AUDIO_KEY = 'aether_drift_audio_v1';
 const TILT_KEY = 'aether_drift_tilt_prefs_v2';
 
@@ -12,33 +18,38 @@ const DEFAULT_SCORES = [
 
 export class Storage {
   /**
-   * Load sorted Top-5 high scores from localStorage.
+   * Load sorted Top-5 high scores from localStorage (supports normal | hard | nightmare).
+   * @param {'normal'|'hard'|'nightmare'} [difficulty]
    * @returns {Array<{initials: string, score: number, wave: number}>}
    */
-  static getHighScores() {
+  static getHighScores(difficulty = 'normal') {
+    const key = SCORES_KEY_BY_DIFF[difficulty] || SCORES_KEY;
     try {
-      const raw = localStorage.getItem(SCORES_KEY);
-      if (!raw) return DEFAULT_SCORES.map((s) => ({ ...s }));
+      const raw = localStorage.getItem(key);
+      if (!raw) {
+        return difficulty === 'normal' ? DEFAULT_SCORES.map((s) => ({ ...s })) : [];
+      }
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed) || parsed.length === 0) {
-        return DEFAULT_SCORES.map((s) => ({ ...s }));
+        return difficulty === 'normal' ? DEFAULT_SCORES.map((s) => ({ ...s })) : [];
       }
       return parsed
         .filter((e) => e && typeof e.score === 'number')
         .sort((a, b) => b.score - a.score)
         .slice(0, 5);
     } catch {
-      return DEFAULT_SCORES.map((s) => ({ ...s }));
+      return difficulty === 'normal' ? DEFAULT_SCORES.map((s) => ({ ...s })) : [];
     }
   }
 
   /**
    * Check whether a score qualifies for the Top-5 leaderboard.
    * @param {number} score
+   * @param {'normal'|'hard'|'nightmare'} [difficulty]
    */
-  static isHighScore(score) {
+  static isHighScore(score, difficulty = 'normal') {
     if (score <= 0) return false;
-    const scores = Storage.getHighScores();
+    const scores = Storage.getHighScores(difficulty);
     return scores.length < 5 || score > scores[scores.length - 1].score;
   }
 
@@ -47,15 +58,16 @@ export class Storage {
    * @param {string} initials
    * @param {number} score
    * @param {number} wave
+   * @param {'normal'|'hard'|'nightmare'} [difficulty]
    */
-  static saveHighScore(initials, score, wave) {
+  static saveHighScore(initials, score, wave, difficulty = 'normal') {
     const cleanInitials = (initials || 'PLY')
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
       .slice(0, 3)
       .padEnd(3, '_');
 
-    const scores = Storage.getHighScores();
+    const scores = Storage.getHighScores(difficulty);
     scores.push({
       initials: cleanInitials,
       score: Math.floor(score),
@@ -64,8 +76,9 @@ export class Storage {
     scores.sort((a, b) => b.score - a.score);
     const top5 = scores.slice(0, 5);
 
+    const key = SCORES_KEY_BY_DIFF[difficulty] || SCORES_KEY;
     try {
-      localStorage.setItem(SCORES_KEY, JSON.stringify(top5));
+      localStorage.setItem(key, JSON.stringify(top5));
     } catch {
       // Ignore storage quota / privacy mode errors
     }
@@ -757,5 +770,52 @@ export class Storage {
       localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(loadout));
     } catch (_) { }
     return loadout;
+  }
+
+  static getBalanceTelemetry() {
+    const defaults = {
+      runs: 0,
+      bestSurvivalSeconds: 0,
+      totalSurvivalSeconds: 0,
+      totalDamageTaken: 0,
+      totalWavesCleared: 0,
+      totalDashUses: 0,
+      totalPerfectDodges: 0,
+      totalAtomUses: 0,
+      bossAttempts: 0,
+      bossCompletions: 0,
+      deathsBySource: {},
+    };
+    try {
+      const raw = localStorage.getItem(TELEMETRY_KEY);
+      if (!raw) return defaults;
+      const p = JSON.parse(raw);
+      return { ...defaults, ...p, deathsBySource: { ...(p?.deathsBySource || {}) } };
+    } catch {
+      return defaults;
+    }
+  }
+
+  static recordBalanceTelemetry(run = {}) {
+    const cur = Storage.getBalanceTelemetry();
+    cur.runs += 1;
+    const surv = Math.max(0, Number(run.survivalSeconds) || 0);
+    cur.bestSurvivalSeconds = Math.max(cur.bestSurvivalSeconds, surv);
+    cur.totalSurvivalSeconds += surv;
+    cur.totalDamageTaken += Math.max(0, Number(run.damageTaken) || 0);
+    cur.totalWavesCleared += Math.max(0, Number(run.wavesCleared) || 0);
+    cur.totalDashUses += Math.max(0, Number(run.dashUses) || 0);
+    cur.totalPerfectDodges += Math.max(0, Number(run.perfectDodges) || 0);
+    cur.totalAtomUses += Math.max(0, Number(run.atomUses) || 0);
+    cur.bossAttempts += Math.max(0, Number(run.bossAttempts) || 0);
+    cur.bossCompletions += Math.max(0, Number(run.bossKills) || 0);
+    if (run.terminatedBy) {
+      const key = String(run.terminatedBy).slice(0, 48);
+      cur.deathsBySource[key] = (cur.deathsBySource[key] || 0) + 1;
+    }
+    try {
+      localStorage.setItem(TELEMETRY_KEY, JSON.stringify(cur));
+    } catch (_) {}
+    return cur;
   }
 }

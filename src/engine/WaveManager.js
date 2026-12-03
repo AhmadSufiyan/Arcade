@@ -1,3 +1,6 @@
+import { DifficultyDirector } from './DifficultyDirector.js';
+import { buildDirectorWaveQueue } from '../systems/EnemyPatterns.js';
+
 /**
  * Pure difficulty curve helper based on wave number and player performance.
  * @param {number} wave
@@ -105,8 +108,17 @@ export class WaveManager {
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
     this.densityScale = 1.0;
+    this.difficultyMode = 'normal';
+    this.gameMode = 'standard';
+    this.directorEval = DifficultyDirector.evaluateWave(1, 'normal', 'standard');
+    this.stage = this.directorEval.stage;
     this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
+  }
+
+  setRunConfig(difficultyMode = 'normal', gameMode = 'standard') {
+    this.difficultyMode = difficultyMode || 'normal';
+    this.gameMode = gameMode || 'standard';
   }
 
   reset() {
@@ -125,6 +137,8 @@ export class WaveManager {
     this.anomalyAlertTimer = 0;
     this._waveMaxBatches = 0;
     this.densityScale = 1.0;
+    this.directorEval = DifficultyDirector.evaluateWave(1, this.difficultyMode, this.gameMode);
+    this.stage = this.directorEval.stage;
     this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
   }
@@ -145,17 +159,47 @@ export class WaveManager {
 
   startWave(waveNumber, perfStats = {}) {
     this.wave = waveNumber;
-    const isMiniBoss = waveNumber % 3 === 0 && waveNumber >= 3;
-    this.isBossWave = isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
+    const isBossRush = this.gameMode === 'boss_rush';
+    const isSurvival = this.gameMode === 'survival';
+    const isMiniBoss = !isBossRush && !isSurvival && waveNumber % 3 === 0 && waveNumber >= 3;
+    this.isBossWave = isBossRush
+      ? true
+      : isSurvival
+        ? waveNumber % 4 === 0
+        : isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
-    this.tuning = getWaveTuning(
+    this.directorEval = DifficultyDirector.evaluateWave(
+      waveNumber,
+      this.difficultyMode || 'normal',
+      this.gameMode || 'standard',
+      perfStats
+    );
+    this.stage = this.directorEval.stage;
+    const preset = this.directorEval.preset;
+    const baseTuning = getWaveTuning(
       waveNumber,
       perfStats.comboPeak ?? perfStats.combo ?? 0,
       perfStats.scoreThisWave ?? 0
     );
+    this.tuning = {
+      ...baseTuning,
+      spawnRate: Math.min(3.8, baseTuning.spawnRate * preset.spawnRateMult),
+      spawnInterval: 1 / Math.min(3.8, baseTuning.spawnRate * preset.spawnRateMult),
+      maxEnemies: Math.max(baseTuning.maxEnemies, this.directorEval.maxEnemies),
+      eliteChance: Math.min(0.45, baseTuning.eliteChance + preset.eliteBonus),
+      enemyHP: baseTuning.enemyHP * preset.hpMult,
+      speedMult: baseTuning.speedMult * preset.speedMult,
+      projSpeedScale: baseTuning.projSpeedScale * preset.projSpeedMult,
+      dropChance: Math.max(0.07, baseTuning.dropChance * this.directorEval.dropMult),
+      repairAmount: Math.round(baseTuning.repairAmount * this.directorEval.recoveryMult),
+      difficultyMode: this.difficultyMode,
+      gameMode: this.gameMode,
+      threatBudget: this.directorEval.threatBudget,
+      stageName: this.stage.name,
+    };
     this._spawnTimer = waveNumber === 1 ? 0.32 : Math.min(0.45, this.tuning.spawnInterval * 0.45);
     this._bossSpawned = false;
     this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave;
@@ -331,7 +375,17 @@ export class WaveManager {
       return;
     }
 
-    // Tier 5: Wave 11+ Deep Space Nightmare (tapered relative wave budget past wave 16)
+    // Boss Rush & Director-Managed Stages 4-5 (Waves 11+, or Survival Wave 5+)
+    if (this.gameMode === 'boss_rush') {
+      this._spawnQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
+      return;
+    }
+
+    // Tier 5 / Stage 4-5: Wave 11+ Deep Space Nightmare managed by Threat Director + EnemyPatterns
+    if (waveNumber >= 11 || (this.gameMode === 'survival' && waveNumber >= 5)) {
+      this._spawnQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
+      return;
+    }
     const effBudgetW = waveNumber <= 16 ? waveNumber : 16 + Math.sqrt(waveNumber - 16) * 1.8;
     const budget = Math.min(58, 16 + Math.round(effBudgetW * 1.65));
     let remaining = budget;

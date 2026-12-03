@@ -5295,6 +5295,15 @@ export class Renderer {
     ctx.save();
     ctx.textBaseline = 'middle';
 
+    const diffLabels = { normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
+    const diffColors = { normal: '#43eaff', hard: '#ffbe4d', nightmare: '#ff385c' };
+    const modeLabels = { standard: 'MODE: ARCADE', survival: 'MODE: SURVIVAL', boss_rush: 'MODE: BOSS RUSH' };
+    const curDiff = game.difficultyMode || 'normal';
+    const curMode = game.gameMode || 'standard';
+    const diffLabel = diffLabels[curDiff] || 'DIFF: NORMAL';
+    const diffCol = diffColors[curDiff] || '#43eaff';
+    const modeLabel = modeLabels[curMode] || 'MODE: ARCADE';
+
     if (isDesktopDeck) {
       // NOVA-SWARM style Left Command Deck keeping live space combat visible on the right
       const deckW = Math.min(344, Math.floor(this.width * 0.42));
@@ -5317,24 +5326,31 @@ export class Renderer {
       ctx.fillStyle = '#58d8ff';
       ctx.shadowColor = 'rgba(88, 216, 255, 0.45)';
       ctx.shadowBlur = 14;
-      ctx.fillText('AETHER DRIFT', deckX + 18, deckY + 60);
+      ctx.fillText('AETHER DRIFT', deckX + 18, deckY + 58);
       ctx.shadowBlur = 0;
 
       ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ffbe4d';
-      ctx.fillText('ONE INTERCEPTOR. INFINITE HOSTILE SIGNALS.', deckX + 18, deckY + 86);
+      ctx.fillText('ONE INTERCEPTOR. INFINITE HOSTILE SIGNALS.', deckX + 18, deckY + 83);
 
       ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText(`BEST: ${bestScore.toLocaleString()}   •   MAX WAVE: ${career.highestWave || 1}`, deckX + 18, deckY + 104);
+      ctx.fillText(`BEST: ${bestScore.toLocaleString()}   •   MAX WAVE: ${career.highestWave || 1}`, deckX + 18, deckY + 100);
+
+      // Mode & Difficulty selector strip
+      const pillGap = 8;
+      const pillW = Math.floor((deckW - 36 - pillGap) / 2);
+      const pillY = deckY + 112;
+      this._drawButton(ctx, 'cycle_mode', deckX + 18, pillY, pillW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9.5, radius: 6 });
+      this._drawButton(ctx, 'cycle_difficulty', deckX + 18 + pillW + pillGap, pillY, pillW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9.5, radius: 6 });
 
       // Vertical Command Deck Buttons scaled safely inside deckH
       const btnX = deckX + 18;
       const btnW = deckW - 36;
-      const btnAreaH = deckH - 182;
-      const btnH = Math.max(30, Math.min(40, Math.floor((btnAreaH - 32) / 5)));
-      const gap = Math.max(6, Math.min(10, Math.floor((btnAreaH - btnH * 5) / 4)));
-      let curY = deckY + 128;
+      const btnAreaH = deckH - 200;
+      const btnH = Math.max(28, Math.min(38, Math.floor((btnAreaH - 28) / 5)));
+      const gap = Math.max(5, Math.min(9, Math.floor((btnAreaH - btnH * 5) / 4)));
+      let curY = deckY + 142;
       for (let i = 0; i < menuItems.length; i++) {
         const item = menuItems[i];
         const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
@@ -5368,17 +5384,19 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}`, lColX, midY - (compactLand ? 50 : 62));
+      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}`, lColX, midY - (compactLand ? 62 : 70));
 
-      ctx.font = `900 ${compactLand ? 22 : 26}px "JetBrains Mono", Consolas, monospace`;
+      ctx.font = `900 ${compactLand ? 20 : 24}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = '#58d8ff';
-      ctx.fillText('AETHER DRIFT', lColX, midY - (compactLand ? 24 : 32));
+      ctx.fillText('AETHER DRIFT', lColX, midY - (compactLand ? 38 : 44));
 
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText('v1.0.0  •  ORBITAL DEFENSE', lColX, midY - (compactLand ? 3 : 8));
+      const lpGap = 6;
+      const lpW = Math.floor((colW - lpGap) / 2);
+      const lpY = midY - (compactLand ? 20 : 22);
+      this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 20, modeLabel.replace('MODE: ', ''), '#43eaff', { variant: 'active', fontSize: 8.5, radius: 5 });
+      this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 5 });
 
-      this._drawDeckMenuButton(ctx, 'start', lColX, midY + (compactLand ? 12 : 14), colW, compactLand ? 38 : 44, 'LAUNCH RUN', '#58d8ff', true);
+      this._drawDeckMenuButton(ctx, 'start', lColX, midY + (compactLand ? 10 : 12), colW, compactLand ? 36 : 42, 'LAUNCH RUN', '#58d8ff', true);
 
       const subW = Math.floor((colW - 8) / 2);
       const rBtnH = compactLand ? 35 : 42;
@@ -5397,10 +5415,10 @@ export class Renderer {
       const colW = Math.min(340, this.width - 28);
 
       const compact = availH < 420;
-      const ctaH = compact ? 40 : 46;
-      const subH = compact ? 34 : 38;
-      const gap = compact ? 8 : 10;
-      const blockH = (compact ? 64 : 76) + ctaH + 12 + subH * 2 + gap + (compact ? 42 : 52);
+      const ctaH = compact ? 38 : 44;
+      const subH = compact ? 32 : 36;
+      const gap = compact ? 7 : 9;
+      const blockH = (compact ? 92 : 104) + ctaH + 12 + subH * 2 + gap + (compact ? 40 : 48);
       const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
 
       ctx.textAlign = 'center';
@@ -5413,14 +5431,20 @@ export class Renderer {
       ctx.fillStyle = '#58d8ff';
       ctx.shadowColor = 'rgba(88, 216, 255, 0.45)';
       ctx.shadowBlur = 14;
-      ctx.fillText('AETHER DRIFT', cx, startY + (compact ? 34 : 40));
+      ctx.fillText('AETHER DRIFT', cx, startY + (compact ? 32 : 38));
       ctx.shadowBlur = 0;
 
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText('INTERCEPTOR DEFENSE PROTOCOL', cx, startY + (compact ? 56 : 64));
+      ctx.fillText('INTERCEPTOR DEFENSE PROTOCOL', cx, startY + (compact ? 53 : 60));
 
-      const ctaY = startY + (compact ? 74 : 84);
+      const mpGap = 6;
+      const mpW = Math.floor((colW - mpGap) / 2);
+      const mpY = startY + (compact ? 65 : 74);
+      this._drawButton(ctx, 'cycle_mode', cx - colW / 2, mpY, mpW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9, radius: 6 });
+      this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9, radius: 6 });
+
+      const ctaY = mpY + 30;
       this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
 
       const subW = Math.floor((colW - gap) / 2);
@@ -5941,21 +5965,51 @@ export class Renderer {
 
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 3000 };
+    const tele = Storage.getBalanceTelemetry?.() || {};
+    const activeDiff = game.scoresDifficultyTab || game.difficultyMode || 'normal';
+    const diffScores = Storage.getHighScores?.(activeDiff) || game.highScores || [];
 
-    ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
+    const avgSurv = tele.runs > 0 ? Math.round(tele.totalSurvivalSeconds / tele.runs) : 0;
+    const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
+
+    ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#5ee6ae';
-    ctx.fillText(`${rank.badge} ${rank.name}  •  ${rank.currentXp.toLocaleString()} XP`, cx, topY + (isShort ? 44 : 56));
-
-    ctx.font = `700 ${panelW < 360 ? 9.5 : 10.5}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#f1f6ff';
     ctx.fillText(
-      `RUNS: ${career.totalRuns}  •  KILLS: ${career.totalKills}  •  W${career.highestWave}  •  BOSS: ${career.bossesDefeated}`,
+      `${rank.badge} ${rank.name}  •  BEST SURV: ${Math.round(tele.bestSurvivalSeconds || 0)}s  •  AVG: ${avgSurv}s`,
       cx,
-      topY + (isShort ? 64 : 80)
+      topY + (isShort ? 42 : 52)
     );
 
+    ctx.font = `700 ${panelW < 360 ? 8.8 : 9.8}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#f1f6ff';
+    ctx.fillText(
+      `BOSS WIN: ${bossWinPct}%  •  DODGES: ${tele.totalPerfectDodges || 0}  •  W${career.highestWave}  •  KILLS: ${career.totalKills}`,
+      cx,
+      topY + (isShort ? 58 : 71)
+    );
+
+    // Difficulty Leaderboard Filter Tabs
+    const tabW = Math.floor((panelW - 48) / 3);
+    const tabY = topY + (isShort ? 70 : 84);
+    const tabH = isShort ? 20 : 24;
+    const diffTabs = [
+      { id: 'scores_tab_normal', key: 'normal', label: 'NORMAL', col: '#43eaff' },
+      { id: 'scores_tab_hard', key: 'hard', label: 'HARD', col: '#ffbe4d' },
+      { id: 'scores_tab_nightmare', key: 'nightmare', label: 'NIGHTMARE', col: '#ff385c' },
+    ];
+    for (let i = 0; i < diffTabs.length; i++) {
+      const dt = diffTabs[i];
+      const tx = cx - panelW / 2 + 16 + i * (tabW + 8);
+      const isAct = activeDiff === dt.key;
+      this._drawButton(ctx, dt.id, tx, tabY, tabW, tabH, dt.label, isAct ? dt.col : '#64748b', {
+        variant: isAct ? 'tab_active' : 'tab_inactive',
+        fontSize: panelW < 360 ? 8.5 : 9.5,
+        radius: 6,
+      });
+    }
+
     const maxRows = panelH < 250 ? 2 : panelH < 320 ? 3 : 5;
-    this._renderLeaderboard(ctx, cx, topY + (isShort ? 84 : 114), game.highScores, maxRows);
+    this._renderLeaderboard(ctx, cx, tabY + tabH + (isShort ? 10 : 14), diffScores, maxRows);
     const backW = Math.min(240, panelW - 36);
     this._drawButton(ctx, 'close_settings', cx - backW / 2, topY + panelH - (isShort ? 36 : 42), backW, isShort ? 26 : 30, 'BACK TO MAIN MENU', '#43eaff');
     ctx.restore();
