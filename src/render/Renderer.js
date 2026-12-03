@@ -4990,12 +4990,26 @@ export class Renderer {
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
     this._drawHeartHealthMeter(ctx, padX, barTop, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse);
 
-    // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (flush left of Play/Pause toolbar)
-    const pillW = isMobile
-      ? Math.max(78, Math.min(126, availTopW - gaugeW - 6))
-      : Math.min(182, Math.max(102, hudLeft - (padX + gaugeW + 8)));
-    const pillH = isMobile ? 28 : 32;
-    const pillX = Math.max(padX + gaugeW + 6, hudLeft - pillW - 6);
+    // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (auto-expands or stacks cleanly at 1L+ scores)
+    const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
+    const scoreStr = game.score.toLocaleString();
+    ctx.save();
+    ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
+    const waveTagW = ctx.measureText(waveTag).width;
+    ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
+    const scoreTextW = ctx.measureText(scoreStr).width;
+    ctx.restore();
+
+    const tlRightEdge = Math.max(2, padX - (isMobile ? 6 : 9)) + gaugeW + (isMobile ? 6 : 9) * 2;
+    const maxPillAvail = Math.max(82, hudLeft - tlRightEdge - 10);
+    const singleRowNeededW = Math.ceil(waveTagW + scoreTextW + 24);
+    const basePillW = isMobile ? Math.max(82, Math.min(138, maxPillAvail)) : Math.max(120, Math.min(196, maxPillAvail));
+    const useStackedScore = singleRowNeededW > maxPillAvail;
+    const pillW = useStackedScore
+      ? Math.min(maxPillAvail, Math.max(basePillW, Math.ceil(Math.max(waveTagW, scoreTextW * 0.92) + 18)))
+      : Math.min(maxPillAvail, Math.max(basePillW, singleRowNeededW));
+    const pillH = useStackedScore ? (isMobile ? 34 : 38) : (isMobile ? 28 : 32);
+    const pillX = Math.max(tlRightEdge + 4, hudLeft - pillW - 6);
     const pillY = barTop + 1;
 
     ctx.save();
@@ -5027,18 +5041,32 @@ export class Renderer {
       ctx.fillRect(pillX + 8, pillY + pillH - 3, (pillW - 16) * wp, 1.8);
     }
 
-    const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
-    const scoreStr = game.score.toLocaleString();
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
-    ctx.fillText(waveTag, pillX + 9, pillY + pillH / 2);
+    if (useStackedScore) {
+      ctx.textAlign = 'right';
+      ctx.font = '800 8.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
+      ctx.fillText(waveTag, pillX + pillW - 8, pillY + 10);
 
-    ctx.textAlign = 'right';
-    ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2);
+      let scoreFontPx = isMobile ? 10.5 : 11.5;
+      ctx.font = `800 ${scoreFontPx}px "JetBrains Mono", Consolas, monospace`;
+      if (ctx.measureText(scoreStr).width > pillW - 14) {
+        scoreFontPx = 9;
+        ctx.font = `800 ${scoreFontPx}px "JetBrains Mono", Consolas, monospace`;
+      }
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(scoreStr, pillX + pillW - 8, pillY + pillH - 11);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
+      ctx.fillText(waveTag, pillX + 9, pillY + pillH / 2);
+
+      ctx.textAlign = 'right';
+      ctx.font = `800 ${isMobile ? 11 : 12.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(scoreStr, pillX + pillW - 9, pillY + pillH / 2);
+    }
     ctx.restore();
 
     const barX = padX;
@@ -5162,13 +5190,24 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Stored Atom & Tsar triggers on desktop (placed neatly inside right cluster when room allows)
-    if (player.nukeCount > 0 && !isMobile) {
-      const atomReady = (player.atomCooldown || 0) <= 0;
+    // Stored Atom & Tsar triggers on desktop (placed neatly inside right cluster and clickable)
+    if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0) && !isMobile) {
+      const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
       const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
       const atomCol = atomReady ? (nukePulse > 0.45 ? '#ffd700' : '#ff9f1c') : '#94a3b8';
-      const atomText = atomReady ? `⚛ x${player.nukeCount}` : `⚛ ${Math.ceil(player.atomCooldown)}s`;
+      const cycle = player.getAtomCooldown?.(waveManager.wave || 1) || 18;
+      const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
+      const atomText = atomReady ? `⚛ x${player.nukeCount}` : `⚛ ${Math.max(1, Math.ceil(waitSec))}s`;
       const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, null, atomReady ? 0.96 : 0.72);
+      if (player.nukeCount > 0) {
+        this.buttons.push({
+          id: 'atom_btn',
+          x: clusterRightX - wUsed,
+          y: row2Y - 11,
+          w: wUsed,
+          h: 22,
+        });
+      }
       clusterRightX -= wUsed + 6;
       rightRowUsed = true;
     }

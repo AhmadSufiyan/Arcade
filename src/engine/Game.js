@@ -1141,6 +1141,10 @@ export class Game {
         this.detonateTsarBomba();
         return;
       }
+      if (this.state === 'PLAYING' && hitId === 'atom_btn') {
+        this.detonateAtomicBomb();
+        return;
+      }
       if (this.state === 'PLAYING' && hitId === 'bottom_weapon_switch') {
         this.input.triggerWeaponSwitchAction();
         return;
@@ -2019,6 +2023,9 @@ export class Game {
         },
         onAtomRecharged: () => {
           this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚛ ATOM CHARGED', '#ffbe4d', 1.15);
+          this.onHudSync?.();
+        },
+        onAtomCooldownReady: () => {
           this.onHudSync?.();
         },
         onAfterimage: (pl) => {
@@ -3334,6 +3341,9 @@ export class Game {
         this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
         this.sound.playPowerUp(this.combo);
         this.powerUps.splice(i, 1);
+        if (res.storedBomb) {
+          this.onHudSync?.();
+        }
         if (res.storedBomb || res.triggerBomb || res.isRiskBait || pu.type === 'heal' || pu.type === 'overdrive' || pu.type === 'laser') {
           this.pickupEdgeGlow = { timer: 0.52, maxTimer: 0.52, color: cfg?.color || '#38f2ff' };
           this.triggerHaptic(res.storedBomb || res.isRiskBait || pu.type === 'heal' ? 22 : 12);
@@ -3493,20 +3503,27 @@ export class Game {
   }
 
   detonateAtomicBomb() {
-    if (
-      this.state !== 'PLAYING' ||
-      this.player.nukeCount <= 0 ||
-      (this.player.atomCooldown || 0) > 0 ||
-      this.nuclearMissile ||
-      this.mushroomBlast
-    ) {
+    if (this.state !== 'PLAYING' || this.nuclearMissile || (this.mushroomBlast && this.mushroomBlast.age < 2.2)) {
       return false;
+    }
+    if (this.player.nukeCount <= 0) {
+      const cycle = this.player.getAtomCooldown?.(this.waveManager.wave || 1) || 18;
+      const rem = Math.max(1, Math.ceil(cycle - (this.player.atomRegenTimer || 0)));
+      this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ RECHARGING (${rem}s)`, '#94a3b8', 0.95);
+      return false;
+    }
+    if ((this.player.atomCooldown || 0) > 0) {
+      const rem = Math.max(1, Math.ceil(this.player.atomCooldown));
+      this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ READY IN ${rem}s`, '#fbbf24', 0.95);
+      return false;
+    }
+    if (this.mushroomBlast) {
+      this.mushroomBlast = null;
     }
     this.player.nukeCount -= 1;
     this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
     this.triggerHaptic([24, 20, 42]);
-    const wave = this.waveManager.wave || 1;
-    this.player.atomCooldown = this.player.getAtomCooldown?.(wave) || 18;
+    this.player.atomCooldown = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
 
     // Overclock Core risk choice: casting Atom costs 12 self HP (non-lethal floor 1)
     if (this.player.overclockCoreRisk && this.player.hp > 1) {

@@ -1466,7 +1466,7 @@ const bgTest = new Background(640, 960);
 bgTest.setFlightSpeed(2.0, true);
 if (bgTest.flightSpeed !== 2.0 || bgTest.dust.length < 20) throw new Error('Expected immediate Background.setFlightSpeed(2.0, true) and fast dust array');
 bgTest.spawnSpeedLine();
-if (bgTest.speedLines.length === 0) throw new Error('Expected Background.spawnSpeedLine() to spawn when flightSpeed >= 1.3');
+if (bgTest.speedLines.length !== 0) throw new Error('Expected Background.spawnSpeedLine() to stay disabled cleanly');
 bgTest.update(0.1, 0, 0);
 bgTest.render(mockCtx);
 
@@ -2084,6 +2084,29 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   const trailRes = Storage.unlockShipTrail('plasma_violet', 600);
   if (!trailRes?.ok) {
     throw new Error('Expected unlockShipTrail to purchase plasma_violet when credits suffice');
+  }
+
+  // 7. Regression checks: repeated Atom launch after 1st explode, no shooting stars, 1L+ HUD score formatting
+  game.startGame(false);
+  game.score = 1250000;
+  game.waveManager.wave = 12;
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  if (game.background?.stars?.shootingStars?.length > 0 || game.background?.speedLines?.length > 0) {
+    throw new Error('Expected shooting stars and full-screen speed lines to remain disabled');
+  }
+  const firstLaunch = game.detonateAtomicBomb();
+  game.nuclearMissile = null;
+  game.mushroomBlast = null;
+  const pickOrb = game.player.applyPowerUp('bomb');
+  game.player.atomCooldown = 0;
+  const secondLaunch = game.detonateAtomicBomb();
+  if (!firstLaunch || !pickOrb?.storedBomb || !secondLaunch) {
+    throw new Error('Expected Atom bomb to fire again cleanly after first explosion');
   }
   game.returnToTitle?.();
 }

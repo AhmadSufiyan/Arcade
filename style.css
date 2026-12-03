@@ -936,6 +936,7 @@ body {
   height: 46px;
   border-radius: 50%;
   border-color: #7dd3fc;
+  z-index: 6;
 }
 
 .mobile-atom-btn:not(.empty) {

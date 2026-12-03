@@ -123,42 +123,12 @@ export class StarField {
       }
     }
 
-    if (!this.performanceMode) {
-      this.shootingStarTimer -= dt;
-      if (this.shootingStarTimer <= 0 && this.shootingStars.length < 2) {
-        this.shootingStarTimer = 3.2 + Math.random() * 4.8;
-        const fromLeft = Math.random() < 0.5;
-        this.shootingStars.push({
-          x: fromLeft ? -24 : w + 24,
-          y: Math.random() * h * 0.52,
-          vx: (fromLeft ? 1 : -1) * (540 + Math.random() * 340),
-          vy: 240 + Math.random() * 220 * flightSpeed,
-          life: 0,
-          maxLife: 0.7 + Math.random() * 0.35,
-          length: 55 + Math.random() * 55,
-        });
-      }
-      for (let i = this.shootingStars.length - 1; i >= 0; i--) {
-        const ss = this.shootingStars[i];
-        ss.life += dt;
-        ss.x += ss.vx * dt;
-        ss.y += ss.vy * dt;
-        if (ss.life >= ss.maxLife) {
-          this.shootingStars.splice(i, 1);
-        }
-      }
-    }
+    this.shootingStars.length = 0;
   }
 
   render(ctx, velX, velY, flightSpeed = 1.0, warpFactor = 0, bossDarken = 0) {
     ctx.save();
     ctx.lineCap = 'round';
-    const speedMag = Math.hypot(velX, velY);
-    const blueShift = flightSpeed >= 1.4 || warpFactor > 0.25;
-    const stretchIntensity =
-      Math.max(0, (speedMag - 95) / 420) +
-      warpFactor * 1.1 +
-      Math.max(0, (flightSpeed - 1.0) * 0.5);
     const dimFactor = 1 - bossDarken * 0.22;
 
     for (let i = 0; i < this.stars.length; i++) {
@@ -167,45 +137,14 @@ export class StarField {
       const alpha = Math.min(1, s.alpha * twinkle * dimFactor);
       ctx.globalAlpha = alpha;
 
-      const streakScale = stretchIntensity * s.stretchMult * 0.055;
-      const tailX = s.x - velX * s.speedMult * streakScale;
-      const tailY = s.y - (s.driftY * flightSpeed + velY * s.speedMult) * streakScale;
-      const streakLength = Math.hypot(s.x - tailX, s.y - tailY);
-
-      if (streakLength > 2.0) {
-        ctx.strokeStyle = blueShift && s.layer >= 2 ? '#e0f7ff' : s.color;
-        ctx.lineWidth = s.size * 0.88;
-        ctx.beginPath();
-        ctx.moveTo(tailX, tailY);
-        ctx.lineTo(s.x, s.y);
-        ctx.stroke();
-      } else {
-        if (!this.performanceMode && s.hasFlare && this._glowSprite) {
-          const glowSize = s.size * 5.2;
-          ctx.drawImage(this._glowSprite, s.x - glowSize * 0.5, s.y - glowSize * 0.5, glowSize, glowSize);
-        }
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size * 0.5, 0, Math.PI * 2);
-        ctx.fill();
+      if (!this.performanceMode && s.hasFlare && this._glowSprite) {
+        const glowSize = s.size * 5.2;
+        ctx.drawImage(this._glowSprite, s.x - glowSize * 0.5, s.y - glowSize * 0.5, glowSize, glowSize);
       }
-    }
-
-    if (!this.performanceMode && this.shootingStars.length > 0) {
-      for (let i = 0; i < this.shootingStars.length; i++) {
-        const ss = this.shootingStars[i];
-        const lifeRatio = Math.max(0, 1 - ss.life / ss.maxLife);
-        const mag = Math.max(1, Math.hypot(ss.vx, ss.vy));
-        const nx = ss.vx / mag;
-        const ny = ss.vy / mag;
-        ctx.globalAlpha = lifeRatio * 0.85;
-        ctx.strokeStyle = '#e0f7ff';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(ss.x, ss.y);
-        ctx.lineTo(ss.x - nx * ss.length, ss.y - ny * ss.length);
-        ctx.stroke();
-      }
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * 0.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }

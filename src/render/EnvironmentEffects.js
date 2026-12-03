@@ -85,16 +85,8 @@ export class EnvironmentEffects {
     }
   }
 
-  spawnSpeedLine(force = false) {
-    if (this.performanceMode || this.speedLines.length >= 30) return;
-    if (!force && this.dashTimer <= 0 && Math.random() > 0.85) return;
-    this.speedLines.push({
-      x: Math.random() * this.width,
-      y: -25,
-      length: 24 + Math.random() * 48,
-      speed: 440 + Math.random() * 260,
-      alpha: 0.18 + Math.random() * 0.28,
-    });
+  spawnSpeedLine(_force = false) {
+    // Disabled full-screen streak lines to keep combat sightlines clean
   }
 
   resize(width, height) {
@@ -124,9 +116,6 @@ export class EnvironmentEffects {
 
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
-      if (!this.performanceMode && Math.random() < dt * 28) {
-        this.spawnSpeedLine(true);
-      }
     }
 
     if (this.performanceMode) return;
@@ -152,17 +141,7 @@ export class EnvironmentEffects {
       }
     }
 
-    if ((flightSpeed >= 1.25 || isBoosting) && Math.random() < Math.min(0.75, (flightSpeed - 1.05 + warpFactor) * dt * 26)) {
-      this.spawnSpeedLine(isBoosting);
-    }
-
-    for (let i = this.speedLines.length - 1; i >= 0; i--) {
-      const sl = this.speedLines[i];
-      sl.y += sl.speed * Math.max(1.0, flightSpeed) * dt;
-      if (sl.y - sl.length > this.height + 24) {
-        this.speedLines.splice(i, 1);
-      }
-    }
+    this.speedLines.length = 0;
 
     for (const s of this.invasionShips) {
       s.phase += dt * 2.2;

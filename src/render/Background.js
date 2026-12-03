@@ -29,14 +29,7 @@ export class Background {
   }
 
   spawnSpeedLine() {
-    if (this.performanceMode || this.flightSpeed < 1.3 || this.speedLines.length >= 28) return;
-    this.speedLines.push({
-      x: Math.random() * this.width,
-      y: -25,
-      length: 22 + Math.random() * 44,
-      speed: 420 + Math.random() * 240,
-      alpha: 0.16 + Math.random() * 0.24,
-    });
+    // Disabled full-screen streak lines to preserve projectile clarity
   }
 
   _init(width, height) {
@@ -163,16 +156,7 @@ export class Background {
         }
       }
 
-      if (speed >= 1.3 && Math.random() < Math.min(0.65, (speed - 1.2) * dt * 26)) {
-        this.spawnSpeedLine();
-      }
-      for (let i = this.speedLines.length - 1; i >= 0; i--) {
-        const sl = this.speedLines[i];
-        sl.y += sl.speed * speed * dt;
-        if (sl.y - sl.length > h + 20) {
-          this.speedLines.splice(i, 1);
-        }
-      }
+      this.speedLines.length = 0;
     }
   }
 

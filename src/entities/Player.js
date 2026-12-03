@@ -411,8 +411,12 @@ export class Player {
     }
 
     // Atom cooldown & slow charge regeneration up to ATOM_MAX_CHARGES (2)
+    const prevAtomCd = this.atomCooldown || 0;
     if (this.atomCooldown > 0) {
       this.atomCooldown = Math.max(0, this.atomCooldown - dt);
+      if (this.atomCooldown === 0 && prevAtomCd > 0) {
+        callbacks.onAtomCooldownReady?.();
+      }
     }
     if ((this.nukeCount || 0) < (this.atomMaxCharges || Player.ATOM_MAX_CHARGES)) {
       const atomCycle = this.getAtomCooldown(curWave);
@@ -420,6 +424,7 @@ export class Player {
       if (this.atomRegenTimer >= atomCycle) {
         this.atomRegenTimer -= atomCycle;
         this.nukeCount = Math.min(this.atomMaxCharges || Player.ATOM_MAX_CHARGES, (this.nukeCount || 0) + 1);
+        this.atomCooldown = 0;
         callbacks.onAtomRecharged?.();
       }
     } else {
@@ -985,6 +990,7 @@ export class Player {
     }
     if (type === 'bomb') {
       this.nukeCount = (this.nukeCount || 0) + 1;
+      this.atomCooldown = Math.min(this.atomCooldown || 0, 1.0);
       return {
         label: `⚛ ATOM BOMB STORED (x${this.nukeCount})`,
         bonusScore: 350,
