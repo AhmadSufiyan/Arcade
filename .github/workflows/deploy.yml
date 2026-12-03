@@ -25,7 +25,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Run ES Module & Gameplay Smoke Tests
-        run: npm test
+        run: npm run test:all
 
       - name: Sync Web Bundle & Verify Capacitor Android Assets
         run: |

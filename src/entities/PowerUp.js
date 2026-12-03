@@ -5,13 +5,14 @@ import { getWaveTuning } from '../engine/WaveManager.js';
  * Types: 'spread' | 'overdrive' | 'shield' | 'health' | 'double' | 'missile' | 'laser' | 'bomb' | 'bait_core'
  */
 export class PowerUp {
-  static TYPES = ['spread', 'overdrive', 'shield', 'health', 'missile', 'laser', 'bomb', 'bait_core'];
+  static TYPES = ['spread', 'overdrive', 'shield', 'health', 'speed', 'missile', 'laser', 'bomb', 'magnet', 'bait_core'];
 
   static CONFIG = {
     spread: { color: '#38f2ff', short: 'SPR', label: 'SPREAD' },
     overdrive: { color: '#ff3df2', short: 'OVR', label: 'OVERDRIVE' },
     shield: { color: '#42ff9e', short: 'SHD', label: 'SHIELD' },
     health: { color: '#ff4d88', short: 'HP+', label: 'HEALTH +50%' },
+    speed: { color: '#38bdf8', short: 'SPD', label: 'SPEED BOOST' },
     double: { color: '#ffe638', short: '2X', label: 'DOUBLE FIRE' },
     missile: { color: '#ff7b29', short: 'MSL', label: 'MISSILES' },
     laser: { color: '#00ffe5', short: 'LSR', label: 'MEGA LASER' },
@@ -27,8 +28,9 @@ export class PowerUp {
     const multW = tuning.multiplierOrbWeight; // Math.max(0.12, 0.35 - 0.018 * w)
     const roll = Math.random();
     if (roll < 0.06) return 'bomb';
-    if (roll < 0.14) return 'magnet';
-    if (roll < 0.24) return 'bait_core';
+    if (roll < 0.13) return 'magnet';
+    if (roll < 0.21) return 'speed';
+    if (roll < 0.28) return 'bait_core';
     // Scale HP & Multiplier orb shares dynamically as wave rises
     const rem = Math.random() * (hpW + multW + 0.55);
     if (rem < hpW) {

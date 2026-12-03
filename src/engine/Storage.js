@@ -230,13 +230,80 @@ export class Storage {
   static getUnlockedSkins() {
     const career = Storage.getCareerStats();
     const rank = Storage.getPilotRank();
+    const prog = Storage.getCampaignProgress?.() || { rewardUnlocks: [] };
+    const tokens = new Set(prog.rewardUnlocks || []);
     const bestWave = career.highestWave || 1;
+    let extraSkins = [];
+    try {
+      const raw = localStorage.getItem('aether_drift_skin_unlocks_v1');
+      if (raw) extraSkins = JSON.parse(raw);
+    } catch (_) {}
+    const bonusSet = new Set(Array.isArray(extraSkins) ? extraSkins : []);
     return [
       { id: 'cyan', name: 'CYAN', color: '#38f2ff', unlocked: true, desc: 'STANDARD FLEET INTERCEPTOR' },
-      { id: 'crimson', name: 'CRIMSON', color: '#ff385c', unlocked: bestWave >= 3 || rank.rank >= 2, desc: 'UNLOCK: WAVE 3 OR CORSAIR RANK' },
-      { id: 'gold', name: 'GOLD', color: '#ffd700', unlocked: bestWave >= 6 || rank.rank >= 3, desc: 'UNLOCK: WAVE 6 OR VANGUARD RANK' },
-      { id: 'void', name: 'VOID', color: '#a855f7', unlocked: bestWave >= 10 || rank.rank >= 4, desc: 'UNLOCK: WAVE 10 OR STAR ACE RANK' },
+      { id: 'crimson', name: 'CRIMSON', color: '#ff385c', unlocked: bestWave >= 3 || rank.rank >= 2 || tokens.has('skin:crimson') || bonusSet.has('crimson'), desc: 'UNLOCK: WAVE 3, CORSAIR RANK OR CAMPAIGN LV 37' },
+      { id: 'gold', name: 'GOLD', color: '#ffd700', unlocked: bestWave >= 6 || rank.rank >= 3 || tokens.has('skin:gold') || tokens.has('skin:cobalt') || bonusSet.has('gold'), desc: 'UNLOCK: WAVE 6 OR VANGUARD RANK' },
+      { id: 'void', name: 'VOID', color: '#a855f7', unlocked: bestWave >= 10 || rank.rank >= 4 || tokens.has('skin:void') || bonusSet.has('void'), desc: 'UNLOCK: WAVE 10, STAR ACE RANK OR CAMPAIGN LV 50' },
     ];
+  }
+
+  static unlockShipSkin(skinId) {
+    if (!skinId) return false;
+    try {
+      const raw = localStorage.getItem('aether_drift_skin_unlocks_v1');
+      const list = raw ? JSON.parse(raw) : [];
+      if (!list.includes(skinId)) {
+        list.push(skinId);
+        localStorage.setItem('aether_drift_skin_unlocks_v1', JSON.stringify(list));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  static SHIP_TRAILS = [
+    { id: 'ion_cyan', name: 'ION CYAN', color: '#38f2ff', mid: '#a855f7', tip: '#fb923c', cost: 0, desc: 'Standard Aether ion wake' },
+    { id: 'plasma_violet', name: 'PLASMA VIOLET', color: '#e879f9', mid: '#9333ea', tip: '#38bdf8', cost: 600, desc: 'High-energy rift exhaust' },
+    { id: 'solar_amber', name: 'SOLAR FLARE', color: '#fde047', mid: '#f97316', tip: '#ef4444', cost: 900, desc: 'Superheated corona stream' },
+    { id: 'crimson_nova', name: 'CRIMSON NOVA', color: '#fb7185', mid: '#e11d48', tip: '#fbbf24', cost: 1200, desc: 'Aggressive crimson nova jet' },
+    { id: 'aether_prism', name: 'AETHER PRISM', color: '#7df9ff', mid: '#34d399', tip: '#f472d0', cost: 1800, desc: 'Prismatic warp-core slipstream' },
+  ];
+
+  static getShipTrail() {
+    try {
+      return localStorage.getItem('aether_drift_trail_v1') || 'ion_cyan';
+    } catch {
+      return 'ion_cyan';
+    }
+  }
+
+  static setShipTrail(trailId) {
+    try {
+      localStorage.setItem('aether_drift_trail_v1', trailId || 'ion_cyan');
+    } catch (_) {}
+  }
+
+  static getTrailUnlocks() {
+    try {
+      const raw = localStorage.getItem('aether_drift_trail_unlocks_v1');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.from(new Set(['ion_cyan', ...(Array.isArray(arr) ? arr : [])]));
+    } catch {
+      return ['ion_cyan'];
+    }
+  }
+
+  static unlockShipTrail(trailId, cost = 0) {
+    const unlocked = Storage.getTrailUnlocks();
+    if (unlocked.includes(trailId)) return { ok: true, alreadyUnlocked: true, scrap: Storage.getScrap() };
+    const spend = Storage.spendScrap(cost);
+    if (!spend.ok) return { ok: false, scrap: spend.scrap };
+    unlocked.push(trailId);
+    try {
+      localStorage.setItem('aether_drift_trail_unlocks_v1', JSON.stringify(unlocked));
+    } catch (_) {}
+    return { ok: true, alreadyUnlocked: false, scrap: spend.scrap };
   }
 
   static getDailyChallenge(dateStr = null) {
@@ -681,6 +748,10 @@ export class Storage {
     } catch {
       return 0;
     }
+  }
+
+  static getCredits() {
+    return Storage.getScrap();
   }
 
   static addScrap(amount) {

@@ -1,7 +1,7 @@
 import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS } from '../data/campaignLevels.js';
-import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
+import { SHIP_IDENTITIES, ACHIEVEMENTS } from '../data/rewardConfigs.js';
 
 /**
  * Full-viewport HiDPI Canvas renderer with additive neon blending,
@@ -163,6 +163,9 @@ export class Renderer {
     if (game.envHazards && game.envHazards.length > 0) {
       this._renderEnvHazards(ctx, game.envHazards);
     }
+    if (game.levelExtractPortal) {
+      this._renderExtractPortal(ctx, game.levelExtractPortal);
+    }
     this._renderPowerUps(ctx, game.powerUps);
     if (game.state === 'PLAYING' && game.player.laserActive) {
       this._renderMegaLaser(ctx, game.player);
@@ -173,7 +176,7 @@ export class Renderer {
       this._renderBoss(ctx, game.boss);
     }
     if (game.state !== 'GAME_OVER') {
-      this._renderPlayer(ctx, game.player, game.state === 'TITLE');
+      this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId);
       this._renderAtomShield(ctx, game.player, game);
     }
     game.particles.render(ctx, {
@@ -494,6 +497,16 @@ export class Renderer {
           ctx.moveTo(0, hz.pos);
           ctx.lineTo(this.width, hz.pos);
           ctx.stroke();
+          if (!isWarn) {
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+            ctx.lineWidth = 1;
+            for (let lx = 20; lx < this.width; lx += 38) {
+              ctx.beginPath();
+              ctx.moveTo(lx, hz.pos - hz.halfWidth);
+              ctx.lineTo(lx + 16, hz.pos + hz.halfWidth);
+              ctx.stroke();
+            }
+          }
         } else {
           ctx.fillRect(hz.pos - hz.halfWidth, 0, hz.halfWidth * 2, this.height);
           ctx.strokeStyle = isWarn ? 'rgba(255, 56, 92, 0.8)' : '#ffffff';
@@ -502,12 +515,42 @@ export class Renderer {
           ctx.moveTo(hz.pos, 0);
           ctx.lineTo(hz.pos, this.height);
           ctx.stroke();
+          if (!isWarn) {
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+            ctx.lineWidth = 1;
+            for (let ly = 20; ly < this.height; ly += 38) {
+              ctx.beginPath();
+              ctx.moveTo(hz.pos - hz.halfWidth, ly);
+              ctx.lineTo(hz.pos + hz.halfWidth, ly + 16);
+              ctx.stroke();
+            }
+          }
         }
       } else if (hz.kind === 'gravity_pulse') {
         const isWarn = hz.warnTimer > 0;
         const ringR = isWarn ? hz.radius * (0.4 + 0.6 * (1 - hz.warnTimer / (hz.maxWarn || 1.25))) : hz.radius;
-        ctx.strokeStyle = isWarn ? 'rgba(168, 85, 247, 0.55)' : 'rgba(168, 85, 247, 0.85)';
-        ctx.lineWidth = isWarn ? 1.5 : 2.5;
+        if (!isWarn && !hz.pullOut) {
+          // Black Hole Singularity accretion halo & dark event horizon core
+          const bhGrad = ctx.createRadialGradient(hz.x, hz.y, 4, hz.x, hz.y, ringR);
+          bhGrad.addColorStop(0, 'rgba(3, 4, 10, 0.95)');
+          bhGrad.addColorStop(0.22, 'rgba(88, 28, 135, 0.65)');
+          bhGrad.addColorStop(0.55, 'rgba(168, 85, 247, 0.18)');
+          bhGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+          ctx.fillStyle = bhGrad;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, ringR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#03040a';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.strokeStyle = isWarn ? 'rgba(168, 85, 247, 0.55)' : 'rgba(192, 132, 252, 0.85)';
+        ctx.lineWidth = isWarn ? 1.5 : 2.2;
         ctx.setLineDash([7, 5]);
         ctx.beginPath();
         ctx.arc(hz.x, hz.y, ringR, 0, Math.PI * 2);
@@ -516,6 +559,46 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  _renderExtractPortal(ctx, portal) {
+    if (!portal) return;
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.004;
+    ctx.save();
+    ctx.translate(portal.x, portal.y);
+    const pGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, portal.radius * 1.25);
+    pGrad.addColorStop(0, '#ffffff');
+    pGrad.addColorStop(0.35, '#7df9ff');
+    pGrad.addColorStop(0.7, '#a855f7');
+    pGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, portal.radius * 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(now);
+    ctx.strokeStyle = '#7df9ff';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, portal.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.rotate(-now * 1.7);
+    ctx.strokeStyle = '#e879f9';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, portal.radius * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.rotate(now * 0.7);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`WARP +150 (${portal.timer.toFixed(1)}s)`, 0, -portal.radius - 11);
+    ctx.restore();
   }
 
   _renderLowHealthVignette(ctx, game) {
@@ -554,7 +637,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderPlayer(ctx, player, isDemo) {
+  _renderPlayer(ctx, player, isDemo, trailId = 'ion_cyan') {
     if (!isDemo) {
       ctx.save();
       const ringRadius = 24;
@@ -718,18 +801,24 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Twin outer kinetic speed ribbons (cyan -> violet -> warm amber shimmer matching Aether Drift promo art)
-      if (plumeIntensity > 0.35 || isDash) {
-        const ribbonLen = (isDash ? 34 : 20) * Math.min(1.6, plumeIntensity);
+      // Twin outer kinetic speed ribbons styled by active Cosmetic Ship Trail
+      const trailDef = (Storage.SHIP_TRAILS || []).find((t) => t.id === trailId) || {
+        color: 'rgba(56, 242, 255, 0.85)',
+        mid: 'rgba(168, 85, 247, 0.48)',
+        tip: 'rgba(251, 146, 60, 0.25)',
+      };
+      if (plumeIntensity > 0.35 || isDash || (player.speedBoostTimer || 0) > 0) {
+        const speedMult = (player.speedBoostTimer || 0) > 0 ? 1.35 : 1.0;
+        const ribbonLen = (isDash ? 34 : 20) * Math.min(1.6, plumeIntensity) * speedMult;
         for (const side of [-1, 1]) {
           const ry = side * 13.5;
           const rGrad = ctx.createLinearGradient(-12, ry, -12 - ribbonLen, ry);
-          rGrad.addColorStop(0, isDash ? 'rgba(244, 114, 208, 0.92)' : 'rgba(56, 242, 255, 0.85)');
-          rGrad.addColorStop(0.5, isDash ? 'rgba(168, 85, 247, 0.55)' : 'rgba(168, 85, 247, 0.48)');
-          rGrad.addColorStop(0.82, 'rgba(251, 146, 60, 0.25)');
-          rGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          rGrad.addColorStop(0, isDash ? '#f472d0' : trailDef.color);
+          rGrad.addColorStop(0.5, isDash ? '#9333ea' : trailDef.mid);
+          rGrad.addColorStop(0.85, trailDef.tip);
+          rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.strokeStyle = rGrad;
-          ctx.lineWidth = isDash ? 3.2 : 2.1;
+          ctx.lineWidth = isDash ? 3.2 : ((player.speedBoostTimer || 0) > 0 ? 2.7 : 2.1);
           ctx.beginPath();
           ctx.moveTo(-12, ry);
           ctx.lineTo(-12 - ribbonLen, ry + side * (isDash ? 2.6 : 1.2));
@@ -4468,6 +4557,23 @@ export class Renderer {
         ctx.fillStyle = '#f8fafc';
         ctx.fillRect(-pu.radius * 0.56, 3.5, 3.4, 3.2);
         ctx.fillRect(pu.radius * 0.56 - 3.4, 3.5, 3.4, 3.2);
+      } else if (pu.type === 'speed') {
+        ctx.fillStyle = 'rgba(12, 42, 76, 0.84)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7df9ff';
+        ctx.lineWidth = 2.2;
+        for (const ox of [-3.2, 2.2]) {
+          ctx.beginPath();
+          ctx.moveTo(ox - 2.4, -4.5);
+          ctx.lineTo(ox + 2.4, 0);
+          ctx.lineTo(ox - 2.4, 4.5);
+          ctx.stroke();
+        }
       } else if (pu.type === 'bait_core') {
         ctx.strokeStyle = '#f97316';
         ctx.setLineDash([4, 3]);
@@ -5016,6 +5122,46 @@ export class Renderer {
       rightRowUsed = true;
     }
 
+    if ((player.speedBoostTimer || 0) > 0 && !(isMobile && highIntensity && rightRowUsed)) {
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        `SPD ${player.speedBoostTimer.toFixed(1)}s`,
+        '#38bdf8',
+        player.speedBoostTimer / 8.0,
+        tempAlpha
+      );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
+    }
+
+    if ((player.magnetBoostTimer || 0) > 0 && !(isMobile && highIntensity && rightRowUsed)) {
+      const wUsed = this._drawHudPill(
+        ctx,
+        clusterRightX,
+        row2Y,
+        `MAG ${player.magnetBoostTimer.toFixed(1)}s`,
+        '#c084fc',
+        player.magnetBoostTimer / 10.0,
+        tempAlpha
+      );
+      clusterRightX -= wUsed + 6;
+      rightRowUsed = true;
+    }
+
+    if (game.gameMode === 'campaign' && waveManager.currentLevelConfig && !isMobile) {
+      const cfg = waveManager.currentLevelConfig;
+      const objStr = `W${cfg.world} L${cfg.id} · FOES ${game.levelEnemiesKilled || 0}/${game.levelEnemiesTotal || '?'} · ORBS ${game.levelOrbsCollected || 0}`;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(objStr, padX, barTop + gaugeH + 22);
+      ctx.restore();
+    }
+
     // Stored Atom & Tsar triggers on desktop (placed neatly inside right cluster when room allows)
     if (player.nukeCount > 0 && !isMobile) {
       const atomReady = (player.atomCooldown || 0) <= 0;
@@ -5397,6 +5543,10 @@ export class Renderer {
       this._renderCampaignSubscreen(ctx, game);
       return;
     }
+    if (game.titleSubscreen === 'badges') {
+      this._renderBadgesSubscreen(ctx, game);
+      return;
+    }
     if (game.titleSubscreen === 'scores') {
       this._renderScoresSubscreen(ctx, game);
       return;
@@ -5699,7 +5849,8 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText(`★ ${completedSet.size}/50  •  ⬡ ${(prog.credits || 0).toLocaleString()} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
+    const scrapCredits = Storage.getScrap?.() || 0;
+    ctx.fillText(`★ ${completedSet.size}/50  •  ⬡ ${scrapCredits.toLocaleString()} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
 
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.2)';
     ctx.lineWidth = 1;
@@ -5745,18 +5896,26 @@ export class Renderer {
       radius: 6,
     });
 
-    // 4. Footer Actions
+    // 4. Footer Actions (Launch | Badges & Trails | Back)
     const footBtnH = isTinyH ? 26 : 32;
     const footY = topY + panelH - footBtnH - 8;
-    const footBtnW = Math.min(200, Math.floor((innerW - 10) / 2));
-    this._drawButton(ctx, 'start_campaign_level', cx - footBtnW - 5, footY, footBtnW, footBtnH, `LAUNCH LV ${selectedLevel}`, '#38f2ff', {
+    const footGap = 6;
+    const footBtnW = Math.min(180, Math.floor((innerW - footGap * 2) / 3));
+    const footRowW = footBtnW * 3 + footGap * 2;
+    const footStartX = Math.floor(cx - footRowW / 2);
+    this._drawButton(ctx, 'start_campaign_level', footStartX, footY, footBtnW, footBtnH, `LAUNCH L${selectedLevel}`, '#38f2ff', {
       variant: 'primary',
-      fontSize: isTinyH ? 10 : 11,
+      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
       radius: 7,
     });
-    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8', {
+    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'BADGES' : 'BADGES & TRAILS', '#c084fc', {
+      variant: 'active',
+      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
+      radius: 7,
+    });
+    this._drawButton(ctx, 'close_settings', footStartX + (footBtnW + footGap) * 2, footY, footBtnW, footBtnH, panelW < 380 ? 'BACK' : 'BACK TO TITLE', '#94a3b8', {
       variant: 'secondary',
-      fontSize: isTinyH ? 10 : 11,
+      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
       radius: 7,
     });
 
@@ -5842,6 +6001,176 @@ export class Renderer {
       const rew = selObj.rewards || {};
       const milTag = rew.milestone ? `  •  UNLOCK: ${rew.milestone}` : '';
       ctx.fillText(`REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`, innerX + 10, detY + detH * 0.72);
+    }
+
+    ctx.restore();
+  }
+
+  _renderBadgesSubscreen(ctx, game) {
+    const cx = this.width / 2;
+    const isDesktop = this.width >= 680 && this.height >= 480;
+    const safeTop = this.width < 760 ? 52 : 12;
+    const panelW = Math.min(820, this.width - 14);
+    const panelH = Math.min(this.height - safeTop - 12, isDesktop ? 550 : 600);
+    const leftX = Math.floor(cx - panelW / 2);
+    const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 12 - panelH) / 2));
+    const innerX = leftX + 12;
+    const innerW = panelW - 24;
+    const isTinyH = panelH < 300;
+
+    const prog = Storage.getCampaignProgress?.() || { achievements: [], rewardUnlocks: [], completedLevels: [] };
+    const achUnlocked = new Set(prog.achievements || []);
+    const tokenSet = new Set(prog.rewardUnlocks || []);
+    const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 1000, progress: 0 };
+    const scrap = Storage.getScrap?.() || 0;
+    const trails = Storage.SHIP_TRAILS || [];
+    const unlockedTrails = new Set(Storage.getTrailUnlocks?.() || ['ion_cyan']);
+    const activeTrailId = game.shipTrailId || Storage.getShipTrail?.() || 'ion_cyan';
+    const activeTrail = trails.find((t) => t.id === activeTrailId) || trails[0];
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 7, 17, 0.88)';
+    ctx.fillRect(0, 0, this.width, this.height);
+    this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
+
+    // 1. Header
+    const headerH = isTinyH ? 28 : 38;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${panelW < 380 ? 11.5 : (isTinyH ? 13 : 16)}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#c084fc';
+    ctx.fillText(panelW < 420 ? 'BADGES & TRAILS' : 'BADGES, TRAILS & PILOT XP', innerX, topY + headerH / 2 + 1);
+
+    ctx.textAlign = 'right';
+    ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString()} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
+
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftX + 10, topY + headerH);
+    ctx.lineTo(leftX + panelW - 10, topY + headerH);
+    ctx.stroke();
+
+    // 2. Pilot XP Progress + Cosmetic Trail Cycle Strip
+    const xpY = topY + headerH + 6;
+    const xpH = isTinyH ? 28 : 40;
+    const trailBtnW = Math.min(220, Math.floor(innerW * 0.44));
+    const xpBoxW = innerW - trailBtnW - 8;
+
+    ctx.fillStyle = 'rgba(13, 21, 44, 0.85)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, innerX, xpY, xpBoxW, xpH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.font = `800 ${isTinyH || panelW < 380 ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = '#5ee6ae';
+    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString()} XP`, innerX + 8, xpY + (isTinyH ? 10 : 13));
+    if (!isTinyH) {
+      const barW = xpBoxW - 16;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.fillRect(innerX + 8, xpY + 25, barW, 5);
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillRect(innerX + 8, xpY + 25, Math.max(4, barW * (rank.progress || 0)), 5);
+    }
+
+    this._drawButton(
+      ctx,
+      'cycle_trail',
+      innerX + xpBoxW + 8,
+      xpY,
+      trailBtnW,
+      xpH,
+      `TRAIL: ${activeTrail?.name || 'ION CYAN'}`,
+      activeTrail?.color || '#38f2ff',
+      { variant: 'active', fontSize: isTinyH || panelW < 380 ? 8.5 : 9.5, radius: 6 }
+    );
+
+    // 3. Footer Navigation
+    const footBtnH = isTinyH ? 26 : 32;
+    const footY = topY + panelH - footBtnH - 8;
+    const footBtnW = Math.min(190, Math.floor((innerW - 10) / 2));
+    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', '#38f2ff', {
+      variant: 'active',
+      fontSize: isTinyH ? 10 : 11,
+      radius: 7,
+    });
+    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8', {
+      variant: 'secondary',
+      fontSize: isTinyH ? 10 : 11,
+      radius: 7,
+    });
+
+    // 4. Achievements Grid + Selectable Trails Swatches
+    const bodyTop = xpY + xpH + 6;
+    const bodyH = footY - bodyTop - 6;
+    const showTrailRow = !isTinyH && trails.length > 0;
+    const trailRowH = showTrailRow ? 38 : 0;
+    const achAreaH = bodyH - (showTrailRow ? trailRowH + 8 : 0);
+
+    const cols = 2;
+    const rows = 3;
+    const gap = isTinyH ? 4 : 7;
+    const cardW = Math.floor((innerW - gap) / cols);
+    const cardH = Math.max(24, Math.min(72, Math.floor((achAreaH - gap * (rows - 1)) / rows)));
+
+    for (let i = 0; i < ACHIEVEMENTS.length && i < 6; i++) {
+      const ach = ACHIEVEMENTS[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const ax = innerX + col * (cardW + gap);
+      const ay = bodyTop + row * (cardH + gap);
+      const cw = col === 1 ? innerW - cardW - gap : cardW;
+      const isDone = achUnlocked.has(ach.id);
+
+      ctx.fillStyle = isDone ? 'rgba(20, 44, 38, 0.85)' : 'rgba(10, 16, 36, 0.72)';
+      ctx.strokeStyle = isDone ? '#34d399' : 'rgba(100, 116, 139, 0.35)';
+      ctx.lineWidth = isDone ? 1.5 : 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, ax, ay, cw, cardH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isDone ? '#34d399' : '#e2e8f0';
+      ctx.font = `800 ${cardH < 36 ? 8.5 : 10}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillText(`${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 8, ay + cardH * (cardH < 36 ? 0.5 : 0.34));
+      if (cardH >= 36) {
+        ctx.fillStyle = isDone ? '#94a3b8' : '#fbbf24';
+        ctx.font = `600 ${panelW < 380 ? 7.8 : 8.8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(`${panelW < 380 ? `+${ach.credits} CR` : `${ach.desc} (+${ach.credits} CR)`}`, ax + 8, ay + cardH * 0.72);
+      }
+    }
+
+    if (showTrailRow) {
+      const tY = bodyTop + cardH * rows + gap * (rows - 1) + 8;
+      const tGap = 4;
+      const tW = Math.floor((innerW - tGap * (trails.length - 1)) / trails.length);
+      for (let i = 0; i < trails.length; i++) {
+        const tr = trails[i];
+        const tx = innerX + i * (tW + tGap);
+        const tw = i === trails.length - 1 ? innerW - tW * (trails.length - 1) - tGap * (trails.length - 1) : tW;
+        const isUnl = unlockedTrails.has(tr.id);
+        const isEq = tr.id === activeTrailId;
+        const lbl = panelW < 420 ? tr.name.split(' ')[0] : tr.name;
+        const tag = isEq ? `✓ ${lbl}` : (isUnl ? lbl : `${lbl} ⬡${tr.cost}`);
+        this._drawButton(ctx, `badges_trail_${tr.id}`, tx, tY, tw, trailRowH, tag, tr.color, {
+          variant: isEq ? 'active' : 'secondary',
+          fontSize: panelW < 420 ? 7.8 : 8.5,
+          radius: 6,
+        });
+      }
+      if (bodyH - (tY - bodyTop + trailRowH) >= 24) {
+        ctx.textAlign = 'center';
+        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`CAMPAIGN BLUEPRINTS & CODEX UNLOCKED: ${tokenSet.size}  •  EQUIP WEAPONS IN SHIP HANGAR`, cx, footY - 12);
+      }
     }
 
     ctx.restore();

@@ -1847,6 +1847,11 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.renderer._renderTitleOverlay(mockCtx, game);
     assertNoOverlapOrClip('CAMPAIGN', vp.w, vp.h, game.renderer.buttons);
 
+    game.titleSubscreen = 'badges';
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    assertNoOverlapOrClip('BADGES', vp.w, vp.h, game.renderer.buttons);
+
     game.titleSubscreen = 'scores';
     game.renderer.buttons = [];
     game.renderer._renderTitleOverlay(mockCtx, game);
@@ -2051,19 +2056,34 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.difficultyMode = 'normal';
   game.gameMode = 'standard';
 
-  // 6. 5-World Campaign Map & Hybrid Rewards (Coin + Magnet)
+  // 6. 5-World Campaign Map, Hybrid Rewards (Coin + Magnet + Speed), Cosmetic Trails & Level Objectives
   const { WORLDS } = (await loadMod('src/data/campaignLevels.js')).namespace;
   const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
   if (!Array.isArray(WORLDS) || WORLDS.length !== 5) {
     throw new Error('Expected 5 thematic Campaign Worlds in campaignLevels.js');
   }
-  if (!PowerUp.CONFIG?.coin || !PowerUp.CONFIG?.magnet) {
-    throw new Error('Expected PowerUp.CONFIG to define coin and magnet hybrid rewards');
+  if (!PowerUp.CONFIG?.coin || !PowerUp.CONFIG?.magnet || !PowerUp.CONFIG?.speed) {
+    throw new Error('Expected PowerUp.CONFIG to define coin, magnet, and speed hybrid rewards');
   }
   const pCoinRes = game.player.applyPowerUp('coin');
   const pMagRes = game.player.applyPowerUp('magnet');
-  if (pCoinRes?.creditsBonus !== 15 || !pMagRes?.isMagnet || game.player.magnetBoostTimer < 10) {
-    throw new Error('Expected player coin & magnet power-ups to grant credits and boost magnetBoostTimer');
+  const pSpdRes = game.player.applyPowerUp('speed');
+  if (
+    pCoinRes?.creditsBonus !== 15 ||
+    !pMagRes?.isMagnet ||
+    game.player.magnetBoostTimer < 10 ||
+    !pSpdRes?.isSpeed ||
+    game.player.speedBoostTimer < 8
+  ) {
+    throw new Error('Expected player coin, magnet & speed power-ups to grant credits and boost timers');
+  }
+  if (!Array.isArray(Storage.SHIP_TRAILS) || Storage.SHIP_TRAILS.length < 4) {
+    throw new Error('Expected Storage.SHIP_TRAILS cosmetic thruster trails catalog');
+  }
+  Storage.addScrap?.(700);
+  const trailRes = Storage.unlockShipTrail('plasma_violet', 600);
+  if (!trailRes?.ok) {
+    throw new Error('Expected unlockShipTrail to purchase plasma_violet when credits suffice');
   }
   game.returnToTitle?.();
 }

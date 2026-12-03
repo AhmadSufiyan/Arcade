@@ -136,6 +136,11 @@ export class Game {
     this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
     this.coinsEarnedThisRun = 0;
     this.shipIdentityId = Storage.getShipIdentity?.() || 'interceptor';
+    this.shipTrailId = Storage.getShipTrail?.() || 'ion_cyan';
+    this.levelEnemiesTotal = 0;
+    this.levelEnemiesKilled = 0;
+    this.levelOrbsCollected = 0;
+    this.levelExtractPortal = null;
 
     this.activeToast = null;
     this.activePerkChoices = null;
@@ -369,6 +374,11 @@ export class Game {
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
     this.coinsEarnedThisRun = 0;
+    this.levelEnemiesTotal = 0;
+    this.levelEnemiesKilled = 0;
+    this.levelOrbsCollected = 0;
+    this.levelExtractPortal = null;
+    this.shipTrailId = Storage.getShipTrail?.() || 'ion_cyan';
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
@@ -471,6 +481,7 @@ export class Game {
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
+    this._syncLevelObjectiveTotals();
     this.background.setWave?.(startWave);
 
     if (isValid && saved.waveState) {
@@ -1171,6 +1182,39 @@ export class Game {
       if (hitId === 'open_campaign') {
         this.titleSubscreen = 'campaign';
         this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
+        return;
+      }
+      if (hitId === 'open_badges') {
+        this.titleSubscreen = 'badges';
+        return;
+      }
+      if (hitId === 'cycle_trail' || (hitId && hitId.startsWith('badges_trail_'))) {
+        const trails = Storage.SHIP_TRAILS || [];
+        const unlocked = new Set(Storage.getTrailUnlocks?.() || ['ion_cyan']);
+        let targetTrail = null;
+        if (hitId.startsWith('badges_trail_')) {
+          targetTrail = trails.find((t) => t.id === hitId.replace('badges_trail_', ''));
+        } else {
+          const curIdx = trails.findIndex((t) => t.id === (this.shipTrailId || 'ion_cyan'));
+          targetTrail = trails[(curIdx + 1) % trails.length];
+        }
+        if (targetTrail) {
+          if (unlocked.has(targetTrail.id)) {
+            this.shipTrailId = targetTrail.id;
+            Storage.setShipTrail?.(targetTrail.id);
+            this.showToast(`TRAIL EQUIPPED: ${targetTrail.name}`, targetTrail.color, 1.5);
+          } else {
+            const res = Storage.unlockShipTrail?.(targetTrail.id, targetTrail.cost || 0);
+            if (res?.ok) {
+              this.shipTrailId = targetTrail.id;
+              Storage.setShipTrail?.(targetTrail.id);
+              this.sound.playPowerUp?.(3);
+              this.showToast(`UNLOCKED TRAIL: ${targetTrail.name}`, targetTrail.color, 1.8);
+            } else {
+              this.showToast(`NEED ⬡${targetTrail.cost} CR FOR ${targetTrail.name}`, '#ff5277', 1.6);
+            }
+          }
+        }
         return;
       }
       if (hitId && hitId.startsWith('campaign_world_')) {
@@ -2234,6 +2278,20 @@ export class Game {
             const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
             this.particles.spawnPopup(this.player.x, this.player.y - 64, `${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
           }
+          if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
+            const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
+            this.showToast(`BADGE UNLOCKED: ${achNames}`, '#facc15', 2.6);
+          } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
+            this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
+          }
+          this.levelExtractPortal = {
+            x: w / 2,
+            y: Math.max(96, Math.round(h * 0.24)),
+            radius: 40,
+            timer: 3.4,
+            maxTimer: 3.4,
+            color: '#a855f7',
+          };
           if (clearedCfg.id >= 50) {
             this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
             this.gameMode = 'endless';
@@ -2251,6 +2309,7 @@ export class Game {
           hpRatio: this.player.hp / (this.player.maxHp || 100),
           damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
         });
+        this._syncLevelObjectiveTotals();
         this.background.setWave?.(nextWave);
         this.openWaveChoices();
         this._saveSession();
@@ -2319,8 +2378,25 @@ export class Game {
       }
     }
 
-    // Update periodic environmental threats (crossing meteors, scanning beams, gravity pulses)
+    // Update periodic environmental threats (crossing meteors, scanning beams, black hole gravity pulses)
     this._updateEnvHazards(worldDt, w, h);
+
+    // Update Campaign Warp Extraction Portal (fly through portal for Warp Bonus)
+    if (this.levelExtractPortal) {
+      this.levelExtractPortal.timer -= dt;
+      const pDist = Math.hypot(this.player.x - this.levelExtractPortal.x, this.player.y - this.levelExtractPortal.y);
+      if (pDist <= this.levelExtractPortal.radius + (this.player.radius || 14) + 10) {
+        this.score += 150 * this.combo;
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 25;
+        this.player.heal(10);
+        this.particles.spawnShockwave(this.levelExtractPortal.x, this.levelExtractPortal.y, '#c084fc', 120, 3.0);
+        this.particles.spawnPopup(this.levelExtractPortal.x, this.levelExtractPortal.y - 24, 'WARP PORTAL +150 PTS / +25 CR', '#7df9ff', 1.3);
+        this.sound.playPowerUp?.(4);
+        this.levelExtractPortal = null;
+      } else if (this.levelExtractPortal.timer <= 0) {
+        this.levelExtractPortal = null;
+      }
+    }
 
     // Update Enemies (aggression scales progressively with high combo, risk modifiers & Commander buff aura)
     const comboAggr = 1 + Math.min(0.28, Math.max(0, (this.combo || 1) - 2) * 0.025);
@@ -2534,15 +2610,33 @@ export class Game {
     });
   }
 
+  _syncLevelObjectiveTotals() {
+    const cfg = this.waveManager?.currentLevelConfig;
+    let total = 0;
+    if (cfg && Array.isArray(cfg.waves)) {
+      for (const sw of cfg.waves) {
+        for (const en of sw.enemies || []) {
+          total += en.count || 0;
+        }
+      }
+      if (cfg.boss) total += 1;
+    }
+    this.levelEnemiesTotal = total;
+    this.levelEnemiesKilled = 0;
+    this.levelOrbsCollected = 0;
+  }
+
   _updateEnvHazards(dt, w, h) {
     if (!this.envHazards) this.envHazards = [];
     const wave = this.waveManager?.wave || 1;
-    if (wave >= 2 && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0) {
-      this.envHazardCooldown = (this.envHazardCooldown ?? 14) - dt;
+    const lvlHazards = (this.gameMode === 'campaign' && this.waveManager?.currentLevelConfig?.hazards) || [];
+    if ((wave >= 2 || lvlHazards.length > 0) && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0) {
+      this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 ? 7.5 : 14)) - dt;
       if (this.envHazardCooldown <= 0 && this.envHazards.length < 2) {
-        this.envHazardCooldown = 14 + Math.random() * 6;
-        const kinds = ['meteor', 'scan_beam', 'gravity_pulse'];
-        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        this.envHazardCooldown = (lvlHazards.length > 0 ? 9.5 : 14) + Math.random() * 5;
+        const rawPool = lvlHazards.length > 0 ? lvlHazards : ['meteor', 'scan_beam', 'gravity_pulse'];
+        const picked = rawPool[Math.floor(Math.random() * rawPool.length)];
+        const kind = (picked === 'asteroid' || picked === 'meteor') ? 'meteor' : picked;
         if (kind === 'meteor') {
           const fromLeft = Math.random() < 0.5;
           const y = 70 + Math.random() * Math.max(120, h - 180);
@@ -2646,6 +2740,12 @@ export class Game {
           this.player.x = Math.max(20, Math.min(w - 20, this.player.x + (dx / d) * force));
           this.player.y = Math.max(20, Math.min(h - 20, this.player.y + (dy / d) * force));
         }
+        // Inward Black Hole core event horizon damage guard
+        if (!hz.pullOut && d <= 18 && !this.player.isInvulnerable && (hz.coreHitCd || 0) <= 0) {
+          hz.coreHitCd = 0.7;
+          this._damagePlayer(14, this.player.x - hz.x, this.player.y - hz.y, 'BLACK HOLE SINGULARITY');
+        }
+        hz.coreHitCd = Math.max(0, (hz.coreHitCd || 0) - dt);
         if (hz.activeTimer <= 0) {
           this.envHazards.splice(i, 1);
         }
@@ -3219,11 +3319,12 @@ export class Game {
         if (this.tutorialStep === 1) this.tutorialStep = 2;
         const cfg = PowerUp.CONFIG[pu.type];
         const iconMap = {
-          shield: '🛡', heal: '💚', overdrive: '⚡', rapid: '🔥',
+          shield: '🛡', heal: '💚', overdrive: '⚡', rapid: '🔥', speed: '»',
           spread: '⑂', missile: '🚀', laser: '🔦', bomb: '⚛', double_fire: '🔥',
           coin: '🪙', magnet: '🧲',
         };
         const pIcon = iconMap[pu.type] || '✦';
+        this.levelOrbsCollected = (this.levelOrbsCollected || 0) + 1;
         this.score += res.bonusScore * this.combo;
         if (res.creditsBonus) {
           this.bonusScrapEarned = (this.bonusScrapEarned || 0) + res.creditsBonus;
@@ -3957,6 +4058,7 @@ export class Game {
       }
     }
 
+    this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
     this._awardPoints(e.score, e.x, e.y);
 
     // Scarcer power-up drops scaled by wave formula (dropChance = max(0.06, 0.22 - 0.012 * w))

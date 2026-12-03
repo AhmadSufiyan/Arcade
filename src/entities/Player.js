@@ -60,6 +60,8 @@ export class Player {
     this.droneOrbitAngle = 0;
     this.nanoRepairTimer = 0;
     this.overchargeTimer = 0;
+    this.magnetBoostTimer = 0;
+    this.speedBoostTimer = 0;
     this.empTriggered = false;
 
     // Dash Charges & Cooldown Scaling
@@ -377,6 +379,9 @@ export class Player {
     if ((this.magnetBoostTimer || 0) > 0) {
       this.magnetBoostTimer = Math.max(0, this.magnetBoostTimer - dt);
     }
+    if ((this.speedBoostTimer || 0) > 0) {
+      this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+    }
     const curWave = Math.max(1, input.wave || 1);
     this.currentWave = curWave;
     this.dashMaxCharges = this.getMaxDashCharges(curWave);
@@ -448,9 +453,10 @@ export class Player {
       this.powerMultiplier = Math.max(2.0, this.powerMultiplier - 0.04 * dt);
     }
 
-    // Precision Focus Mode (40% speed reduction for bullet hell micro-weaving)
+    // Precision Focus Mode (40% speed reduction for bullet hell micro-weaving) + Speed Boost & Ship Identity
     this.isFocused = Boolean(input.isFocused);
-    const focusSpeedMult = this.isFocused ? 0.60 : 1.0;
+    const activeSpeedMult = (this.speedBoostTimer > 0 ? 1.28 : 1.0) * (this.speedMultiplier || 1.0);
+    const focusSpeedMult = (this.isFocused ? 0.60 : 1.0) * activeSpeedMult;
 
     const { moveX, moveY } = input;
     const hasMove = Math.hypot(moveX, moveY) > 0.05;
@@ -1000,6 +1006,14 @@ export class Player {
         label: 'ORB MAGNET (10s)',
         bonusScore: 150,
         isMagnet: true,
+      };
+    }
+    if (type === 'speed') {
+      this.speedBoostTimer = Math.max(this.speedBoostTimer || 0, 8.0);
+      return {
+        label: 'SPEED BOOST (8s)',
+        bonusScore: 150,
+        isSpeed: true,
       };
     }
     if (type === 'bait_core') {
