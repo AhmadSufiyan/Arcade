@@ -1958,6 +1958,21 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected Game Over overlay to render performance summary');
   }
   game.returnToTitle?.();
+
+  // 4. Modular SpaceBackground: 4 star layers, planets, asteroids, dash streaks & boss darkening
+  game.background.setBossMode(true, '#ff3df2');
+  game.background.triggerDash(0.25);
+  game.background.update(0.25, 120, -180, true);
+  game.background.render(spyCtx);
+  if (
+    game.background.starField.layerConfigs.length !== 4 ||
+    game.background.planets.planets.length < 1 ||
+    game.background.asteroids.asteroids.length < 1 ||
+    (game.background.effects.bossFactor || 0) <= 0
+  ) {
+    throw new Error('Expected SpaceBackground modules (StarField, PlanetRenderer, AsteroidField, EnvironmentEffects) to update and render cleanly');
+  }
+  game.background.setBossMode(false);
 }
 
 game.analytics?.dispose?.();

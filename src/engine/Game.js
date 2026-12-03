@@ -12,11 +12,11 @@ import {
   updateProjectile,
 } from '../entities/Projectile.js';
 import {
-  GalaxyBackground,
   WarpPortal,
   GameCamera,
   ThrusterAudio,
 } from './AetherImmersion.js';
+import { SpaceBackground } from '../render/SpaceBackground.js';
 import { ParticleSystem } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
 
@@ -114,7 +114,7 @@ export class Game {
     this.state = 'TITLE';
     this.titleSubscreen = null;
     this.menuSelectedIndex = 0;
-    this.background = new GalaxyBackground(renderer.width, renderer.height);
+    this.background = new SpaceBackground(renderer.width, renderer.height);
     this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
@@ -946,6 +946,7 @@ export class Game {
 
   createSpeedLines(duration = 0.25) {
     this.dashSpeedLinesTimer = Math.max(this.dashSpeedLinesTimer || 0, duration);
+    this.background.triggerDash?.(duration);
     for (let k = 0; k < 6; k++) {
       this.background.spawnSpeedLine?.();
     }
@@ -974,6 +975,8 @@ export class Game {
       (this.player.hp / (this.player.maxHp || 100)) <= 0.30
     );
     this._lastMusicLowHp = lowHp;
+    const bossOnScreen = this.state === 'PLAYING' && Boolean(this.boss);
+    this.background?.setBossMode?.(bossOnScreen, this.boss?.accentColor || null);
     this.sound.setMusicState({
       isBoss: this.state === 'PLAYING' && this.waveManager.isBossWave && Boolean(this.boss),
       isPaused: this.state === 'PAUSED',
