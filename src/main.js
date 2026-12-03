@@ -5,6 +5,7 @@ import { Renderer } from './render/Renderer.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 
 const canvas = document.getElementById('gameCanvas');
+const webglCanvas = document.getElementById('webglCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
 const btnTilt = document.getElementById('btnTilt');
 const tiltSensSlider = document.getElementById('tiltSensSlider');
@@ -70,7 +71,7 @@ if (volumeSlider) {
   volumeSlider.value = String(audioPrefs.volume);
 }
 
-const renderer = new Renderer(canvas);
+const renderer = new Renderer(canvas, webglCanvas);
 const input = new InputManager(canvas, () => sound.unlock());
 
 // Mobile Touch Control Elements

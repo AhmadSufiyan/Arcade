@@ -72,6 +72,26 @@ export class SoundEngine {
       this.musicFilter.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
 
+      // Subtle 3-D spatial cockpit echo/reverb return bus for explosions, powerups & lasers
+      try {
+        if (typeof this.ctx.createDelay === 'function') {
+          this._echoIn = this.ctx.createGain();
+          this._echoIn.gain.value = 0.24;
+          const dly = this.ctx.createDelay(0.5);
+          dly.delayTime.value = 0.085;
+          const fb = this.ctx.createGain();
+          fb.gain.value = 0.28;
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 2400;
+          this._echoIn.connect(dly);
+          dly.connect(lp);
+          lp.connect(fb);
+          fb.connect(dly);
+          lp.connect(this.masterGain);
+        }
+      } catch (_) {}
+
       this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
@@ -182,6 +202,23 @@ export class SoundEngine {
       data[i] = (b0 + b1 + b2 + white * 0.35) * 0.55;
     }
     return buffer;
+  }
+
+  _connectOut(node, pan = 0, withEcho = false) {
+    if (!this.ctx || !this.masterGain) return;
+    if (withEcho && this._echoIn) {
+      try { node.connect(this._echoIn); } catch (_) {}
+    }
+    if (Math.abs(pan) > 0.04 && typeof this.ctx.createStereoPanner === 'function') {
+      try {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+        node.connect(panner);
+        panner.connect(this.masterGain);
+        return;
+      } catch (_) {}
+    }
+    node.connect(this.masterGain);
   }
 
   _ready() {
@@ -357,20 +394,36 @@ export class SoundEngine {
   /**
    * Filtered noise burst with sweeping low-pass filter, scaled by explosion size.
    */
-  playExplosion(size = 1) {
+  playExplosion(size = 1, pan = 0) {
     if (!this._ready() || !this.noiseBuffer) return;
     this.triggerHaptic(size >= 2 ? 'heavy' : 'light');
     const t = this.ctx.currentTime;
-    const dur = Math.min(0.85, 0.22 + size * 0.16);
+    const dur = Math.min(0.92, 0.24 + size * 0.17);
 
+    // 1. Deep 3-D sub-bass boom punch
+    try {
+      const subOsc = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(Math.min(140, 82 + size * 16), t);
+      subOsc.frequency.exponentialRampToValueAtTime(24, t + Math.min(0.45, dur * 0.85));
+      subGain.gain.setValueAtTime(Math.min(0.42, 0.20 * Math.sqrt(size)), t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.46, dur * 0.88));
+      subOsc.connect(subGain);
+      this._connectOut(subGain, pan, true);
+      subOsc.start(t);
+      subOsc.stop(t + Math.min(0.48, dur * 0.9));
+    } catch (_) {}
+
+    // 2. Swept fireball noise roar
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 1.6;
-    filter.frequency.setValueAtTime(Math.min(2600, 1200 * size), t);
-    filter.frequency.exponentialRampToValueAtTime(75, t + dur);
+    filter.frequency.setValueAtTime(Math.min(2800, 1300 * size), t);
+    filter.frequency.exponentialRampToValueAtTime(68, t + dur);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(Math.min(0.45, 0.22 * Math.sqrt(size)), t);
@@ -378,7 +431,7 @@ export class SoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    this._connectOut(gain, pan, true);
     src.start(t);
     src.stop(t + dur + 0.02);
   }
@@ -575,7 +628,7 @@ export class SoundEngine {
     }
   }
 
-  playPowerUp(combo = 1) {
+  playPowerUp(combo = 1, pan = 0) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
     const baseHz = 440 * Math.pow(1.03, Math.min(12, combo));
@@ -590,7 +643,7 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.14, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      this._connectOut(gain, pan, true);
       osc.start(start);
       osc.stop(start + 0.19);
     }
@@ -1352,6 +1405,37 @@ export class SoundEngine {
 
       osc.start(time);
       osc.stop(time + 0.18);
+
+      // Synthwave Arpeggio Lead + Hi-Hat Pulse Layer during combat
+      if (!this._titleMode && (this._bassStep % 2 === 0 || (this._comboMode || 1) >= 4 || this._bossMode)) {
+        const arpMults = this._bossMode ? [4, 6, 4.756, 8] : [4, 5, 6, 8];
+        const arpOsc = this.ctx.createOscillator();
+        const arpGain = this.ctx.createGain();
+        arpOsc.type = 'triangle';
+        arpOsc.frequency.setValueAtTime(freq * arpMults[this._bassStep % arpMults.length], time);
+        const arpAmp = this._bossMode ? 0.032 : 0.02;
+        arpGain.gain.setValueAtTime(arpAmp, time);
+        arpGain.gain.exponentialRampToValueAtTime(0.0005, time + 0.09);
+        arpOsc.connect(arpGain);
+        arpGain.connect(this.musicGain || this.masterGain);
+        arpOsc.start(time);
+        arpOsc.stop(time + 0.1);
+      }
+      if (!this._titleMode && this.noiseBuffer && this._bassStep % 2 === 1) {
+        const hatSrc = this.ctx.createBufferSource();
+        hatSrc.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 6800;
+        const hGain = this.ctx.createGain();
+        hGain.gain.setValueAtTime(this._bossMode ? 0.045 : 0.025, time);
+        hGain.gain.exponentialRampToValueAtTime(0.0005, time + 0.035);
+        hatSrc.connect(hp);
+        hp.connect(hGain);
+        hGain.connect(this.musicGain || this.masterGain);
+        hatSrc.start(time);
+        hatSrc.stop(time + 0.04);
+      }
     } catch (_) {}
   }
 
@@ -1482,7 +1566,7 @@ export class SoundEngine {
   /**
    * Short, rate-limited crisp hit tick for enemy projectile impacts.
    */
-  playHitTick() {
+  playHitTick(pan = 0) {
     if (!this.ctx || this.muted) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - (this._lastHitTickMs || 0) < 42) return;
@@ -1499,7 +1583,7 @@ export class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      this._connectOut(gain, pan, false);
 
       osc.start(t);
       osc.stop(t + 0.05);

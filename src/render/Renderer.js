@@ -2,6 +2,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS } from '../data/rewardConfigs.js';
+import { Scene3D } from '../render3d/Scene3D.js';
 
 /**
  * Full-viewport HiDPI Canvas renderer with additive neon blending,
@@ -11,9 +12,19 @@ export class Renderer {
   /**
    * @param {HTMLCanvasElement} canvas
    */
-  constructor(canvas) {
+  constructor(canvas, webglCanvas = null) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.webglCanvas = webglCanvas || (typeof document !== 'undefined' ? document.getElementById('webglCanvas') : null);
+    this.scene3D = null;
+    if (this.webglCanvas) {
+      try {
+        this.scene3D = new Scene3D(this.webglCanvas);
+      } catch (_) {
+        this.scene3D = null;
+      }
+    }
+    const useAlpha = Boolean(this.scene3D?.isReady);
+    this.ctx = canvas.getContext('2d', { alpha: useAlpha });
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.dpr = 1;
@@ -49,6 +60,7 @@ export class Renderer {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
+    this.scene3D?.resize?.(this.width, this.height, this.dpr);
   }
 
   setVfxTier(tier) {
@@ -64,6 +76,8 @@ export class Renderer {
       this.canvas.width = Math.floor(this.width * this.dpr);
       this.canvas.height = Math.floor(this.height * this.dpr);
     }
+    this.scene3D?.setVfxTier?.(tier);
+    this.scene3D?.resize?.(this.width, this.height, this.dpr);
   }
 
   /**
@@ -123,6 +137,45 @@ export class Renderer {
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
+    const tsarCinematic = Boolean(game.tsarBomba && ['release', 'flight', 'impact', 'blast'].includes(game.tsarBomba.stage));
+    const use3D = Boolean(this.scene3D?.isReady && !tsarCinematic);
+
+    if (use3D) {
+      ctx.clearRect(0, 0, this.width, this.height);
+      this.scene3D.render(game, this);
+
+      if (game.camera) {
+        game.camera.applyTransform(ctx);
+      } else {
+        ctx.save();
+      }
+      this._renderSpawnPortals(ctx, game.spawnPortals);
+      this._renderDangerZones(ctx, game.dangerZones);
+      game.particles.render(ctx, {
+        width: this.width,
+        height: this.height,
+        topSafePad: 84,
+        bottomSafePad: this.width < 640 ? 190 : 94,
+      }, true);
+
+      if (game.state === 'PLAYING') {
+        if (game.input.useMouseAim) {
+          const aimPt = game.camera ? game.camera.screenToWorld(game.input.mouseX, game.input.mouseY) : { x: game.input.mouseX, y: game.input.mouseY };
+          this._renderReticle(ctx, aimPt.x, aimPt.y);
+        } else if (game.player.isAiming) {
+          const reticleDist = 180;
+          const rx = game.player.x + Math.cos(game.player.angle) * reticleDist;
+          const ry = game.player.y + Math.sin(game.player.angle) * reticleDist;
+          this._renderReticle(ctx, rx, ry);
+        }
+      }
+
+      if (game.camera) {
+        game.camera.resetTransform(ctx);
+      } else {
+        ctx.restore();
+      }
+    } else {
     // 1. Background parallax starfield & nebula
     game.background.render(ctx);
 
@@ -203,6 +256,7 @@ export class Renderer {
       game.camera.resetTransform(ctx);
     } else {
       ctx.restore();
+    }
     }
 
     // Atomic bomb blinding actinic flash

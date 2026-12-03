@@ -2119,6 +2119,16 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.bossKillSeqTimer = 0;
   game.atomSlowMoTimer = 0;
   game.camera?.clearCinematicFocus?.();
+
+  // 8. 3-D Scene3D graceful headless check + Spatial SoundEngine check
+  const { Scene3D } = (await loadMod('src/render3d/Scene3D.js')).namespace;
+  const s3d = new Scene3D(null);
+  if (s3d.isReady !== false || typeof s3d.render !== 'function' || typeof s3d.spawnExplosion !== 'function') {
+    throw new Error('Expected Scene3D to instantiate safely without WebGL context and expose 3D API');
+  }
+  game.sound.playExplosion(1.4, 0.5);
+  game.sound.playHitTick(-0.5);
+  game.sound.playPowerUp(3, 0.25);
   game.returnToTitle?.();
 }
 
