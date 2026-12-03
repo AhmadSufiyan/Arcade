@@ -4,7 +4,7 @@ import path from 'node:path';
 const root = process.cwd();
 const outDir = path.join(root, 'www');
 
-const FILES = ['index.html', 'style.css', 'manifest.json', 'sw.js'];
+const FILES = ['index.html', 'privacy.html', 'robots.txt', 'style.css', 'manifest.json', 'sw.js'];
 const DIRS = ['src', 'assets', 'downloads'];
 
 fs.rmSync(outDir, { recursive: true, force: true });

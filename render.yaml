@@ -30,6 +30,15 @@ services:
       - path: /sw.js
         name: Cache-Control
         value: no-cache, no-store, must-revalidate
+      - path: /privacy.html
+        name: Cache-Control
+        value: no-cache, must-revalidate
+      - path: /manifest.json
+        name: Cache-Control
+        value: public, max-age=3600
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=86400
       - path: /src/*
         name: Cache-Control
         value: no-cache, must-revalidate

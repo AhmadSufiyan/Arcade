@@ -4,6 +4,8 @@ import vm from 'node:vm';
 
 const requiredFiles = [
   'index.html',
+  'privacy.html',
+  'robots.txt',
   'style.css',
   'manifest.json',
   'sw.js',

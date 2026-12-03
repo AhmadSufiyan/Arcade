@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Allow: /index.html
+Allow: /privacy.html
+Allow: /manifest.json
+Disallow: /admin/
+Disallow: /api/

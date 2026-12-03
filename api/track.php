@@ -10,10 +10,18 @@ require_once __DIR__ . '/db.php';
 ad_send_security_headers(true);
 header('Content-Type: application/json; charset=utf-8');
 
-// Allow Capacitor WebView origins and same-origin requests without exposing admin cookies cross-origin
+// Allow Capacitor WebView origins, Render static frontend, or custom ALLOWED_ORIGIN without exposing admin cookies cross-origin
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = ['capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1'];
-if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
+$envAllowed = getenv('ALLOWED_ORIGIN');
+if ($envAllowed) {
+    foreach (explode(',', $envAllowed) as $extraOrigin) {
+        $trimmedOrigin = trim($extraOrigin);
+        if ($trimmedOrigin !== '') $allowedOrigins[] = $trimmedOrigin;
+    }
+}
+$isRenderOrigin = (bool) preg_match('/^https:\/\/[a-z0-9-]+\.onrender\.com$/i', $origin);
+if ($origin !== '' && ($isRenderOrigin || in_array($origin, $allowedOrigins, true))) {
     header("Access-Control-Allow-Origin: {$origin}");
     header('Access-Control-Allow-Methods: POST, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type');

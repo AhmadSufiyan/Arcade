@@ -1,7 +1,8 @@
-const CACHE_NAME = 'aether-drift-v37';
+const CACHE_NAME = 'aether-drift-v38';
 const ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './style.css',
   './manifest.json',
   './assets/icon.svg',
