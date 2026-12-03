@@ -7,7 +7,6 @@ import { ObjectPool } from '../engine/ObjectPool.js';
 export class ParticleSystem {
   constructor() {
     this.performanceMode = false;
-    this.scene3D = null;
     this.particles = new ObjectPool(
       () => ({
         x: 0,
@@ -83,7 +82,6 @@ export class ParticleSystem {
   }
 
   spawnSparks(x, y, color, count = 10, speed = 220, size = 2.4) {
-    this.scene3D?.spawnSparks?.(x, y, color, count, speed);
     const finalCount = this.performanceMode ? Math.max(3, Math.round(count * 0.5)) : count;
     for (let i = 0; i < finalCount; i++) {
       const p = this.particles.acquire();
@@ -151,7 +149,6 @@ export class ParticleSystem {
   }
 
   spawnExplosion(x, y, color, scale = 1) {
-    this.scene3D?.spawnExplosion?.(x, y, color, scale);
     const baseSparkCount = Math.round(14 * scale);
     const sparkCount = this.performanceMode ? Math.max(4, Math.round(baseSparkCount * 0.5)) : baseSparkCount;
     this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);
@@ -246,7 +243,6 @@ export class ParticleSystem {
   }
 
   spawnShockwave(x, y, color, maxRadius = 70, lineWidth = 2.5) {
-    this.scene3D?.spawnShockwave?.(x, y, color, maxRadius);
     const sw = this.shockwaves.acquire();
     sw.x = x;
     sw.y = y;
@@ -316,8 +312,7 @@ export class ParticleSystem {
     });
   }
 
-  render(ctx, viewBounds = null, popupsOnly = false) {
-    if (!popupsOnly) {
+  render(ctx, viewBounds = null) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const crowdDamp = this.particles.active.length > 75 ? 0.62 : 1.0;
@@ -402,7 +397,6 @@ export class ParticleSystem {
       }
     }
     ctx.restore();
-    }
 
     // Floating score / damage popups clamped cleanly away from mobile joystick & action cluster zones
     ctx.save();

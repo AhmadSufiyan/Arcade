@@ -123,7 +123,6 @@ export class Game {
     this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
-    this.particles.scene3D = renderer.scene3D || null;
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
@@ -1015,8 +1014,7 @@ export class Game {
     const sy = proj ? proj.y : enemy.y;
     this.particles.spawnSparks(sx, sy, '#ffffff', 4, 195, 1.5);
     this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
-    const pan = ((sx / Math.max(1, this.renderer.width || 640)) * 2) - 1;
-    this.sound.playHitTick?.(pan);
+    this.sound.playHitTick?.();
     if (enemy.isElite || enemy.isBoss) {
       this.sound.playEliteHit?.();
       this.renderer.addShake(0, 1, 3);
@@ -4065,8 +4063,7 @@ export class Game {
       this.loop.triggerHitStop(e.isElite ? 5 : 2);
     }
     if (allowDrop) {
-      const pan = ((e.x / Math.max(1, this.renderer.width || 640)) * 2) - 1;
-      this.sound.playExplosion(e.isElite ? 2.2 : scale, pan);
+      this.sound.playExplosion(e.isElite ? 2.2 : scale);
     }
 
     if (e.isElite) {
@@ -4119,7 +4116,7 @@ export class Game {
     this.flashScreen('#ffffff', 0.14, 0.42);
     this.renderer.addShake(0, 1, 24);
     this.loop.triggerHitStop(5);
-    this.sound.playExplosion(2.8, ((b.x / Math.max(1, this.renderer.width || 640)) * 2) - 1);
+    this.sound.playExplosion(2.8);
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
 
