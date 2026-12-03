@@ -7105,6 +7105,8 @@ export class Renderer {
       const shakeText = `SHAKE: ${shakeVal}%`;
       const reducedMotion = Storage.getReducedMotion?.() || false;
       const motionText = reducedMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF';
+      const batterySaver = Storage.getBatterySaver?.() || false;
+      const fpsCapText = batterySaver ? 'FPS: 30 (SAVER)' : 'FPS: 60 (STD)';
 
       const avItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? '#38f2ff' : '#64748b', variant: sfxOn ? 'active' : 'off' },
@@ -7112,12 +7114,14 @@ export class Renderer {
         { id: 'toggle_perf', label: perfText, color: vfxActive ? '#38f2ff' : '#64748b', variant: vfxActive ? 'active' : 'off' },
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? '#38f2ff' : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? '#38f2ff' : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? '#5ee6ae' : '#38f2ff', variant: batterySaver ? 'active' : 'off' },
+        { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: '#5ee6ae', variant: 'active' },
       ];
 
       const colW = Math.floor((contentW - 6) / 2);
       const rows = Math.ceil(avItems.length / 2);
       const rowGap = panelH < 300 ? 4 : 7;
-      const teleH = bodyAvail > 110 ? 14 : 0;
+      const teleH = bodyAvail > 152 ? 14 : 0;
       const maxFitH = Math.max(18, Math.floor((bodyAvail - teleH - rowGap * (rows - 1)) / Math.max(1, rows)));
       const btnH = Math.min(isLandscapeShort ? 26 : 30, maxFitH);
       for (let i = 0; i < avItems.length; i++) {

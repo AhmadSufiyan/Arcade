@@ -673,6 +673,28 @@ export class Storage {
     return next;
   }
 
+  static BATTERY_SAVER_KEY = 'aether_drift_battery_saver_v1';
+
+  static getBatterySaver() {
+    try {
+      return localStorage.getItem(Storage.BATTERY_SAVER_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setBatterySaver(val) {
+    try {
+      localStorage.setItem(Storage.BATTERY_SAVER_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleBatterySaver() {
+    const next = !Storage.getBatterySaver();
+    Storage.setBatterySaver(next);
+    return next;
+  }
+
   static saveActiveSession(data) {
     try {
       const json = JSON.stringify(data);
@@ -1016,5 +1038,104 @@ export class Storage {
     cur.shipIdentity = valid.includes(identityId) ? identityId : 'interceptor';
     Storage.saveCampaignProgress(cur);
     return cur.shipIdentity;
+  }
+
+  static exportSaveData() {
+    const data = {};
+    const knownKeys = [
+      'aether_drift_highscores_v1',
+      'aether_drift_highscores_hard_v1',
+      'aether_drift_highscores_nightmare_v1',
+      'aether_drift_audio_v1',
+      'aether_drift_tilt_v1',
+      'aether_drift_trail_v1',
+      'aether_drift_trail_unlocks_v1',
+      'aether_drift_skin_unlocks_v1',
+      'aether_visitor_id_v1',
+      Storage.CAREER_KEY,
+      Storage.XP_KEY,
+      Storage.SCRAP_KEY,
+      Storage.CAMPAIGN_SAVE_KEY,
+      Storage.HANGAR_UNLOCKS_KEY,
+      Storage.HANGAR_LOADOUT_KEY,
+      Storage.SKIN_KEY,
+      Storage.HANDEDNESS_KEY,
+      Storage.PERF_KEY,
+      Storage.VFX_TIER_KEY,
+      Storage.PERKS_KEY,
+      Storage.AUTO_PICK_PERKS_KEY,
+      Storage.AIM_MODE_KEY,
+      Storage.SCREEN_SHAKE_KEY,
+      Storage.AUTO_FIRE_KEY,
+      Storage.TOUCH_BTN_SIZE_KEY,
+      Storage.COMPACT_CONTROLS_KEY,
+      Storage.JOYSTICK_SENS_KEY,
+      Storage.REDUCED_MOTION_KEY,
+      Storage.BATTERY_SAVER_KEY,
+    ];
+    try {
+      for (const k of knownKeys) {
+        if (!k) continue;
+        const val = localStorage.getItem(k);
+        if (val !== null && val !== undefined) data[k] = val;
+      }
+      if (typeof localStorage.key === 'function') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('aether_drift_') || k === 'aether_visitor_id_v1')) {
+            data[k] = localStorage.getItem(k);
+          }
+        }
+      }
+    } catch (_) {}
+    const payload = JSON.stringify({
+      app: 'aether-drift',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data,
+    });
+    try {
+      if (typeof btoa === 'function') {
+        return btoa(unescape(encodeURIComponent(payload)));
+      }
+      if (typeof Buffer !== 'undefined') {
+        return Buffer.from(payload, 'utf8').toString('base64');
+      }
+    } catch (_) {}
+    return payload;
+  }
+
+  static importSaveData(rawInput) {
+    const trimmed = String(rawInput || '').trim();
+    if (!trimmed) return { ok: false, error: 'EMPTY SAVE CODE' };
+    let jsonStr = trimmed;
+    if (!trimmed.startsWith('{')) {
+      try {
+        if (typeof atob === 'function') {
+          jsonStr = decodeURIComponent(escape(atob(trimmed)));
+        } else if (typeof Buffer !== 'undefined') {
+          jsonStr = Buffer.from(trimmed, 'base64').toString('utf8');
+        }
+      } catch {
+        return { ok: false, error: 'INVALID SAVE CODE FORMAT' };
+      }
+    }
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || parsed.app !== 'aether-drift' || !parsed.data || typeof parsed.data !== 'object') {
+        return { ok: false, error: 'UNRECOGNIZED SAVE PAYLOAD' };
+      }
+      let count = 0;
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (typeof k === 'string' && (k.startsWith('aether_drift_') || k === 'aether_visitor_id_v1') && typeof v === 'string') {
+          localStorage.setItem(k, v);
+          count += 1;
+        }
+      }
+      Storage.migrateSaveData();
+      return { ok: true, count };
+    } catch {
+      return { ok: false, error: 'CORRUPTED SAVE DATA' };
+    }
   }
 }

@@ -83,6 +83,18 @@ export class SoundEngine {
     }
   }
 
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     this._applyGain();

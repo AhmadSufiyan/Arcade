@@ -23,6 +23,7 @@ export class GameLoop {
     this._fpsFrames = 0;
     this._fpsTimer = 0;
     this.fps = 60;
+    this.targetFps = 60;
 
     this._tick = this._tick.bind(this);
   }
@@ -35,6 +36,10 @@ export class GameLoop {
     if (frames > this._hitStopFrames) {
       this._hitStopFrames = frames;
     }
+  }
+
+  setTargetFps(fps = 60) {
+    this.targetFps = fps <= 30 ? 30 : 60;
   }
 
   start() {
@@ -57,6 +62,10 @@ export class GameLoop {
     if (!this._running) return;
 
     const rawDt = Math.max(0, (now - this._lastTime) / 1000);
+    if (this.targetFps <= 30 && rawDt < 1 / 32) {
+      this._rafId = requestAnimationFrame(this._tick);
+      return;
+    }
     this._lastTime = now;
     const frameDt = Math.min(rawDt, GameLoop.MAX_FRAME_DT);
 

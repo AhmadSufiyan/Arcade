@@ -102,6 +102,7 @@ export class Game {
     sound,
     onHudSync,
     onOpenHowToPlay,
+    onOpenSavePrivacy,
     onRequestExitConfirm,
     isDomModalOpen,
     onCloseDomModals,
@@ -111,6 +112,7 @@ export class Game {
     this.sound = sound;
     this.onHudSync = onHudSync;
     this.onOpenHowToPlay = onOpenHowToPlay;
+    this.onOpenSavePrivacy = onOpenSavePrivacy;
     this.onRequestExitConfirm = onRequestExitConfirm;
     this.isDomModalOpen = isDomModalOpen;
     this.onCloseDomModals = onCloseDomModals;
@@ -238,6 +240,7 @@ export class Game {
       (dt) => this._fixedUpdate(dt),
       (alpha, fps) => this._render(alpha, fps)
     );
+    this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
   }
 
   start() {
@@ -264,30 +267,42 @@ export class Game {
     if (typeof window !== 'undefined') {
       window.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+          this.sound?.suspend?.();
           if (this.state === 'PLAYING') {
             this.togglePause();
           } else {
             this._saveSession();
           }
+        } else {
+          this.sound?.resume?.();
         }
       });
       window.addEventListener('blur', () => {
+        this.sound?.suspend?.();
         if (this.state === 'PLAYING') {
           this.togglePause();
         }
       });
+      window.addEventListener('focus', () => {
+        this.sound?.resume?.();
+      });
       window.addEventListener('pagehide', () => {
+        this.sound?.suspend?.();
         this._saveSession();
       });
       window.addEventListener('beforeunload', () => {
         this._saveSession();
       });
       window.addEventListener('aetherAppBackground', () => {
+        this.sound?.suspend?.();
         if (this.state === 'PLAYING') {
           this.togglePause();
         } else {
           this._saveSession();
         }
+      });
+      window.addEventListener('aetherAppForeground', () => {
+        this.sound?.resume?.();
       });
     }
 
@@ -907,7 +922,8 @@ export class Game {
       this._saveSession();
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
-    this.titleSubscreen = null;
+      this.titleSubscreen = null;
+      this.sound?.resume?.();
     }
     this._syncAudioState();
     this.onHudSync?.();
@@ -940,6 +956,18 @@ export class Game {
       this.input.autoFire ? '#42ff9e' : '#ffb838'
     );
     this.onHudSync?.();
+  }
+
+  syncAfterImport() {
+    this.highScores = Storage.getHighScores(this.difficultyMode);
+    this.campaignLevel = Storage.getCampaignProgress?.().selectedLevel || 1;
+    this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
+    this.shipIdentityId = Storage.getShipIdentity?.() || 'interceptor';
+    this.shipTrailId = Storage.getShipTrail?.() || 'ion_cyan';
+    this.player?.setSkin?.(Storage.getShipSkin?.() || 'cyan');
+    this.player?.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+    this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
+    this.showToast('SAVE DATA RESTORED', '#42ff9e', 2.0);
   }
 
   returnToTitle() {
@@ -1353,6 +1381,17 @@ export class Game {
         return;
       }
 
+      if (hitId === 'open_save_privacy') {
+        this.onOpenSavePrivacy?.();
+        return;
+      }
+      if (hitId === 'toggle_battery_saver') {
+        const nextSaver = Storage.toggleBatterySaver?.();
+        this.loop.setTargetFps?.(nextSaver ? 30 : 60);
+        this.showToast(nextSaver ? 'BATTERY SAVER: 30 FPS' : 'FRAME CAP: 60 FPS (STD)', nextSaver ? '#5ee6ae' : '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
       if (hitId === 'toggle_sfx') {
         this.toggleMute();
         this.showToast(this.sound.muted ? 'AUDIO: MUTED' : 'AUDIO: ON', this.sound.muted ? '#ff385c' : '#42ff9e');

@@ -98,6 +98,12 @@ const exitConfirmModal = document.getElementById('exitConfirmModal');
 const exitConfirmDesc = document.getElementById('exitConfirmDesc');
 const btnCancelExit = document.getElementById('btnCancelExit');
 const btnConfirmExit = document.getElementById('btnConfirmExit');
+const savePrivacyModal = document.getElementById('savePrivacyModal');
+const saveBackupInput = document.getElementById('saveBackupInput');
+const saveBackupStatus = document.getElementById('saveBackupStatus');
+const btnExportSave = document.getElementById('btnExportSave');
+const btnImportSave = document.getElementById('btnImportSave');
+const btnCloseSavePrivacy = document.getElementById('btnCloseSavePrivacy');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -177,6 +183,7 @@ if (typeof window !== 'undefined') {
 let game = null;
 let tutorialModalOpen = false;
 let exitConfirmOpen = false;
+let savePrivacyOpen = false;
 let allowBrowserExit = false;
 
 // First-time touch tutorial / universal How-To-Play initiation
@@ -239,11 +246,29 @@ function confirmExit() {
   }
 }
 
+function openSavePrivacyModal() {
+  if (!savePrivacyModal) return;
+  savePrivacyOpen = true;
+  if (saveBackupStatus) saveBackupStatus.textContent = '';
+  if (saveBackupInput) saveBackupInput.value = Storage.exportSaveData?.() || '';
+  savePrivacyModal.classList.remove('hidden');
+}
+
+function closeSavePrivacyModal() {
+  if (!savePrivacyModal) return;
+  savePrivacyOpen = false;
+  savePrivacyModal.classList.add('hidden');
+}
+
 function isDomModalOpen() {
-  return Boolean(tutorialModalOpen || exitConfirmOpen);
+  return Boolean(tutorialModalOpen || exitConfirmOpen || savePrivacyOpen);
 }
 
 function closeDomModals() {
+  if (savePrivacyOpen) {
+    closeSavePrivacyModal();
+    return;
+  }
   if (exitConfirmOpen) {
     closeExitConfirm();
     return;
@@ -252,6 +277,42 @@ function closeDomModals() {
     closeHowToPlay();
   }
 }
+
+if (btnExportSave) {
+  btnExportSave.addEventListener('click', () => {
+    const code = Storage.exportSaveData?.() || '';
+    if (saveBackupInput) {
+      saveBackupInput.value = code;
+      saveBackupInput.select?.();
+    }
+    try {
+      navigator.clipboard?.writeText?.(code)?.catch?.(() => {});
+    } catch (_) {}
+    if (saveBackupStatus) {
+      saveBackupStatus.style.color = '#42ff9e';
+      saveBackupStatus.textContent = 'Save code generated & copied to clipboard!';
+    }
+  });
+}
+
+if (btnImportSave) {
+  btnImportSave.addEventListener('click', () => {
+    const res = Storage.importSaveData?.(saveBackupInput?.value || '');
+    if (res?.ok) {
+      if (saveBackupStatus) {
+        saveBackupStatus.style.color = '#42ff9e';
+        saveBackupStatus.textContent = `Restored ${res.count} save entries cleanly!`;
+      }
+      game?.syncAfterImport?.();
+      syncHudUI();
+    } else if (saveBackupStatus) {
+      saveBackupStatus.style.color = '#ff5277';
+      saveBackupStatus.textContent = res?.error || 'Restore failed';
+    }
+  });
+}
+
+btnCloseSavePrivacy?.addEventListener('click', () => closeSavePrivacyModal());
 
 if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
   openHowToPlay();
@@ -448,6 +509,7 @@ game = new Game({
   sound,
   onHudSync: syncHudUI,
   onOpenHowToPlay: openHowToPlay,
+  onOpenSavePrivacy: openSavePrivacyModal,
   onRequestExitConfirm: openExitConfirm,
   isDomModalOpen,
   onCloseDomModals: closeDomModals,

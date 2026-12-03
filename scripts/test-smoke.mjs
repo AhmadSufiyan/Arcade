@@ -10,6 +10,8 @@ const requiredFiles = [
   'render.yaml',
   'capacitor.config.json',
   'assets/icon.svg',
+  'assets/icon-192.png',
+  'assets/icon-512.png',
   'src/error-handler.js',
   'src/main.js',
 ];
@@ -2119,6 +2121,24 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.bossKillSeqTimer = 0;
   game.atomSlowMoTimer = 0;
   game.camera?.clearCinematicFocus?.();
+
+  // 8. Pre-host mobile readiness checks: Save Export/Import, Battery Saver FPS cap, Sound suspend/resume
+  Storage.addScrap?.(450);
+  const saveCode = Storage.exportSaveData();
+  storageMap.clear();
+  const imp = Storage.importSaveData(saveCode);
+  if (!imp.ok || imp.count < 1 || Storage.getScrap() < 450) {
+    throw new Error('Expected Storage.exportSaveData & importSaveData to restore progress cleanly');
+  }
+  const bsOn = Storage.toggleBatterySaver();
+  game.loop.setTargetFps(bsOn ? 30 : 60);
+  if (!bsOn || game.loop.targetFps !== 30) {
+    throw new Error('Expected Battery Saver toggle to switch GameLoop targetFps to 30');
+  }
+  Storage.setBatterySaver(false);
+  game.loop.setTargetFps(60);
+  game.sound.suspend?.();
+  game.sound.resume?.();
   game.returnToTitle?.();
 }
 

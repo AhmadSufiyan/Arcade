@@ -2,6 +2,7 @@ package com.aetherdrift.arcade;
 
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -10,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enableImmersiveFullscreen();
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
@@ -37,6 +39,15 @@ public class MainActivity extends BridgeActivity {
             this.bridge.triggerWindowJSEvent("aetherAppBackground");
         }
         super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        enableImmersiveFullscreen();
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.triggerWindowJSEvent("aetherAppForeground");
+        }
     }
 
     @Override

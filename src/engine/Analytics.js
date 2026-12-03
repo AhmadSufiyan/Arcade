@@ -9,7 +9,11 @@ export class Analytics {
   static TOTAL_VISITS_KEY = 'aether_total_visits_v1';
 
   constructor() {
-    this.apiEndpoint = 'api/track.php';
+    const metaApi =
+      (typeof document !== 'undefined' && document.querySelector?.('meta[name="aether-api-url"]')?.getAttribute('content')) ||
+      (typeof window !== 'undefined' && window.__AETHER_API_URL__) ||
+      '';
+    this.apiEndpoint = (metaApi && metaApi.trim()) || 'api/track.php';
     this.visitorId = '';
     this.sessionId = '';
     this.platform = 'web';
@@ -216,6 +220,11 @@ export class Analytics {
 
   _sendData(payload) {
     if (typeof fetch === 'undefined') return;
+    const isRelative = !/^https?:\/\//i.test(this.apiEndpoint);
+    const isNativeApp =
+      typeof window !== 'undefined' &&
+      (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location?.protocol === 'capacitor:');
+    if (isNativeApp && isRelative) return;
     try {
       fetch(this.apiEndpoint, {
         method: 'POST',
