@@ -254,6 +254,31 @@ export class ParticleSystem {
     sw.lineWidth = lineWidth;
   }
 
+  /**
+   * Radial neon geometric shards (triangles & hexagons) for wave-clear feedback.
+   */
+  spawnGeometricExplosion(x, y, color = '#00f0ff', count = 22) {
+    const finalCount = this.performanceMode ? Math.max(8, Math.round(count * 0.5)) : count;
+    const palette = [color, '#00ff9d', '#ffffff'];
+    for (let i = 0; i < finalCount; i++) {
+      const p = this.particles.acquire();
+      const angle = (Math.PI * 2 * i) / finalCount + (Math.random() - 0.5) * 0.28;
+      const spd = 190 + Math.random() * 240;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.size = 4.2 + Math.random() * 3.8;
+      p.maxLife = 0.45 + Math.random() * 0.3;
+      p.life = p.maxLife;
+      p.color = palette[i % palette.length];
+      p.drag = 2.8;
+      p.kind = 'shard';
+      p.angle = angle;
+      p.spin = (Math.random() - 0.5) * 11;
+    }
+  }
+
   spawnAfterimage(x, y, angle, color = '#38f2ff') {
     if (this.performanceMode && this.afterimages.active.length >= 8) return;
     const a = this.afterimages.acquire();

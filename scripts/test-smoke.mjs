@@ -2183,6 +2183,48 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.loop.setTargetFps(60);
   game.sound.suspend?.();
   game.sound.resume?.();
+
+  // 9. Verify Kill Quota, Group Spawn Timing, Animated Progress Bar & Wave Complete Flash Sequence
+  const { getWaveKillQuota, getSpawnSettings } = (await loadMod('src/engine/WaveManager.js')).namespace;
+  if (
+    getWaveKillQuota(1) !== 30 ||
+    getWaveKillQuota(2) !== 42 ||
+    getWaveKillQuota(5) !== 80 ||
+    getWaveKillQuota(10) !== 140 ||
+    getWaveKillQuota(12) !== 164
+  ) {
+    throw new Error('Unexpected wave kill quota curve values');
+  }
+  const sp1 = getSpawnSettings(1);
+  const sp5 = getSpawnSettings(5);
+  const sp10 = getSpawnSettings(10);
+  if (sp1.groupSize !== 4 || sp5.groupSize !== 7 || sp10.groupSize !== 9 || sp10.groupDelay < 0.9 || sp10.maxSimultaneous !== 17) {
+    throw new Error('Unexpected group spawn pacing settings');
+  }
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.hp = 65;
+  game.waveManager.startWave(5);
+  game._waveCompletionTriggeredForWave = 0;
+  for (let i = 0; i < 80; i++) {
+    const r = game.waveManager.registerKill(1);
+    if (i === 79 && !r.reachedQuota) {
+      throw new Error('Expected 80th kill on Wave 5 to satisfy quota');
+    }
+  }
+  game.onWaveComplete(5);
+  if (game.waveFlashAlpha !== 0.75 || game.waveFlashColor !== 'white' || game.waveCompleteBanner?.wave !== 5) {
+    throw new Error('Expected Wave 5 milestone flash (white) and waveCompleteBanner triggered cleanly');
+  }
+  game.renderer._renderHUD(mockCtx, game, 60);
+  game._updatePlaying(0.5);
+  if (game.player.hp <= 65 || !game.waveCompleteBanner?.healed) {
+    throw new Error('Expected delayed wave clear HP repair at 0.4s+');
+  }
+  game.waveFlashAlpha = 0;
+  game.waveCompleteBanner = null;
+  game.waveCompleteSlowMoTimer = 0;
+
   game.returnToTitle?.();
 }
 

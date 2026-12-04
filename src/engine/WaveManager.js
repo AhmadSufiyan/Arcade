@@ -20,6 +20,40 @@ export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
 }
 
 /**
+ * Exact per-wave kill quota before wave completion triggers.
+ * W1=30, W2=42, W3=55, W4=65, W5=80, W6=90, W7=105, W8=120, W9=135, W10+=140+(w-10)*12.
+ * @param {number} wave
+ * @returns {number}
+ */
+export function getWaveKillQuota(wave) {
+  const w = Math.max(1, Math.floor(Number(wave) || 1));
+  if (w === 1) return 30;
+  if (w === 2) return 42;
+  if (w === 3) return 55;
+  if (w === 4) return 65;
+  if (w === 5) return 80;
+  if (w === 6) return 90;
+  if (w === 7) return 105;
+  if (w === 8) return 120;
+  if (w === 9) return 135;
+  return 140 + (w - 10) * 12;
+}
+
+/**
+ * Group-based wave spawn pacing settings so longer waves stay fair and readable.
+ * @param {number} wave
+ */
+export function getSpawnSettings(wave) {
+  const w = Math.max(1, Math.floor(Number(wave) || 1));
+  return {
+    groupSize: Math.min(4 + Math.floor(w * 0.6), 9),
+    groupDelay: Math.max(1.8 - w * 0.06, 0.9),
+    initialDelay: 1.2,
+    maxSimultaneous: 8 + Math.floor(w * 0.9),
+  };
+}
+
+/**
  * Compute full wave tuning suite (difficulty, spawn rate, max enemies, elite chance,
  * HP/DMG/speed/proj scaling, pattern complexity, drop scarcity, and repair formula).
  * @param {number} wave
@@ -103,6 +137,11 @@ export class WaveManager {
     this._spawnQueue = [];
     this._spawnTimer = 0;
     this._bossSpawned = false;
+    this._deferredBossEntry = null;
+    this._wavePool = [];
+    this.currentWaveKills = 0;
+    this.currentWaveQuota = getWaveKillQuota(1);
+    this.spawnSettings = getSpawnSettings(1);
 
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
@@ -138,6 +177,11 @@ export class WaveManager {
     this._spawnQueue = [];
     this._spawnTimer = 0;
     this._bossSpawned = false;
+    this._deferredBossEntry = null;
+    this._wavePool = [];
+    this.currentWaveKills = 0;
+    this.currentWaveQuota = getWaveKillQuota(1);
+    this.spawnSettings = getSpawnSettings(1);
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
@@ -152,6 +196,14 @@ export class WaveManager {
   }
 
   getWaveProgress(activeEnemyCount = 0, boss = null) {
+    if (this.currentWaveQuota > 0 && (this.currentWaveKills > 0 || activeEnemyCount > 0)) {
+      const killProg = Math.min(1, this.currentWaveKills / this.currentWaveQuota);
+      if (this.isBossWave && boss && boss.maxHp > 0) {
+        const bossProg = Math.max(0, Math.min(1, 1 - boss.hp / boss.maxHp));
+        return Math.max(0.04, Math.min(1, killProg * 0.55 + bossProg * 0.45));
+      }
+      return Math.max(0.04, killProg);
+    }
     if (this.isBossWave && boss && boss.maxHp > 0) {
       return Math.max(0, Math.min(1, 1 - boss.hp / boss.maxHp));
     }
@@ -163,6 +215,23 @@ export class WaveManager {
       return Math.max(0.04, Math.min(1, done / this._waveMaxBatches));
     }
     return activeEnemyCount === 0 ? 1 : 0.75;
+  }
+
+  registerKill(count = 1) {
+    const quota = Math.max(1, this.currentWaveQuota || getWaveKillQuota(this.wave));
+    this.currentWaveKills = Math.min(quota, (this.currentWaveKills || 0) + Math.max(1, count));
+    return {
+      kills: this.currentWaveKills,
+      quota,
+      reachedQuota: this.currentWaveKills >= quota,
+    };
+  }
+
+  registerBossKill() {
+    const quota = Math.max(1, this.currentWaveQuota || getWaveKillQuota(this.wave));
+    this.currentWaveKills = quota;
+    this._spawnQueue.length = 0;
+    this._deferredBossEntry = null;
   }
 
   startWave(waveNumber, perfStats = {}) {
@@ -221,7 +290,11 @@ export class WaveManager {
       threatBudget: this.directorEval.threatBudget,
       stageName: this.stage.name,
     };
-    this._spawnTimer = waveNumber === 1 ? 0.32 : Math.min(0.45, this.tuning.spawnInterval * 0.45);
+    this.spawnSettings = getSpawnSettings(waveNumber);
+    this.currentWaveKills = 0;
+    this.currentWaveQuota = isBossRush ? 1 : getWaveKillQuota(waveNumber);
+    this._deferredBossEntry = null;
+    this._spawnTimer = waveNumber === 1 ? 0.32 : this.spawnSettings.initialDelay;
     this._bossSpawned = false;
     this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave;
     this.pressureSpikeAlert = 0;
@@ -597,8 +670,29 @@ export class WaveManager {
     return true;
   }
 
+  _buildWaveFallbackPool() {
+    const rawPool = this._spawnQueue
+      .filter((e) => e && e.type && e.type !== 'boss')
+      .map((e) => ({ ...e }));
+    if (rawPool.length > 0) return rawPool;
+    return [
+      { type: 'swarmer', count: 3, formation: 'v-shape' },
+      { type: 'charger', count: 2, formation: 'pincer' },
+      { type: 'orbiter', count: 2, formation: 'circle' },
+    ];
+  }
+
+  _replenishWaveQueue() {
+    if (!this._wavePool || this._wavePool.length === 0) {
+      this._wavePool = this._buildWaveFallbackPool();
+    }
+    for (const entry of this._wavePool) {
+      this._spawnQueue.push({ ...entry });
+    }
+  }
+
   /**
-   * Advance wave spawning logic.
+   * Advance wave spawning logic with Kill Quota + groupDelay pacing.
    * @param {number} dt
    * @param {number} activeEnemyCount
    * @param {boolean} activeBossAlive
@@ -616,6 +710,48 @@ export class WaveManager {
       this.anomalyAlertTimer = Math.max(0, this.anomalyAlertTimer - dt);
     }
     this.waveTimer += dt;
+
+    // Cache non-boss archetype pool from the wave's initial distinct roster
+    if ((!this._wavePool || this._wavePool.length === 0) && this._spawnQueue.length > 0) {
+      this._wavePool = this._buildWaveFallbackPool();
+    }
+
+    // Active intermission transition takes precedence over spawning
+    if (this.intermissionTimer > 0) {
+      this.intermissionTimer -= dt;
+      if (this.waveClearedData) {
+        this.waveClearedData.timer = Math.max(0, this.intermissionTimer);
+      }
+      if (this.intermissionTimer <= 0) {
+        const bonus = this.waveClearedData?.healBonus ?? 0;
+        this.waveClearedData = null;
+        onWaveCleared(this.wave + 1, bonus);
+      }
+      return;
+    }
+
+    const quotaMet = (this.currentWaveKills || 0) >= (this.currentWaveQuota || 1);
+    const waveCompleteReady = this.isBossWave
+      ? (this._bossSpawned && !activeBossAlive && (quotaMet || activeEnemyCount === 0))
+      : quotaMet;
+
+    if (waveCompleteReady) {
+      this._spawnQueue.length = 0;
+      if (activeEnemyCount === 0 && !activeBossAlive) {
+        const healBonus = 0;
+        this.intermissionTimer = 1.1;
+        const nextWave = this.wave + 1;
+        this.waveClearedData = {
+          wave: this.wave,
+          nextWave,
+          nextSubtitle: this.getWaveSubtitle(nextWave),
+          healBonus,
+          timer: 1.1,
+          maxTimer: 1.1,
+        };
+      }
+      return;
+    }
 
     // Mid-Wave Sudden Pressure Spike (Ambush burst when queue is thinning and player feels safe)
     if (
@@ -635,38 +771,85 @@ export class WaveManager {
       this._spawnTimer = 0.3;
     }
 
-    if (this._spawnQueue.length > 0) {
-      // Wait for boss entrance before spawning escorts
+    // Replenish distinct wave roster while kill quota remains unfinished
+    if (this._spawnQueue.length === 0 && !quotaMet) {
+      if (this._deferredBossEntry || !this.isBossWave || !this._bossSpawned) {
+        this._replenishWaveQueue();
+      }
+    }
+
+    if (this._spawnQueue.length > 0 || this._deferredBossEntry) {
+      // Hold Boss entry until ~45% of wave kill quota (unless Boss Rush), letting players clear escorts first
       if (this.isBossWave && !this._bossSpawned) {
-        this._spawnTimer -= dt;
-        if (this._spawnTimer <= 0) {
-          const bossEntry = this._spawnQueue.shift();
-          this._bossSpawned = true;
-          this._spawnTimer = 3.5;
-          onSpawn(bossEntry);
+        const queueHeadIsBoss = this._spawnQueue[0]?.type === 'boss';
+        if (queueHeadIsBoss && this.gameMode !== 'boss_rush') {
+          this._deferredBossEntry = this._spawnQueue.shift();
+          if (this._spawnQueue.length === 0) {
+            this._replenishWaveQueue();
+          }
         }
-        return;
+        const bossThreshold = this.gameMode === 'boss_rush' ? 0 : Math.floor((this.currentWaveQuota || 55) * 0.45);
+        if (this._deferredBossEntry && this.currentWaveKills >= bossThreshold) {
+          this._spawnTimer -= dt;
+          if (this._spawnTimer <= 0) {
+            const bossEntry = this._deferredBossEntry;
+            this._deferredBossEntry = null;
+            this._bossSpawned = true;
+            this._spawnTimer = this.spawnSettings?.groupDelay || 1.2;
+            onSpawn(bossEntry);
+            return;
+          }
+        } else if (queueHeadIsBoss && this.gameMode === 'boss_rush') {
+          this._spawnTimer -= dt;
+          if (this._spawnTimer <= 0) {
+            const bossEntry = this._spawnQueue.shift();
+            this._bossSpawned = true;
+            this._spawnTimer = 3.5;
+            onSpawn(bossEntry);
+          }
+          return;
+        }
       }
 
-      if (this.isBossWave && !activeBossAlive) {
+      if (this.isBossWave && this._bossSpawned && !activeBossAlive) {
         // Boss defeated -> clear remaining escort queue
         this._spawnQueue.length = 0;
         return;
       }
 
       this._spawnTimer -= dt;
-      if (this._spawnTimer <= 0) {
-        const maxOnScreen = this.tuning?.maxEnemies || 12;
+      if (this._spawnTimer <= 0 && this._spawnQueue.length > 0) {
+        const settings = this.spawnSettings || getSpawnSettings(this.wave);
+        const maxOnScreen = Math.max(settings.maxSimultaneous, this.tuning?.maxEnemies || 12);
         if (activeEnemyCount < maxOnScreen) {
-          const entry = this._spawnQueue.shift();
+          let spawnedInGroup = 0;
+          const groupCap = settings.groupSize;
           const eliteChance = this.tuning?.eliteChance || 0.068;
-          const enriched = !entry.isElite && entry.type !== 'boss' && entry.type !== 'asteroid' && Math.random() < eliteChance
-            ? { ...entry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
-            : entry;
-          onSpawn(enriched);
-          const intervalBase = this.tuning?.spawnInterval || 1.0;
-          const countFactor = Math.max(1, (entry.count || 1) * 0.45);
-          this._spawnTimer = Math.max(0.28, intervalBase * countFactor);
+
+          while (
+            this._spawnQueue.length > 0 &&
+            spawnedInGroup < groupCap &&
+            activeEnemyCount + spawnedInGroup < maxOnScreen
+          ) {
+            const entry = this._spawnQueue[0];
+            if (entry.type === 'boss') break;
+            this._spawnQueue.shift();
+
+            const entryCount = Math.max(1, entry.count || 1);
+            const roomInGroup = groupCap - spawnedInGroup;
+            let spawnNowEntry = entry;
+            if (entryCount > roomInGroup && entryCount > 1) {
+              spawnNowEntry = { ...entry, count: roomInGroup };
+              this._spawnQueue.unshift({ ...entry, count: entryCount - roomInGroup });
+            }
+            const enriched = !spawnNowEntry.isElite && spawnNowEntry.type !== 'asteroid' && Math.random() < eliteChance
+              ? { ...spawnNowEntry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
+              : spawnNowEntry;
+            onSpawn(enriched);
+            spawnedInGroup += Math.max(1, enriched.count || 1);
+          }
+
+          this._spawnTimer = settings.groupDelay;
         } else {
           this._spawnTimer = 0.25;
         }
@@ -674,33 +857,19 @@ export class WaveManager {
       return;
     }
 
-    // Queue empty: check if arena cleared
+    // Fallback: queue empty & arena cleared
     if (activeEnemyCount === 0 && !activeBossAlive) {
-      if (this.intermissionTimer <= 0) {
-        // Zero free automatic post-wave repair (players must choose repair or earn drops)
-        const healBonus = 0;
-
-        this.intermissionTimer = 1.1;
-        const nextWave = this.wave + 1;
-        this.waveClearedData = {
-          wave: this.wave,
-          nextWave,
-          nextSubtitle: this.getWaveSubtitle(nextWave),
-          healBonus,
-          timer: 1.1,
-          maxTimer: 1.1,
-        };
-      } else {
-        this.intermissionTimer -= dt;
-        if (this.waveClearedData) {
-          this.waveClearedData.timer = this.intermissionTimer;
-        }
-        if (this.intermissionTimer <= 0) {
-          const bonus = this.waveClearedData?.healBonus ?? 0;
-          this.waveClearedData = null;
-          onWaveCleared(this.wave + 1, bonus);
-        }
-      }
+      const healBonus = 0;
+      this.intermissionTimer = 1.1;
+      const nextWave = this.wave + 1;
+      this.waveClearedData = {
+        wave: this.wave,
+        nextWave,
+        nextSubtitle: this.getWaveSubtitle(nextWave),
+        healBonus,
+        timer: 1.1,
+        maxTimer: 1.1,
+      };
     }
   }
 }

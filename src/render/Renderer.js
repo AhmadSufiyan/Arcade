@@ -349,6 +349,19 @@ export class Renderer {
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
+    if ((game.waveFlashAlpha || 0) > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, game.waveFlashAlpha));
+      if (game.waveFlashColor === 'white') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 1)';
+      } else if (game.waveFlashColor === 'magenta') {
+        ctx.fillStyle = 'rgba(255, 50, 200, 1)';
+      } else {
+        ctx.fillStyle = 'rgba(0, 240, 255, 1)';
+      }
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
     if (game.pickupEdgeGlow && game.pickupEdgeGlow.timer > 0) {
       const glowRatio = Math.max(0, Math.min(1, game.pickupEdgeGlow.timer / (game.pickupEdgeGlow.maxTimer || 0.52)));
       ctx.save();
@@ -4916,6 +4929,69 @@ export class Renderer {
     return pillW;
   }
 
+  _drawKillProgressBar(ctx, game, centerX, y, barWidth = 220, isMobile = false) {
+    const wm = game.waveManager;
+    if (!wm) return;
+    const kills = Math.max(0, wm.currentWaveKills || 0);
+    const quota = Math.max(1, wm.currentWaveQuota || 30);
+    const progress = Math.max(0, Math.min(1, game.waveDisplayProgress ?? (kills / quota)));
+    const pulse = Math.max(0, Math.min(1, game.killProgressPulse || 0));
+    const nearClear = progress >= 0.85;
+    const almostClear = kills >= quota * 0.9 && kills < quota;
+    const barHeight = isMobile ? 7.5 : 9.5;
+    const halfW = barWidth / 2;
+
+    ctx.save();
+    ctx.translate(centerX, y);
+    if (pulse > 0) {
+      const s = 1 + pulse * 0.055;
+      ctx.scale(s, s);
+    }
+
+    // Background track pill
+    ctx.fillStyle = 'rgba(0, 15, 30, 0.78)';
+    ctx.strokeStyle = nearClear ? 'rgba(0, 255, 157, 0.58)' : 'rgba(0, 240, 255, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, -halfW, 0, barWidth, barHeight, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Smooth animated gradient fill bar
+    if (progress > 0) {
+      const fillW = Math.max(barHeight, barWidth * progress);
+      if (typeof ctx.createLinearGradient === 'function') {
+        const grad = ctx.createLinearGradient(-halfW, 0, -halfW + fillW, 0);
+        if (nearClear) {
+          grad.addColorStop(0, '#00f0ff');
+          grad.addColorStop(1, '#00ff9d');
+        } else {
+          grad.addColorStop(0, '#00c8ff');
+          grad.addColorStop(1, '#00f0ff');
+        }
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = nearClear ? '#00ff9d' : '#00f0ff';
+      }
+      ctx.shadowColor = nearClear ? '#00ff9d' : '#00f0ff';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, -halfW, 0, Math.min(barWidth, fillW), barHeight, 5);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Kill Counter Text cleanly above bar
+    const label = almostClear ? `${kills} / ${quota} · ALMOST CLEAR` : `${kills} / ${quota}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${isMobile ? 11 : 13}px "JetBrains Mono", Consolas, monospace`;
+    ctx.fillStyle = nearClear ? '#00ff9d' : '#00f0ff';
+    ctx.fillText(label, 0, -(isMobile ? 9 : 11));
+
+    ctx.restore();
+  }
+
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
     this.lastFps = Math.max(0, Math.round(fps || 60));
@@ -5086,6 +5162,16 @@ export class Renderer {
     const barX = padX;
     const barW = Math.max(240, pillX + pillW - padX);
     const barH = gaugeH;
+
+    // Animated Kill Progress Indicator Bar (Top Center on wide screens, cleanly below Row 1 on compact mobile)
+    const centerGap = pillX - tlRightEdge;
+    const killBarOnTopRow = !isMobile && centerGap >= 200;
+    const killBarW = killBarOnTopRow ? Math.min(220, centerGap - 28) : Math.min(176, Math.max(124, this.width - 140));
+    const killBarCenterX = killBarOnTopRow ? (tlRightEdge + pillX) / 2 : this.width / 2;
+    const killBarY = killBarOnTopRow ? barTop + 17 : pillY + pillH + 18;
+    if (game.state === 'PLAYING' && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush') {
+      this._drawKillProgressBar(ctx, game, killBarCenterX, killBarY, killBarW, isMobile);
+    }
 
     // Top-Right Combo + Multiplier Cluster cleanly anchored right below Score capsule
     const row2Y = pillY + pillH + 14;
@@ -5263,12 +5349,13 @@ export class Renderer {
     }
 
     const row2Height = rightRowUsed ? 24 : 0;
+    const killBarBottomOffset = !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush' ? 24 : 0;
 
     // 6. Boss Health Bar (below top HUD, only during Boss encounter)
     if (game.boss) {
       const bw = Math.min(360, this.width - 36);
       const bx = (this.width - bw) / 2;
-      const by = row2Y + row2Height + 4;
+      const by = Math.max(row2Y + row2Height + 4, pillY + pillH + 14 + killBarBottomOffset);
       const ratio = Math.max(0, game.boss.hp / game.boss.maxHp);
 
       ctx.textAlign = 'center';
@@ -5395,8 +5482,40 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Sleek Non-Blocking Wave Cleared Center-Arena Banner
-    if (waveManager.waveClearedData) {
+    // Full Polished Centered Wave Clear Sequence Banner (WAVE X CLEARED + delayed +HP REPAIRED)
+    if (game.waveCompleteBanner) {
+      const b = game.waveCompleteBanner;
+      const rem = Math.max(0, (b.duration || 2.1) - (b.elapsed || 0));
+      const fadeIn = Math.min(1, (b.elapsed || 0) * 6);
+      const fadeOut = Math.min(1, rem * 2.2);
+      const bannerAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
+      ctx.save();
+      ctx.globalAlpha = bannerAlpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const mainSize = isMobile ? 26 : 38;
+      ctx.font = `900 ${mainSize}px "JetBrains Mono", Consolas, monospace`;
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillText(`WAVE ${b.wave} CLEARED`, this.width / 2, this.height * 0.44);
+
+      if ((b.elapsed || 0) >= 0.4) {
+        const subFade = Math.min(1, ((b.elapsed || 0) - 0.4) * 5);
+        ctx.globalAlpha = bannerAlpha * subFade;
+        const subSize = isMobile ? 16 : 22;
+        ctx.font = `900 ${subSize}px "JetBrains Mono", Consolas, monospace`;
+        ctx.shadowColor = '#00ff9d';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#00ff9d';
+        const slideUp = (1 - subFade) * 10;
+        ctx.fillText(`+${b.repairAmount} HP REPAIRED`, this.width / 2, this.height * 0.44 + 44 + slideUp);
+      }
+      ctx.restore();
+    }
+
+    // Sleek Non-Blocking Wave Cleared Center-Arena Banner (fallback if no full banner active)
+    if (waveManager.waveClearedData && !game.waveCompleteBanner) {
       ctx.save();
       const d = waveManager.waveClearedData;
       const bannerW = Math.min(this.width - 32, 420);

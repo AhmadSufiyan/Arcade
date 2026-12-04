@@ -178,6 +178,13 @@ export class Game {
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.waveFlashAlpha = 0;
+    this.waveFlashColor = 'cyan';
+    this.waveCompleteBanner = null;
+    this.waveDisplayProgress = 0;
+    this.killProgressPulse = 0;
+    this.waveCompleteSlowMoTimer = 0;
+    this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = 0;
@@ -345,6 +352,13 @@ export class Game {
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.waveFlashAlpha = 0;
+    this.waveFlashColor = 'cyan';
+    this.waveCompleteBanner = null;
+    this.waveDisplayProgress = 0;
+    this.killProgressPulse = 0;
+    this.waveCompleteSlowMoTimer = 0;
+    this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
@@ -1001,6 +1015,13 @@ export class Game {
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+    this.waveFlashAlpha = 0;
+    this.waveFlashColor = 'cyan';
+    this.waveCompleteBanner = null;
+    this.waveDisplayProgress = 0;
+    this.killProgressPulse = 0;
+    this.waveCompleteSlowMoTimer = 0;
+    this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
     this.nearMissCount = 0;
@@ -1028,6 +1049,49 @@ export class Game {
       color,
       alpha,
     };
+  }
+
+  /**
+   * Full-screen neon wave completion flash (cyan normally, white every 5th milestone wave).
+   */
+  triggerWaveCompletionFlash(waveNumber = 1) {
+    this.waveFlashAlpha = 0.75;
+    this.waveFlashColor = waveNumber > 0 && waveNumber % 5 === 0 ? 'white' : 'cyan';
+  }
+
+  /**
+   * Execute polished wave-clear feedback: flash, slow-mo, shockwave, geometric burst,
+   * centered WAVE CLEARED + delayed HP repair banner, and cleanup of stray drones.
+   */
+  onWaveComplete(waveNumber) {
+    const wNum = Math.max(1, Number(waveNumber) || this.waveManager.wave || 1);
+    if (this._waveCompletionTriggeredForWave === wNum) return;
+    this._waveCompletionTriggeredForWave = wNum;
+
+    this.triggerWaveCompletionFlash(wNum);
+    this.renderer.addShake(0, 1, 11);
+    this.camera?.addShake?.(0.45);
+    this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 450, 3.8);
+    this.particles.spawnGeometricExplosion?.(this.player.x, this.player.y, '#00f0ff', 22);
+    this.waveCompleteSlowMoTimer = 0.72;
+
+    const repairAmount = Math.max(12, 22 - wNum);
+    this.waveCompleteBanner = {
+      wave: wNum,
+      repairAmount,
+      elapsed: 0,
+      duration: 2.1,
+      healed: false,
+    };
+
+    // Vaporize remaining stray normal enemies & portals without re-entering kill triggers
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const rem = this.enemies[i];
+      if (!rem) continue;
+      this.particles.spawnExplosion(rem.x, rem.y, '#00f0ff', 0.9);
+      this.enemies.splice(i, 1);
+    }
+    this.spawnPortals.length = 0;
   }
 
   createSpeedLines(duration = 0.25) {
@@ -1806,6 +1870,32 @@ export class Game {
     if (this.screenFlash && this.screenFlash.timer > 0) {
       this.screenFlash.timer = Math.max(0, this.screenFlash.timer - dt);
     }
+    if ((this.waveFlashAlpha || 0) > 0) {
+      this.waveFlashAlpha = Math.max(0, this.waveFlashAlpha - dt * 1.8);
+    }
+    if ((this.killProgressPulse || 0) > 0) {
+      this.killProgressPulse = Math.max(0, this.killProgressPulse - dt * 4.5);
+    }
+    const qTotal = Math.max(1, this.waveManager?.currentWaveQuota || 30);
+    const qKills = Math.min(qTotal, this.waveManager?.currentWaveKills || 0);
+    const qTarget = qKills / qTotal;
+    this.waveDisplayProgress = (this.waveDisplayProgress || 0) + (qTarget - (this.waveDisplayProgress || 0)) * Math.min(1, 8 * dt);
+    if (Math.abs(qTarget - this.waveDisplayProgress) < 0.001) {
+      this.waveDisplayProgress = qTarget;
+    }
+    if ((this.waveCompleteSlowMoTimer || 0) > 0) {
+      this.waveCompleteSlowMoTimer = Math.max(0, this.waveCompleteSlowMoTimer - dt);
+    }
+    if (this.waveCompleteBanner) {
+      this.waveCompleteBanner.elapsed += dt;
+      if (!this.waveCompleteBanner.healed && this.waveCompleteBanner.elapsed >= 0.4) {
+        this.waveCompleteBanner.healed = true;
+        this.player.heal(this.waveCompleteBanner.repairAmount || 12);
+      }
+      if (this.waveCompleteBanner.elapsed >= this.waveCompleteBanner.duration) {
+        this.waveCompleteBanner = null;
+      }
+    }
     if (this.dashSpeedLinesTimer > 0) {
       this.dashSpeedLinesTimer = Math.max(0, this.dashSpeedLinesTimer - dt);
       const backAngle = this.player.angle + Math.PI + (Math.random() - 0.5) * 0.6;
@@ -1842,6 +1932,8 @@ export class Game {
       } else if (this.tsarBomba.stage === 'blackout') {
         timeScale = 0.0;
       }
+    } else if (this.waveCompleteSlowMoTimer > 0) {
+      timeScale = 0.35;
     } else if (this.atomSlowMoTimer > 0) {
       timeScale = 0.32;
     }
@@ -2369,6 +2461,9 @@ export class Game {
           hpRatio: this.player.hp / (this.player.maxHp || 100),
           damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
         });
+        this.waveDisplayProgress = 0;
+        this.killProgressPulse = 0;
+        this._waveCompletionTriggeredForWave = 0;
         this._syncLevelObjectiveTotals();
         this.background.setWave?.(nextWave);
         this.openWaveChoices();
@@ -4130,6 +4225,15 @@ export class Game {
     }
 
     this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
+    this.killProgressPulse = 1.0;
+    const quotaRes = this.waveManager.registerKill?.(1);
+    if (
+      quotaRes?.reachedQuota &&
+      !this.waveManager.isBossWave &&
+      this._waveCompletionTriggeredForWave !== this.waveManager.wave
+    ) {
+      this.onWaveComplete(this.waveManager.wave);
+    }
     this._awardPoints(e.score, e.x, e.y);
 
     // Scarcer power-up drops scaled by wave formula (dropChance = max(0.06, 0.22 - 0.012 * w))
@@ -4148,6 +4252,9 @@ export class Game {
     const bossWave = b?.wave || this.waveManager.wave || 1;
     this.boss = null;
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
+    this.killProgressPulse = 1.0;
+    this.waveManager.registerBossKill?.();
+    this.onWaveComplete(bossWave);
     this._syncAudioState();
 
     // Mirror hero-ship multi-stage catastrophic explosion + slow-mo camera zoom onto killed Boss
