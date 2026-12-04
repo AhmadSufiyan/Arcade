@@ -11,7 +11,7 @@ ad_start_secure_session();
 ad_send_security_headers(true);
 header('Content-Type: application/json; charset=utf-8');
 
-$sessionAuth = !empty($_SESSION['admin_auth']) && $_SESSION['admin_auth'] === true;
+$sessionAuth = ad_touch_admin_session(1800);
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'summary';
 
@@ -38,6 +38,7 @@ if ($action === 'login') {
         session_regenerate_id(true);
         $_SESSION['admin_auth'] = true;
         $_SESSION['admin_user'] = $submittedUser;
+        $_SESSION['ad_last_activity'] = time();
         $csrfToken = ad_get_csrf_token();
         echo json_encode(['success' => true, 'authenticated' => true, 'user' => $submittedUser, 'csrf_token' => $csrfToken]);
     } else {
@@ -71,9 +72,21 @@ if ($action === 'logout') {
     exit;
 }
 
-// Authentication verification (never accept credentials in URL query parameters)
+// Authentication verification (never accept credentials in URL query parameters; rate-limit header auth attempts)
 $headerPasscode = $_SERVER['HTTP_X_ADMIN_PASSCODE'] ?? '';
-$isAuthenticated = $sessionAuth || ad_verify_header_passcode($headerPasscode);
+$headerRetryAfter = ($headerPasscode !== '' && !$sessionAuth) ? ad_check_login_rate_limit() : null;
+if ($headerRetryAfter !== null) {
+    http_response_code(429);
+    echo json_encode(['success' => false, 'error' => "Too many failed attempts. Retry in {$headerRetryAfter}s"]);
+    exit;
+}
+$headerValid = $headerPasscode !== '' && ad_verify_header_passcode($headerPasscode);
+if ($headerPasscode !== '' && !$sessionAuth && !$headerValid) {
+    ad_record_failed_login();
+} elseif ($headerValid) {
+    ad_clear_failed_logins();
+}
+$isAuthenticated = $sessionAuth || $headerValid;
 if (!$isAuthenticated) {
     http_response_code(401);
     echo json_encode(['success' => false, 'error' => 'Unauthorized. Please login to the Admin Portal.']);
@@ -206,9 +219,15 @@ try {
             $countStmt->execute($params);
             $totalCount = (int)$countStmt->fetchColumn();
 
-            // Fetch records
-            $stmt = $pdo->prepare("SELECT * FROM visitors {$whereSql} ORDER BY {$sort} {$dir} LIMIT {$limit} OFFSET {$offset}");
-            $stmt->execute($params);
+            // Fetch records with bound LIMIT / OFFSET parameters
+            $stmt = $pdo->prepare("SELECT * FROM visitors {$whereSql} ORDER BY {$sort} {$dir} LIMIT ? OFFSET ?");
+            $idx = 1;
+            foreach ($params as $pVal) {
+                $stmt->bindValue($idx++, $pVal, PDO::PARAM_STR);
+            }
+            $stmt->bindValue($idx++, $limit, PDO::PARAM_INT);
+            $stmt->bindValue($idx++, $offset, PDO::PARAM_INT);
+            $stmt->execute();
             $records = $stmt->fetchAll();
 
             echo json_encode([
@@ -247,8 +266,14 @@ try {
             $countStmt->execute($params);
             $totalCount = (int)$countStmt->fetchColumn();
 
-            $stmt = $pdo->prepare("SELECT * FROM game_scores {$whereSql} ORDER BY created_at DESC LIMIT {$limit} OFFSET {$offset}");
-            $stmt->execute($params);
+            $stmt = $pdo->prepare("SELECT * FROM game_scores {$whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?");
+            $idx = 1;
+            foreach ($params as $pVal) {
+                $stmt->bindValue($idx++, $pVal, PDO::PARAM_STR);
+            }
+            $stmt->bindValue($idx++, $limit, PDO::PARAM_INT);
+            $stmt->bindValue($idx++, $offset, PDO::PARAM_INT);
+            $stmt->execute();
             $records = $stmt->fetchAll();
 
             echo json_encode([

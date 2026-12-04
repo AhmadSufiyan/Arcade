@@ -12,10 +12,11 @@ class Database {
             return self::$pdo;
         }
 
-        // MySQL Configuration
+        // MySQL Configuration (strictly validate schema identifier characters)
         $mysqlHost = getenv('DB_HOST') ?: '127.0.0.1';
-        $mysqlPort = getenv('DB_PORT') ?: '3306';
-        $mysqlDb   = getenv('DB_NAME') ?: 'aether_arcade_db';
+        $mysqlPort = strval(intval(getenv('DB_PORT') ?: '3306'));
+        $rawDbName = getenv('DB_NAME') ?: 'aether_arcade_db';
+        $mysqlDb   = preg_match('/^[a-zA-Z0-9_]{1,64}$/', $rawDbName) ? $rawDbName : 'aether_arcade_db';
         $mysqlUser = getenv('DB_USER') ?: 'root';
         $mysqlPass = getenv('DB_PASS') ?: '';
 
@@ -34,7 +35,7 @@ class Database {
             // Attempt to create MySQL database if it doesn't exist
             try {
                 $rootDsn = "mysql:host={$mysqlHost};port={$mysqlPort};charset=utf8mb4";
-                $rootPdo = new PDO($rootDsn, $mysqlUser, $mysqlPass);
+                $rootPdo = new PDO($rootDsn, $mysqlUser, $mysqlPass, $options);
                 $rootPdo->exec("CREATE DATABASE IF NOT EXISTS `{$mysqlDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
                 self::$pdo = new PDO($dsn, $mysqlUser, $mysqlPass, $options);
                 self::initTables(self::$pdo, 'mysql');
@@ -53,6 +54,8 @@ class Database {
                 self::$pdo = new PDO("sqlite:" . $sqlitePath);
                 self::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
                 self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+                self::$pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+                @self::$pdo->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
                 self::initTables(self::$pdo, 'sqlite');
                 return self::$pdo;
             }

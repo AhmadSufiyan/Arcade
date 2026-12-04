@@ -1108,6 +1108,7 @@ export class Storage {
   static importSaveData(rawInput) {
     const trimmed = String(rawInput || '').trim();
     if (!trimmed) return { ok: false, error: 'EMPTY SAVE CODE' };
+    if (trimmed.length > 262144) return { ok: false, error: 'SAVE PAYLOAD TOO LARGE' };
     let jsonStr = trimmed;
     if (!trimmed.startsWith('{')) {
       try {
@@ -1120,14 +1121,27 @@ export class Storage {
         return { ok: false, error: 'INVALID SAVE CODE FORMAT' };
       }
     }
+    if (jsonStr.length > 262144) return { ok: false, error: 'SAVE PAYLOAD TOO LARGE' };
     try {
       const parsed = JSON.parse(jsonStr);
-      if (!parsed || parsed.app !== 'aether-drift' || !parsed.data || typeof parsed.data !== 'object') {
+      if (!parsed || parsed.app !== 'aether-drift' || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
         return { ok: false, error: 'UNRECOGNIZED SAVE PAYLOAD' };
       }
+      const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+      const entries = Object.entries(parsed.data).slice(0, 64);
       let count = 0;
-      for (const [k, v] of Object.entries(parsed.data)) {
-        if (typeof k === 'string' && (k.startsWith('aether_drift_') || k === 'aether_visitor_id_v1') && typeof v === 'string') {
+      for (const [k, v] of entries) {
+        if (
+          typeof k === 'string' &&
+          !FORBIDDEN_KEYS.has(k) &&
+          (k.startsWith('aether_drift_') || k === 'aether_visitor_id_v1') &&
+          typeof v === 'string' &&
+          v.length <= 65536
+        ) {
+          // Validate JSON payloads on structured save objects before storing
+          if ((v.startsWith('{') || v.startsWith('[')) && v.length > 0) {
+            JSON.parse(v);
+          }
           localStorage.setItem(k, v);
           count += 1;
         }

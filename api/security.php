@@ -46,6 +46,10 @@ function ad_send_security_headers(bool $noStore = false, ?string $scriptNonce = 
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    if (ad_is_https()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
 
     if ($scriptNonce !== null) {
         $csp = "default-src 'self'; "
@@ -129,26 +133,106 @@ function ad_verify_header_passcode(string $passcode): bool {
     return hash_equals('admin2026', $passcode);
 }
 
+function ad_rate_limit_dir(): string {
+    $dir = __DIR__ . '/data/.ratelimit';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0750, true);
+    }
+    return is_dir($dir) && is_writable($dir) ? $dir : sys_get_temp_dir();
+}
+
+function ad_ip_rate_limit_check(string $bucket, string $ip, int $maxHits, int $windowSeconds, int $lockSeconds = 60, bool $incrementOnCheck = true): ?int {
+    $safeBucket = preg_replace('/[^a-zA-Z0-9_-]/', '', $bucket) ?: 'default';
+    $key = hash('sha256', $safeBucket . '|' . $ip);
+    $file = ad_rate_limit_dir() . '/ad_rl_' . $key . '.json';
+    $now = time();
+    $retryAfter = null;
+
+    $fp = @fopen($file, 'c+');
+    if ($fp && @flock($fp, LOCK_EX)) {
+        $raw = stream_get_contents($fp);
+        $state = $raw ? json_decode($raw, true) : null;
+        if (!is_array($state)) {
+            $state = ['hits' => [], 'locked_until' => 0];
+        }
+
+        if (($state['locked_until'] ?? 0) > $now) {
+            $retryAfter = intval($state['locked_until']) - $now;
+        } else {
+            $hits = array_values(array_filter(
+                array_map('intval', $state['hits'] ?? []),
+                fn($ts) => $ts > ($now - $windowSeconds)
+            ));
+            if ($incrementOnCheck) {
+                $hits[] = $now;
+                if (count($hits) > $maxHits) {
+                    $state['locked_until'] = $now + $lockSeconds;
+                    $state['hits'] = [];
+                    $retryAfter = $lockSeconds;
+                } else {
+                    $state['hits'] = $hits;
+                    $state['locked_until'] = 0;
+                }
+            } else {
+                $state['hits'] = $hits;
+            }
+            ftruncate($fp, 0);
+            rewind($fp);
+            fwrite($fp, json_encode($state));
+        }
+        @flock($fp, LOCK_UN);
+        fclose($fp);
+    } elseif ($fp) {
+        fclose($fp);
+    }
+
+    return $retryAfter;
+}
+
+function ad_ip_rate_limit_clear(string $bucket, string $ip): void {
+    $safeBucket = preg_replace('/[^a-zA-Z0-9_-]/', '', $bucket) ?: 'default';
+    $file = ad_rate_limit_dir() . '/ad_rl_' . hash('sha256', $safeBucket . '|' . $ip) . '.json';
+    if (is_file($file)) {
+        @unlink($file);
+    }
+}
+
 function ad_check_login_rate_limit(): ?int {
     $lockedUntil = intval($_SESSION['ad_login_lock_until'] ?? 0);
     $now = time();
     if ($lockedUntil > $now) {
         return $lockedUntil - $now;
     }
-    return null;
+    return ad_ip_rate_limit_check('admin_login', ad_client_ip(), 5, 300, 120, false);
 }
 
 function ad_record_failed_login(): void {
     $attempts = intval($_SESSION['ad_login_attempts'] ?? 0) + 1;
     $_SESSION['ad_login_attempts'] = $attempts;
     if ($attempts >= 5) {
-        $_SESSION['ad_login_lock_until'] = time() + 60;
+        $_SESSION['ad_login_lock_until'] = time() + 120;
         $_SESSION['ad_login_attempts'] = 0;
     }
+    ad_ip_rate_limit_check('admin_login', ad_client_ip(), 5, 300, 120, true);
 }
 
 function ad_clear_failed_logins(): void {
     unset($_SESSION['ad_login_attempts'], $_SESSION['ad_login_lock_until']);
+    ad_ip_rate_limit_clear('admin_login', ad_client_ip());
+}
+
+function ad_touch_admin_session(int $idleTimeoutSeconds = 1800): bool {
+    if (empty($_SESSION['admin_auth']) || $_SESSION['admin_auth'] !== true) {
+        return false;
+    }
+    $now = time();
+    $lastActive = intval($_SESSION['ad_last_activity'] ?? $now);
+    if (($now - $lastActive) > $idleTimeoutSeconds) {
+        $_SESSION = [];
+        return false;
+    }
+    $_SESSION['ad_last_activity'] = $now;
+    return true;
 }
 
 function ad_csv_safe($val): string {

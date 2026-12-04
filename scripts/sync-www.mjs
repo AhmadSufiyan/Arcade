@@ -24,4 +24,19 @@ for (const dir of DIRS) {
   }
 }
 
+// Verify zero server-side secrets, PHP endpoints, or SQLite files leak into static www/ bundle
+const FORBIDDEN_PATTERNS = [/\.php$/i, /\.sqlite$/i, /\.db$/i, /^\.env/i, /^admin$/i, /^api$/i];
+function assertSafeBundle(dirPath) {
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    if (FORBIDDEN_PATTERNS.some((re) => re.test(entry.name))) {
+      fs.rmSync(outDir, { recursive: true, force: true });
+      throw new Error(`Security guard blocked forbidden file/directory in www/: ${entry.name}`);
+    }
+    if (entry.isDirectory()) {
+      assertSafeBundle(path.join(dirPath, entry.name));
+    }
+  }
+}
+assertSafeBundle(outDir);
+
 console.log('Synced web bundle to www/');

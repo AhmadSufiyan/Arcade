@@ -220,13 +220,19 @@ export class Analytics {
 
   _sendData(payload) {
     if (typeof fetch === 'undefined') return;
-    const isRelative = !/^https?:\/\//i.test(this.apiEndpoint);
+    const endpoint = String(this.apiEndpoint || '').trim();
+    const isRelative = !/^https?:\/\//i.test(endpoint);
     const isNativeApp =
       typeof window !== 'undefined' &&
       (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location?.protocol === 'capacitor:');
     if (isNativeApp && isRelative) return;
+    // Never downgrade remote telemetry from HTTPS / native app to cleartext HTTP (allow localhost dev only)
+    const isRemoteHttp = /^http:\/\//i.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(endpoint);
+    if (isRemoteHttp && (isNativeApp || (typeof window !== 'undefined' && window.location?.protocol === 'https:'))) {
+      return;
+    }
     try {
-      fetch(this.apiEndpoint, {
+      fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

@@ -2,8 +2,8 @@
 require_once __DIR__ . '/../api/security.php';
 ad_start_secure_session();
 
-// Strict Server-Side Access Control: Redirect to standalone login portal if unauthenticated
-if (empty($_SESSION['admin_auth']) || $_SESSION['admin_auth'] !== true) {
+// Strict Server-Side Access Control & Idle Session Timeout (30m)
+if (!ad_touch_admin_session(1800)) {
     header('Location: login.php');
     exit;
 }
@@ -19,6 +19,7 @@ $csrfToken = ad_get_csrf_token();
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>AETHER DRIFT // Command Center & Analytics</title>
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <style>
@@ -752,6 +753,43 @@ $csrfToken = ad_get_csrf_token();
       }
     }
 
+    function makeEmptyRow(colspan, message) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = colspan;
+      td.style.textAlign = 'center';
+      td.style.color = 'var(--text-muted)';
+      td.textContent = message;
+      tr.appendChild(td);
+      return tr;
+    }
+
+    function makeCell(text, styleText = '') {
+      const td = document.createElement('td');
+      if (styleText) td.style.cssText = styleText;
+      td.textContent = text;
+      return td;
+    }
+
+    function makeBadgeCell(text, badgeClass, styleText = '') {
+      const td = document.createElement('td');
+      if (styleText) td.style.cssText = styleText;
+      const span = document.createElement('span');
+      span.className = `badge ${badgeClass}`;
+      span.textContent = text;
+      td.appendChild(span);
+      return td;
+    }
+
+    function makeCodeCell(text, color = '') {
+      const td = document.createElement('td');
+      const code = document.createElement('code');
+      if (color) code.style.color = color;
+      code.textContent = text;
+      td.appendChild(code);
+      return td;
+    }
+
     async function loadTableData() {
       const search = searchInput.value.trim();
       const platform = platformFilter.value;
@@ -769,38 +807,29 @@ $csrfToken = ad_get_csrf_token();
 
         const tbody = document.getElementById('visitorsTbody');
         if (!res.data || res.data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; color: var(--text-muted);">No matching visitor records found.</td></tr>';
+          tbody.replaceChildren(makeEmptyRow(11, 'No matching visitor records found.'));
         } else {
-          tbody.innerHTML = res.data.map(v => {
-            const safeVisitorId = escapeHtml(v.visitor_id);
-            const safeVisitorType = escapeHtml((v.visitor_type || 'new').toUpperCase());
-            const safeDevice = escapeHtml(v.device_info || 'Browser');
-            const safeFirstVisit = escapeHtml(v.first_visit_at);
-            const safeLastVisit = escapeHtml(v.last_visit_at);
-            return `
-            <tr>
-              <td><code style="color: var(--cyan); font-weight: bold;">${safeVisitorId}</code></td>
-              <td>
-                <span class="badge ${v.visitor_type === 'new' ? 'badge-cyan' : 'badge-gold'}">
-                  ${safeVisitorType}
-                </span>
-              </td>
-              <td>
-                <span class="badge ${v.platform === 'android_app' ? 'badge-gold' : v.platform === 'pwa' ? 'badge-magenta' : 'badge-green'}">
-                  ${v.platform === 'android_app' ? '📱 ANDROID' : v.platform === 'pwa' ? '⚡ PWA' : '🌐 WEB'}
-                </span>
-              </td>
-              <td><strong>${Number(v.total_visits) || 0}</strong></td>
-              <td><span style="color: var(--gold); font-family: monospace;">${escapeHtml(formatDuration(v.total_time_spent))}</span></td>
-              <td>${Number(v.games_played) || 0}</td>
-              <td><strong style="color: var(--cyan);">${(Number(v.highest_score) || 0).toLocaleString()}</strong></td>
-              <td>W${Number(v.highest_wave) || 1}</td>
-              <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis;" title="${safeDevice}">${safeDevice}</td>
-              <td style="font-size: 11px; color: var(--text-muted);">${safeFirstVisit}</td>
-              <td style="font-size: 11px; color: var(--emerald); font-weight: 600;">${safeLastVisit}</td>
-            </tr>
-          `;
-          }).join('');
+          const rows = res.data.map(v => {
+            const tr = document.createElement('tr');
+            tr.appendChild(makeCodeCell(String(v.visitor_id || ''), 'var(--cyan)'));
+            const vType = (v.visitor_type || 'new').toUpperCase();
+            tr.appendChild(makeBadgeCell(vType, v.visitor_type === 'new' ? 'badge-cyan' : 'badge-gold'));
+            const platLabel = v.platform === 'android_app' ? '📱 ANDROID' : v.platform === 'pwa' ? '⚡ PWA' : '🌐 WEB';
+            const platClass = v.platform === 'android_app' ? 'badge-gold' : v.platform === 'pwa' ? 'badge-magenta' : 'badge-green';
+            tr.appendChild(makeBadgeCell(platLabel, platClass));
+            tr.appendChild(makeCell(String(Number(v.total_visits) || 0), 'font-weight:700;'));
+            tr.appendChild(makeCell(formatDuration(v.total_time_spent), 'color:var(--gold);font-family:monospace;'));
+            tr.appendChild(makeCell(String(Number(v.games_played) || 0)));
+            tr.appendChild(makeCell((Number(v.highest_score) || 0).toLocaleString(), 'color:var(--cyan);font-weight:700;'));
+            tr.appendChild(makeCell(`W${Number(v.highest_wave) || 1}`));
+            const devTd = makeCell(String(v.device_info || 'Browser'), 'max-width:240px;overflow:hidden;text-overflow:ellipsis;');
+            devTd.title = String(v.device_info || 'Browser');
+            tr.appendChild(devTd);
+            tr.appendChild(makeCell(String(v.first_visit_at || ''), 'font-size:11px;color:var(--text-muted);'));
+            tr.appendChild(makeCell(String(v.last_visit_at || ''), 'font-size:11px;color:var(--emerald);font-weight:600;'));
+            return tr;
+          });
+          tbody.replaceChildren(...rows);
         }
         updatePagination(res.total || 0);
 
@@ -815,24 +844,25 @@ $csrfToken = ad_get_csrf_token();
 
         const tbody = document.getElementById('scoresTbody');
         if (!res.data || res.data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: var(--text-muted);">No game score runs recorded yet.</td></tr>';
+          tbody.replaceChildren(makeEmptyRow(12, 'No game score runs recorded yet.'));
         } else {
-          tbody.innerHTML = res.data.map(s => `
-            <tr>
-              <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(s.created_at)}</td>
-              <td><code style="color: var(--cyan);">${escapeHtml(s.visitor_id)}</code></td>
-              <td><span class="badge badge-green">${escapeHtml((s.platform || 'web').toUpperCase())}</span></td>
-              <td><strong style="color: var(--gold); font-size: 15px; font-family: monospace;">${(Number(s.score) || 0).toLocaleString()}</strong></td>
-              <td><span class="badge badge-cyan">WAVE ${Number(s.highest_wave) || 1}</span></td>
-              <td><span style="color: var(--magenta); font-weight: bold;">${Number(s.max_combo) || 1}x</span></td>
-              <td>${Number(s.enemies_killed) || 0}</td>
-              <td>${Number(s.boss_kills) || 0}</td>
-              <td><span class="badge badge-gold">${escapeHtml((s.ship_skin || 'cyan').toUpperCase())}</span></td>
-              <td style="font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.perks_used || 'None')}</td>
-              <td>${escapeHtml(formatDuration(s.play_duration_seconds))}</td>
-              <td style="font-size: 11px; color: var(--red);">${escapeHtml(s.game_over_reason || 'hull_breach')}</td>
-            </tr>
-          `).join('');
+          const rows = res.data.map(s => {
+            const tr = document.createElement('tr');
+            tr.appendChild(makeCell(String(s.created_at || ''), 'font-size:11px;color:var(--text-muted);'));
+            tr.appendChild(makeCodeCell(String(s.visitor_id || ''), 'var(--cyan)'));
+            tr.appendChild(makeBadgeCell((s.platform || 'web').toUpperCase(), 'badge-green'));
+            tr.appendChild(makeCell((Number(s.score) || 0).toLocaleString(), 'color:var(--gold);font-size:15px;font-weight:700;font-family:monospace;'));
+            tr.appendChild(makeBadgeCell(`WAVE ${Number(s.highest_wave) || 1}`, 'badge-cyan'));
+            tr.appendChild(makeCell(`${Number(s.max_combo) || 1}x`, 'color:var(--magenta);font-weight:700;'));
+            tr.appendChild(makeCell(String(Number(s.enemies_killed) || 0)));
+            tr.appendChild(makeCell(String(Number(s.boss_kills) || 0)));
+            tr.appendChild(makeBadgeCell((s.ship_skin || 'cyan').toUpperCase(), 'badge-gold'));
+            tr.appendChild(makeCell(String(s.perks_used || 'None'), 'font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;'));
+            tr.appendChild(makeCell(formatDuration(s.play_duration_seconds)));
+            tr.appendChild(makeCell(String(s.game_over_reason || 'hull_breach'), 'font-size:11px;color:var(--red);'));
+            return tr;
+          });
+          tbody.replaceChildren(...rows);
         }
         updatePagination(res.total || 0);
 
@@ -845,20 +875,21 @@ $csrfToken = ad_get_csrf_token();
 
         const tbody = document.getElementById('sessionsTbody');
         if (!res.data || res.data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">No active sessions found.</td></tr>';
+          tbody.replaceChildren(makeEmptyRow(8, 'No active sessions found.'));
         } else {
-          tbody.innerHTML = res.data.map(sess => `
-            <tr>
-              <td><code>${escapeHtml(sess.session_id)}</code></td>
-              <td><code style="color: var(--cyan);">${escapeHtml(sess.visitor_id)}</code></td>
-              <td><span class="badge badge-green">${escapeHtml((sess.platform || 'web').toUpperCase())}</span></td>
-              <td><strong style="color: var(--gold);">${escapeHtml(formatDuration(sess.duration_seconds))}</strong></td>
-              <td>${Number(sess.games_completed) || 0}</td>
-              <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(sess.start_time)}</td>
-              <td style="font-size: 11px; color: var(--emerald);">${escapeHtml(sess.last_heartbeat)}</td>
-              <td style="font-size: 11px;">${escapeHtml(sess.ip_address || '::1')}</td>
-            </tr>
-          `).join('');
+          const rows = res.data.map(sess => {
+            const tr = document.createElement('tr');
+            tr.appendChild(makeCodeCell(String(sess.session_id || '')));
+            tr.appendChild(makeCodeCell(String(sess.visitor_id || ''), 'var(--cyan)'));
+            tr.appendChild(makeBadgeCell((sess.platform || 'web').toUpperCase(), 'badge-green'));
+            tr.appendChild(makeCell(formatDuration(sess.duration_seconds), 'color:var(--gold);font-weight:700;'));
+            tr.appendChild(makeCell(String(Number(sess.games_completed) || 0)));
+            tr.appendChild(makeCell(String(sess.start_time || ''), 'font-size:11px;color:var(--text-muted);'));
+            tr.appendChild(makeCell(String(sess.last_heartbeat || ''), 'font-size:11px;color:var(--emerald);'));
+            tr.appendChild(makeCell(String(sess.ip_address || '::1'), 'font-size:11px;'));
+            return tr;
+          });
+          tbody.replaceChildren(...rows);
         }
         updatePagination(res.total || 0);
       }

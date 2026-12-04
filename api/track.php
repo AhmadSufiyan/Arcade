@@ -10,7 +10,7 @@ require_once __DIR__ . '/db.php';
 ad_send_security_headers(true);
 header('Content-Type: application/json; charset=utf-8');
 
-// Allow Capacitor WebView origins, Render static frontend, or custom ALLOWED_ORIGIN without exposing admin cookies cross-origin
+// Allow Capacitor WebView origins, this app's Render frontend, or explicit ALLOWED_ORIGIN
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = ['capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1'];
 $envAllowed = getenv('ALLOWED_ORIGIN');
@@ -20,9 +20,10 @@ if ($envAllowed) {
         if ($trimmedOrigin !== '') $allowedOrigins[] = $trimmedOrigin;
     }
 }
-$isRenderOrigin = (bool) preg_match('/^https:\/\/[a-z0-9-]+\.onrender\.com$/i', $origin);
+$isRenderOrigin = (bool) preg_match('/^https:\/\/aether-drift(?:-[a-z0-9-]+)?\.onrender\.com$/i', $origin);
 if ($origin !== '' && ($isRenderOrigin || in_array($origin, $allowedOrigins, true))) {
     header("Access-Control-Allow-Origin: {$origin}");
+    header('Vary: Origin');
     header('Access-Control-Allow-Methods: POST, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type');
 }
@@ -52,7 +53,14 @@ if (!is_array($data)) {
 
 $action = trim(strval($data['action'] ?? ''));
 $ip = ad_client_ip();
-$userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+$userAgent = preg_replace('/[\x00-\x1F\x7F]/', '', $_SERVER['HTTP_USER_AGENT'] ?? '');
+
+$rateRetry = ad_ip_rate_limit_check('telemetry', $ip, 90, 60, 30, true);
+if ($rateRetry !== null) {
+    http_response_code(429);
+    echo json_encode(['success' => false, 'error' => "Rate limit exceeded. Retry in {$rateRetry}s"]);
+    exit;
+}
 
 if ($action === '') {
     http_response_code(400);
@@ -171,7 +179,8 @@ try {
             $bossKills   = max(0, min(10000, intval($data['boss_kills'] ?? 0)));
             $skin        = mb_substr(preg_replace('/[^a-zA-Z0-9_-]/', '', strval($data['ship_skin'] ?? 'cyan')) ?: 'cyan', 0, 32);
             $duration    = max(0, min(86400, intval($data['play_duration_seconds'] ?? 0)));
-            $reason      = mb_substr(trim(strval($data['game_over_reason'] ?? 'hull_breach')), 0, 64);
+            $rawReason   = preg_replace('/[^a-zA-Z0-9_ -]/', '', trim(strval($data['game_over_reason'] ?? 'hull_breach')));
+            $reason      = mb_substr($rawReason ?: 'hull_breach', 0, 64);
             $now         = date('Y-m-d H:i:s');
 
             $perks = $data['perks_used'] ?? [];

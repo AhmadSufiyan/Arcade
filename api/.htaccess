@@ -1,0 +1,10 @@
+# Block direct HTTP access to internal PHP libraries and data files
+<FilesMatch "(?i)^(db\.php|security\.php|.*\.(sqlite|db|json|log|bak|sql))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

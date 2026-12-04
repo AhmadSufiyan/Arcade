@@ -1,9 +1,12 @@
 package com.aetherdrift.arcade;
 
+import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
@@ -15,7 +18,19 @@ public class MainActivity extends BridgeActivity {
         enableImmersiveFullscreen();
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().addJavascriptInterface(new NativeBridge(), "__AETHER_NATIVE__");
+            WebView webView = this.bridge.getWebView();
+            boolean isDebugBuild = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            WebView.setWebContentsDebuggingEnabled(isDebugBuild);
+
+            WebSettings settings = webView.getSettings();
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setAllowFileAccessFromFileURLs(false);
+            settings.setAllowUniversalAccessFromFileURLs(false);
+            settings.setGeolocationEnabled(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+            webView.addJavascriptInterface(new NativeBridge(), "__AETHER_NATIVE__");
         }
 
         getOnBackPressedDispatcher().addCallback(

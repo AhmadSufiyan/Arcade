@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['admin_auth'] = true;
             $_SESSION['admin_user'] = $user;
+            $_SESSION['ad_last_activity'] = time();
             ad_get_csrf_token();
             header('Location: index.php');
             exit;
@@ -46,6 +47,7 @@ $csrfToken = ad_get_csrf_token();
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>AETHER DRIFT // Restricted Admin Login</title>
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <style>
