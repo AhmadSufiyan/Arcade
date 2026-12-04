@@ -282,6 +282,30 @@ export class Enemy {
       this.boltSpeed = Math.min(340, Math.round(178 * projMult));
     }
 
+    // Per-wave evolution tier: every new wave visibly ranks up and hits harder
+    const safeWave = Math.max(1, Number(wave) || 1);
+    const waveAccentPalette = [
+      '#38f2ff', '#4ade80', '#facc15', '#fb923c', '#f472b6',
+      '#a855f7', '#22d3ee', '#ef4444', '#fde047', '#ffffff',
+    ];
+    this.waveTier = safeWave;
+    this.waveAccent = waveAccentPalette[(safeWave - 1) % waveAccentPalette.length];
+    if (safeWave > 1 && type !== 'asteroid') {
+      const hpStep = 1 + Math.min(0.45, (safeWave - 1) * 0.025);
+      const spdStep = 1 + Math.min(0.18, (safeWave - 1) * 0.012);
+      const cdStep = 1 - Math.min(0.22, (safeWave - 1) * 0.014);
+      this.maxHp = Math.max(this.maxHp + 1, Math.round(this.maxHp * hpStep));
+      this.hp = this.maxHp;
+      this.speed = Math.round(this.speed * spdStep);
+      this.contactDamage = Math.round((this.contactDamage || 10) * (1 + Math.min(0.32, (safeWave - 1) * 0.02)));
+      if (this.boltDamage) {
+        this.boltDamage = Math.round(this.boltDamage * (1 + Math.min(0.32, (safeWave - 1) * 0.02)));
+      }
+      if (this.fireCooldown) {
+        this.fireCooldown = Math.max(0.72, this.fireCooldown * cdStep);
+      }
+    }
+
     // Elite Modifier: 2.2x HP, +25% damage (capped relatively), 3x score
     this.isElite = Boolean(opts.isElite);
     if (this.isElite) {

@@ -2103,14 +2103,56 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.background?.stars?.shootingStars?.length > 0 || game.background?.speedLines?.length > 0) {
     throw new Error('Expected shooting stars and full-screen speed lines to remain disabled');
   }
+  // Atom limit (2 per wave through Wave 10) & Tsar Bomba (1 through Wave 10)
+  if (game.player.nukeCount !== 2 || game.player.tsarBombaCount !== 1) {
+    throw new Error(`Expected fresh run to start with 2 Atoms & 1 Tsar Bomba, got nuke=${game.player.nukeCount}, tsar=${game.player.tsarBombaCount}`);
+  }
   const firstLaunch = game.detonateAtomicBomb();
   game.nuclearMissile = null;
   game.mushroomBlast = null;
-  const pickOrb = game.player.applyPowerUp('bomb');
   game.player.atomCooldown = 0;
+  const cappedPickW1 = game.player.applyPowerUp('bomb');
+  if (cappedPickW1?.storedBomb !== false || game.player.nukeCount !== 1) {
+    throw new Error('Expected Wave 1 Atom pickup to cap at 2 total used+held per wave');
+  }
   const secondLaunch = game.detonateAtomicBomb();
-  if (!firstLaunch || !pickOrb?.storedBomb || !secondLaunch) {
-    throw new Error('Expected Atom bomb to fire again cleanly after first explosion');
+  game.nuclearMissile = null;
+  game.mushroomBlast = null;
+  game.player.atomCooldown = 0;
+  if (!firstLaunch || !secondLaunch || game.player.nukeCount !== 0) {
+    throw new Error('Expected both Wave 1 Atom bombs to fire cleanly after first explosion');
+  }
+  // Resetting into Wave 2 grants a fresh pair of 2 Atom bombs
+  game.player.resetWaveOrdnance(2);
+  if (game.player.nukeCount !== 2 || game.player.atomWaveUsed !== 0) {
+    throw new Error('Expected Wave 2 ordnance reset to grant 2 Atom bombs');
+  }
+  // Beyond Wave 10, Atom orb pickups store uncapped charges
+  game.player.currentWave = 12;
+  const pickOrbW12 = game.player.applyPowerUp('bomb');
+  if (!pickOrbW12?.storedBomb || game.player.nukeCount !== 3) {
+    throw new Error('Expected post-Wave-10 Atom orb pickup to store extra charge cleanly');
+  }
+  // Distinct per-wave enemy rosters & monotonic per-wave enemy power scaling
+  const { WaveManager: WmClass } = (await loadMod('src/engine/WaveManager.js')).namespace;
+  const { Enemy: EnemyClass } = (await loadMod('src/entities/Enemy.js')).namespace;
+  const waveRosterSignatures = [];
+  const checkWm = new WmClass();
+  checkWm.setRunConfig?.('normal', 'endless');
+  for (let w = 1; w <= 12; w++) {
+    checkWm.startWave(w);
+    const sig = checkWm._spawnQueue.map((e) => e.type).join(',');
+    waveRosterSignatures.push(sig);
+    if (w > 1 && sig === waveRosterSignatures[w - 2]) {
+      throw new Error(`Expected Wave ${w} roster (${sig}) to differ from Wave ${w - 1}`);
+    }
+    if (w > 1) {
+      const prevHeavy = new EnemyClass('heavy', 100, 100, w - 1);
+      const currHeavy = new EnemyClass('heavy', 100, 100, w);
+      if (currHeavy.maxHp <= prevHeavy.maxHp) {
+        throw new Error(`Expected Wave ${w} enemy HP (${currHeavy.maxHp}) > Wave ${w - 1} (${prevHeavy.maxHp})`);
+      }
+    }
   }
 
   // Boss elimination mirrors catastrophic hero death effect (slow-mo + camera focus + shake)

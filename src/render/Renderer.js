@@ -1445,6 +1445,20 @@ export class Renderer {
       if (e.type === 'phase_enemy' && e.isPhased) {
         ctx.globalAlpha = 0.36;
       }
+      // Subtle per-wave rank aura so every new wave's stronger enemies look visibly evolved
+      if ((e.waveTier || 1) >= 2 && e.type !== 'asteroid' && e.waveAccent) {
+        ctx.save();
+        const tierR = (e.radius || 16) + 5;
+        ctx.globalAlpha = 0.28 + Math.min(0.28, (e.waveTier - 1) * 0.03);
+        ctx.strokeStyle = e.waveAccent;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, tierR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       // Realistic alien biomechanical armor base with luminous high-tech accents
       ctx.globalCompositeOperation = 'source-over';
 

@@ -77,14 +77,15 @@ export class Player {
     this.dashDirY = -1;
     this._afterimageTimer = 0;
 
-    // Atom (Clear) Charges & Cooldown Scaling
-    this.nukeCount = 1; // Starts with 1 charge, regenerates up to ATOM_MAX_CHARGES
+    // Atom (Clear) Charges & Cooldown Scaling (2 per wave through Wave 10)
+    this.nukeCount = 2; // Wave starts with 2 charges through Wave 10
     this.atomMaxCharges = Player.ATOM_MAX_CHARGES;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
+    this.atomWaveUsed = 0;
 
-    // Tsar Bomba superweapon (awarded when every 10th-wave boss is eliminated)
-    this.tsarBombaCount = 0;
+    // Tsar Bomba superweapon (1 charge through Wave 10, unlocked/recharged at boss milestones)
+    this.tsarBombaCount = 1;
 
     // Weapon Heat / Overheat System
     this.weaponHeat = 0;
@@ -188,6 +189,25 @@ export class Player {
 
   hasPerk(id) {
     return Array.isArray(this.perks) && this.perks.includes(id);
+  }
+
+  /**
+   * Reset per-wave ordnance allowances when entering a wave.
+   * Waves 1-10 grant strictly 2 Atom Bombs per wave (no mid-wave excess).
+   * @param {number} wave
+   */
+  resetWaveOrdnance(wave = 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    this.currentWave = w;
+    this.atomWaveUsed = 0;
+    if (w <= 10) {
+      this.nukeCount = 2;
+      this.atomCooldown = 0;
+      this.atomRegenTimer = 0;
+      if ((this.tsarBombaCount || 0) > 1) {
+        this.tsarBombaCount = 1;
+      }
+    }
   }
 
   addPerk(id) {
@@ -411,6 +431,7 @@ export class Player {
     }
 
     // Atom cooldown & slow charge regeneration up to ATOM_MAX_CHARGES (2)
+    // Through Wave 10, strictly cap total Atom bombs available per wave (used + held) at 2
     const prevAtomCd = this.atomCooldown || 0;
     if (this.atomCooldown > 0) {
       this.atomCooldown = Math.max(0, this.atomCooldown - dt);
@@ -418,7 +439,8 @@ export class Player {
         callbacks.onAtomCooldownReady?.();
       }
     }
-    if ((this.nukeCount || 0) < (this.atomMaxCharges || Player.ATOM_MAX_CHARGES)) {
+    const waveAtomBudgetOk = curWave > 10 || ((this.atomWaveUsed || 0) + (this.nukeCount || 0) < 2);
+    if (waveAtomBudgetOk && (this.nukeCount || 0) < (this.atomMaxCharges || Player.ATOM_MAX_CHARGES)) {
       const atomCycle = this.getAtomCooldown(curWave);
       this.atomRegenTimer = (this.atomRegenTimer || 0) + dt;
       if (this.atomRegenTimer >= atomCycle) {
@@ -989,6 +1011,16 @@ export class Player {
       return { label: `MEGA LASER (${pwrTag})`, bonusScore: 180 };
     }
     if (type === 'bomb') {
+      const waveNum = Math.max(1, Number(this.currentWave) || 1);
+      if (waveNum <= 10 && ((this.atomWaveUsed || 0) + (this.nukeCount || 0)) >= 2) {
+        return {
+          label: '⚛ MAX 2/WAVE (+350 PTS)',
+          bonusScore: 350,
+          creditsBonus: 20,
+          triggerBomb: false,
+          storedBomb: false,
+        };
+      }
       this.nukeCount = (this.nukeCount || 0) + 1;
       this.atomCooldown = Math.min(this.atomCooldown || 0, 1.0);
       return {

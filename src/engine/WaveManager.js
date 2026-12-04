@@ -275,26 +275,58 @@ export class WaveManager {
     }
 
     // Boss / Mini-Boss Wave: Mini-boss every 3 waves (W3, W6, W9...), Apex bosses on W5, W7, W10+
+    // Every consecutive boss wave deploys a distinct escort squadron and stronger tier scaling
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
-      if (waveNumber % 10 === 3) {
-        this._spawnQueue.push({ type: 'swarmer', count: 3, formation: 'v-shape', delay: 4.5 });
-      } else if (waveNumber % 10 === 5) {
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 4.0 });
-      } else if (waveNumber % 10 === 7) {
-        this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'circle', delay: 3.6 });
-      } else if (waveNumber % 10 === 0) {
-        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.5 });
-        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.5 });
+      if (waveNumber === 3) {
+        this._spawnQueue.push({ type: 'mirror_drone', count: 2, delay: 3.4 });
+        this._spawnQueue.push({ type: 'orbiter', count: 2, formation: 'circle', delay: 4.2 });
+      } else if (waveNumber === 5) {
+        this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 3.3 });
+        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.0 });
+      } else if (waveNumber === 6) {
+        this._spawnQueue.push({ type: 'commander', count: 1, delay: 3.2 });
+        this._spawnQueue.push({ type: 'burner', count: 2, delay: 3.8 });
+        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 4.3 });
+      } else if (waveNumber === 7) {
+        this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 3.1 });
+        this._spawnQueue.push({ type: 'sniper', count: 2, delay: 3.8 });
+        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 4.4 });
+      } else if (waveNumber === 9) {
+        this._spawnQueue.push({ type: 'commander', count: 1, delay: 3.0 });
+        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 3.5 });
+        this._spawnQueue.push({ type: 'splitter', count: 2, delay: 4.0 });
+        this._spawnQueue.push({ type: 'burner', count: 2, delay: 4.4 });
+      } else if (waveNumber === 10) {
+        this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'ROYAL GUARD', count: 1, delay: 3.0 });
+        this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 3.4 });
+        this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 3.9 });
+        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.3 });
       } else {
-        // Mini-Boss every 3rd wave (e.g., Wave 6, 9, 12, 15...) with scaled flankers
-        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 3.8 });
-        this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 4.2 });
+        // Later boss waves (W12+): rotate distinct escort themes per wave number
+        const variant = waveNumber % 4;
+        if (variant === 0) {
+          this._spawnQueue.push({ type: 'commander', isElite: true, eliteTitle: 'WARLORD', count: 1, delay: 3.0 });
+          this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 3.6 });
+          this._spawnQueue.push({ type: 'artillery', count: 2, delay: 4.1 });
+        } else if (variant === 1) {
+          this._spawnQueue.push({ type: 'phase_enemy', isElite: true, eliteTitle: 'VOID STALKER', count: 2, delay: 3.1 });
+          this._spawnQueue.push({ type: 'sniper', count: 2, delay: 3.7 });
+          this._spawnQueue.push({ type: 'mirror_drone', count: 2, delay: 4.2 });
+        } else if (variant === 2) {
+          this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'APEX WARDEN', count: 1, delay: 3.2 });
+          this._spawnQueue.push({ type: 'burner', count: 3, delay: 3.6 });
+          this._spawnQueue.push({ type: 'splitter', count: 2, delay: 4.2 });
+        } else {
+          this._spawnQueue.push({ type: 'bomber', count: 3, delay: 3.1 });
+          this._spawnQueue.push({ type: 'mine_layer', count: 2, delay: 3.7 });
+          this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 4.1 });
+        }
       }
       return;
     }
 
-    // Wave 1 (Steep Mixed Opening: fast swarmers + frontal shielded units + slow heavy tracking gunship)
+    // Wave 1 (Steep Mixed Opening: fast swarmers + frontal shielded units + scouts + slow heavy tracking gunship)
     if (waveNumber === 1) {
       this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.32, topOnly: true });
       this._spawnQueue.push({ type: 'shielded', count: 1, delay: 0.7 });
@@ -308,101 +340,92 @@ export class WaveManager {
       return;
     }
 
-    // Wave 2 (Tighter Mixed Strike: Swarmers, Shielded Vanguards, Chargers, Orbiters & Heavy Tank)
+    // Wave 2 (Dive-Bomber & Pincer Blitz: Chargers, Orbiters, Bombers, Mine Layers)
     if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.65 });
-      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.7 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 0.9 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.05 });
-      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 0.9 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 0.75 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 0.6 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 0.8 });
+      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 0.85 });
+      this._spawnQueue.push({ type: 'mine_layer', count: 1, delay: 0.95 });
+      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'v-shape', delay: 0.85 });
       if (this.densityScale >= 1.12) {
         this._spawnQueue.push({ type: 'sniper', count: 1, delay: 0.95 });
       }
       return;
     }
 
-    // Wave 3 fallback (non-boss if rerolled)
+    // Wave 3 fallback (Mirage & Elite Interceptor Wing)
     if (waveNumber === 3) {
-      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 0.95 });
-      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.85 });
-      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.9 });
-      this._spawnQueue.push({ type: 'orbiter', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.1 });
+      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 0.85 });
+      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 0.85 });
+      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 0.95 });
+      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 0.9 });
       return;
     }
 
-    // Wave 4 (Denser Sniper + Artillery + Shielded + Pincer Ambush)
+    // Wave 4 (Long-Range Railgun, Splitters, Mine Fields & Artillery Corridor)
     if (waveNumber === 4) {
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.5 });
-      this._spawnQueue.push({ type: 'artillery', count: 1, delay: 0.9 });
-      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 0.9 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.05 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.1 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.15 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.05 });
+      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.45 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 0.85 });
+      this._spawnQueue.push({ type: 'splitter', count: 3, delay: 0.9 });
+      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'mine_layer', count: 2, delay: 0.95 });
+      this._spawnQueue.push({ type: 'carrier', count: 2, delay: 0.95 });
+      return;
+    }
+
+    // Wave 5 fallback (Phase Infiltrators & Flame Burners)
+    if (waveNumber === 5) {
+      this._spawnQueue.push({ type: 'phase_enemy', count: 3, delay: 0.8 });
+      this._spawnQueue.push({ type: 'burner', count: 2, delay: 0.9 });
+      this._spawnQueue.push({ type: 'commander', count: 1, delay: 1.0 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 0.95 });
       this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.85 });
-      if (this.densityScale >= 1.12) {
-        this._spawnQueue.push({ type: 'carrier', count: 1, delay: 0.85 });
-      }
       return;
     }
 
-    // Wave 6 (Tier 3: 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Heavies/Artillery - 20 ships)
+    // Wave 6 fallback (Artillery & Thermal Siege Wing)
     if (waveNumber === 6) {
-      this._spawnQueue.push({ type: 'artillery', count: 1, delay: 1.2 });
-      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.0 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
-      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
-      return;
-    }
-
-    // Wave 7 (Tier 3: Elite Shielded Vanguard + 30% Swarmers, 15% Chargers, 15% Shielded, 15% Snipers, 15% Orbiters, 10% Splitters/Heavies)
-    if (waveNumber === 7) {
-      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.6 });
-      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'v-shape', delay: 1.0 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.3 });
-      this._spawnQueue.push({ type: 'shielded', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 1, delay: 1.1 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.2 });
-      this._spawnQueue.push({ type: 'splitter', count: 1, delay: 1.1 });
-      return;
-    }
-
-    // Wave 8 (Tier 3: Asteroid Belt Hazard - dense rock cover + Tier 3 armored composition)
-    if (waveNumber === 8) {
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.6 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'swarmer', count: 6, formation: 'wall', delay: 1.0 });
-      this._spawnQueue.push({ type: 'shielded', count: 3, delay: 1.2 });
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
-      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.2 });
-      this._spawnQueue.push({ type: 'sniper', count: 3, delay: 1.3 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.3 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.4 });
-      return;
-    }
-
-    // Wave 9 (Tier 4: Nightmare Squadron - 25% Swarmers, 20% Shielded, 15% Heavies, 15% Chargers, 15% Snipers, 10% Splitters - 20 ships)
-    if (waveNumber === 9) {
-      this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'DREAD CRADLE', count: 1, delay: 1.6 });
-      this._spawnQueue.push({ type: 'shielded', count: 4, delay: 1.2 });
-      this._spawnQueue.push({ type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.95 });
-      this._spawnQueue.push({ type: 'heavy', count: 2, delay: 1.35 });
-      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.2 });
-      this._spawnQueue.push({ type: 'sniper', count: 3, delay: 1.25 });
+      this._spawnQueue.push({ type: 'commander', count: 1, delay: 1.0 });
+      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.15 });
+      this._spawnQueue.push({ type: 'burner', count: 3, delay: 1.05 });
+      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 1.05 });
       this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.25 });
+      return;
+    }
+
+    // Wave 7 fallback (Regenerating Heavy Phalanx & Repair Drones)
+    if (waveNumber === 7) {
+      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.3 });
+      this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 0.95 });
+      this._spawnQueue.push({ type: 'heavy', count: 2, delay: 1.25 });
+      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.15 });
+      this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 1.0 });
+      return;
+    }
+
+    // Wave 8 (Spectral Asteroid Storm: Phase Stalkers, Mirror Drones, Carriers & Burners)
+    if (waveNumber === 8) {
+      this._spawnQueue.push({ type: 'asteroid', count: 2, delay: 0.5 });
+      this._spawnQueue.push({ type: 'phase_enemy', isElite: true, eliteTitle: 'PHANTOM VANGUARD', count: 1, delay: 1.0 });
+      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 0.95 });
+      this._spawnQueue.push({ type: 'burner', count: 3, delay: 1.05 });
+      this._spawnQueue.push({ type: 'carrier', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.05 });
+      return;
+    }
+
+    // Wave 9 fallback (Nightmare Command Armada)
+    if (waveNumber === 9) {
+      this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'DREAD CRADLE', count: 1, delay: 1.4 });
+      this._spawnQueue.push({ type: 'commander', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 1.0 });
+      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.2 });
+      this._spawnQueue.push({ type: 'burner', count: 2, delay: 1.1 });
+      this._spawnQueue.push({ type: 'splitter', count: 3, delay: 1.05 });
       return;
     }
 

@@ -495,6 +495,9 @@ export class Game {
         ? Math.max(1, Math.min(50, this.campaignLevel || 1))
         : 1;
     this.player.currentWave = startWave;
+    if (!isValid) {
+      this.player.resetWaveOrdnance?.(startWave);
+    }
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
@@ -2357,6 +2360,8 @@ export class Game {
           }
         }
         this.grantRandomPerk();
+        this.player.resetWaveOrdnance?.(nextWave);
+        this.onHudSync?.();
         this.waveManager.startWave(nextWave, {
           comboPeak,
           scoreThisWave,
@@ -3569,6 +3574,7 @@ export class Game {
       this.mushroomBlast = null;
     }
     this.player.nukeCount -= 1;
+    this.player.atomWaveUsed = (this.player.atomWaveUsed || 0) + 1;
     this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
     this.triggerHaptic([24, 20, 42]);
     this.player.atomCooldown = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
@@ -4164,9 +4170,11 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 28, '+25 BOSS DRAIN', '#42ff9e', 1.35);
     }
 
-    // Unlock / award TSAR BOMBA every 10th wave boss eliminated (Wave 10, 20, 30...)
+    // Unlock / refill TSAR BOMBA every 10th wave boss eliminated (capped at 1 through Wave 10)
     if (bossWave > 0 && bossWave % 10 === 0 && !this.tsarBomba) {
-      this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+      this.player.tsarBombaCount = bossWave <= 10
+        ? Math.min(1, (this.player.tsarBombaCount || 0) + 1)
+        : (this.player.tsarBombaCount || 0) + 1;
       this.particles.spawnShockwave(b.x, b.y, '#dc2626', 230, 4.5);
       this.particles.spawnPopup(b.x, b.y - 84, '☢ TSAR BOMBA UNLOCKED ☢', '#dc2626', 1.85);
       this.showToast('☢ TSAR BOMBA READY — TAP BLOOD-RED SIGN OR PRESS [T]', '#dc2626', 3.5);
