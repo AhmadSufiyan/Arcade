@@ -5,6 +5,10 @@ function showError(msg) {
     toast.textContent = 'Error: ' + String(msg || 'Unexpected error');
     toast.style.display = 'block';
   }
+  const splash = document.getElementById('splashScreen');
+  if (splash) {
+    splash.classList.add('hidden');
+  }
 }
 
 window.addEventListener('error', (e) => {

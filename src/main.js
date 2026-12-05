@@ -797,3 +797,25 @@ if (gameWrapper && typeof document?.createElement === 'function') {
 }
 
 game.start();
+
+// Smoothly dismiss animated launch splash screen once engine boots cleanly (or on tap/key skip)
+{
+  const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
+  if (splashEl && splashEl.classList) {
+    let dismissed = false;
+    const dismissSplash = () => {
+      if (dismissed) return;
+      dismissed = true;
+      splashEl.classList.add('splash-exit');
+      const hideTimer = setTimeout(() => {
+        splashEl.classList.add('hidden');
+      }, 460);
+      hideTimer?.unref?.();
+      window.removeEventListener?.('keydown', dismissSplash);
+    };
+    splashEl.addEventListener?.('pointerdown', dismissSplash, { once: true });
+    window.addEventListener?.('keydown', dismissSplash, { once: true });
+    const autoTimer = setTimeout(dismissSplash, 1250);
+    autoTimer?.unref?.();
+  }
+}

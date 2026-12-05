@@ -144,6 +144,9 @@ async function run() {
   });
   assert(Storage.importSaveData(corruptPayload).ok === false, 'Expected corrupted JSON save value to fail safely');
 
+  const indexHtml = readText('index.html');
+  assert(indexHtml.includes('id="splashScreen"') && !/\<style\b/i.test(indexHtml), 'Expected CSP-safe external stylesheet splashScreen in index.html');
+
   console.log('TEST PASSED: security hardening & code safety');
 }
 
