@@ -1805,22 +1805,24 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (
     !mainActivitySrc.includes('OnBackPressedCallback') ||
     !mainActivitySrc.includes('dispatchKeyEvent') ||
+    !mainActivitySrc.includes('showNativeExitDialog') ||
     !mainActivitySrc.includes('__AETHER_HANDLE_BACK__') ||
     !mainActivitySrc.includes('__AETHER_NATIVE__') ||
     !mainActivitySrc.includes('aetherBackPressed') ||
     !androidManifestSrc.includes('android:enableOnBackInvokedCallback="false"')
   ) {
-    throw new Error('Expected MainActivity.java and AndroidManifest.xml to wire reliable Android back handling & __AETHER_NATIVE__.exitApp');
+    throw new Error('Expected MainActivity.java and AndroidManifest.xml to wire reliable Android back handling & showNativeExitDialog');
   }
   const idxHtmlLatest = fs.readFileSync(path.resolve('index.html'), 'utf8');
   const mainJsLatest = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   if (
     !idxHtmlLatest.includes('exitConfirmModal') ||
     !mainJsLatest.includes('popstate') ||
+    !mainJsLatest.includes('hasActivatedHistoryGuard') ||
     !mainJsLatest.includes('aetherBackPressed') ||
     !mainJsLatest.includes('__AETHER_HANDLE_BACK__')
   ) {
-    throw new Error('Expected exitConfirmModal in index.html and popstate/aetherBackPressed/__AETHER_HANDLE_BACK__ listeners in src/main.js');
+    throw new Error('Expected exitConfirmModal in index.html and activated popstate/aetherBackPressed/__AETHER_HANDLE_BACK__ listeners in src/main.js');
   }
 }
 

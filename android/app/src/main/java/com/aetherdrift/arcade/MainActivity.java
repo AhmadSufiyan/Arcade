@@ -1,5 +1,6 @@
 package com.aetherdrift.arcade;
 
+import android.app.AlertDialog;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -74,13 +75,29 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 this.bridge.getWebView().evaluateJavascript(
-                    "(function(){if(typeof window.__AETHER_HANDLE_BACK__==='function'){window.__AETHER_HANDLE_BACK__();}else if(window.Capacitor&&typeof window.Capacitor.triggerEvent==='function'){window.Capacitor.triggerEvent('aetherBackPressed','window');}else{window.dispatchEvent(new Event('aetherBackPressed'));}})();",
-                    null
+                    "(function(){if(typeof window.__AETHER_HANDLE_BACK__==='function'){return String(Boolean(window.__AETHER_HANDLE_BACK__()));}if(window.Capacitor&&typeof window.Capacitor.triggerEvent==='function'){window.Capacitor.triggerEvent('aetherBackPressed','window');return 'event';}window.dispatchEvent(new Event('aetherBackPressed'));return 'event';})();",
+                    result -> {
+                        if (result == null || "\"false\"".equals(result) || "null".equals(result)) {
+                            showNativeExitDialog();
+                        }
+                    }
                 );
             } else {
-                finish();
+                showNativeExitDialog();
             }
         });
+    }
+
+    private void showNativeExitDialog() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("CONFIRM EXIT")
+            .setMessage("Are you sure you want to exit ShipOfTheGalaxy? Your progress is saved.")
+            .setNegativeButton("CANCEL", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("EXIT", (dialog, which) -> finishAffinity())
+            .show();
     }
 
     @Override

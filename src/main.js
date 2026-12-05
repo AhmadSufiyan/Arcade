@@ -533,29 +533,43 @@ if (typeof window !== 'undefined') {
   let lastBackHandledMs = 0;
   const triggerBackNavigation = () => {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastBackHandledMs < 150) return;
+    if (now - lastBackHandledMs < 150) return true;
     lastBackHandledMs = now;
-    game?.handleBackNavigation?.();
+    if (game && typeof game.handleBackNavigation === 'function') {
+      return Boolean(game.handleBackNavigation());
+    }
+    return false;
   };
   window.__AETHER_HANDLE_BACK__ = triggerBackNavigation;
 
   const isNativeAndroid = Boolean(window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__);
   if (!isNativeAndroid) {
-    const pushHistoryGuard = () => {
+    // Track user-activated history entry so Chrome Mobile & Standalone PWA never skip back interception
+    let hasActivatedHistoryGuard = false;
+    const pushHistoryGuard = (fromGesture = false) => {
       try {
-        if (window.history?.pushState && window.history.state?.aetherGuard !== true) {
-          window.history.pushState({ aetherGuard: true }, '');
+        if (!window.history?.pushState) return;
+        if (fromGesture) {
+          if (hasActivatedHistoryGuard) return;
+          hasActivatedHistoryGuard = true;
+          window.history.pushState({ aetherGuard: true, activated: true }, '');
+        } else if (window.history.state?.aetherGuard !== true) {
+          window.history.pushState({ aetherGuard: true, activated: false }, '');
         }
       } catch (_) {}
     };
-    pushHistoryGuard();
-    window.addEventListener('pointerdown', pushHistoryGuard, { passive: true });
-    window.addEventListener('keydown', pushHistoryGuard, { passive: true });
+    pushHistoryGuard(false);
+    const activateGuard = () => pushHistoryGuard(true);
+    window.addEventListener('pointerdown', activateGuard, { passive: true });
+    window.addEventListener('touchstart', activateGuard, { passive: true });
+    window.addEventListener('keydown', activateGuard, { passive: true });
 
     window.addEventListener('popstate', () => {
       if (allowBrowserExit) return;
+      hasActivatedHistoryGuard = false;
       try {
-        window.history?.pushState?.({ aetherGuard: true }, '');
+        window.history?.pushState?.({ aetherGuard: true, activated: true }, '');
+        hasActivatedHistoryGuard = true;
       } catch (_) {}
       triggerBackNavigation();
     });
