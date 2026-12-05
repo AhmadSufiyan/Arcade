@@ -1801,13 +1801,26 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.onCloseDomModals = origCloseModal;
 
   const mainActivitySrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/aetherdrift/arcade/MainActivity.java'), 'utf8');
-  if (!mainActivitySrc.includes('OnBackPressedCallback') || !mainActivitySrc.includes('__AETHER_NATIVE__') || !mainActivitySrc.includes('aetherBackPressed')) {
-    throw new Error('Expected MainActivity.java to wire OnBackPressedCallback and __AETHER_NATIVE__.exitApp');
+  const androidManifestSrc = fs.readFileSync(path.resolve('android/app/src/main/AndroidManifest.xml'), 'utf8');
+  if (
+    !mainActivitySrc.includes('OnBackPressedCallback') ||
+    !mainActivitySrc.includes('dispatchKeyEvent') ||
+    !mainActivitySrc.includes('__AETHER_HANDLE_BACK__') ||
+    !mainActivitySrc.includes('__AETHER_NATIVE__') ||
+    !mainActivitySrc.includes('aetherBackPressed') ||
+    !androidManifestSrc.includes('android:enableOnBackInvokedCallback="false"')
+  ) {
+    throw new Error('Expected MainActivity.java and AndroidManifest.xml to wire reliable Android back handling & __AETHER_NATIVE__.exitApp');
   }
   const idxHtmlLatest = fs.readFileSync(path.resolve('index.html'), 'utf8');
   const mainJsLatest = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
-  if (!idxHtmlLatest.includes('exitConfirmModal') || !mainJsLatest.includes('popstate') || !mainJsLatest.includes('aetherBackPressed')) {
-    throw new Error('Expected exitConfirmModal in index.html and popstate/aetherBackPressed listeners in src/main.js');
+  if (
+    !idxHtmlLatest.includes('exitConfirmModal') ||
+    !mainJsLatest.includes('popstate') ||
+    !mainJsLatest.includes('aetherBackPressed') ||
+    !mainJsLatest.includes('__AETHER_HANDLE_BACK__')
+  ) {
+    throw new Error('Expected exitConfirmModal in index.html and popstate/aetherBackPressed/__AETHER_HANDLE_BACK__ listeners in src/main.js');
   }
 }
 

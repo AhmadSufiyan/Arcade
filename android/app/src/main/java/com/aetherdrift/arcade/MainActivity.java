@@ -2,6 +2,8 @@ package com.aetherdrift.arcade;
 
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -11,6 +13,8 @@ import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private long lastBackDispatchMs = 0L;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -38,14 +42,45 @@ public class MainActivity extends BridgeActivity {
             new OnBackPressedCallback(true) {
                 @Override
                 public void handleOnBackPressed() {
-                    if (bridge != null && bridge.getWebView() != null) {
-                        bridge.triggerWindowJSEvent("aetherBackPressed");
-                    } else {
-                        finish();
-                    }
+                    handleBackAction();
                 }
             }
         );
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                handleBackAction();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBackAction();
+    }
+
+    private void handleBackAction() {
+        long now = SystemClock.uptimeMillis();
+        if (now - this.lastBackDispatchMs < 180L) {
+            return;
+        }
+        this.lastBackDispatchMs = now;
+        runOnUiThread(() -> {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().evaluateJavascript(
+                    "(function(){if(typeof window.__AETHER_HANDLE_BACK__==='function'){window.__AETHER_HANDLE_BACK__();}else if(window.Capacitor&&typeof window.Capacitor.triggerEvent==='function'){window.Capacitor.triggerEvent('aetherBackPressed','window');}else{window.dispatchEvent(new Event('aetherBackPressed'));}})();",
+                    null
+                );
+            } else {
+                finish();
+            }
+        });
     }
 
     @Override

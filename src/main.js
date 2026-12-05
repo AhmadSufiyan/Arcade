@@ -210,7 +210,7 @@ function openExitConfirm() {
     const midRun = game && (game.state === 'PLAYING' || game.state === 'PAUSED');
     exitConfirmDesc.textContent = midRun
       ? `Your active mission (Wave ${game.waveManager?.wave || 1}) is saved automatically. Continue from where you left off anytime.`
-      : 'Are you sure you want to exit Aether Drift? Your high scores and hangar progress are saved.';
+      : 'Are you sure you want to exit ShipOfTheGalaxy? Your high scores and hangar progress are saved.';
   }
   exitConfirmModal.classList.remove('hidden');
   btnCancelExit?.focus?.();
@@ -330,6 +330,11 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
 }
 
 if (exitConfirmModal) {
+  exitConfirmModal.addEventListener('click', (e) => {
+    if (e.target === exitConfirmModal) {
+      closeExitConfirm();
+    }
+  });
   btnCancelExit?.addEventListener('click', () => {
     sound.unlock();
     closeExitConfirm();
@@ -523,29 +528,41 @@ game = new Game({
   onCloseDomModals: closeDomModals,
 });
 
-// Unified Browser Back (popstate) & Android Capacitor Back (aetherBackPressed) navigation
+// Unified Browser Back (popstate) & Android Capacitor Back (aetherBackPressed / __AETHER_HANDLE_BACK__) navigation
 if (typeof window !== 'undefined') {
-  const pushHistoryGuard = () => {
-    try {
-      if (window.history?.pushState && window.history.state?.aetherGuard !== true) {
-        window.history.pushState({ aetherGuard: true }, '');
-      }
-    } catch (_) {}
-  };
-  pushHistoryGuard();
-  window.addEventListener('pointerdown', pushHistoryGuard, { passive: true });
-  window.addEventListener('keydown', pushHistoryGuard, { passive: true });
-
-  window.addEventListener('popstate', () => {
-    if (allowBrowserExit) return;
-    try {
-      window.history?.pushState?.({ aetherGuard: true }, '');
-    } catch (_) {}
+  let lastBackHandledMs = 0;
+  const triggerBackNavigation = () => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastBackHandledMs < 150) return;
+    lastBackHandledMs = now;
     game?.handleBackNavigation?.();
-  });
+  };
+  window.__AETHER_HANDLE_BACK__ = triggerBackNavigation;
+
+  const isNativeAndroid = Boolean(window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__);
+  if (!isNativeAndroid) {
+    const pushHistoryGuard = () => {
+      try {
+        if (window.history?.pushState && window.history.state?.aetherGuard !== true) {
+          window.history.pushState({ aetherGuard: true }, '');
+        }
+      } catch (_) {}
+    };
+    pushHistoryGuard();
+    window.addEventListener('pointerdown', pushHistoryGuard, { passive: true });
+    window.addEventListener('keydown', pushHistoryGuard, { passive: true });
+
+    window.addEventListener('popstate', () => {
+      if (allowBrowserExit) return;
+      try {
+        window.history?.pushState?.({ aetherGuard: true }, '');
+      } catch (_) {}
+      triggerBackNavigation();
+    });
+  }
 
   window.addEventListener('aetherBackPressed', () => {
-    game?.handleBackNavigation?.();
+    triggerBackNavigation();
   });
 }
 
