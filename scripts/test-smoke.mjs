@@ -2669,6 +2669,14 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (!htmlSrc.includes('id="splashCanvas"') || !htmlSrc.includes('id="splashScreen"')) {
       throw new Error('Expected index.html splashCanvas & splashScreen wiring');
     }
+    const mainBootSrc = fs.readFileSync('src/main.js', 'utf8');
+    if (
+      !mainBootSrc.includes('aether_splash_shown_v1') ||
+      !mainBootSrc.includes('isRestoredSession') ||
+      !mainBootSrc.includes('aetherAppForeground')
+    ) {
+      throw new Error('Expected src/main.js to skip splash screen on minimized/restored app sessions');
+    }
     const { SplashAnimator } = (await loadMod('src/render/SplashAnimator.js')).namespace;
     let splashProgressLast = 0;
     let splashDone = false;

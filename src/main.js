@@ -225,6 +225,9 @@ function closeExitConfirm() {
 function confirmExit() {
   game?._saveSession?.();
   closeExitConfirm();
+  try {
+    sessionStorage?.removeItem?.('aether_splash_shown_v1');
+  } catch (_) {}
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.exitApp) {
     window.__AETHER_NATIVE__.exitApp();
     return;
@@ -833,9 +836,37 @@ game.start();
   let dismissed = false;
   let splashAnim = null;
 
+  const isRestoredNative = Boolean(window.__AETHER_NATIVE__?.isRestoredSession?.());
+  let alreadyShownInSession = false;
+  try {
+    alreadyShownInSession = sessionStorage?.getItem?.('aether_splash_shown_v1') === '1';
+  } catch (_) {}
+  const navEntryType =
+    typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0]?.type : '';
+  const shouldSkipSplash = alreadyShownInSession || isRestoredNative || navEntryType === 'back_forward';
+  try {
+    sessionStorage?.setItem?.('aether_splash_shown_v1', '1');
+  } catch (_) {}
+
+  const forceHideSplash = () => {
+    dismissed = true;
+    splashAnim?.stop?.();
+    if (splashEl?.classList) {
+      splashEl.classList.add('hidden');
+      splashEl.classList.add('splash-exit');
+    }
+    if (splashEl?.style) {
+      splashEl.style.display = 'none';
+    }
+  };
+
+  if (shouldSkipSplash) {
+    forceHideSplash();
+  }
+
   const ensureLaunchAudio = (includeFanfare = false, allowSplash = true) => {
     try {
-      if (allowSplash) {
+      if (allowSplash && !shouldSkipSplash) {
         sound.playSplashSound?.({ once: true, queueIfSuspended: true });
       }
       if (includeFanfare && game.state === 'TITLE') {
@@ -843,7 +874,7 @@ game.start();
       }
       Promise.resolve(sound.unlock?.()).then((unlocked) => {
         if (!unlocked) return;
-        if (allowSplash) {
+        if (allowSplash && !shouldSkipSplash) {
           sound.playSplashSound?.({ once: true });
         }
         if ((includeFanfare || dismissed) && game.state === 'TITLE') {
@@ -853,8 +884,10 @@ game.start();
     } catch (_) {}
   };
 
-  // Best-effort auto-start immediately during splash loading; auto-plays on first gesture on strict browsers
-  ensureLaunchAudio(false, true);
+  if (!shouldSkipSplash) {
+    // Best-effort auto-start immediately during splash loading; auto-plays on first gesture on strict browsers
+    ensureLaunchAudio(false, true);
+  }
 
   const unlockOnce = () => {
     ensureLaunchAudio(game.state === 'TITLE', !dismissed);
@@ -870,7 +903,7 @@ game.start();
   window.addEventListener?.('mousedown', unlockOnce, { capture: true, passive: true });
   window.addEventListener?.('keydown', unlockOnce, { capture: true });
 
-  if (splashEl && splashEl.classList) {
+  if (splashEl && splashEl.classList && !shouldSkipSplash) {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
@@ -890,6 +923,30 @@ game.start();
     splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
     splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
     window.addEventListener?.('keydown', onKeyDismiss, { once: true });
+
+    // Reopening a minimized mobile app must never replay the splash screen
+    const onAppForeground = () => {
+      if (dismissed || splashEl.classList.contains('hidden')) {
+        forceHideSplash();
+        return;
+      }
+      if (autoTimer) clearTimeout(autoTimer);
+      forceHideSplash();
+    };
+    let wasHiddenInSession = false;
+    window.addEventListener?.('aetherAppForeground', onAppForeground);
+    window.addEventListener?.('pageshow', (ev) => {
+      if (ev?.persisted) onAppForeground();
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener?.('visibilitychange', () => {
+        if (document.hidden) {
+          wasHiddenInSession = true;
+        } else if (wasHiddenInSession) {
+          onAppForeground();
+        }
+      });
+    }
 
     if (splashCanvas && typeof splashCanvas.getContext === 'function') {
       splashAnim = new SplashAnimator(splashCanvas, {

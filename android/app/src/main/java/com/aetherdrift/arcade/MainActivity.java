@@ -15,9 +15,11 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private long lastBackDispatchMs = 0L;
+    private boolean restoredFromBackground = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        this.restoredFromBackground = (savedInstanceState != null);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enableImmersiveFullscreen();
@@ -141,6 +143,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void exitApp() {
             runOnUiThread(() -> finishAffinity());
+        }
+
+        @JavascriptInterface
+        public boolean isRestoredSession() {
+            return restoredFromBackground;
         }
     }
 }
