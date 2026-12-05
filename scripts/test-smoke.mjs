@@ -248,26 +248,30 @@ if (pl.weaponMode !== 'laser' || pl._buildShotPattern()[0].kind !== 'laser') {
   throw new Error('Expected laser shot pattern after toggle');
 }
 
-// Verify Scout flanker and progressive difficulty scaling & scores (Boss: 1000, Heavy: 800, etc.)
+// Verify Scout flanker and progressive difficulty scaling & scores (Boss: 800-1000, Heavy: 400, etc.)
 const scout = new Enemy('scout', 100, 100, 1);
-if (scout.hp < 13 || scout.speed < 120 || scout.score !== 120) {
-  throw new Error(`Expected tactical scout flanker (hp >= 13, speed >= 120, score: 120), got hp=${scout.hp}, speed=${scout.speed}, score=${scout.score}`);
+if (scout.hp < 13 || scout.speed < 120 || scout.score !== 20) {
+  throw new Error(`Expected tactical scout flanker (hp >= 13, speed >= 120, score: 20), got hp=${scout.hp}, speed=${scout.speed}, score=${scout.score}`);
 }
 const swarmer = new Enemy('swarmer', 100, 100, 1);
-if (swarmer.score !== 200) {
-  throw new Error(`Expected swarmer score to be 200, got ${swarmer.score}`);
+if (swarmer.score !== 80) {
+  throw new Error(`Expected swarmer score to be 80, got ${swarmer.score}`);
 }
 const charger = new Enemy('charger', 100, 100, 1);
-if (charger.score !== 400) {
-  throw new Error(`Expected charger score to be 400, got ${charger.score}`);
+if (charger.score !== 150) {
+  throw new Error(`Expected charger score to be 150, got ${charger.score}`);
 }
 const orbiter = new Enemy('orbiter', 100, 100, 1);
-if (orbiter.score !== 600) {
-  throw new Error(`Expected orbiter score to be 600, got ${orbiter.score}`);
+if (orbiter.score !== 300) {
+  throw new Error(`Expected orbiter score to be 300, got ${orbiter.score}`);
 }
 const heavy = new Enemy('heavy', 100, 100, 6);
-if (heavy.hp < 65 || heavy.score !== 800) {
-  throw new Error(`Expected armored heavy cruiser (hp: 60-80, score: 800), got hp=${heavy.hp}, score=${heavy.score}`);
+if (heavy.hp < 65 || heavy.score !== 400) {
+  throw new Error(`Expected armored heavy cruiser (hp: 60-80, score: 400), got hp=${heavy.hp}, score=${heavy.score}`);
+}
+const eliteScout = new Enemy('scout', 100, 100, 1, { isElite: true });
+if (eliteScout.score !== 40) {
+  throw new Error(`Expected 2x Elite score multiplier on scout (40), got ${eliteScout.score}`);
 }
 
 game.waveManager.startWave(1);
@@ -531,8 +535,8 @@ if (childSwarmers.length !== 2) {
 }
 
 const sniper = new Enemy('sniper', 500, 300, 4);
-if (sniper.type !== 'sniper' || sniper.score !== 700) {
-  throw new Error('Expected sniper archetype with score 700');
+if (sniper.type !== 'sniper' || sniper.score !== 300) {
+  throw new Error('Expected sniper archetype with score 300');
 }
 sniper.state = 'telegraph';
 sniper.aimAngle = Math.PI;
@@ -1104,8 +1108,8 @@ const scrapEarned = Storage.computeRunScrap(12500, 4, 1, 8);
 if (scrapEarned !== 125 + 60 + 40 + 50) {
   throw new Error(`Expected computeRunScrap(12500, 4, 1, 8) === 275, got ${scrapEarned}`);
 }
-Storage.addScrap(5000);
-const unlHeavy = Storage.unlockHangarModule('heavy_cannon', 1800);
+Storage.addScrap(15000);
+const unlHeavy = Storage.unlockHangarModule('heavy_cannon', 9000);
 if (!unlHeavy.ok) throw new Error('Expected unlockHangarModule to spend Scrap and unlock Heavy Cannon');
 Storage.equipHangarModule('weapons', 'heavy_cannon');
 Storage.equipHangarModule('passives', 'orb_attractor');
@@ -1205,8 +1209,8 @@ if (testPlayer.dashCooldown >= 1.0) throw new Error('Expected dashCooldown to be
 
 // Verify New Enemy Archetypes (Artillery & Volatile Mine)
 const artillery = new Enemy('artillery', 200, 200, 4);
-if (artillery.score !== 700 || artillery.type !== 'artillery') {
-  throw new Error('Expected artillery archetype with score 700');
+if (artillery.score !== 320 || artillery.type !== 'artillery') {
+  throw new Error('Expected artillery archetype with score 320');
 }
 const mine = new Enemy('carrier', 200, 200, 4);
 if (!mine.detonatesOnDeath || mine.explosionRadius !== 160) {

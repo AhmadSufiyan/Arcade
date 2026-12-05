@@ -106,7 +106,7 @@ export class Boss {
       this.radius = 38;
       this.maxHp = Math.round(formulaHp * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = Math.round((this.isMiniBoss ? 800 : 1000) * decaMult);
+      this.score = Math.round((this.isMiniBoss ? 500 : 800) * decaMult);
       this.targetY = 135;
 
       // Orbiting Crystalline Shards (destructible shields)
@@ -145,7 +145,7 @@ export class Boss {
       this.radius = 42;
       this.maxHp = Math.round(formulaHp * 1.1 * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = 1200 * decaMult;
+      this.score = 850 * decaMult;
       this.targetY = 125;
 
       this.isPhased = false;
@@ -167,7 +167,7 @@ export class Boss {
       this.radius = 54;
       this.maxHp = Math.round(formulaHp * 1.25 * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = 1500 * decaMult;
+      this.score = 900 * decaMult;
       this.targetY = 145;
 
       // 3-Segment Rotating Energy Shield with gaps
@@ -199,7 +199,7 @@ export class Boss {
       this.rectH = 76;
       this.maxHp = Math.round(formulaHp * 1.4 * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = 2500 * decaMult;
+      this.score = 1000 * decaMult;
       this.targetY = 125;
 
       // 2 Destructible Side Turrets
@@ -231,7 +231,7 @@ export class Boss {
       this.radius = Math.min(76, 50 + this.decaTier * 8);
       this.maxHp = Math.round(formulaHp * lateDecaBoost);
       this.hp = this.maxHp;
-      this.score = Math.round(1000 * decaMult);
+      this.score = Math.round(800 * decaMult);
 
       this.clockBeamAngle = 0;
       this.crossBeamAngle = 0;

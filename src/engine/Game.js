@@ -1724,7 +1724,7 @@ export class Game {
         const unlocked = Storage.getHangarUnlocks?.() || [];
         let didUnlock = false;
         if (!unlocked.includes(mod.id)) {
-          if (mod.cost >= 2400 && this.hangarConfirmId !== mod.id) {
+          if (mod.cost >= 12000 && this.hangarConfirmId !== mod.id) {
             this.hangarConfirmId = mod.id;
             this.showToast(`TAP AGAIN TO UNLOCK ${mod.name} (${mod.cost} SCRAP)`, '#ffbe4d', 2.2);
             return;
@@ -4563,7 +4563,7 @@ export class Game {
     if (this.player.scoreMultiplier && this.player.scoreMultiplier > 1) {
       gained = Math.round(gained * this.player.scoreMultiplier);
     }
-    if (this.player.scannerBoost && basePoints >= 400) {
+    if (this.player.scannerBoost && basePoints >= 250) {
       gained = Math.round(gained * 1.2);
     }
     if (this.dailyChallenge && this.dailyChallenge.scoreMult) {

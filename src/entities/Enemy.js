@@ -77,7 +77,7 @@ export class Enemy {
       this.radius = 13;
       this.maxHp = Math.round(baseHP * 0.78);
       this.hp = this.maxHp;
-      this.score = 120;
+      this.score = 20;
       this.contactDamage = Math.round(baseDMG * 1.1);
       this.boltDamage = Math.round(baseDMG * 0.9);
       this.color = '#42ff9e';
@@ -88,7 +88,7 @@ export class Enemy {
       this.radius = opts.isChild ? 10 : 13;
       this.maxHp = opts.isChild ? Math.round(baseHP * 0.45) : Math.round(baseHP * 0.68);
       this.hp = this.maxHp;
-      this.score = opts.isChild ? 100 : 200;
+      this.score = opts.isChild ? 50 : 80;
       this.contactDamage = Math.round(baseDMG * (opts.isChild ? 0.85 : 1.05));
       this.boltDamage = Math.round(baseDMG * 0.9);
       this.color = opts.isChild ? '#ec4899' : '#ff4fd8';
@@ -102,7 +102,7 @@ export class Enemy {
       this.radius = 17;
       this.maxHp = Math.round(baseHP * 1.25);
       this.hp = this.maxHp;
-      this.score = 400;
+      this.score = 150;
       this.contactDamage = Math.round(baseDMG * 2.0);
       this.color = '#ff385c';
       this.speed = Math.min(275, Math.round(135 * spdMult));
@@ -115,7 +115,7 @@ export class Enemy {
       this.radius = 23;
       this.maxHp = Math.round(baseHP * 2.0);
       this.hp = this.maxHp;
-      this.score = 800;
+      this.score = 400;
       this.contactDamage = Math.round(baseDMG * 1.6);
       this.boltDamage = Math.round(baseDMG * 1.75);
       this.color = '#c084fc';
@@ -128,7 +128,7 @@ export class Enemy {
       this.radius = 18;
       this.maxHp = Math.round(baseHP * 1.35);
       this.hp = this.maxHp;
-      this.score = 500;
+      this.score = 120;
       this.contactDamage = Math.round(baseDMG * 1.35);
       this.boltDamage = Math.round(baseDMG * 1.05);
       this.color = '#a855f7';
@@ -140,7 +140,7 @@ export class Enemy {
       this.radius = 19;
       this.maxHp = Math.round(baseHP * 1.55);
       this.hp = this.maxHp;
-      this.score = 700;
+      this.score = 300;
       this.contactDamage = Math.round(baseDMG * 1.5);
       this.boltDamage = Math.round(baseDMG * 2.1);
       this.color = '#ef4444';
@@ -155,7 +155,7 @@ export class Enemy {
       this.radius = opts.radius || (24 + Math.round(Math.random() * 8));
       this.maxHp = Math.round(45 + baseHP * 0.9);
       this.hp = this.maxHp;
-      this.score = 150;
+      this.score = 40;
       this.contactDamage = Math.round(baseDMG * 1.7);
       this.color = '#94a3b8';
       this.speed = 35 + Math.random() * 30;
@@ -176,7 +176,7 @@ export class Enemy {
       this.hp = this.maxHp;
       this.shieldHp = Math.round(baseHP * 1.65);
       this.shieldMaxHp = this.shieldHp;
-      this.score = 750;
+      this.score = 360;
       this.contactDamage = Math.round(baseDMG * 1.5);
       this.boltDamage = Math.round(baseDMG * 1.45);
       this.color = '#38bdf8';
@@ -188,7 +188,7 @@ export class Enemy {
       this.radius = 22;
       this.maxHp = Math.round(baseHP * 1.55);
       this.hp = this.maxHp;
-      this.score = 700;
+      this.score = 320;
       this.contactDamage = Math.round(baseDMG * 1.5);
       this.boltDamage = Math.round(baseDMG * 1.3);
       this.color = '#38bdf8';
@@ -202,7 +202,7 @@ export class Enemy {
       this.radius = type === 'mine_layer' ? 20 : 18;
       this.maxHp = Math.round(baseHP * (type === 'mine_layer' ? 1.3 : 1.15));
       this.hp = this.maxHp;
-      this.score = type === 'mine_layer' ? 450 : 350;
+      this.score = type === 'mine_layer' ? 250 : 200;
       this.contactDamage = Math.round(baseDMG * 2.1);
       this.color = '#f59e0b';
       this.speed = Math.min(155, Math.round(68 * spdMult));
@@ -215,7 +215,7 @@ export class Enemy {
       this.radius = 20;
       this.maxHp = Math.round(baseHP * 1.4);
       this.hp = this.maxHp;
-      this.score = 520;
+      this.score = 280;
       this.contactDamage = Math.round(baseDMG * 1.5);
       this.boltDamage = Math.round(baseDMG * 1.6);
       this.color = '#fb7185';
@@ -226,7 +226,7 @@ export class Enemy {
       this.radius = 21;
       this.maxHp = Math.round(baseHP * 1.75);
       this.hp = this.maxHp;
-      this.score = 780;
+      this.score = 380;
       this.contactDamage = Math.round(baseDMG * 1.4);
       this.boltDamage = Math.round(baseDMG * 1.25);
       this.color = '#fde047';
@@ -239,7 +239,7 @@ export class Enemy {
       this.radius = 17;
       this.maxHp = Math.round(baseHP * 1.35);
       this.hp = this.maxHp;
-      this.score = 620;
+      this.score = 310;
       this.contactDamage = Math.round(baseDMG * 1.4);
       this.boltDamage = Math.round(baseDMG * 1.25);
       this.color = '#a78bfa';
@@ -252,7 +252,7 @@ export class Enemy {
       this.radius = 15;
       this.maxHp = Math.round(baseHP * 1.15);
       this.hp = this.maxHp;
-      this.score = 480;
+      this.score = 260;
       this.contactDamage = Math.round(baseDMG * 1.2);
       this.boltDamage = Math.round(baseDMG * 1.0);
       this.color = '#67e8f9';
@@ -264,7 +264,7 @@ export class Enemy {
       this.radius = 15;
       this.maxHp = Math.round(baseHP * 1.15);
       this.hp = this.maxHp;
-      this.score = 460;
+      this.score = 250;
       this.contactDamage = Math.round(baseDMG * 1.1);
       this.color = '#34d399';
       this.speed = Math.min(200, Math.round(104 * spdMult));
@@ -274,7 +274,7 @@ export class Enemy {
       this.radius = 18;
       this.maxHp = Math.round(baseHP * 1.3);
       this.hp = this.maxHp;
-      this.score = 540;
+      this.score = 290;
       this.contactDamage = Math.round(baseDMG * 1.6);
       this.boltDamage = Math.round(baseDMG * 1.35);
       this.color = '#fb923c';
@@ -285,7 +285,7 @@ export class Enemy {
       this.radius = 16;
       this.maxHp = Math.round(baseHP * 1.0);
       this.hp = this.maxHp;
-      this.score = 600;
+      this.score = 300;
       this.contactDamage = Math.round(baseDMG * 1.25);
       this.boltDamage = Math.round(baseDMG * 1.0);
       this.color = '#ffb838';
@@ -322,14 +322,14 @@ export class Enemy {
       }
     }
 
-    // Elite Modifier: 2.25x HP, +25% damage, 3x score, + combat role/attack upgrades
+    // Elite Modifier: 2.25x HP, +25% damage, 2x score, + combat role/attack upgrades
     this.isElite = Boolean(opts.isElite);
     if (this.isElite) {
       this.maxHp = Math.round(this.maxHp * 2.25);
       this.hp = this.maxHp;
       this.contactDamage = Math.min(48, Math.round((this.contactDamage || 15) * 1.25));
       if (this.boltDamage) this.boltDamage = Math.min(34, Math.round(this.boltDamage * 1.25));
-      this.score = Math.round(this.score * 3.0);
+      this.score = Math.round(this.score * 2.0);
       this.radius = Math.round(this.radius * 1.35);
       this.speed = Math.round(this.speed * 1.15);
       this.eliteTitle = opts.eliteTitle || 'ELITE VANGUARD';
