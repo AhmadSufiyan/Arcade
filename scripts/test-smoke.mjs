@@ -2332,6 +2332,28 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error(`Expected opposing flankSide scouts to diverge horizontally, got vx=${fLeft.vx} vs ${fRight.vx}`);
   }
 
+  // Verify all Tier 1-6 enemy visual paths & all 10 named Sector Boss bespoke render paths run cleanly
+  const visualEnemies = [
+    new EnemyClass('scout', 200, 150, 1),
+    new EnemyClass('elite-drone', 250, 150, 5),
+    new EnemyClass('charger', 300, 150, 2),
+    new EnemyClass('elite-viper', 350, 150, 6),
+    new EnemyClass('heavy', 400, 150, 4),
+    new EnemyClass('elite-destroyer', 450, 150, 12),
+    new EnemyClass('sniper', 500, 150, 11),
+    new EnemyClass('carrier', 550, 150, 16),
+  ];
+  game.renderer._renderEnemies(mockCtx, visualEnemies, { x: 500, y: 500 }, false);
+
+  const { BOSS_LIST } = (await loadMod('src/data/bossConfigs.js')).namespace;
+  if (!Array.isArray(BOSS_LIST) || BOSS_LIST.length < 10) {
+    throw new Error('Expected BOSS_LIST to define all 10 campaign Sector Bosses');
+  }
+  for (const bCfg of BOSS_LIST) {
+    const sectorBoss = new BossClass(bCfg.level, 640, 140, 1280, 720);
+    game.renderer._renderBoss(mockCtx, sectorBoss);
+  }
+
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
   const { AetherCommandUI } = (await loadMod('src/aether-command-ui.js')).namespace;
   const makeMockNode = (tag) => {

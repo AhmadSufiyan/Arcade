@@ -1581,32 +1581,40 @@ export class Renderer {
         g.addColorStop(0.55, '#0f2924');
         g.addColorStop(1, '#071210');
         ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
+        // pzUH-inspired Emerald & Slate Delta Interceptor with outboard twin wing pods
         ctx.beginPath();
-        ctx.moveTo(15, 0);
-        ctx.lineTo(3, -5.5);
-        ctx.lineTo(-9, -13);
-        ctx.lineTo(-12, -8);
-        ctx.lineTo(-7, 0);
-        ctx.lineTo(-12, 8);
-        ctx.lineTo(-9, 13);
-        ctx.lineTo(3, 5.5);
+        ctx.moveTo(16.5, 0);
+        ctx.lineTo(5, -5.2);
+        ctx.lineTo(-4, -14.5);
+        ctx.lineTo(-12.5, -13);
+        ctx.lineTo(-9, -5.5);
+        ctx.lineTo(-13, -3.5);
+        ctx.lineTo(-7.5, 0);
+        ctx.lineTo(-13, 3.5);
+        ctx.lineTo(-9, 5.5);
+        ctx.lineTo(-12.5, 13);
+        ctx.lineTo(-4, 14.5);
+        ctx.lineTo(5, 5.2);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Segmented alien wing plates + glowing plasma core eye
-        ctx.strokeStyle = 'rgba(94, 230, 174, 0.55)';
-        ctx.lineWidth = 1.0;
+        // Twin emerald wing-pod stripes & armored cockpit visor
+        ctx.fillStyle = e.isElite ? '#fde047' : '#34d399';
+        ctx.fillRect(-8, -11.8, 7.5, 2.2);
+        ctx.fillRect(-8, 9.6, 7.5, 2.2);
+        ctx.strokeStyle = 'rgba(94, 230, 174, 0.65)';
+        ctx.lineWidth = 1.05;
         ctx.beginPath();
-        ctx.moveTo(4, -3);
-        ctx.lineTo(-8, -9.5);
-        ctx.moveTo(4, 3);
-        ctx.lineTo(-8, 9.5);
+        ctx.moveTo(6, -2.5);
+        ctx.lineTo(-6, -8.8);
+        ctx.moveTo(6, 2.5);
+        ctx.lineTo(-6, 8.8);
         ctx.stroke();
 
         ctx.fillStyle = '#a7f3d0';
         ctx.beginPath();
-        ctx.ellipse(4.5, 0, 4.2, 2.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.8, 0, 4.6, 2.1, 0, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'swarmer') {
         // Alien Bio-Stinger: dark chitin-titanium twin scythe wings + pulsing violet-pink reactor
@@ -1635,75 +1643,96 @@ export class Renderer {
         ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'charger') {
-        // Alien Ram Corvette: heavy layered obsidian-crimson prow blades + dual plasma drives
-        const g = ctx.createLinearGradient(20, -14, -15, 14);
-        g.addColorStop(0, '#6b1830');
-        g.addColorStop(0.5, '#2b0914');
-        g.addColorStop(1, '#12050a');
+        // Starbreaker Viper Interceptor: forward-swept obsidian-crimson intake blades & forked prow
+        const g = ctx.createLinearGradient(22, -16, -15, 16);
+        g.addColorStop(0, '#881337');
+        g.addColorStop(0.5, '#3b0719');
+        g.addColorStop(1, '#0f0308');
         ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(21, -2.4);
-        ctx.lineTo(9, -5.5);
-        ctx.lineTo(-4, -15);
-        ctx.lineTo(-15, -13);
-        ctx.lineTo(-10, -4.5);
+        ctx.moveTo(22.5, -5.2);
+        ctx.lineTo(13, -7.2);
+        ctx.lineTo(16, -14.5);
+        ctx.lineTo(2, -16.5);
+        ctx.lineTo(-13, -12.5);
+        ctx.lineTo(-9.5, -4.8);
         ctx.lineTo(-16, 0);
-        ctx.lineTo(-10, 4.5);
-        ctx.lineTo(-15, 13);
-        ctx.lineTo(-4, 15);
-        ctx.lineTo(9, 5.5);
-        ctx.lineTo(21, 2.4);
-        ctx.lineTo(12, 0);
+        ctx.lineTo(-9.5, 4.8);
+        ctx.lineTo(-13, 12.5);
+        ctx.lineTo(2, 16.5);
+        ctx.lineTo(16, 14.5);
+        ctx.lineTo(13, 7.2);
+        ctx.lineTo(22.5, 5.2);
+        ctx.lineTo(11, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#ff8fa3';
-        ctx.fillRect(-13, -7.5, 4.5, 2.4);
-        ctx.fillRect(-13, 5.1, 4.5, 2.4);
+        // Swept crimson intake edges & dual core vents
+        ctx.strokeStyle = e.isElite ? '#f472b6' : '#fb7185';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(15, -13);
+        ctx.lineTo(-6, -11);
+        ctx.moveTo(15, 13);
+        ctx.lineTo(-6, 11);
+        ctx.stroke();
+
+        ctx.fillStyle = e.isElite ? '#f472b6' : '#ff8fa3';
+        ctx.fillRect(-12, -8, 5, 2.5);
+        ctx.fillRect(-12, 5.5, 5, 2.5);
         ctx.fillStyle = '#fff1f2';
-        ctx.fillRect(6, -1.2, 6, 2.4);
+        ctx.fillRect(5, -1.3, 6.5, 2.6);
       } else if (e.type === 'heavy') {
-        // Alien Capital Dread Cruiser (realistic layered gunmetal plating, glowing reactor bay & twin cannon pods)
-        const g = ctx.createLinearGradient(24, -19, -22, 19);
-        g.addColorStop(0, '#475569');
+        // Juggernaut Dread Cruiser (Ruslan Kostiw heavy broadside warship + active Aegis frontal barrier)
+        const g = ctx.createLinearGradient(25, -21, -23, 21);
+        g.addColorStop(0, '#64748b');
         g.addColorStop(0.45, '#1e1b4b');
         g.addColorStop(1, '#090918');
         ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
         ctx.beginPath();
-        ctx.moveTo(25, -4.5);
-        ctx.lineTo(25, 4.5);
-        ctx.lineTo(11, 13);
-        ctx.lineTo(8, 20);
-        ctx.lineTo(-14, 20);
-        ctx.lineTo(-22, 11);
+        ctx.moveTo(26, -5);
+        ctx.lineTo(26, 5);
+        ctx.lineTo(13, 14);
+        ctx.lineTo(9, 22);
+        ctx.lineTo(-15, 22);
+        ctx.lineTo(-23, 12);
         ctx.lineTo(-17, 5);
-        ctx.lineTo(-23, 0);
+        ctx.lineTo(-24, 0);
         ctx.lineTo(-17, -5);
-        ctx.lineTo(-22, -11);
-        ctx.lineTo(-14, -20);
-        ctx.lineTo(8, -20);
-        ctx.lineTo(11, -13);
+        ctx.lineTo(-23, -12);
+        ctx.lineTo(-15, -22);
+        ctx.lineTo(9, -22);
+        ctx.lineTo(13, -14);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Stepped armored dorsal command deck & hi-tech glowing reactor vents
+        // Stepped armored dorsal command deck & glowing reactor vents
         ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-12, -9, 22, 18);
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 1.25;
-        ctx.strokeRect(-12, -9, 22, 18);
+        ctx.fillRect(-13, -10, 24, 20);
+        ctx.strokeStyle = e.isElite ? '#38f2ff' : '#c084fc';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(-13, -10, 24, 20);
 
-        // Twin heavy cannon barrels + glowing alien core slit
+        // Twin heavy cannon barrels + broadside tungsten plating
         ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(4, -17, 12, 3.2);
-        ctx.fillRect(4, 13.8, 12, 3.2);
+        ctx.fillRect(4, -18.5, 13, 3.4);
+        ctx.fillRect(4, 15.1, 13, 3.4);
         ctx.fillStyle = '#38f2ff';
-        ctx.fillRect(14, -16.5, 3, 2.2);
-        ctx.fillRect(14, 14.3, 3, 2.2);
+        ctx.fillRect(15, -18, 3.2, 2.4);
+        ctx.fillRect(15, 15.6, 3.2, 2.4);
         ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(-4, -3.5, 6, 7);
+        ctx.fillRect(-4, -3.5, 6.5, 7);
+
+        // Active frontal energy shield barrier when shieldHp > 0 (e.g. Elite Destroyer)
+        if ((e.shieldHp || 0) > 0) {
+          ctx.strokeStyle = 'rgba(56, 242, 255, 0.88)';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(4, 0, (e.radius || 22) + 6, -0.9, 0.9);
+          ctx.stroke();
+        }
       } else if (e.type === 'artillery') {
         // Orbital Siege Battery: armored octagonal turret base with rotating railgun ring
         ctx.fillStyle = 'rgba(12, 32, 58, 0.9)';
@@ -1733,6 +1762,42 @@ export class Renderer {
           ctx.fillRect(Math.cos(a) * 10 - 2, Math.sin(a) * 10 - 2, 4, 4);
         }
         ctx.restore();
+      } else if (e.type === 'carrier' && !e.detonatesOnDeath) {
+        // Aetherna Gilded Carrier Mothership: wide amber-bronze deck + dual lit fighter launch hangars
+        const g = ctx.createLinearGradient(24, -22, -22, 22);
+        g.addColorStop(0, '#92400e');
+        g.addColorStop(0.5, '#451a03');
+        g.addColorStop(1, '#1c0b02');
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
+        ctx.beginPath();
+        ctx.moveTo(24, -7);
+        ctx.lineTo(24, 7);
+        ctx.lineTo(10, 21);
+        ctx.lineTo(-16, 22);
+        ctx.lineTo(-22, 11);
+        ctx.lineTo(-14, 5);
+        ctx.lineTo(-14, -5);
+        ctx.lineTo(-22, -11);
+        ctx.lineTo(-16, -22);
+        ctx.lineTo(10, -21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Twin glowing drone hangar bays
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(-9, -17, 21, 7.5);
+        ctx.strokeRect(-9, -17, 21, 7.5);
+        ctx.fillRect(-9, 9.5, 21, 7.5);
+        ctx.strokeRect(-9, 9.5, 21, 7.5);
+
+        // Central gilded command bridge & reactor jewel
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(1, 0, 4.4, 0, Math.PI * 2);
+        ctx.fill();
       } else if (e.type === 'carrier' || e.type === 'mine') {
         // Volatile Plasma Pod: armored containment hexagon + rotating amber stabilizer fins
         const pulse = 1 + 0.14 * Math.sin(e.pulsePhase || (e.age * 4));
@@ -1787,29 +1852,36 @@ export class Renderer {
         ctx.arc(1, 0, 3, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'sniper') {
-        // Stealth Rail Interceptor: elongated needle chassis with twin stabilizer fins & rail barrel
-        ctx.fillStyle = 'rgba(46, 12, 22, 0.9)';
+        // AI-War Phantom Stealth Rail Interceptor: elongated shadow needle, split triple fins & optic halo
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(30, 8, 24, 0.94)';
         ctx.beginPath();
-        ctx.moveTo(23, 0);
-        ctx.lineTo(5, -3.5);
-        ctx.lineTo(-11, -10);
-        ctx.lineTo(-14, -5);
-        ctx.lineTo(-7, 0);
-        ctx.lineTo(-14, 5);
-        ctx.lineTo(-11, 10);
-        ctx.lineTo(5, 3.5);
+        ctx.moveTo(25, 0);
+        ctx.lineTo(6, -3.5);
+        ctx.lineTo(-12, -12.5);
+        ctx.lineTo(-16, -6.5);
+        ctx.lineTo(-9, -2);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-9, 2);
+        ctx.lineTo(-16, 6.5);
+        ctx.lineTo(-12, 12.5);
+        ctx.lineTo(6, 3.5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.strokeStyle = '#ff647c';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
         ctx.moveTo(4, 0);
-        ctx.lineTo(25, 0);
+        ctx.lineTo(27, 0);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.6)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(2, 0, 5.2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.fillStyle = '#ffe4e6';
         ctx.beginPath();
-        ctx.arc(2, 0, 2.3, 0, Math.PI * 2);
+        ctx.arc(2, 0, 2.4, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === 'asteroid') {
         // Shaded Basalt Space Asteroid with rim bevel & impact craters
@@ -1939,15 +2011,24 @@ export class Renderer {
         ctx.closePath();
         ctx.stroke();
 
-        // 2. Corner diamond spurs
-        ctx.fillStyle = '#fde047';
+        // 2. Corner diamond spurs (+ crimson Nightmare spines for Tier 5+ elites)
+        const isNightmare = (e.waveTier || 1) >= 5;
+        ctx.fillStyle = isNightmare ? '#ff2a85' : '#fde047';
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3 + e.age * 1.5;
           const hx = Math.cos(a) * hexR;
           const hy = Math.sin(a) * hexR;
           ctx.beginPath();
-          ctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+          ctx.arc(hx, hy, isNightmare ? 2.6 : 2.2, 0, Math.PI * 2);
           ctx.fill();
+          if (isNightmare) {
+            ctx.strokeStyle = '#ff2a85';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.lineTo(Math.cos(a) * (hexR + 5.5), Math.sin(a) * (hexR + 5.5));
+            ctx.stroke();
+          }
         }
 
         // 3. Mini HP Bar above Elite
@@ -2291,6 +2372,29 @@ export class Renderer {
     ctx.translate(boss.x, boss.y);
 
     const r = boss.radius;
+    const cfgId = boss.bossConfig?.id || '';
+    if (cfgId === 'frontier_guardian') {
+      // Pawarumi-inspired Meso-Cybernetic Serpent-Monolith Wing Blades
+      ctx.save();
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(6, 40, 48, 0.92)';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#00ffe5';
+      ctx.lineWidth = 2.0;
+      for (const side of [-1, 1]) {
+        for (let w = 0; w < 3; w++) {
+          const wy = -r * 0.25 + w * r * 0.34;
+          const span = r * (1.72 - w * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(side * r * 0.55, wy - r * 0.14);
+          ctx.lineTo(side * span, wy - r * 0.28);
+          ctx.lineTo(side * (span - r * 0.18), wy + r * 0.14);
+          ctx.lineTo(side * r * 0.55, wy + r * 0.12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
     // Articulated swept outer alien mandibles & bio-spines
     ctx.save();
     ctx.fillStyle = isFlashing ? '#ffffff' : '#0b2229';
@@ -2432,6 +2536,25 @@ export class Renderer {
     if (isPhased) {
       ctx.globalAlpha = 0.28;
     }
+    if (boss.bossConfig?.id === 'rift_hunter') {
+      // Haunted Space Jagged Spectral Reaper Wing Blades
+      ctx.save();
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(28, 8, 48, 0.92)';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#c084fc';
+      ctx.lineWidth = 1.9;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * boss.radius * 0.45, -boss.radius * 0.5);
+        ctx.lineTo(side * boss.radius * 1.55, -boss.radius * 0.85);
+        ctx.lineTo(side * boss.radius * 1.25, -boss.radius * 0.1);
+        ctx.lineTo(side * boss.radius * 1.65, boss.radius * 0.45);
+        ctx.lineTo(side * boss.radius * 0.65, boss.radius * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     this._drawVesperHull(ctx, boss.radius, isFlashing, false);
     ctx.restore();
   }
@@ -2561,6 +2684,31 @@ export class Renderer {
     // 3. Central Hive Biomechanical Sphere
     ctx.save();
     ctx.translate(boss.x, boss.y);
+
+    if (boss.bossConfig?.id === 'armada_commander') {
+      // 4X Golden Fleet Flagship Carrier Wings + Dual Bridge Spires
+      ctx.save();
+      const spanX = boss.radius * 2.05;
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#2d1a07';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#fbbf24';
+      ctx.lineWidth = 2.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * boss.radius * 0.55, -boss.radius * 0.52);
+        ctx.lineTo(side * spanX, -boss.radius * 0.24);
+        ctx.lineTo(side * (spanX * 0.92), boss.radius * 0.46);
+        ctx.lineTo(side * boss.radius * 0.55, boss.radius * 0.42);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Illuminated carrier hangar runway strip
+        ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(56, 242, 255, 0.55)';
+        ctx.fillRect(side > 0 ? boss.radius * 0.85 : -spanX * 0.85, -boss.radius * 0.08, boss.radius * 0.95, 5);
+        ctx.fillStyle = isFlashing ? '#ffffff' : '#2d1a07';
+      }
+      ctx.restore();
+    }
 
     // Phase 3 Core Overcharge / Core Exposed feedback
     if (boss.isChargingOrb) {
@@ -2733,6 +2881,29 @@ export class Renderer {
     const halfH = (boss.rectH || 76) / 2;
     const bioPulse = 0.5 + 0.5 * Math.sin(boss.age * 7);
 
+    if (boss.bossConfig?.id === 'aether_prime') {
+      // Stellaris Leviathan/Titan Final Boss Citadel Superstructure & Crimson Overdrive Halo
+      ctx.save();
+      ctx.strokeStyle = isFlashing ? '#ffffff' : (boss.phase >= 3 ? '#ff0055' : '#f43f5e');
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, halfW * 1.18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#180614';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * halfW * 0.72, -halfH * 0.85);
+        ctx.lineTo(side * halfW * 1.48, -halfH * 0.55);
+        ctx.lineTo(side * halfW * 1.38, halfH * 0.88);
+        ctx.lineTo(side * halfW * 0.82, halfH * 0.65);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     if (!isFlashing && typeof ctx.createLinearGradient === 'function') {
       const ag = ctx.createLinearGradient(0, -halfH, 0, halfH);
       ag.addColorStop(0, '#2e1038');
@@ -2837,6 +3008,41 @@ export class Renderer {
     // Subtle atmospheric hover sway
     const sway = Math.sin(boss.age * 2.2) * 1.5;
     ctx.rotate(sway * 0.02);
+
+    const dreadCfgId = boss.bossConfig?.id || '';
+    if (dreadCfgId === 'void_colossus') {
+      // Shadow Harvester Colossal Obsidian-Amethyst Swept Pincer Horns
+      ctx.save();
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#130724';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#c084fc';
+      ctx.lineWidth = 2.4 * s;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 42 * s, -22 * s);
+        ctx.quadraticCurveTo(side * 96 * s, -48 * s, side * 74 * s, 58 * s);
+        ctx.quadraticCurveTo(side * 68 * s, 8 * s, side * 36 * s, 14 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (dreadCfgId === 'solar_devourer') {
+      // Solar Devourer Magma Thermal Crucible Corona & Radiator Fins
+      ctx.save();
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#fb923c';
+      ctx.lineWidth = 2.8 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 74 * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(251, 146, 60, 0.25)';
+      for (let i = 0; i < 8; i++) {
+        const fa = (i / 8) * Math.PI * 2 + boss.age * 0.6;
+        ctx.beginPath();
+        ctx.arc(Math.cos(fa) * 74 * s, Math.sin(fa) * 74 * s, 5.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // --- A. Heavy Connecting Struts / Pylons (attaching Central Cylinder to Left & Right Spheres) ---
     const strutLeftX = -50 * s;
