@@ -11,11 +11,48 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import com.android.billingclient.api.AcknowledgePurchaseParams;
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.ConsumeParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryPurchasesParams;
 import com.getcapacitor.BridgeActivity;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
+    private static final Set<String> ALLOWED_SKUS = Collections.unmodifiableSet(
+        new HashSet<>(Arrays.asList("remove_ads_vip", "scrap_pack_small", "scrap_pack_mega"))
+    );
+    private static final Set<String> CONSUMABLE_SKUS = Collections.unmodifiableSet(
+        new HashSet<>(Arrays.asList("scrap_pack_small", "scrap_pack_mega"))
+    );
+
     private long lastBackDispatchMs = 0L;
     private boolean restoredFromBackground = false;
+    private BillingClient billingClient = null;
+    private volatile boolean billingReady = false;
+
+    private final PurchasesUpdatedListener purchasesUpdatedListener = (billingResult, purchases) -> {
+        if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+            for (Purchase p : purchases) {
+                handlePurchaseRecord(p, false);
+            }
+        } else if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
+            emitBillingEvent("cancelled", "", "User cancelled purchase");
+        } else {
+            emitBillingEvent("error", "", "Billing response " + billingResult.getResponseCode());
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,7 +75,10 @@ public class MainActivity extends BridgeActivity {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
             webView.addJavascriptInterface(new NativeBridge(), "__AETHER_NATIVE__");
+            webView.addJavascriptInterface(new PlayBillingBridge(), "__AETHER_BILLING__");
         }
+
+        initPlayBilling();
 
         getOnBackPressedDispatcher().addCallback(
             this,
@@ -148,6 +188,170 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isRestoredSession() {
             return restoredFromBackground;
+        }
+    }
+
+    private void initPlayBilling() {
+        try {
+            billingClient = BillingClient.newBuilder(this)
+                .setListener(purchasesUpdatedListener)
+                .enablePendingPurchases()
+                .build();
+            connectBillingClient(null);
+        } catch (Exception e) {
+            billingReady = false;
+        }
+    }
+
+    private void connectBillingClient(Runnable onReady) {
+        if (billingClient == null) return;
+        if (billingClient.isReady()) {
+            billingReady = true;
+            if (onReady != null) onReady.run();
+            return;
+        }
+        billingClient.startConnection(new BillingClientStateListener() {
+            @Override
+            public void onBillingSetupFinished(BillingResult billingResult) {
+                billingReady = billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK;
+                if (billingReady) {
+                    queryOwnedPurchases(true);
+                    if (onReady != null) onReady.run();
+                }
+            }
+
+            @Override
+            public void onBillingServiceDisconnected() {
+                billingReady = false;
+            }
+        });
+    }
+
+    private void queryOwnedPurchases(boolean silent) {
+        if (billingClient == null || !billingReady) {
+            if (!silent) emitBillingEvent("error", "", "Play Store billing unavailable");
+            return;
+        }
+        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build();
+        billingClient.queryPurchasesAsync(params, (billingResult, purchases) -> {
+            if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+                int count = 0;
+                for (Purchase p : purchases) {
+                    handlePurchaseRecord(p, true);
+                    count++;
+                }
+                if (!silent) {
+                    emitBillingEvent("restore_complete", "", String.valueOf(count));
+                }
+            } else if (!silent) {
+                emitBillingEvent("error", "", "Restore failed");
+            }
+        });
+    }
+
+    private void handlePurchaseRecord(Purchase purchase, boolean isRestore) {
+        if (purchase == null || purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) {
+            return;
+        }
+        List<String> products = purchase.getProducts();
+        if (products == null || products.isEmpty()) return;
+        String sku = products.get(0);
+        if (!ALLOWED_SKUS.contains(sku)) return;
+
+        if (CONSUMABLE_SKUS.contains(sku)) {
+            ConsumeParams consumeParams = ConsumeParams.newBuilder()
+                .setPurchaseToken(purchase.getPurchaseToken())
+                .build();
+            billingClient.consumeAsync(consumeParams, (res, token) -> {
+                if (res.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    emitBillingEvent(isRestore ? "restored" : "purchased", sku, "ok");
+                }
+            });
+        } else {
+            if (!purchase.isAcknowledged()) {
+                AcknowledgePurchaseParams ackParams = AcknowledgePurchaseParams.newBuilder()
+                    .setPurchaseToken(purchase.getPurchaseToken())
+                    .build();
+                billingClient.acknowledgePurchase(ackParams, res -> {
+                    if (res.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                        emitBillingEvent(isRestore ? "restored" : "purchased", sku, "ok");
+                    }
+                });
+            } else {
+                emitBillingEvent(isRestore ? "restored" : "purchased", sku, "ok");
+            }
+        }
+    }
+
+    private void emitBillingEvent(String eventType, String sku, String detail) {
+        String safeType = eventType == null ? "" : eventType.replaceAll("[^a-zA-Z0-9_]", "");
+        String safeSku = sku == null ? "" : sku.replaceAll("[^a-zA-Z0-9_]", "");
+        String safeDetail = detail == null ? "" : detail.replaceAll("[^a-zA-Z0-9 _.-]", "");
+        runOnUiThread(() -> {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                String js = "window.__AETHER_BILLING_EVENT__&&window.__AETHER_BILLING_EVENT__('"
+                    + safeType + "','" + safeSku + "','" + safeDetail + "');";
+                this.bridge.getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        if (billingClient != null) {
+            try {
+                billingClient.endConnection();
+            } catch (Exception ignored) {}
+        }
+        super.onDestroy();
+    }
+
+    private class PlayBillingBridge {
+        @JavascriptInterface
+        public boolean isAvailable() {
+            return billingClient != null && billingReady;
+        }
+
+        @JavascriptInterface
+        public void restorePurchases() {
+            runOnUiThread(() -> connectBillingClient(() -> queryOwnedPurchases(false)));
+        }
+
+        @JavascriptInterface
+        public void launchPurchase(final String productId) {
+            if (productId == null || !ALLOWED_SKUS.contains(productId)) {
+                emitBillingEvent("error", "", "Invalid product");
+                return;
+            }
+            runOnUiThread(() -> connectBillingClient(() -> {
+                if (billingClient == null || !billingReady) {
+                    emitBillingEvent("error", productId, "Play Billing unavailable");
+                    return;
+                }
+                QueryProductDetailsParams.Product prod = QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(productId)
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build();
+                QueryProductDetailsParams queryParams = QueryProductDetailsParams.newBuilder()
+                    .setProductList(Collections.singletonList(prod))
+                    .build();
+                billingClient.queryProductDetailsAsync(queryParams, (result, detailsList) -> {
+                    if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || detailsList == null || detailsList.isEmpty()) {
+                        emitBillingEvent("error", productId, "Product not configured in Play Console");
+                        return;
+                    }
+                    ProductDetails details = detailsList.get(0);
+                    BillingFlowParams.ProductDetailsParams flowProduct = BillingFlowParams.ProductDetailsParams.newBuilder()
+                        .setProductDetails(details)
+                        .build();
+                    BillingFlowParams flowParams = BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(Collections.singletonList(flowProduct))
+                        .build();
+                    runOnUiThread(() -> billingClient.launchBillingFlow(MainActivity.this, flowParams));
+                });
+            }));
         }
     }
 }

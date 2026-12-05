@@ -2851,6 +2851,155 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.returnToTitle?.();
 }
 
+// Monetization smoke tests: Google Play Billing SKUs, AdMob Rewarded/Interstitial + UMP, Revive/2x Scrap & Store Tab layout
+{
+  const { Storage: MonStorage } = (await loadMod('src/engine/Storage.js')).namespace;
+  const savedCap = globalThis.window?.Capacitor;
+  const savedNativeFlag = globalThis.window?.__AETHER_NATIVE__;
+  const savedBillingBridge = globalThis.window?.__AETHER_BILLING__;
+
+  MonStorage.setAdsRemoved(false);
+  globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
+  const startScrap = MonStorage.getScrap();
+
+  const vipRes = MonStorage.grantPurchase('remove_ads_vip');
+  if (!vipRes.ok || !vipRes.adsRemoved || vipRes.scrapAdded !== 2500 || !MonStorage.isAdsRemoved()) {
+    throw new Error(`Expected remove_ads_vip grant to disable ads and add 2500 scrap, got ${JSON.stringify(vipRes)}`);
+  }
+  const vipRestoreRes = MonStorage.grantPurchase('remove_ads_vip');
+  if (!vipRestoreRes.ok || !vipRestoreRes.restored || vipRestoreRes.scrapAdded !== 0 || MonStorage.getScrap() !== startScrap + 2500) {
+    throw new Error(`Expected idempotent VIP restore with 0 extra scrap, got ${JSON.stringify(vipRestoreRes)}`);
+  }
+  MonStorage.grantPurchase('scrap_pack_small');
+  MonStorage.grantPurchase('scrap_pack_mega');
+  if (MonStorage.getScrap() !== startScrap + 2500 + 3000 + 12000) {
+    throw new Error(`Expected cumulative IAP scrap ${startScrap + 17500}, got ${MonStorage.getScrap()}`);
+  }
+
+  // Reset ad-removal to verify AdMob flows end-to-end
+  MonStorage.setAdsRemoved(false);
+  globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
+
+  let consentShown = 0;
+  let rewardedShown = 0;
+  let interstitialShown = 0;
+  globalThis.window.__AETHER_NATIVE__ = true;
+  globalThis.window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      AdMob: {
+        requestConsentInfo: async () => ({ status: 'REQUIRED', isConsentFormAvailable: true }),
+        showConsentForm: async () => { consentShown += 1; },
+        initialize: async () => {},
+        addListener: async () => ({ remove: async () => {} }),
+        prepareRewardVideoAd: async () => {},
+        showRewardVideoAd: async () => {
+          rewardedShown += 1;
+          return { type: 'scrap', amount: 1 };
+        },
+        prepareInterstitial: async () => {},
+        showInterstitial: async () => { interstitialShown += 1; },
+      },
+    },
+  };
+  globalThis.window.__AETHER_BILLING__ = {
+    isAvailable: () => true,
+    launchPurchase: (sku) => {
+      globalThis.window.__AETHER_BILLING_EVENT__?.('purchased', sku, '');
+    },
+    restorePurchases: () => {
+      globalThis.window.__AETHER_BILLING_EVENT__?.('restore_complete', '', '0');
+    },
+  };
+
+  game.monetization._initialized = false;
+  await game.monetization.init();
+  if (consentShown !== 1) {
+    throw new Error(`Expected UMP consent form to be requested once when status=REQUIRED, got ${consentShown}`);
+  }
+
+  game.startGame();
+  game.score = 2000;
+  game.waveManager.wave = 3;
+  game.enteringInitials = false;
+  game._triggerGameOver();
+  game.enteringInitials = false;
+  game.deathSeqTimer = 0;
+
+  game._render(0, 60);
+  const goButtons = new Set((game.renderer.buttons || []).map((b) => b.id));
+  if (!goButtons.has('ad_revive') || !goButtons.has('ad_double_scrap')) {
+    throw new Error('Expected ad_revive and ad_double_scrap buttons on GAME_OVER when AdMob is available');
+  }
+
+  const dblAd = await game.monetization.showRewardedAd('double_scrap');
+  const scrapBeforeDouble = MonStorage.getScrap();
+  const baseEarned = game.lastScrapEarned;
+  if (!dblAd.rewarded || baseEarned <= 0 || game.doubleGameOverScrap() !== baseEarned) {
+    throw new Error('Expected 2x Scrap rewarded flow to double Game Over salvage');
+  }
+  if (MonStorage.getScrap() !== scrapBeforeDouble + baseEarned) {
+    throw new Error('Expected wallet scrap to increase by doubled salvage amount');
+  }
+
+  const revAd = await game.monetization.showRewardedAd('revive');
+  if (!revAd.rewarded || !game.reviveFromGameOver() || game.state !== 'PLAYING' || !game.revivedThisRun || game.player.hp <= 0) {
+    throw new Error('Expected Rewarded Ad Revive to restore player and resume PLAYING state');
+  }
+  if (rewardedShown !== 2) {
+    throw new Error(`Expected 2 rewarded ads shown, got ${rewardedShown}`);
+  }
+
+  // Rate-limited interstitial then permanent suppression after remove_ads_vip
+  await game.monetization.maybeShowInterstitialAfterGameOver(3);
+  await game.monetization.maybeShowInterstitialAfterGameOver(3);
+  if (interstitialShown !== 1) {
+    throw new Error(`Expected interstitial on 2nd Game Over (wave >= 2), got ${interstitialShown}`);
+  }
+
+  const buyVip = await game.monetization.purchaseProduct('remove_ads_vip');
+  if (!buyVip.ok || !MonStorage.isAdsRemoved()) {
+    throw new Error('Expected remove_ads_vip purchase via __AETHER_BILLING__ to succeed');
+  }
+  game.monetization._lastInterstitialAt = 0;
+  game.monetization._gameOversSinceInterstitial = 5;
+  await game.monetization.maybeShowInterstitialAfterGameOver(5);
+  if (interstitialShown !== 1) {
+    throw new Error('Expected Remove Ads VIP to permanently suppress interstitial ads');
+  }
+
+  // Verify Hangar STORE tab renders cleanly across target viewports
+  game.returnToTitle();
+  game.titleSubscreen = 'hangar';
+  game.hangarTab = 'store';
+  game.hangarSelectedId = 'free_scrap_ad';
+  for (const [vw, vh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
+    game.renderer.width = vw;
+    game.renderer.height = vh;
+    game._render(0, 60);
+    const ids = new Set((game.renderer.buttons || []).map((b) => b.id));
+    for (const reqBtn of ['hangar_tab_store', 'hangar_card_free_scrap_ad', 'hangar_card_remove_ads_vip', 'hangar_action_free_scrap_ad', 'iap_restore']) {
+      if (!ids.has(reqBtn)) {
+        throw new Error(`Missing Store button "${reqBtn}" at viewport ${vw}x${vh}`);
+      }
+    }
+    for (const b of game.renderer.buttons) {
+      if (b.x < 0 || b.y < 0 || b.x + b.w > vw || b.y + b.h > vh) {
+        throw new Error(`Store button "${b.id}" overflowed viewport ${vw}x${vh}: ${JSON.stringify(b)}`);
+      }
+    }
+  }
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.titleSubscreen = null;
+
+  globalThis.window.Capacitor = savedCap;
+  globalThis.window.__AETHER_NATIVE__ = savedNativeFlag;
+  globalThis.window.__AETHER_BILLING__ = savedBillingBridge;
+  MonStorage.setAdsRemoved(false);
+  globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

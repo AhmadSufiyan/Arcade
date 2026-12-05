@@ -12,6 +12,10 @@
 -keepclassmembers class com.aetherdrift.arcade.MainActivity$NativeBridge {
     public *;
 }
+-keepclassmembers class com.aetherdrift.arcade.MainActivity$PlayBillingBridge {
+    public *;
+}
+-keep class com.android.billingclient.** { *; }
 
 # Strip verbose debug logging in release builds while keeping clean stack line numbers
 -assumenosideeffects class android.util.Log {

@@ -19,6 +19,7 @@ import {
 import { SpaceBackground } from '../render/SpaceBackground.js';
 import { ParticleSystem } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
+import { MonetizationManager } from './MonetizationManager.js';
 import { DifficultyDirector } from './DifficultyDirector.js';
 import { SpawnDirector } from '../systems/SpawnDirector.js';
 import { RewardSystem } from '../systems/RewardSystem.js';
@@ -136,6 +137,20 @@ export class Game {
     this._runPointsSettled = false;
     this._alreadySettledScrap = 0;
     this.suspendedRun = null;
+    this.revivedThisRun = false;
+    this.scrapDoubledThisRun = false;
+    this.monetization = new MonetizationManager({
+      sound: this.sound,
+      onPurchaseGranted: (granted) => {
+        if (granted?.ok) {
+          this.sound?.playPowerUp?.(4);
+          this.onHudSync?.();
+        }
+      },
+      onStatusToast: (msg, color) => {
+        this.showToast?.(msg, color || '#38f2ff', 2.0);
+      },
+    });
     this.analytics.init({
       onVisitReady: () => {
         const pending = Storage.getPendingScrapSync?.() || 0;
@@ -279,6 +294,7 @@ export class Game {
     this._started = true;
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
+    this.monetization?.init?.();
 
     const saved = Storage.getActiveSession?.();
     const hasResumableRun = Boolean(
@@ -345,6 +361,7 @@ export class Game {
   resize() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
+    this.monetization?.init?.();
     this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
@@ -360,6 +377,8 @@ export class Game {
       }
     }
     this._runPointsSettled = false;
+    this.revivedThisRun = false;
+    this.scrapDoubledThisRun = false;
     const saved = resume ? (this.suspendedRun || Storage.getActiveSession()) : null;
     const isValid = Boolean(
       saved &&
@@ -1422,10 +1441,57 @@ export class Game {
         return;
       }
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
-        if (this.state === 'GAME_OVER' && this.enteringInitials) {
+        const wasGameOver = this.state === 'GAME_OVER';
+        const lastWave = this.waveManager?.wave || 1;
+        if (wasGameOver && this.enteringInitials) {
           this._commitInitials();
         }
         this.startGame(false);
+        if (wasGameOver) {
+          this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
+        }
+        return;
+      }
+      if (hitId === 'ad_revive') {
+        if (this.state === 'GAME_OVER' && !this.revivedThisRun) {
+          this.monetization?.showRewardedAd?.('revive')?.then((res) => {
+            if (res?.rewarded) {
+              this.reviveFromGameOver();
+            } else if (res?.reason === 'load_failed' || res?.reason === 'ads_unavailable') {
+              this.showToast?.('NO VIDEO AD READY RIGHT NOW', '#ffbe4d', 1.8);
+            }
+          });
+        }
+        return;
+      }
+      if (hitId === 'ad_double_scrap') {
+        if (this.state === 'GAME_OVER' && !this.scrapDoubledThisRun && (this.lastScrapEarned || 0) > 0) {
+          this.monetization?.showRewardedAd?.('double_scrap')?.then((res) => {
+            if (res?.rewarded) {
+              this.doubleGameOverScrap();
+            } else if (res?.reason === 'load_failed' || res?.reason === 'ads_unavailable') {
+              this.showToast?.('NO VIDEO AD READY RIGHT NOW', '#ffbe4d', 1.8);
+            }
+          });
+        }
+        return;
+      }
+      if (hitId === 'open_store') {
+        const wasGameOver = this.state === 'GAME_OVER';
+        const lastWave = this.waveManager?.wave || 1;
+        if (wasGameOver) {
+          this.returnToTitle();
+        }
+        this.titleSubscreen = 'hangar';
+        this.hangarTab = 'store';
+        this.hangarSelectedId = Storage.STORE_CATALOG?.[0]?.id || 'free_scrap_ad';
+        if (wasGameOver) {
+          this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
+        }
+        return;
+      }
+      if (hitId === 'iap_restore') {
+        this.monetization?.restorePurchases?.();
         return;
       }
       if (hitId === 'resume') {
@@ -1433,7 +1499,12 @@ export class Game {
         return;
       }
       if (hitId === 'title') {
+        const wasGameOver = this.state === 'GAME_OVER';
+        const lastWave = this.waveManager?.wave || 1;
         this.returnToTitle();
+        if (wasGameOver) {
+          this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
+        }
         return;
       }
       if (hitId === 'open_howto') {
@@ -1784,7 +1855,7 @@ export class Game {
         this.hangarTab = tab;
         this.hangarConfirmId = null;
         this.hangarReplacePassivePrompt = null;
-        const list = Storage.HANGAR_CATALOG?.[tab] || [];
+        const list = tab === 'store' ? (Storage.STORE_CATALOG || []) : (Storage.HANGAR_CATALOG?.[tab] || []);
         if (list.length > 0) this.hangarSelectedId = list[0].id;
         return;
       }
@@ -1826,6 +1897,31 @@ export class Game {
       if (hitId && hitId.startsWith('hangar_action_')) {
         const modId = hitId.replace('hangar_action_', '');
         const cat = this.hangarTab || 'weapons';
+        if (cat === 'store') {
+          const item = (Storage.STORE_CATALOG || []).find((m) => m.id === modId);
+          if (!item) return;
+          if (item.kind === 'ad') {
+            this.monetization?.showRewardedAd?.('free_scrap')?.then((res) => {
+              if (res?.rewarded) {
+                Storage.addScrap?.(500);
+                this.sound?.playPowerUp?.(4);
+                this.showToast?.('+500 SCRAP SUPPLY DROP!', '#42ff9e', 2.0);
+                this.onHudSync?.();
+              } else {
+                this.showToast?.('NO VIDEO AD READY RIGHT NOW', '#ffbe4d', 1.8);
+              }
+            });
+            return;
+          }
+          if (item.sku === 'remove_ads_vip' && Storage.isAdsRemoved?.()) {
+            this.showToast?.('NO ADS + VIP ALREADY ACTIVE', '#42ff9e', 1.8);
+            return;
+          }
+          if (item.sku) {
+            this.monetization?.purchaseProduct?.(item.sku);
+          }
+          return;
+        }
         const mod = (Storage.HANGAR_CATALOG?.[cat] || []).find((m) => m.id === modId);
         if (!mod) return;
         const unlocked = Storage.getHangarUnlocks?.() || [];
@@ -1927,7 +2023,9 @@ export class Game {
         this.input.wasPressed('Enter') ||
         this.input.wasPressed('Space')
       ) {
+        const lastWave = this.waveManager?.wave || 1;
         this.startGame(false);
+        this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
       }
     }
   }
@@ -4783,6 +4881,43 @@ export class Game {
       this._triggerGameOver();
     }
     return true;
+  }
+
+  reviveFromGameOver() {
+    if (this.state !== 'GAME_OVER' || this.revivedThisRun || !this.player) return false;
+    this.revivedThisRun = true;
+    this.state = 'PLAYING';
+    this.enteringInitials = false;
+    this.deathSeqTimer = 0;
+    this.deathSeqMax = 0;
+    this.player.hp = Math.max(1, Math.ceil((this.player.maxHp || 3) * 0.6));
+    this.player.invulnTimer = 3.2;
+    this.projectiles?.update?.((p) => Boolean(p.isPlayer));
+    this.camera?.clearCinematicFocus?.();
+    this.particles?.spawnExplosion?.(this.player.x, this.player.y, '#42ff9e', 2.0);
+    this.sound?.playPowerUp?.(4);
+    this.showToast?.('SECOND CHANCE ACTIVATED!', '#42ff9e', 2.2);
+    this._syncAudioState();
+    this.onHudSync?.();
+    return true;
+  }
+
+  doubleGameOverScrap() {
+    if (this.state !== 'GAME_OVER' || this.scrapDoubledThisRun || (this.lastScrapEarned || 0) <= 0) return 0;
+    this.scrapDoubledThisRun = true;
+    const bonus = Math.max(1, Math.round(this.lastScrapEarned));
+    Storage.addScrap?.(bonus);
+    this._alreadySettledScrap = (this._alreadySettledScrap || 0) + bonus;
+    this.lastScrapEarned += bonus;
+    this.analytics?.syncUpgrades?.({
+      pendingPoints: Storage.getPendingScrapSync?.() || 0,
+      hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+      hangarLoadout: Storage.getHangarLoadout?.() || null,
+    });
+    this.sound?.playComboChime?.(5);
+    this.showToast?.(`+⬡ ${bonus.toLocaleString('en-IN')} 2× SCRAP BONUS!`, '#fbbf24', 2.2);
+    this.onHudSync?.();
+    return bonus;
   }
 
   _triggerGameOver() {

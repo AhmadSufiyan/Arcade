@@ -735,6 +735,63 @@ export class Storage {
   static TOTAL_POINTS_EARNED_KEY = 'aether_drift_total_points_v1';
   static HANGAR_UNLOCKS_KEY = 'aether_drift_hangar_unlocks_v1';
   static HANGAR_LOADOUT_KEY = 'aether_drift_hangar_loadout_v1';
+  static ADS_REMOVED_KEY = 'aether_drift_ads_removed_v1';
+  static IAP_OWNED_KEY = 'aether_drift_iap_owned_v1';
+
+  static STORE_CATALOG = [
+    {
+      id: 'free_scrap_ad',
+      sku: null,
+      kind: 'ad',
+      name: 'SUPPLY DROP +500',
+      priceLabel: 'WATCH AD',
+      cost: 0,
+      benefit: '+500 ⬡ Free Scrap',
+      effect: 'Instant Hangar salvage drop',
+      stats: 'REWARDED AD · +500 ⬡',
+      flavor: 'Broadcast tactical telemetry to receive a free supply drop.',
+      accent: '#42ff9e',
+    },
+    {
+      id: 'remove_ads_vip',
+      sku: 'remove_ads_vip',
+      kind: 'iap_nonconsumable',
+      name: 'NO ADS + VIP PACK',
+      priceLabel: '$1.99',
+      cost: 0,
+      benefit: 'Ad-Free + 2,500 ⬡',
+      effect: 'Permanent interstitial removal',
+      stats: 'NO ADS FOREVER · +2,500 ⬡',
+      flavor: 'Removes all interstitial ads forever & funds +2,500 Scrap.',
+      accent: '#ffbe4d',
+    },
+    {
+      id: 'scrap_pack_small',
+      sku: 'scrap_pack_small',
+      kind: 'iap_consumable',
+      name: 'SCRAP CACHE',
+      priceLabel: '$0.99',
+      cost: 0,
+      benefit: '+3,000 ⬡ Scrap',
+      effect: 'Fast weapon & dash upgrade boost',
+      stats: 'INSTANT +3,000 ⬡ SCRAP',
+      flavor: 'Compact tactical salvage reserve for immediate Hangar upgrades.',
+      accent: '#38f2ff',
+    },
+    {
+      id: 'scrap_pack_mega',
+      sku: 'scrap_pack_mega',
+      kind: 'iap_consumable',
+      name: 'FLEET ARMORY CRATE',
+      priceLabel: '$2.99',
+      cost: 0,
+      benefit: '+12,000 ⬡ Scrap',
+      effect: 'Unlocks top-tier Hangar gear',
+      stats: 'INSTANT +12,000 ⬡ SCRAP',
+      flavor: 'Heavy armory reserve engineered for endgame builds.',
+      accent: '#e879f9',
+    },
+  ];
 
   static HANGAR_CATALOG = {
     weapons: [
@@ -1234,6 +1291,8 @@ export class Storage {
       Storage.CAMPAIGN_SAVE_KEY,
       Storage.HANGAR_UNLOCKS_KEY,
       Storage.HANGAR_LOADOUT_KEY,
+      Storage.ADS_REMOVED_KEY,
+      Storage.IAP_OWNED_KEY,
       Storage.SKIN_KEY,
       Storage.HANDEDNESS_KEY,
       Storage.PERF_KEY,
@@ -1327,5 +1386,58 @@ export class Storage {
     } catch {
       return { ok: false, error: 'CORRUPTED SAVE DATA' };
     }
+  }
+
+  static isAdsRemoved() {
+    try {
+      return localStorage.getItem(Storage.ADS_REMOVED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  static setAdsRemoved(removed) {
+    try {
+      localStorage.setItem(Storage.ADS_REMOVED_KEY, removed ? '1' : '0');
+    } catch (_) {}
+  }
+
+  static getOwnedIaps() {
+    try {
+      const raw = localStorage.getItem(Storage.IAP_OWNED_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static grantPurchase(sku) {
+    if (!sku) return { ok: false, reason: 'invalid_sku' };
+    const owned = Storage.getOwnedIaps();
+    if (sku === 'remove_ads_vip') {
+      const firstGrant = !owned.includes('remove_ads_vip') && !Storage.isAdsRemoved();
+      Storage.setAdsRemoved(true);
+      if (!owned.includes('remove_ads_vip')) {
+        owned.push('remove_ads_vip');
+        try {
+          localStorage.setItem(Storage.IAP_OWNED_KEY, JSON.stringify(owned));
+        } catch (_) {}
+      }
+      if (firstGrant) {
+        Storage.addScrap?.(2500);
+        return { ok: true, sku, scrapAdded: 2500, adsRemoved: true };
+      }
+      return { ok: true, sku, scrapAdded: 0, adsRemoved: true, restored: true };
+    }
+    if (sku === 'scrap_pack_small') {
+      Storage.addScrap?.(3000);
+      return { ok: true, sku, scrapAdded: 3000 };
+    }
+    if (sku === 'scrap_pack_mega') {
+      Storage.addScrap?.(12000);
+      return { ok: true, sku, scrapAdded: 12000 };
+    }
+    return { ok: false, reason: 'unknown_sku' };
   }
 }

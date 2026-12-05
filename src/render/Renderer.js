@@ -7034,10 +7034,12 @@ export class Renderer {
       { id: 'dash', label: 'DASH', color: '#bf5fff', short: 'DSH' },
       { id: 'passives', label: 'PASSIVES', color: '#60a5fa', short: 'PAS' },
       { id: 'atomCore', label: 'ATOM CORE', color: '#ff2d95', short: 'ATM' },
+      { id: 'store', label: 'STORE', color: '#42ff9e', short: 'SHOP' },
     ];
     const activeTab = game.hangarTab || 'weapons';
+    const isStoreTab = activeTab === 'store';
     const tabColor = (tabs.find((t) => t.id === activeTab) || tabs[0]).color;
-    const modules = catalog[activeTab] || [];
+    const modules = isStoreTab ? (Storage.STORE_CATALOG || []) : (catalog[activeTab] || []);
     const selectedMod = modules.find((m) => m.id === game.hangarSelectedId) || modules[0];
 
     ctx.save();
@@ -7084,6 +7086,7 @@ export class Renderer {
     const bodyH = footY - bodyTop - 8;
 
     const isEquippedMod = (cat, modId) => {
+      if (cat === 'store') return modId === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.());
       if (cat === 'weapons') return loadout.weapon === modId;
       if (cat === 'dash') return loadout.dash === modId;
       if (cat === 'atomCore') return loadout.atomCore === modId;
@@ -7264,13 +7267,15 @@ export class Renderer {
         const c = i % cols;
         const mx = centerX + c * (cardW + cGap);
         const my = gridTop + r * (cardH + cGap);
-        const isUnl = unlocked.includes(mod.id);
+        const isUnl = isStoreTab
+          ? (mod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(mod.id);
         const isEq = isEquippedMod(activeTab, mod.id);
         const isSel = selectedMod?.id === mod.id;
 
         this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
         ctx.save();
-        ctx.globalAlpha = isUnl ? 1 : 0.72;
+        ctx.globalAlpha = (isStoreTab || isUnl) ? 1 : 0.72;
         ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
         ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
         ctx.lineWidth = isEq || isSel ? 1.8 : 1;
@@ -7281,7 +7286,7 @@ export class Renderer {
 
         ctx.textAlign = 'center';
         ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isEq ? '#42ff9e' : tabColor;
+        ctx.fillStyle = isEq ? '#42ff9e' : (isStoreTab ? (mod.accent || tabColor) : tabColor);
         ctx.fillText(mod.name, mx + cardW / 2, my + 16);
 
         ctx.font = '600 8px "JetBrains Mono", Consolas, monospace';
@@ -7289,8 +7294,13 @@ export class Renderer {
         ctx.fillText(mod.benefit, mx + cardW / 2, my + 34);
 
         ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
-        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
+        if (isStoreTab) {
+          ctx.fillStyle = isEq ? '#42ff9e' : (mod.accent || '#fbbf24');
+          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - 14);
+        } else {
+          ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
+          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
+        }
         ctx.restore();
       }
 
@@ -7304,7 +7314,9 @@ export class Renderer {
       ctx.stroke();
 
       if (selectedMod) {
-        const isUnl = unlocked.includes(selectedMod.id);
+        const isUnl = isStoreTab
+          ? (selectedMod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(selectedMod.id);
         const isEq = isEquippedMod(activeTab, selectedMod.id);
         ctx.textAlign = 'center';
         ctx.font = '900 12.5px "JetBrains Mono", Consolas, monospace';
@@ -7343,6 +7355,15 @@ export class Renderer {
           this._drawButton(ctx, 'hangar_replace_0', detailX + 12, bodyTop + bodyH - 80, detailW - 24, 24, 'REPLACE SLOT 1', '#60a5fa');
           this._drawButton(ctx, 'hangar_replace_1', detailX + 12, bodyTop + bodyH - 52, detailW - 24, 24, 'REPLACE SLOT 2', '#60a5fa');
           this._drawButton(ctx, 'hangar_replace_cancel', detailX + 12, bodyTop + bodyH - 24, detailW - 24, 20, 'CANCEL', '#94a3b8');
+        } else if (isStoreTab) {
+          this._drawButton(ctx, 'iap_restore', detailX + 12, bodyTop + bodyH - 72, detailW - 24, 24, 'RESTORE PURCHASES', '#94a3b8');
+          const actLabel = isEq
+            ? '✓ VIP ACTIVE'
+            : selectedMod.kind === 'ad'
+              ? 'WATCH AD (+500)'
+              : `BUY ${selectedMod.priceLabel || ''}`;
+          const actCol = isEq ? '#42ff9e' : (selectedMod.accent || '#fbbf24');
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol);
         } else {
           const actLabel = isEq
             ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED')
@@ -7358,7 +7379,7 @@ export class Renderer {
     } else {
       // MOBILE / COMPACT RESPONSIVE HANGAR LAYOUT
       const tabGap = 4;
-      const tabW = Math.floor((panelW - 20 - tabGap * 3) / 4);
+      const tabW = Math.floor((panelW - 20 - tabGap * (tabs.length - 1)) / tabs.length);
       for (let i = 0; i < tabs.length; i++) {
         const t = tabs[i];
         const tx = leftX + 10 + i * (tabW + tabGap);
@@ -7413,7 +7434,9 @@ export class Renderer {
         const c = i % cols;
         const mx = leftX + 10 + c * (cardW + cGap);
         const my = gridTop + r * (cardH + cGap);
-        const isUnl = unlocked.includes(mod.id);
+        const isUnl = isStoreTab
+          ? (mod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(mod.id);
         const isEq = isEquippedMod(activeTab, mod.id);
         const isSel = selectedMod?.id === mod.id;
         this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
@@ -7427,11 +7450,16 @@ export class Renderer {
 
         ctx.textAlign = 'center';
         ctx.font = `800 ${cardH < 32 ? 7.5 : 8.5}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = isEq ? '#42ff9e' : tabColor;
+        ctx.fillStyle = isEq ? '#42ff9e' : (isStoreTab ? (mod.accent || tabColor) : tabColor);
         ctx.fillText(mod.name, mx + cardW / 2, my + Math.max(9, Math.round(cardH * 0.32)));
         ctx.font = `700 ${cardH < 32 ? 7.2 : 8}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
-        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`, mx + cardW / 2, my + cardH - Math.max(8, Math.round(cardH * 0.28)));
+        if (isStoreTab) {
+          ctx.fillStyle = isEq ? '#42ff9e' : (mod.accent || '#fbbf24');
+          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - Math.max(8, Math.round(cardH * 0.28)));
+        } else {
+          ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
+          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`, mx + cardW / 2, my + cardH - Math.max(8, Math.round(cardH * 0.28)));
+        }
       }
 
       // Bottom Mobile Detail Sheet
@@ -7442,7 +7470,9 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
       if (selectedMod) {
-        const isUnl = unlocked.includes(selectedMod.id);
+        const isUnl = isStoreTab
+          ? (selectedMod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(selectedMod.id);
         const isEq = isEquippedMod(activeTab, selectedMod.id);
         ctx.textAlign = 'left';
         ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
@@ -7452,9 +7482,20 @@ export class Renderer {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillText(selectedMod.stats, leftX + 18, detY + Math.min(34, detailH * 0.62));
 
-        const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
-        const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : '#fbbf24';
-        this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
+        if (isStoreTab) {
+          this._drawButton(ctx, 'iap_restore', leftX + panelW - 86, detY + 4, 70, 18, 'RESTORE', '#94a3b8', { fontSize: 8 });
+          const actLabel = isEq
+            ? '✓ ACTIVE'
+            : selectedMod.kind === 'ad'
+              ? 'WATCH AD'
+              : `BUY ${selectedMod.priceLabel || ''}`;
+          const actCol = isEq ? '#42ff9e' : (selectedMod.accent || '#fbbf24');
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
+        } else {
+          const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
+          const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : '#fbbf24';
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
+        }
       }
     }
 
@@ -8063,7 +8104,24 @@ export class Renderer {
     } else {
       const isTouchEnv = this._isTouchPlatform();
       const ctaW = Math.min(264, panelW - 36);
-      const retryH = isShort ? 38 : 44;
+      const canReviveAd = Boolean(game.monetization?.canShowRewarded?.('revive') && !game.revivedThisRun);
+      const canDoubleAd = Boolean(game.monetization?.canShowRewarded?.('double_scrap') && !game.scrapDoubledThisRun && (game.lastScrapEarned || 0) > 0);
+      if (canReviveAd || canDoubleAd) {
+        const adH = isShort ? 26 : 30;
+        const adGap = 8;
+        if (canReviveAd && canDoubleAd) {
+          const halfW = Math.floor((ctaW - adGap) / 2);
+          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, halfW, adH, 'REVIVE (AD)', '#42ff9e', { fontSize: 10 });
+          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, '2× SCRAP (AD)', '#fbbf24', { fontSize: 10 });
+        } else if (canReviveAd) {
+          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, ctaW, adH, 'REVIVE · SECOND CHANCE (AD)', '#42ff9e', { fontSize: 11 });
+        } else {
+          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2, curY, ctaW, adH, '2× SALVAGE SCRAP (AD)', '#fbbf24', { fontSize: 11 });
+        }
+        curY += adH + 6;
+      }
+
+      const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 32 : 38) : ((canReviveAd || canDoubleAd) ? 38 : 44);
       const retryLabel = isTouchEnv ? 'PLAY AGAIN' : 'PLAY AGAIN (ENTER)';
 
       this._drawButton(
