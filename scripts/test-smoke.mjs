@@ -3018,6 +3018,30 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error(`Expected Boss to throw strictly 1 bomb per fight, threw ${throwEvents}`);
   }
 
+  // Test arena clarity & spawn suppression + slow flight time on Boss Bomb telegraph/throw
+  game.startGame();
+  game.enemies.push(new Enemy('scout', 220, 200, 3));
+  game.spawnPortals.push({ x: 300, y: 180, timer: 1, maxTimer: 1, type: 'scout', color: '#42ff9e', radius: 18 });
+  game._handleBossEvent({ type: 'boss_bomb_telegraph', x: 640, y: 145 });
+  if (game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
+    throw new Error('Expected boss_bomb_telegraph to clear all other enemies and spawn portals for clarity');
+  }
+  game._handleBossEvent({ type: 'boss_bomb_throw', x: 640, y: 145, targetX: 640, targetY: 540 });
+  if (!game.isBossBombActive() || game.bossBombs.length !== 1) {
+    throw new Error('Expected boss_bomb_throw to spawn 1 airborne Boss Bomb and mark sequence active');
+  }
+  game._spawnWaveEntry({ type: 'scout', count: 3 }, 1280, 720);
+  if (game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
+    throw new Error('Expected no other enemies or portals to spawn while Boss Bomb is active');
+  }
+  // Step 2.0s of flight: bomb should still be comfortably in upper/mid arena so player has ample time for Atom
+  for (let i = 0; i < 120; i++) {
+    game._updateBossBombs(1 / 60, 1280, 720);
+  }
+  if (game.bossBombs.length !== 1 || game.bossBombs[0].y >= 420) {
+    throw new Error(`Expected slow Boss Bomb flight after 2.0s (y < 420), got count=${game.bossBombs.length}, y=${game.bossBombs[0]?.y}`);
+  }
+
   // Test render + Atom Bomb interception
   game.startGame();
   game.boss = null;

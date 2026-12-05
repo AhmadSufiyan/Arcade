@@ -2253,7 +2253,7 @@ export class Renderer {
 
     // 5b. Boss Doomsday Bomb Arming Telegraph (Fruit-Ninja Fuse Ignition)
     if (!boss._bossBombThrown && (boss._bossBombTelegraph || 0) > 0) {
-      const tp = Math.min(1, Math.max(0, 1 - boss._bossBombTelegraph / 0.95));
+      const tp = Math.min(1, Math.max(0, 1 - boss._bossBombTelegraph / 2.0));
       const pulse = 0.5 + 0.5 * Math.sin(boss.age * 28);
       ctx.save();
       ctx.strokeStyle = `rgba(255, 45, 74, ${0.55 + 0.45 * pulse})`;
@@ -2265,7 +2265,7 @@ export class Renderer {
       ctx.fillStyle = pulse > 0.5 ? '#ffbe4d' : '#ff385c';
       ctx.font = '900 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('💣 ARMING DOOMSDAY BOMB!', boss.x, boss.y + (boss.radius || 38) + 22);
+      ctx.fillText(`💣 DOOMSDAY BOMB IN ${boss._bossBombTelegraph.toFixed(1)}s!`, boss.x, boss.y + (boss.radius || 38) + 22);
       ctx.restore();
     }
 
@@ -2307,9 +2307,38 @@ export class Renderer {
    */
   _renderBossBombs(ctx, bossBombs) {
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const w = this.width || 640;
+    const h = this.height || 480;
     for (const bomb of bossBombs) {
       const r = bomb.radius || 22;
       const pulse = 0.5 + 0.5 * Math.sin(now * 16 + (bomb.age || 0) * 4);
+
+      // Faint predicted Fruit-Ninja arc path so player has clear dodge/nuke visibility
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 72, 100, ${0.28 + pulse * 0.22})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 7]);
+      ctx.beginPath();
+      let px = bomb.x;
+      let py = bomb.y;
+      let pvx = bomb.vx || 0;
+      let pvy = bomb.vy || 0;
+      const g = bomb.gravity || 48;
+      const padX = r + 8;
+      ctx.moveTo(px, py);
+      for (let step = 0; step < 18; step++) {
+        const sDt = 0.14;
+        pvy += g * sDt;
+        px += pvx * sDt;
+        py += pvy * sDt;
+        if (px < padX) { px = padX; pvx = Math.abs(pvx); }
+        else if (px > w - padX) { px = w - padX; pvx = -Math.abs(pvx); }
+        ctx.lineTo(px, py);
+        if (py > h + 20) break;
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
 
       ctx.save();
       ctx.translate(bomb.x, bomb.y);

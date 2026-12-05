@@ -2729,8 +2729,8 @@ export class Game {
       this._updateTsarBomba(dt, worldDt, w, h);
     }
 
-    // Wave Director (paused cleanly during Tsar Bomba cinematic sequence)
-    if (!this.tsarBomba) this.waveManager.update(
+    // Wave Director (paused cleanly during Tsar Bomba & Boss Doomsday Bomb clarity window)
+    if (!this.tsarBomba && !this.isBossBombActive()) this.waveManager.update(
       worldDt,
       this.enemies.length + this.spawnPortals.length,
       Boolean(this.boss),
@@ -2988,7 +2988,9 @@ export class Game {
           });
         },
         (summonOpts) => {
-          this._spawnWaveEntry(summonOpts, w, h);
+          if (!this.isBossBombActive()) {
+            this._spawnWaveEntry(summonOpts, w, h);
+          }
         },
         (evt) => this._handleBossEvent(evt)
       );
@@ -3133,7 +3135,7 @@ export class Game {
     const wave = this.waveManager?.wave || 1;
     const lvlHazards = (this.gameMode === 'campaign' && this.waveManager?.currentLevelConfig?.hazards) || [];
     const isHazardWave = this.waveManager?.encounterPattern === 'HAZARD';
-    if ((wave >= 2 || lvlHazards.length > 0 || isHazardWave) && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0) {
+    if ((wave >= 2 || lvlHazards.length > 0 || isHazardWave) && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0 && !this.isBossBombActive()) {
       this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 || isHazardWave ? 7.5 : 14)) - dt * (isHazardWave ? 1.65 : 1.0);
       if (this.envHazardCooldown <= 0 && this.envHazards.length < 2) {
         this.envHazardCooldown = (lvlHazards.length > 0 ? 9.5 : 14) + Math.random() * 5;
@@ -3315,6 +3317,8 @@ export class Game {
       this._syncAudioState();
       return;
     }
+
+    if (this.isBossBombActive()) return;
 
     if (entry.type === 'asteroid') {
       const pos = this._randomEdgePos(w, h, false);
@@ -3986,19 +3990,21 @@ export class Game {
       this.showToast('☠ AETHER PRIME // FINAL OVERDRIVE UNLEASHED ☠', '#ff385c', 2.6);
       this.sound.playBossSting?.(false);
     } else if (evt.type === 'boss_bomb_telegraph') {
+      this._clearArenaForBossBomb();
       this.sound.playTelegraphWarning?.('sniper');
-      this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 115, 3.2);
-      this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — DODGE OR NUKE!', '#ff385c', 2.3);
+      this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 130, 3.6);
+      this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.8);
     } else if (evt.type === 'boss_bomb_throw') {
+      this._clearArenaForBossBomb();
       const rw = Math.max(320, this.renderer.width || 640);
       const rh = Math.max(240, this.renderer.height || 480);
       const startX = Math.max(40, Math.min(rw - 40, evt.x ?? rw * 0.5));
       const startY = Math.max(48, Math.min(rh * 0.55, evt.y ?? 140));
       const aimX = Math.max(36, Math.min(rw - 36, evt.targetX ?? this.player?.x ?? rw * 0.5));
-      const flightTime = 1.95;
-      const gravity = Math.max(170, Math.min(270, rh * 0.36));
-      const vx = Math.max(-220, Math.min(220, (aimX - startX) / flightTime));
-      const vy = -115;
+      const flightTime = 5.4;
+      const gravity = Math.max(36, Math.min(58, rh * 0.082));
+      const vx = Math.max(-110, Math.min(110, (aimX - startX) / flightTime));
+      const vy = -90;
       if (!this.bossBombs) this.bossBombs = [];
       this.bossBombs.push({
         x: startX,
@@ -4008,7 +4014,7 @@ export class Game {
         gravity,
         radius: 22,
         angle: 0,
-        spin: (vx >= 0 ? 1 : -1) * 4.4,
+        spin: (vx >= 0 ? 1 : -1) * 3.0,
         age: 0,
         sparkTimer: 0,
         deflectToastCooldown: 0,
@@ -4016,7 +4022,33 @@ export class Game {
       this.sound.playDash?.();
       this.sound.playTelegraphWarning?.('charger');
       this.particles.spawnExplosion(startX, startY, '#ff6a00', 1.2);
-      this.particles.spawnPopup(startX, startY - 26, '💣 INCOMING DOOMSDAY BOMB!', '#ff385c', 1.45);
+      this.particles.spawnPopup(startX, startY - 26, '💣 INCOMING BOMB — DODGE OR USE ATOM!', '#ff385c', 1.45);
+    }
+  }
+
+  isBossBombActive() {
+    return Boolean(
+      (this.boss && (this.boss._bossBombTelegraph || 0) > 0) ||
+      (this.bossBombs && this.bossBombs.length > 0)
+    );
+  }
+
+  _clearArenaForBossBomb() {
+    if (this.enemies && this.enemies.length > 0) {
+      for (const e of this.enemies) {
+        this.particles?.spawnSparks?.(e.x, e.y, e.color || '#38f2ff', 6, 130, 1.3);
+      }
+      this.enemies.length = 0;
+    }
+    if (this.spawnPortals) this.spawnPortals.length = 0;
+    if (this.dangerZones) this.dangerZones.length = 0;
+    if (this.envHazards) this.envHazards.length = 0;
+    this.projectiles?.update?.((p) => Boolean(p.isPlayer));
+    if (this.boss) {
+      if (this.boss.activeBeams) this.boss.activeBeams.length = 0;
+      if (this.boss.residualShards) this.boss.residualShards.length = 0;
+      if (this.boss.lingeringArcs) this.boss.lingeringArcs.length = 0;
+      if (this.boss.plasmaPools) this.boss.plasmaPools.length = 0;
     }
   }
 
@@ -4041,6 +4073,12 @@ export class Game {
 
   _updateBossBombs(dt, w, h) {
     if (!this.bossBombs || this.bossBombs.length === 0) return;
+    if (this.enemies && this.enemies.length > 0) {
+      this.enemies.length = 0;
+    }
+    if (this.spawnPortals && this.spawnPortals.length > 0) {
+      this.spawnPortals.length = 0;
+    }
     const pl = this.player;
     const atomProtected = Boolean(
       pl?.atomShieldActive ||

@@ -445,6 +445,7 @@ export class Boss {
     if (!this._bossBombThrown) {
       if (this._bossBombTelegraph > 0) {
         this._bossBombTelegraph -= dt;
+        this.activeBeams.length = 0;
         if (this._bossBombTelegraph <= 0) {
           this._bossBombTelegraph = 0;
           this._bossBombThrown = true;
@@ -457,16 +458,21 @@ export class Boss {
             targetY: playerY,
             bossName: this.name,
           });
+        } else {
+          // Pause boss bullet/beam attacks during bomb charge so player sees the bomb clearly
+          return;
         }
       } else {
         this._bossBombTimer -= dt;
         if (this._bossBombTimer <= 0) {
-          this._bossBombTelegraph = 0.95;
+          this._bossBombTelegraph = 2.0;
+          this.activeBeams.length = 0;
           onEvent?.({
             type: 'boss_bomb_telegraph',
             x: this.x,
             y: this.y,
           });
+          return;
         }
       }
     }
