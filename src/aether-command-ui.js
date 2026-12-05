@@ -48,10 +48,7 @@ export class AetherCommandUI {
     const menuPanel = el('div', 'ac-panel ac-menu-layout');
     const menuCopy = el('div', 'ac-menu-copy');
     menuCopy.appendChild(el('div', 'ac-logo-mark', {}, 'SHIP OF THE GALAXY // SYSTEM ONLINE'));
-    const h1 = el('h1');
-    h1.append('ShipOfThe', document.createElement('br'));
-    h1.appendChild(el('span', 'ac-title-accent', {}, 'Galaxy'));
-    menuCopy.appendChild(h1);
+    menuCopy.appendChild(el('img', 'ac-brand-logo', { src: 'assets/logo.jpg', alt: 'ShipOfTheGalaxy' }));
     menuCopy.appendChild(el('p', 'ac-subtitle', {}, 'Defend • Drift • Conquer'));
     const menuActions = el('div', 'ac-menu-actions');
     menuActions.appendChild(makeBtn('▶  Start Campaign', 'ac-btn primary', { 'data-action': 'start', 'data-mode': 'campaign' }));

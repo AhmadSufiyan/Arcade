@@ -796,6 +796,8 @@ game.start();
 // Smoothly dismiss animated launch splash screen & play boot/loading sound + menu fanfare
 {
   const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
+  const splashVideo = typeof document !== 'undefined' ? document.getElementById('splashVideo') : null;
+  const splashProgressFill = typeof document !== 'undefined' ? document.getElementById('splashProgressFill') : null;
   let dismissed = false;
 
   const ensureLaunchAudio = (includeFanfare = false, allowSplash = true) => {
@@ -805,6 +807,9 @@ game.start();
       }
       if (includeFanfare && game.state === 'TITLE') {
         sound.playLaunchFanfare?.({ once: true, queueIfSuspended: true });
+      }
+      if (splashVideo && !dismissed && !sound.muted) {
+        splashVideo.muted = false;
       }
       Promise.resolve(sound.unlock?.()).then((unlocked) => {
         if (!unlocked) return;
@@ -836,12 +841,17 @@ game.start();
   window.addEventListener?.('keydown', unlockOnce, { capture: true });
 
   if (splashEl && splashEl.classList) {
+    let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
       dismissed = true;
+      if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
+        try {
+          splashVideo?.pause?.();
+        } catch (_) {}
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
@@ -852,7 +862,30 @@ game.start();
     splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
     splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
     window.addEventListener?.('keydown', onKeyDismiss, { once: true });
-    const autoTimer = setTimeout(() => dismissSplash(false), 1250);
+
+    if (splashVideo && typeof splashVideo.addEventListener === 'function') {
+      splashVideo.addEventListener('timeupdate', () => {
+        if (splashProgressFill && splashVideo.duration > 0) {
+          const pct = Math.min(100, Math.round((splashVideo.currentTime / splashVideo.duration) * 100));
+          if (splashProgressFill.style) {
+            splashProgressFill.style.animation = 'none';
+            splashProgressFill.style.width = `${pct}%`;
+          }
+        }
+      });
+      splashVideo.addEventListener('ended', () => dismissSplash(false), { once: true });
+      splashVideo.addEventListener('error', () => {
+        const errTimer = setTimeout(() => dismissSplash(false), 1800);
+        errTimer?.unref?.();
+      }, { once: true });
+      const playAttempt = splashVideo.play?.();
+      if (playAttempt && typeof playAttempt.catch === 'function') {
+        playAttempt.catch(() => {});
+      }
+      autoTimer = setTimeout(() => dismissSplash(false), 7500);
+    } else {
+      autoTimer = setTimeout(() => dismissSplash(false), 1600);
+    }
     autoTimer?.unref?.();
   }
 }

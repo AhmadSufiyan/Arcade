@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <meta name="aether-api-url" content="" />
   <meta name="theme-color" content="#05060f" />
   <meta name="description" content="ShipOfTheGalaxy — Fast-paced retro-neon arcade space shooter with 50 campaign levels across 5 cosmic worlds, boss fights, Phase Dash, and offline mobile support." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ShipOfTheGalaxy — Neon Arcade Space Shooter" />
   <meta property="og:description" content="Pilot your interceptor through 5 cosmic worlds and 50 handcrafted levels with Phase Dash, Mega Laser, and Atomic blasts." />
-  <meta property="og:image" content="assets/icon-512.png" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="assets/logo.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ShipOfTheGalaxy — Neon Arcade Space Shooter" />
   <meta name="twitter:description" content="50-level cosmic arcade shooter playable on Desktop, Mobile Web PWA, and Android." />
-  <meta name="twitter:image" content="assets/icon-512.png" />
+  <meta name="twitter:image" content="assets/logo.jpg" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,36 +23,20 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261205w" />
-  <link rel="stylesheet" href="src/aether-command.css?v=20261205w" />
-  <script src="src/error-handler.js?v=20261205w"></script>
+  <link rel="stylesheet" href="style.css?v=20261205x" />
+  <link rel="stylesheet" href="src/aether-command.css?v=20261205x" />
+  <script src="src/error-handler.js?v=20261205x"></script>
 </head>
 <body>
-  <!-- Animated Launch Splash Screen (Website, PWA & Capacitor Android App) -->
+  <!-- Animated Video Launch Splash Screen (Website, PWA & Capacitor Android App) -->
   <div id="splashScreen" class="splash-screen" role="status" aria-label="Loading ShipOfTheGalaxy">
     <div class="splash-grid" aria-hidden="true"></div>
-    <div class="splash-scanline" aria-hidden="true"></div>
-    <div class="splash-core">
-      <div class="splash-emblem" aria-hidden="true">
-        <div class="splash-ring splash-ring-outer"></div>
-        <div class="splash-ring splash-ring-inner"></div>
-        <svg class="splash-ship" viewBox="0 0 80 80">
-          <defs>
-            <linearGradient id="splashHullGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#e0faff" />
-              <stop offset="45%" stop-color="#38f2ff" />
-              <stop offset="100%" stop-color="#0f294a" />
-            </linearGradient>
-          </defs>
-          <polygon points="40,10 66,56 46,49 40,62 34,49 14,56" fill="url(#splashHullGrad)" stroke="#7df9ff" stroke-width="2" stroke-linejoin="round" />
-          <polygon points="40,21 47,42 40,39 33,42" fill="#ffbe4d" />
-          <ellipse class="splash-thruster" cx="40" cy="64" rx="5" ry="9" fill="#5ee6ae" />
-        </svg>
-      </div>
-      <div class="splash-title">ShipOfThe<span class="splash-title-accent">Galaxy</span></div>
+    <video id="splashVideo" class="splash-video" src="assets/splash.mp4" poster="assets/logo.jpg" autoplay muted playsinline preload="auto"></video>
+    <div class="splash-scrim" aria-hidden="true"></div>
+    <div class="splash-hud-bar">
       <div class="splash-sub">INITIALIZING TACTICAL FLIGHT SYSTEMS</div>
       <div class="splash-progress-track">
-        <div class="splash-progress-fill"></div>
+        <div id="splashProgressFill" class="splash-progress-fill"></div>
       </div>
       <div class="splash-tap-hint">TAP OR PRESS ANY KEY TO LAUNCH</div>
     </div>
@@ -238,6 +222,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261205w"></script>
+  <script type="module" src="src/main.js?v=20261205x"></script>
 </body>
 </html>

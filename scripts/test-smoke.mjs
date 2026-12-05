@@ -2645,6 +2645,35 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
       throw new Error(`Expected retry button click on GAME_OVER to restart run, got state=${game.state}`);
     }
     game.returnToTitle?.();
+
+    // Verify image logo & video splash wiring across assets, index.html, and Renderer
+    if (!fs.existsSync('assets/logo.jpg') || !fs.existsSync('assets/splash.mp4')) {
+      throw new Error('Expected assets/logo.jpg and assets/splash.mp4 to exist');
+    }
+    const htmlSrc = fs.readFileSync('index.html', 'utf8');
+    if (
+      !htmlSrc.includes('id="splashVideo"') ||
+      !htmlSrc.includes('src="assets/splash.mp4"') ||
+      !htmlSrc.includes('poster="assets/logo.jpg"') ||
+      !htmlSrc.includes("media-src 'self'")
+    ) {
+      throw new Error('Expected index.html splashVideo & media-src CSP wiring');
+    }
+    let drewLogoImage = false;
+    const prevLogoLoaded = game.renderer._logoLoaded;
+    const prevLogoImg = game.renderer._logoImg;
+    game.renderer._logoImg = { naturalWidth: 1376, naturalHeight: 768 };
+    game.renderer._logoLoaded = true;
+    const imgCtx = {
+      ...mockCtx,
+      drawImage() { drewLogoImage = true; },
+    };
+    game.renderer._renderAetherLogo(imgCtx, 180, 90, 24, 'center', 280, 86);
+    game.renderer._logoLoaded = prevLogoLoaded;
+    game.renderer._logoImg = prevLogoImg;
+    if (!drewLogoImage) {
+      throw new Error('Expected Renderer._renderAetherLogo to draw image logo when loaded');
+    }
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

@@ -31,6 +31,18 @@ export class Renderer {
 
     // Cached gradients for zero-allocation 60-120fps rendering
     this._tracerGrad = null;
+
+    // Brand image logo loaded once for Start Screen / Title Deck
+    this._logoImg = null;
+    this._logoLoaded = false;
+    if (typeof Image !== 'undefined') {
+      const logoImg = new Image();
+      logoImg.onload = () => {
+        this._logoLoaded = Boolean(logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0);
+      };
+      logoImg.src = 'assets/logo.jpg';
+      this._logoImg = logoImg;
+    }
   }
 
   resize() {
@@ -6082,8 +6094,8 @@ export class Renderer {
 
     if (isDesktopDeck) {
       // Galaxy Attack–Inspired Opening Deck + Right Hero Ship Showcase & Suggestion Card
-      const deckW = Math.min(336, Math.floor(this.width * 0.39));
-      const deckH = Math.min(492, this.height - 28);
+      const deckW = Math.min(340, Math.floor(this.width * 0.39));
+      const deckH = Math.min(542, this.height - 24);
       const deckX = 24;
       const deckY = Math.floor((this.height - deckH) / 2);
 
@@ -6092,39 +6104,42 @@ export class Renderer {
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText('SECTOR COMMAND // v1.0.0', deckX + 18, deckY + 22);
+      ctx.fillText('SECTOR COMMAND // v1.2.0', deckX + 18, deckY + 20);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, deckX + deckW - 18, deckY + 22);
+      ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, deckX + deckW - 18, deckY + 20);
 
-      this._renderAetherLogo(ctx, deckX + 18, deckY + 56, 28, 'left', deckW - 36);
+      const desktopLogoH = deckH >= 500 ? 86 : 66;
+      this._renderAetherLogo(ctx, deckX + deckW * 0.5, deckY + 32 + desktopLogoH * 0.5, 24, 'center', deckW - 36, desktopLogoH);
+
+      const metaBaseY = deckY + 38 + desktopLogoH;
+      ctx.textAlign = 'center';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#ffbe4d';
+      ctx.fillText('DRIFT. ADAPT. ASCEND.  •  50 LEVELS', deckX + deckW * 0.5, metaBaseY + 6);
 
       ctx.textAlign = 'left';
-      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#ffbe4d';
-      ctx.fillText('DRIFT. ADAPT. ASCEND.  •  50 LEVELS & ENDLESS', deckX + 18, deckY + 83);
-
       ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}`, deckX + 18, deckY + 100);
+      ctx.fillText(`${rank.badge} ${rank.name}`, deckX + 18, metaBaseY + 23);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText(`BEST: ${bestScore.toLocaleString('en-IN')} • W${career.highestWave || 1}`, deckX + deckW - 18, deckY + 100);
+      ctx.fillText(`BEST: ${bestScore.toLocaleString('en-IN')} • W${career.highestWave || 1}`, deckX + deckW - 18, metaBaseY + 23);
 
       // Mode & Difficulty selector strip
       const pillGap = 8;
       const pillW = Math.floor((deckW - 36 - pillGap) / 2);
-      const pillY = deckY + 112;
+      const pillY = metaBaseY + 34;
       this._drawButton(ctx, 'cycle_mode', deckX + 18, pillY, pillW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9.5, radius: 6 });
       this._drawButton(ctx, 'cycle_difficulty', deckX + 18 + pillW + pillGap, pillY, pillW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9.5, radius: 6 });
 
       // Vertical Command Deck Buttons scaled safely inside deckH (4 rows + split bottom row)
       const btnX = deckX + 18;
       const btnW = deckW - 36;
-      const btnAreaH = deckH - 200;
-      const btnH = Math.max(28, Math.min(38, Math.floor((btnAreaH - 28) / 5)));
-      const gap = Math.max(5, Math.min(9, Math.floor((btnAreaH - btnH * 5) / 4)));
-      let curY = deckY + 142;
+      let curY = pillY + 29;
+      const btnAreaH = Math.max(165, deckY + deckH - 46 - curY);
+      const btnH = Math.max(26, Math.min(38, Math.floor((btnAreaH - 24) / 5)));
+      const gap = Math.max(4, Math.min(9, Math.floor((btnAreaH - btnH * 5) / 4)));
       for (let i = 0; i < 4; i++) {
         const item = menuItems[i];
         const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
@@ -6224,9 +6239,10 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`, lColX, midY - (compactLand ? 58 : 66));
+      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`, lColX, midY - (compactLand ? 64 : 72));
 
-      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 36 : 42), compactLand ? 17 : 21, 'left', colW);
+      const landLogoH = compactLand ? 44 : 52;
+      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 38 : 42), compactLand ? 16 : 19, 'left', colW, landLogoH);
 
       const lpGap = 6;
       const lpW = Math.floor((colW - lpGap) / 2);
@@ -6263,12 +6279,13 @@ export class Renderer {
       const colW = Math.min(340, this.width - 28);
 
       const compact = availH < 430;
-      const ctaH = compact ? 34 : 40;
-      const mapH = compact ? 26 : 30;
-      const subH = compact ? 26 : 30;
-      const sugH = compact ? 30 : 34;
-      const gap = compact ? 5 : 7;
-      const blockH = (compact ? 86 : 96) + ctaH + gap + mapH + 8 + subH * 2 + gap * 2 + sugH + (compact ? 32 : 40);
+      const logoH = compact ? 56 : 78;
+      const ctaH = compact ? 32 : 38;
+      const mapH = compact ? 25 : 29;
+      const subH = compact ? 25 : 29;
+      const sugH = compact ? 28 : 32;
+      const gap = compact ? 5 : 6;
+      const blockH = (compact ? 58 : 66) + logoH + ctaH + gap + mapH + 8 + subH * 2 + gap * 2 + sugH + (compact ? 30 : 38);
       const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
 
       ctx.textAlign = 'center';
@@ -6276,17 +6293,18 @@ export class Renderer {
       ctx.fillStyle = '#5ee6ae';
       ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`, cx, startY + 8);
 
-      const titleSize = Math.min(32, Math.max(19, Math.floor(this.width * 0.07)));
-      this._renderAetherLogo(ctx, cx, startY + (compact ? 30 : 36), titleSize, 'center', this.width - 24);
+      const titleSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.065)));
+      this._renderAetherLogo(ctx, cx, startY + 20 + logoH * 0.5, titleSize, 'center', colW, logoH);
 
+      const portMetaY = startY + 24 + logoH;
       ctx.textAlign = 'center';
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText('DRIFT • ADAPT • ASCEND (50 LEVELS)', cx, startY + (compact ? 50 : 57));
+      ctx.fillText('DRIFT • ADAPT • ASCEND (50 LEVELS)', cx, portMetaY + 8);
 
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap) / 2);
-      const mpY = startY + (compact ? 62 : 70);
+      const mpY = portMetaY + (compact ? 18 : 22);
       this._drawButton(ctx, 'cycle_mode', cx - colW / 2, mpY, mpW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9, radius: 6 });
       this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9, radius: 6 });
 
@@ -6317,7 +6335,41 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderAetherLogo(ctx, x, y, size, align = 'left', maxWidth = null) {
+  _renderAetherLogo(ctx, x, y, size, align = 'left', maxWidth = null, maxHeight = null) {
+    if (this._logoLoaded && this._logoImg && typeof ctx.drawImage === 'function') {
+      const iw = this._logoImg.naturalWidth || 1376;
+      const ih = this._logoImg.naturalHeight || 768;
+      // Crop comfortably around central emblem + SHIP OF THE GALAXY badge so artwork fills hero card cleanly
+      const sx = iw * 0.12;
+      const sw = iw * 0.76;
+      const sy = ih * 0.03;
+      const sh = ih * 0.94;
+      const aspect = sw / sh;
+      const targetH = maxHeight || Math.max(48, Math.round(size * 2.4));
+      let drawH = targetH;
+      let drawW = Math.round(drawH * aspect);
+      if (maxWidth && drawW > maxWidth) {
+        drawW = maxWidth;
+        drawH = Math.round(drawW / aspect);
+      }
+      const dx = align === 'center' ? Math.round(x - drawW * 0.5) : Math.round(x);
+      const dy = Math.round(y - drawH * 0.5);
+
+      ctx.save();
+      this._drawRoundedRect(ctx, dx, dy, drawW, drawH, 10);
+      ctx.clip();
+      ctx.drawImage(this._logoImg, sx, sy, sw, sh, dx, dy, drawW, drawH);
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
+      ctx.lineWidth = 1.25;
+      this._drawRoundedRect(ctx, dx, dy, drawW, drawH, 10);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
     ctx.textBaseline = 'middle';
     const partA = 'ShipOfThe';
