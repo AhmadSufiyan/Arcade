@@ -651,6 +651,11 @@ export class Game {
     }
 
     this.analytics?.onGameStart?.();
+    this._restoredPausedLaunchPending = Boolean(isValid && startPaused);
+    if (!startPaused) {
+      this.sound?.unlock?.();
+      this.sound?.playLoadingTransition?.({ resume: isValid, queueIfSuspended: true });
+    }
     this._syncAudioState();
     this.onHudSync?.();
   }
@@ -1009,7 +1014,12 @@ export class Game {
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
       this.titleSubscreen = null;
+      this.sound?.unlock?.();
       this.sound?.resume?.();
+      if (this._restoredPausedLaunchPending) {
+        this._restoredPausedLaunchPending = false;
+        this.sound?.playLoadingTransition?.({ resume: true, queueIfSuspended: true });
+      }
     }
     this._syncAudioState();
     this.onHudSync?.();

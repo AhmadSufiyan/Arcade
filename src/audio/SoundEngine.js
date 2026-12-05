@@ -29,6 +29,9 @@ export class SoundEngine {
     this._bassStep = 0;
     this._menuGrooveStep = 0;
     this._launchFanfarePlayed = false;
+    this._splashSoundPlayed = false;
+    this._splashSoundQueued = false;
+    this._unlockCallbacks = [];
     this._nextBassTime = 0;
     this._bassTimerId = 0;
     this.musicFilter = null;
@@ -47,12 +50,18 @@ export class SoundEngine {
 
   /**
    * Initialize and resume AudioContext on first user interaction.
+   * Resolves to true when AudioContext reaches the 'running' state.
    */
   unlock() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) return Promise.resolve(false);
       this.ctx = new AudioCtx();
+      this.ctx.onstatechange = () => {
+        if (this.ctx?.state === 'running') {
+          this._flushUnlockCallbacks();
+        }
+      };
 
       this.compressor = this.ctx.createDynamicsCompressor();
       this.compressor.threshold.value = -18;
@@ -81,7 +90,43 @@ export class SoundEngine {
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      return this.ctx.resume()
+        .then(() => {
+          if (this.ctx?.state === 'running') {
+            this._flushUnlockCallbacks();
+            return true;
+          }
+          return false;
+        })
+        .catch(() => false);
+    }
+
+    if (this.ctx?.state === 'running') {
+      this._flushUnlockCallbacks();
+      return Promise.resolve(true);
+    }
+    return Promise.resolve(false);
+  }
+
+  /**
+   * Queue a sound callback to run immediately if audio is ready, or on first AudioContext unlock.
+   */
+  whenReady(cb) {
+    if (typeof cb !== 'function' || this.muted) return;
+    if (this._ready()) {
+      try { cb(); } catch (_) {}
+      return;
+    }
+    if (this._unlockCallbacks.length < 16) {
+      this._unlockCallbacks.push(cb);
+    }
+  }
+
+  _flushUnlockCallbacks() {
+    if (!this._ready() || !this._unlockCallbacks.length) return;
+    const queue = this._unlockCallbacks.splice(0, this._unlockCallbacks.length);
+    for (const cb of queue) {
+      try { cb(); } catch (_) {}
     }
   }
 
@@ -1446,11 +1491,196 @@ export class SoundEngine {
   }
 
   /**
+   * Futuristic sci-fi reactor power-up, telemetry loading ticks & crystalline chord lock for the launch splash screen.
+   */
+  playSplashSound({ once = false, queueIfSuspended = false } = {}) {
+    if (once && this._splashSoundPlayed) return;
+    if (this.muted) return;
+    if (!this._ready()) {
+      if (queueIfSuspended && !this._splashSoundQueued) {
+        this._splashSoundQueued = true;
+        this.whenReady(() => {
+          this._splashSoundQueued = false;
+          this.playSplashSound({ once, queueIfSuspended: false });
+        });
+      }
+      return;
+    }
+    this._splashSoundPlayed = true;
+    this._splashSoundQueued = false;
+    this._lastSplashAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    try {
+      const t = this.ctx.currentTime;
+
+      // 1. Sub-reactor turbine spool-up sweep (72 Hz -> 340 Hz)
+      const subOsc = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(72, t);
+      subOsc.frequency.exponentialRampToValueAtTime(340, t + 0.42);
+      subGain.gain.setValueAtTime(0.001, t);
+      subGain.gain.linearRampToValueAtTime(0.15, t + 0.08);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+      subOsc.connect(subGain);
+      subGain.connect(this.masterGain);
+      subOsc.start(t);
+      subOsc.stop(t + 0.54);
+
+      // Warm filtered harmonic rise layered beneath telemetry pulses
+      const harmOsc = this.ctx.createOscillator();
+      const harmFilter = this.ctx.createBiquadFilter();
+      const harmGain = this.ctx.createGain();
+      harmOsc.type = 'sawtooth';
+      harmOsc.frequency.setValueAtTime(108, t);
+      harmOsc.frequency.exponentialRampToValueAtTime(440, t + 0.44);
+      harmFilter.type = 'lowpass';
+      harmFilter.frequency.setValueAtTime(680, t);
+      harmFilter.frequency.exponentialRampToValueAtTime(2400, t + 0.44);
+      harmGain.gain.setValueAtTime(0.001, t);
+      harmGain.gain.linearRampToValueAtTime(0.055, t + 0.12);
+      harmGain.gain.exponentialRampToValueAtTime(0.001, t + 0.50);
+      harmOsc.connect(harmFilter);
+      harmFilter.connect(harmGain);
+      harmGain.connect(this.masterGain);
+      harmOsc.start(t);
+      harmOsc.stop(t + 0.52);
+
+      // 2. Tactical telemetry loading pulses synced to boot progress bar
+      [880, 1174.66, 1567.98].forEach((freq, idx) => {
+        const pt = t + 0.07 + idx * 0.12;
+        const pOsc = this.ctx.createOscillator();
+        const pGain = this.ctx.createGain();
+        pOsc.type = 'triangle';
+        pOsc.frequency.setValueAtTime(freq, pt);
+        pGain.gain.setValueAtTime(0.001, pt);
+        pGain.gain.linearRampToValueAtTime(0.085, pt + 0.008);
+        pGain.gain.exponentialRampToValueAtTime(0.001, pt + 0.065);
+        pOsc.connect(pGain);
+        pGain.connect(this.masterGain);
+        pOsc.start(pt);
+        pOsc.stop(pt + 0.075);
+      });
+
+      // 3. Crystalline splash lock arpeggio + cosmic air shimmer
+      if (this.noiseBuffer) {
+        const whoosh = this.ctx.createBufferSource();
+        whoosh.buffer = this.noiseBuffer;
+        const wFilt = this.ctx.createBiquadFilter();
+        wFilt.type = 'bandpass';
+        wFilt.Q.value = 1.6;
+        wFilt.frequency.setValueAtTime(750, t + 0.12);
+        wFilt.frequency.exponentialRampToValueAtTime(3800, t + 0.52);
+        const wGain = this.ctx.createGain();
+        wGain.gain.setValueAtTime(0.001, t + 0.12);
+        wGain.gain.linearRampToValueAtTime(0.08, t + 0.34);
+        wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+        whoosh.connect(wFilt);
+        wFilt.connect(wGain);
+        wGain.connect(this.masterGain);
+        whoosh.start(t + 0.12, 0, 0.52);
+      }
+
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const nt = t + 0.38 + idx * 0.07;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx === 3 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, nt);
+        const dur = idx === 3 ? 0.42 : 0.18;
+        gain.gain.setValueAtTime(0.001, nt);
+        gain.gain.linearRampToValueAtTime(idx === 3 ? 0.14 : 0.095, nt + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.001, nt + dur);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(nt);
+        osc.stop(nt + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Warp drive spool-up + cockpit ignition chime when loading a mission or resuming gameplay.
+   */
+  playLoadingTransition({ resume = false, queueIfSuspended = false } = {}) {
+    if (this.muted) return;
+    if (!this._ready()) {
+      if (queueIfSuspended) {
+        this.whenReady(() => this.playLoadingTransition({ resume, queueIfSuspended: false }));
+      }
+      return;
+    }
+    try {
+      const t = this.ctx.currentTime;
+
+      // 1. Warp turbine spool whoosh
+      if (this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.Q.value = 1.9;
+        filt.frequency.setValueAtTime(resume ? 420 : 320, t);
+        filt.frequency.exponentialRampToValueAtTime(2600, t + 0.30);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.11, t + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(t, 0, 0.38);
+      }
+
+      // 2. Cockpit ignition sub-thump
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(145, t + 0.06);
+      thump.frequency.exponentialRampToValueAtTime(42, t + 0.28);
+      thumpGain.gain.setValueAtTime(0.16, t + 0.06);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+      thump.connect(thumpGain);
+      thumpGain.connect(this.masterGain);
+      thump.start(t + 0.06);
+      thump.stop(t + 0.32);
+
+      // 3. Three-step mission lock chime
+      const chord = resume ? [392.0, 587.33, 783.99] : [440.0, 659.25, 880.0];
+      chord.forEach((freq, idx) => {
+        const nt = t + idx * 0.065;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, nt);
+        const dur = idx === chord.length - 1 ? 0.26 : 0.11;
+        gain.gain.setValueAtTime(0.001, nt);
+        gain.gain.linearRampToValueAtTime(idx === chord.length - 1 ? 0.13 : 0.085, nt + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, nt + dur);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(nt);
+        osc.stop(nt + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  /**
    * Energetic Subway-Surfers-inspired splash/start fanfare chime on launch or first tap.
    */
-  playLaunchFanfare({ once = false } = {}) {
+  playLaunchFanfare({ once = false, queueIfSuspended = false } = {}) {
     if (once && this._launchFanfarePlayed) return;
-    if (!this._ready()) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (once && this._lastSplashAt && (now - this._lastSplashAt) < 950) {
+      this._launchFanfarePlayed = true;
+      return;
+    }
+    if (this.muted) return;
+    if (!this._ready()) {
+      if (queueIfSuspended) {
+        this.whenReady(() => this.playLaunchFanfare({ once, queueIfSuspended: false }));
+      }
+      return;
+    }
     this._launchFanfarePlayed = true;
     try {
       const t = this.ctx.currentTime;

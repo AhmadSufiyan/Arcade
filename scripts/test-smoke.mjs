@@ -2501,17 +2501,28 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
       throw new Error('Expected src/main.js not to force window.location.reload() during SW controllerchange');
     }
 
-    // Verify upbeat menu groove, launch fanfare & menu click audio hooks run cleanly
+    // Verify upbeat menu groove, splash boot sound, mission loading transition & menu click audio hooks
     if (
       typeof game.sound.playLaunchFanfare !== 'function' ||
+      typeof game.sound.playSplashSound !== 'function' ||
+      typeof game.sound.playLoadingTransition !== 'function' ||
+      typeof game.sound.whenReady !== 'function' ||
       typeof game.sound.playMenuClick !== 'function' ||
       typeof game.sound._scheduleMenuBeat !== 'function'
     ) {
-      throw new Error('Expected SoundEngine to expose playLaunchFanfare, playMenuClick, and _scheduleMenuBeat');
+      throw new Error('Expected SoundEngine to expose splash/loading/menu audio methods');
     }
-    game.sound.playLaunchFanfare({ once: true });
+    let readyCallbackRan = false;
+    game.sound.whenReady(() => { readyCallbackRan = true; });
+    game.sound.playSplashSound({ once: true, queueIfSuspended: true });
+    game.sound.playLoadingTransition({ resume: false, queueIfSuspended: true });
+    game.sound.playLoadingTransition({ resume: true, queueIfSuspended: true });
+    game.sound.playLaunchFanfare({ once: true, queueIfSuspended: true });
     game.sound.playMenuClick(true);
     game.sound._scheduleMenuBeat(0, 0);
+    if (readyCallbackRan && !game.sound._ready()) {
+      throw new Error('whenReady callback should not execute before AudioContext is running');
+    }
 
     // Verify armored villain sprites and Badges & Codex 2-tab showcase across viewports
     if (typeof game.renderer._drawArmoredVillainSprite !== 'function') {

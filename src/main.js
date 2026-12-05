@@ -793,46 +793,66 @@ if (gameWrapper && typeof document?.createElement === 'function') {
 
 game.start();
 
-// Smoothly dismiss animated launch splash screen & play launch fanfare / upbeat menu groove
+// Smoothly dismiss animated launch splash screen & play boot/loading sound + menu fanfare
 {
-  const triggerMenuLaunchSound = () => {
+  const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
+  let dismissed = false;
+
+  const ensureLaunchAudio = (includeFanfare = false, allowSplash = true) => {
     try {
-      sound.unlock?.();
-      if (sound.ctx?.state === 'running' && game.state === 'TITLE') {
-        sound.playLaunchFanfare?.({ once: true });
+      if (allowSplash) {
+        sound.playSplashSound?.({ once: true, queueIfSuspended: true });
       }
+      if (includeFanfare && game.state === 'TITLE') {
+        sound.playLaunchFanfare?.({ once: true, queueIfSuspended: true });
+      }
+      Promise.resolve(sound.unlock?.()).then((unlocked) => {
+        if (!unlocked) return;
+        if (allowSplash) {
+          sound.playSplashSound?.({ once: true });
+        }
+        if ((includeFanfare || dismissed) && game.state === 'TITLE') {
+          sound.playLaunchFanfare?.({ once: true });
+        }
+      });
     } catch (_) {}
   };
 
-  // Best-effort auto-start on permissive runtimes (e.g. Android WebView); fallback to first tap/key on strict browsers
-  triggerMenuLaunchSound();
+  // Best-effort auto-start immediately during splash loading; auto-plays on first gesture on strict browsers
+  ensureLaunchAudio(false, true);
+
   const unlockOnce = () => {
-    triggerMenuLaunchSound();
+    ensureLaunchAudio(game.state === 'TITLE', !dismissed);
     if (sound.ctx?.state === 'running') {
-      window.removeEventListener?.('pointerdown', unlockOnce);
-      window.removeEventListener?.('keydown', unlockOnce);
+      window.removeEventListener?.('pointerdown', unlockOnce, true);
+      window.removeEventListener?.('touchstart', unlockOnce, true);
+      window.removeEventListener?.('mousedown', unlockOnce, true);
+      window.removeEventListener?.('keydown', unlockOnce, true);
     }
   };
-  window.addEventListener?.('pointerdown', unlockOnce);
-  window.addEventListener?.('keydown', unlockOnce);
+  window.addEventListener?.('pointerdown', unlockOnce, { capture: true, passive: true });
+  window.addEventListener?.('touchstart', unlockOnce, { capture: true, passive: true });
+  window.addEventListener?.('mousedown', unlockOnce, { capture: true, passive: true });
+  window.addEventListener?.('keydown', unlockOnce, { capture: true });
 
-  const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
   if (splashEl && splashEl.classList) {
-    let dismissed = false;
-    const dismissSplash = () => {
+    const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
       dismissed = true;
-      triggerMenuLaunchSound();
+      ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
-      window.removeEventListener?.('keydown', dismissSplash);
+      window.removeEventListener?.('keydown', onKeyDismiss);
     };
-    splashEl.addEventListener?.('pointerdown', dismissSplash, { once: true });
-    window.addEventListener?.('keydown', dismissSplash, { once: true });
-    const autoTimer = setTimeout(dismissSplash, 950);
+    const onPointerDismiss = () => dismissSplash(true);
+    const onKeyDismiss = () => dismissSplash(true);
+    splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
+    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
+    window.addEventListener?.('keydown', onKeyDismiss, { once: true });
+    const autoTimer = setTimeout(() => dismissSplash(false), 1250);
     autoTimer?.unref?.();
   }
 }
