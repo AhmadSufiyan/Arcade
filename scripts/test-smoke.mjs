@@ -642,6 +642,8 @@ game._handleGlobalInputs();
 game.renderer.hitTestButton = () => 'shareIntel';
 game.input.pointerJustClicked = true;
 game._handleGlobalInputs();
+delete game.renderer.hitTestButton;
+game.input.pointerJustClicked = false;
 
 // Verify Shielded Vanguard frontal deflection and rear damage
 const shieldedEnemy = new Enemy('shielded', 500, 300, 6);
@@ -1876,10 +1878,13 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.input.tiltEnabled = false;
     game.pauseTab = 'loadout';
 
+    for (const initMode of [false, true]) {
+      game.enteringInitials = initMode;
+      game.renderer.buttons = [];
+      game.renderer._renderGameOverOverlay(mockCtx, game);
+      assertNoOverlapOrClip(`GAME_OVER:${initMode ? 'init' : 'std'}`, vp.w, vp.h, game.renderer.buttons);
+    }
     game.enteringInitials = false;
-    game.renderer.buttons = [];
-    game.renderer._renderGameOverOverlay(mockCtx, game);
-    assertNoOverlapOrClip('GAME_OVER', vp.w, vp.h, game.renderer.buttons);
   }
   game.renderer.width = origW;
   game.renderer.height = origH;
@@ -2606,6 +2611,40 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (planetLabelsDrawn.length < 2) {
       throw new Error(`Expected PlanetRenderer to draw planet telemetry names, got: ${JSON.stringify(planetLabelsDrawn)}`);
     }
+
+    // Verify TAP ANYWHERE TO PLAY AGAIN works on GAME_OVER even when enteringInitials is true
+    game.state = 'GAME_OVER';
+    game.enteringInitials = true;
+    game.score = 12345;
+    game.playerInitials = 'TST';
+    game.renderer.buttons = [];
+    game.renderer._renderGameOverOverlay(mockCtx, game);
+    if (!game.renderer.buttons.some((b) => b.id === 'retry') || !game.renderer.buttons.some((b) => b.id === 'saveScore')) {
+      throw new Error('Expected both saveScore and retry buttons when enteringInitials is true');
+    }
+    game.input.mouseX = 5;
+    game.input.mouseY = 5;
+    game.input.pointerJustClicked = true;
+    game._handleGlobalInputs();
+    game.input.pointerJustClicked = false;
+    if (game.state !== 'PLAYING' || game.enteringInitials !== false) {
+      throw new Error(`Expected tapping anywhere on GAME_OVER to auto-save initials and restart run, got state=${game.state}, enteringInitials=${game.enteringInitials}`);
+    }
+    // Also verify tapping retry button directly when enteringInitials is true
+    game.state = 'GAME_OVER';
+    game.enteringInitials = true;
+    game.renderer.buttons = [];
+    game.renderer._renderGameOverOverlay(mockCtx, game);
+    const retryBtn = game.renderer.buttons.find((b) => b.id === 'retry');
+    game.input.mouseX = retryBtn.x + retryBtn.w * 0.5;
+    game.input.mouseY = retryBtn.y + retryBtn.h * 0.5;
+    game.input.pointerJustClicked = true;
+    game._handleGlobalInputs();
+    game.input.pointerJustClicked = false;
+    if (game.state !== 'PLAYING' || game.enteringInitials !== false) {
+      throw new Error(`Expected retry button click on GAME_OVER to restart run, got state=${game.state}`);
+    }
+    game.returnToTitle?.();
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

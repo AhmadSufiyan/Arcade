@@ -1381,6 +1381,9 @@ export class Game {
         return;
       }
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
+        if (this.state === 'GAME_OVER' && this.enteringInitials) {
+          this._commitInitials();
+        }
         this.startGame(false);
         return;
       }
@@ -1828,9 +1831,11 @@ export class Game {
         return;
       }
 
-      // Mobile friendly: If on Game Over screen and not entering initials,
-      // tapping anywhere restarts the mission immediately
-      if (this.state === 'GAME_OVER' && !this.enteringInitials) {
+      // Mobile friendly: Tapping anywhere on Game Over (auto-saving any pending Top-5 initials) restarts immediately
+      if (this.state === 'GAME_OVER') {
+        if (this.enteringInitials) {
+          this._commitInitials();
+        }
         this.startGame(false);
         return;
       }

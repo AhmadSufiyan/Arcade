@@ -7945,17 +7945,31 @@ export class Renderer {
       ctx.fillText(display, cx, curY);
       curY += 26;
 
-      const saveW = Math.min(190, panelW - 40);
+      const saveGap = 8;
+      const rowW = Math.min(288, panelW - 32);
+      const saveW = Math.floor((rowW - saveGap) / 2);
       const saveH = isShort ? 32 : 36;
       this._drawButton(
         ctx,
         'saveScore',
-        cx - saveW / 2,
+        cx - rowW / 2,
         curY,
         saveW,
         saveH,
         'SAVE RECORD',
-        '#42ff9e'
+        '#42ff9e',
+        { fontSize: 10.5 }
+      );
+      this._drawButton(
+        ctx,
+        'retry',
+        cx - rowW / 2 + saveW + saveGap,
+        curY,
+        saveW,
+        saveH,
+        'PLAY AGAIN',
+        '#38f2ff',
+        { variant: 'solid_cyan', fontSize: 10.5 }
       );
       curY += saveH + (isShort ? 12 : 18);
     } else {
