@@ -1359,6 +1359,18 @@ export class Game {
         this.titleSubscreen = 'hangar';
         return;
       }
+      if (hitId === 'open_suggestion') {
+        const sug = Storage.getTacticalSuggestion?.({
+          campaignLevel: this.campaignLevel || 1,
+          gameMode: this.gameMode || 'standard',
+        });
+        this.hangarTab = sug?.tab || 'weapons';
+        this.hangarSelectedId = sug?.moduleId || 'standard';
+        this.hangarConfirmId = null;
+        this.hangarReplacePassivePrompt = null;
+        this.titleSubscreen = 'hangar';
+        return;
+      }
       if (hitId === 'open_campaign') {
         this.titleSubscreen = 'campaign';
         this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));

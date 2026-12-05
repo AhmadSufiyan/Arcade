@@ -267,6 +267,7 @@ export class WaveManager {
           : isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
     }
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
+    this.bannerMaxTimer = this.bannerTimer;
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];

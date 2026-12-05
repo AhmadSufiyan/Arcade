@@ -5702,47 +5702,90 @@ export class Renderer {
       }
     }
 
-    // 7. Wave Start Overlay (Full Wave Title & Anomaly shown for 1.5-2.6s, then collapses to W3)
+    // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
     if (waveManager.bannerTimer > 0) {
-      const alpha = Math.min(1, waveManager.bannerTimer * 1.5);
+      const maxT = waveManager.bannerMaxTimer || (waveManager.isBossWave ? 2.6 : 1.8);
+      const elapsed = Math.max(0, maxT - waveManager.bannerTimer);
+      const slideIn = Math.min(1, elapsed / 0.28);
+      const ease = 1 - Math.pow(1 - slideIn, 3);
+      const alpha = Math.max(0, Math.min(1, slideIn * 1.4, waveManager.bannerTimer * 1.8));
+      const cx = this.width / 2;
+      const by = Math.floor(this.height * 0.28);
+      const hasAnomaly = Boolean(waveManager.anomaly);
+      const isBossW = Boolean(waveManager.isBossWave);
+      const stageNum = waveManager.stage?.id || Math.max(1, Math.ceil((waveManager.wave || 1) / 10));
+      const ribbonW = Math.min(this.width - 16, Math.floor(this.width * (0.44 + 0.52 * ease)));
+      const ribbonH = hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
+      const rx = cx - ribbonW / 2;
+      const accentCol = isBossW ? '#ff385c' : '#38f2ff';
+      const subCol = isBossW ? '#ffbe4d' : '#42ff9e';
+
       ctx.save();
       ctx.globalAlpha = alpha;
-      const bannerW = Math.min(this.width - 28, 440);
-      const hasAnomaly = Boolean(waveManager.anomaly);
-      const bannerH = hasAnomaly ? 66 : 48;
-      const bx = (this.width - bannerW) / 2;
-      const by = Math.floor(this.height * 0.27);
 
-      ctx.fillStyle = 'rgba(6, 12, 26, 0.82)';
-      ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.65)' : 'rgba(56, 242, 255, 0.45)';
-      ctx.lineWidth = 1.4;
+      // Full-width tapered galactic ribbon backdrop
+      if (typeof ctx.createLinearGradient === 'function') {
+        const rg = ctx.createLinearGradient(rx, by, rx + ribbonW, by);
+        rg.addColorStop(0, 'rgba(4, 10, 24, 0)');
+        rg.addColorStop(0.16, isBossW ? 'rgba(34, 8, 22, 0.88)' : 'rgba(6, 16, 36, 0.88)');
+        rg.addColorStop(0.84, isBossW ? 'rgba(34, 8, 22, 0.88)' : 'rgba(6, 16, 36, 0.88)');
+        rg.addColorStop(1, 'rgba(4, 10, 24, 0)');
+        ctx.fillStyle = rg;
+      } else {
+        ctx.fillStyle = isBossW ? 'rgba(34, 8, 22, 0.88)' : 'rgba(6, 16, 36, 0.88)';
+      }
+      ctx.fillRect(rx, by, ribbonW, ribbonH);
+
+      // Sweeping top & bottom neon rail lines
+      ctx.strokeStyle = accentCol;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 10);
-      ctx.fill();
+      ctx.moveTo(cx - ribbonW * 0.42, by + 1);
+      ctx.lineTo(cx + ribbonW * 0.42, by + 1);
+      ctx.moveTo(cx - ribbonW * 0.42, by + ribbonH - 1);
+      ctx.lineTo(cx + ribbonW * 0.42, by + ribbonH - 1);
       ctx.stroke();
 
-      ctx.textAlign = 'center';
+      // Arcade side chevrons framing the wave title
+      const wingSpan = Math.min(isMobile ? 120 : 185, ribbonW * 0.36);
+      ctx.fillStyle = subCol;
+      ctx.font = `900 ${isMobile ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
       ctx.textBaseline = 'middle';
-      ctx.font = `900 ${isMobile ? 16 : 20}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = waveManager.isBossWave ? '#ff385c' : '#38f2ff';
-      ctx.fillText(
-        `WAVE ${waveManager.wave} — ${waveManager.getWaveShortLabel()}`,
-        this.width / 2,
-        by + 16
-      );
+      ctx.textAlign = 'right';
+      ctx.fillText('◄ ═══', cx - wingSpan, by + 20);
+      ctx.textAlign = 'left';
+      ctx.fillText('═══ ►', cx + wingSpan, by + 20);
 
-      ctx.font = `700 ${isMobile ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = waveManager.isBossWave ? '#ff9f1c' : '#42ff9e';
+      // Stage + Wave Change Title Header
+      ctx.textAlign = 'center';
+      ctx.shadowColor = accentCol;
+      ctx.shadowBlur = 12;
+      ctx.font = `900 ${isMobile ? 14.5 : 20}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = isBossW ? '#ffbe4d' : '#ffffff';
+      const shortLbl = waveManager.getWaveShortLabel();
+      const titleHeader = isBossW
+        ? `⚠ BOSS WAVE ${waveManager.wave} — ${shortLbl} ⚠`
+        : `STAGE ${stageNum} • WAVE ${waveManager.wave} — ${shortLbl}`;
+      ctx.fillText(titleHeader, cx, by + 20);
+      ctx.shadowBlur = 0;
+
+      // Threat Title & Quota Callout
+      const waveTitle = waveManager.waveConfigName || waveManager.getWaveShortLabel();
       const bannerSub = waveManager.announcementText || waveManager.getWaveSubtitle();
-      ctx.fillText(bannerSub, this.width / 2, by + 35);
+      const quotaTag = isBossW
+        ? (waveManager.currentBossConfig?.name || 'BOSS TARGET')
+        : `QUOTA ${waveManager.currentWaveQuota || 30}`;
+      ctx.font = `800 ${isMobile ? 9 : 11}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = subCol;
+      ctx.fillText(`${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45));
 
       if (hasAnomaly) {
         ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
         ctx.fillText(
           `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
-          this.width / 2,
-          by + 53
+          cx,
+          by + (isMobile ? 60 : 66)
         );
       }
       ctx.restore();
@@ -6025,6 +6068,19 @@ export class Renderer {
     const isLandscapePhone = this.width > this.height && this.height < 520;
     const isDesktopDeck = this.width >= 760 && this.height >= 520;
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0 };
+    const scrap = Storage.getScrap?.() ?? 0;
+    const loadout = Storage.getHangarLoadout?.() || { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
+    const catalog = Storage.HANGAR_CATALOG || { weapons: [], dash: [], passives: [], atomCore: [] };
+    const suggestion = Storage.getTacticalSuggestion?.({
+      campaignLevel: game.campaignLevel || 1,
+      gameMode: game.gameMode || 'standard',
+    }) || {
+      badge: 'SUGGESTION',
+      headline: 'BUILD 8X COMBO',
+      detail: 'COLLECT SCRAP TO UNLOCK HANGAR MODULES',
+      cta: 'HANGAR ▶',
+      color: '#ffbe4d',
+    };
     const bestScore = game.highScores?.[0]?.score || 0;
     const career = Storage.getCareerStats?.() || { highestWave: 1 };
     const menuItems = [
@@ -6054,11 +6110,45 @@ export class Renderer {
     const diffCol = diffColors[curDiff] || '#43eaff';
     const modeLabel = modeLabels[curMode] || 'MODE: ARCADE';
 
+    const drawSuggestionCard = (sx, sy, sw, sh, compactCard = false) => {
+      this.buttons.push({ id: 'open_suggestion', x: sx, y: sy, w: sw, h: sh });
+      const isHov = this.hoveredButtonId === 'open_suggestion';
+      ctx.save();
+      ctx.fillStyle = isHov ? 'rgba(20, 42, 76, 0.94)' : 'rgba(9, 18, 38, 0.88)';
+      ctx.strokeStyle = suggestion.color || '#ffbe4d';
+      ctx.lineWidth = isHov ? 1.8 : 1.25;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, sx, sy, sw, sh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = suggestion.color || '#ffbe4d';
+      ctx.fillRect(sx + 4, sy + 6, 3, sh - 12);
+
+      ctx.textAlign = 'left';
+      ctx.font = `800 ${compactCard ? 8 : 9}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = suggestion.color || '#ffbe4d';
+      ctx.fillText(`💡 ${suggestion.badge}: ${suggestion.headline}`, sx + 12, sy + (compactCard ? sh * 0.34 : 15));
+
+      ctx.font = `600 ${compactCard ? 7.5 : 8.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#cbd5e1';
+      const detailY = compactCard ? sy + sh * 0.72 : sy + 35;
+      ctx.fillText(suggestion.detail, sx + 12, detailY);
+
+      if (!compactCard) {
+        ctx.textAlign = 'right';
+        ctx.font = '800 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = suggestion.color || '#ffbe4d';
+        ctx.fillText(suggestion.cta || 'OPEN ▶', sx + sw - 12, sy + 15);
+      }
+      ctx.restore();
+    };
+
     if (isDesktopDeck) {
-      // NOVA-SWARM style Left Command Deck keeping live space combat visible on the right
-      const deckW = Math.min(344, Math.floor(this.width * 0.42));
-      const deckH = Math.min(488, this.height - 28);
-      const deckX = 28;
+      // Galaxy Attack–Inspired Opening Deck + Right Hero Ship Showcase & Suggestion Card
+      const deckW = Math.min(336, Math.floor(this.width * 0.39));
+      const deckH = Math.min(492, this.height - 28);
+      const deckX = 24;
       const deckY = Math.floor((this.height - deckH) / 2);
 
       this._drawGlassPanel(ctx, deckX, deckY, deckW, deckH);
@@ -6068,8 +6158,8 @@ export class Renderer {
       ctx.fillStyle = '#91a1bd';
       ctx.fillText('SECTOR COMMAND // v1.0.0', deckX + 18, deckY + 22);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}`, deckX + deckW - 18, deckY + 22);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(`⬡ ${scrap.toLocaleString()} SCRAP`, deckX + deckW - 18, deckY + 22);
 
       this._renderAetherLogo(ctx, deckX + 18, deckY + 56, 28, 'left');
 
@@ -6079,8 +6169,11 @@ export class Renderer {
       ctx.fillText('DRIFT. ADAPT. ASCEND.  •  50 LEVELS & ENDLESS', deckX + 18, deckY + 83);
 
       ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#5ee6ae';
+      ctx.fillText(`${rank.badge} ${rank.name}`, deckX + 18, deckY + 100);
+      ctx.textAlign = 'right';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText(`BEST: ${bestScore.toLocaleString()}   •   MAX WAVE: ${career.highestWave || 1}`, deckX + 18, deckY + 100);
+      ctx.fillText(`BEST: ${bestScore.toLocaleString()} • W${career.highestWave || 1}`, deckX + deckW - 18, deckY + 100);
 
       // Mode & Difficulty selector strip
       const pillGap = 8;
@@ -6112,13 +6205,64 @@ export class Renderer {
       ctx.fillStyle = '#91a1bd';
       ctx.fillText('ARROWS/WASD: NAV  •  ENTER/SPACE: SELECT', deckX + deckW / 2, deckY + deckH - 34);
       ctx.fillText('SHIFT: DASH  •  Q/E: GUN  •  P: PAUSE  •  M: MUTE', deckX + deckW / 2, deckY + deckH - 18);
+
+      // Right Hero Stage: Holographic Hangar Pad + Equipped Ship + Interactive Suggestion Card
+      const rightX = deckX + deckW + 24;
+      const rightW = this.width - rightX - 24;
+      if (rightW >= 250) {
+        const stageCx = rightX + rightW * 0.5;
+        const stageCy = Math.floor(this.height * 0.44);
+        const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0014;
+        const skinCols = { cyan: '#38f2ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
+        const skCol = skinCols[game.player?.skin] || '#38f2ff';
+        const wName = (catalog.weapons?.find((m) => m.id === loadout.weapon) || catalog.weapons?.[0])?.name || 'STANDARD BURST';
+        const aName = (catalog.atomCore?.find((m) => m.id === loadout.atomCore) || catalog.atomCore?.[0])?.name || 'STANDARD CORE';
+
+        // Galactic orbital rings framing hero ship
+        ctx.save();
+        const ringR = Math.min(118, rightW * 0.34);
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.24)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 190, 77, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(stageCx, stageCy, ringR * 0.78, nowOrb, nowOrb + Math.PI * 1.35);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#42ff9e';
+        ctx.fillText(`READY FOR SORTIE  •  ${wName}  •  ${aName}`, stageCx, stageCy - ringR - 18);
+
+        ctx.translate(stageCx, stageCy + Math.sin(nowOrb * 1.6) * 5);
+        ctx.rotate(-Math.PI * 0.5);
+        this._drawArmoredFighter(
+          ctx,
+          skCol,
+          { armor: '#14171e', plate: '#242832' },
+          Math.min(2.0, rightW / 240),
+          false,
+          { roll: Math.sin(nowOrb) * 0.22, pitch: 0.14 }
+        );
+        ctx.restore();
+
+        const cardW = Math.min(410, rightW - 8);
+        const cardH = 54;
+        const cardX = Math.floor(stageCx - cardW / 2);
+        const cardY = Math.min(this.height - cardH - 22, Math.floor(stageCy + ringR + 22));
+        drawSuggestionCard(cardX, cardY, cardW, cardH, false);
+      }
     } else if (isLandscapePhone) {
       // Compact 2-Column Mobile Landscape Landing Layout (100% visible even at 320-414px height)
       const safeTop = 54;
-      const safeBot = 14;
+      const safeBot = 12;
       const availH = Math.max(200, this.height - safeTop - safeBot);
-      const panelW = Math.min(620, this.width - 28);
-      const panelH = Math.min(250, availH);
+      const panelW = Math.min(620, this.width - 24);
+      const panelH = Math.min(266, availH);
       const leftX = Math.floor((this.width - panelW) / 2);
       const topY = safeTop + Math.floor((availH - panelH) / 2);
 
@@ -6127,19 +6271,19 @@ export class Renderer {
       const colW = Math.floor((panelW - 44) / 2);
       const lColX = leftX + 16;
       const rColX = leftX + colW + 28;
-      const midY = topY + panelH / 2;
-      const compactLand = panelH < 236;
+      const midY = topY + panelH / 2 - 12;
+      const compactLand = panelH < 248;
 
       ctx.textAlign = 'left';
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}`, lColX, midY - (compactLand ? 62 : 70));
+      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString()} • ⬡ ${scrap.toLocaleString()}`, lColX, midY - (compactLand ? 58 : 66));
 
-      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 38 : 44), compactLand ? 18 : 22, 'left');
+      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 36 : 42), compactLand ? 17 : 21, 'left');
 
       const lpGap = 6;
       const lpW = Math.floor((colW - lpGap) / 2);
-      const lpY = midY - (compactLand ? 20 : 22);
+      const lpY = midY - (compactLand ? 18 : 20);
       this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 20, modeLabel.replace('MODE: ', ''), '#43eaff', { variant: 'active', fontSize: 8.5, radius: 5 });
       this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 5 });
 
@@ -6147,71 +6291,79 @@ export class Renderer {
       const lStartW = Math.floor(colW * 0.62);
       const lMapW = colW - lStartW - lCtaGap;
       const lCtaY = midY + (compactLand ? 10 : 12);
-      const lCtaH = compactLand ? 36 : 42;
+      const lCtaH = compactLand ? 34 : 38;
       this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', '#58d8ff', true);
       this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', '#c084fc', this.hoveredButtonId === 'open_campaign');
 
       const subW = Math.floor((colW - 8) / 2);
-      const rBtnH = compactLand ? 35 : 42;
-      const rTop = compactLand ? midY - 40 : midY - 48;
-      const rBot = compactLand ? midY + 4 : midY + 4;
+      const rBtnH = compactLand ? 32 : 36;
+      const rTop = compactLand ? midY - 36 : midY - 42;
+      const rBot = midY + 4;
       this._drawDeckMenuButton(ctx, 'open_hangar', rColX, rTop, subW, rBtnH, 'HANGAR', '#ffbe4d', this.hoveredButtonId === 'open_hangar');
       this._drawDeckMenuButton(ctx, 'open_scores', rColX + subW + 8, rTop, subW, rBtnH, 'SCORES', '#a78bfa', this.hoveredButtonId === 'open_scores');
       this._drawDeckMenuButton(ctx, 'open_howto', rColX, rBot, subW, rBtnH, 'HOW TO', '#5ee6ae', this.hoveredButtonId === 'open_howto');
       this._drawDeckMenuButton(ctx, 'open_settings', rColX + subW + 8, rBot, subW, rBtnH, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
+
+      const sugH = 30;
+      const sugY = topY + panelH - sugH - 8;
+      drawSuggestionCard(lColX, sugY, panelW - 32, sugH, true);
     } else {
       // Responsive Mobile Portrait Landing Layout (100% visible across 320x568 through 430x932+)
       const cx = this.width / 2;
-      const safeTop = 58;
-      const safeBot = 16;
+      const safeTop = 56;
+      const safeBot = 14;
       const availH = Math.max(260, this.height - safeTop - safeBot);
       const colW = Math.min(340, this.width - 28);
 
-      const compact = availH < 420;
-      const ctaH = compact ? 36 : 42;
-      const mapH = compact ? 28 : 32;
-      const subH = compact ? 28 : 32;
-      const gap = compact ? 6 : 8;
-      const blockH = (compact ? 90 : 102) + ctaH + gap + mapH + 10 + subH * 2 + gap + (compact ? 38 : 46);
+      const compact = availH < 430;
+      const ctaH = compact ? 34 : 40;
+      const mapH = compact ? 26 : 30;
+      const subH = compact ? 26 : 30;
+      const sugH = compact ? 30 : 34;
+      const gap = compact ? 5 : 7;
+      const blockH = (compact ? 86 : 96) + ctaH + gap + mapH + 8 + subH * 2 + gap * 2 + sugH + (compact ? 32 : 40);
       const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
 
       ctx.textAlign = 'center';
-      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}`, cx, startY + 8);
+      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}  •  ⬡ ${scrap.toLocaleString()}`, cx, startY + 8);
 
       const titleSize = Math.min(34, Math.max(21, Math.floor(this.width * 0.075)));
-      this._renderAetherLogo(ctx, cx, startY + (compact ? 32 : 38), titleSize, 'center');
+      this._renderAetherLogo(ctx, cx, startY + (compact ? 30 : 36), titleSize, 'center');
 
       ctx.textAlign = 'center';
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText('DRIFT • ADAPT • ASCEND (50 LEVELS)', cx, startY + (compact ? 53 : 60));
+      ctx.fillText('DRIFT • ADAPT • ASCEND (50 LEVELS)', cx, startY + (compact ? 50 : 57));
 
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap) / 2);
-      const mpY = startY + (compact ? 65 : 74);
+      const mpY = startY + (compact ? 62 : 70);
       this._drawButton(ctx, 'cycle_mode', cx - colW / 2, mpY, mpW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9, radius: 6 });
       this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9, radius: 6 });
 
-      const ctaY = mpY + 30;
+      const ctaY = mpY + 28;
       this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
 
       const mapY = ctaY + ctaH + gap;
       this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, colW, mapH, '5-WORLD CAMPAIGN MAP (1-50)', '#c084fc', this.hoveredButtonId === 'open_campaign');
 
       const subW = Math.floor((colW - gap) / 2);
-      const row1Y = mapY + mapH + (compact ? 8 : 10);
+      const row1Y = mapY + mapH + (compact ? 6 : 8);
       const row2Y = row1Y + subH + gap;
       this._drawDeckMenuButton(ctx, 'open_hangar', cx - colW / 2, row1Y, subW, subH, 'SHIP HANGAR', '#ffbe4d', this.hoveredButtonId === 'open_hangar');
       this._drawDeckMenuButton(ctx, 'open_scores', cx - colW / 2 + subW + gap, row1Y, subW, subH, 'HIGHSCORES', '#a78bfa', this.hoveredButtonId === 'open_scores');
       this._drawDeckMenuButton(ctx, 'open_howto', cx - colW / 2, row2Y, subW, subH, 'HOW TO PLAY', '#5ee6ae', this.hoveredButtonId === 'open_howto');
       this._drawDeckMenuButton(ctx, 'open_settings', cx - colW / 2 + subW + gap, row2Y, subW, subH, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
 
-      const footerY = Math.min(this.height - 14, row2Y + subH + (compact ? 22 : 30));
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
+      const sugY = row2Y + subH + gap;
+      drawSuggestionCard(cx - colW / 2, sugY, colW, sugH, true);
+
+      const footerY = Math.min(this.height - 12, sugY + sugH + (compact ? 18 : 24));
+      ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, footerY - 12);
+      ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, footerY - 10);
       ctx.fillText('v1.0.0  •  AETHER DRIFT', cx, footerY + 4);
     }
 

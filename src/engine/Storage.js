@@ -804,6 +804,94 @@ export class Storage {
     }
   }
 
+  static getTacticalSuggestion({ campaignLevel = 1, gameMode = 'standard' } = {}) {
+    const scrap = Storage.getScrap();
+    const unlocked = Storage.getHangarUnlocks();
+    const loadout = Storage.getHangarLoadout();
+    const catalog = Storage.HANGAR_CATALOG || {};
+    const flat = [];
+    for (const cat of ['weapons', 'dash', 'passives', 'atomCore']) {
+      for (const m of catalog[cat] || []) {
+        flat.push({ ...m, cat });
+      }
+    }
+
+    // 1. Affordable locked upgrade ready to unlock
+    const affordable = flat
+      .filter((m) => m.cost > 0 && !unlocked.includes(m.id) && scrap >= m.cost)
+      .sort((a, b) => a.cost - b.cost);
+    if (affordable.length > 0) {
+      const top = affordable[0];
+      return {
+        kind: 'unlock',
+        tab: top.cat,
+        moduleId: top.id,
+        badge: 'SUGGESTION',
+        headline: `UNLOCK ${top.name}`,
+        detail: `⬡ ${top.cost.toLocaleString()} SCRAP • ${top.benefit}`,
+        cta: 'UPGRADE ▶',
+        color: top.accent || '#ffbe4d',
+      };
+    }
+
+    // 2. Owned upgrade sitting unequipped in standard slot
+    const ownedUnused = flat.find((m) => {
+      if (m.cost <= 0 || !unlocked.includes(m.id)) return false;
+      if (m.cat === 'weapons') return loadout.weapon === 'standard';
+      if (m.cat === 'dash') return loadout.dash === 'standard_phase';
+      if (m.cat === 'atomCore') return loadout.atomCore === 'standard_atom';
+      return Array.isArray(loadout.passives) && loadout.passives.length < 2 && !loadout.passives.includes(m.id);
+    });
+    if (ownedUnused) {
+      return {
+        kind: 'equip',
+        tab: ownedUnused.cat,
+        moduleId: ownedUnused.id,
+        badge: 'LOADOUT TIP',
+        headline: `EQUIP ${ownedUnused.name}`,
+        detail: `OWNED • ${ownedUnused.benefit}`,
+        cta: 'EQUIP ▶',
+        color: ownedUnused.accent || '#42ff9e',
+      };
+    }
+
+    // 3. Closest locked upgrade progress + sector combat tip
+    const locked = flat
+      .filter((m) => m.cost > 0 && !unlocked.includes(m.id))
+      .sort((a, b) => a.cost - b.cost);
+    const isBossFocus = gameMode === 'boss_rush' || (gameMode === 'campaign' && campaignLevel % 5 === 0);
+    if (locked.length > 0) {
+      const next = locked[0];
+      const pct = Math.min(99, Math.floor((scrap / Math.max(1, next.cost)) * 100));
+      const tip = isBossFocus
+        ? `BOSS SECTOR L${campaignLevel}: STACK 8X COMBO & SAVE ATOM`
+        : `${scrap.toLocaleString()} / ${next.cost.toLocaleString()} ⬡ • ${next.benefit}`;
+      return {
+        kind: 'progress',
+        tab: next.cat,
+        moduleId: next.id,
+        badge: isBossFocus ? 'BOSS INTEL' : 'SUGGESTION',
+        headline: `NEXT: ${next.name} (${pct}%)`,
+        detail: tip,
+        cta: 'HANGAR ▶',
+        color: isBossFocus ? '#ff5277' : '#ffbe4d',
+      };
+    }
+
+    return {
+      kind: 'maxed',
+      tab: 'weapons',
+      moduleId: loadout.weapon || 'standard',
+      badge: 'ELITE PILOT',
+      headline: 'ALL MODULES UNLOCKED',
+      detail: isBossFocus
+        ? 'BOSS RUSH READY: CHAIN NEAR-MISS GRAZES FOR OVERDRIVE'
+        : 'USE COMBO x8+ TO TRIGGER HYPER OVERDRIVE',
+      cta: 'LOADOUT ▶',
+      color: '#42ff9e',
+    };
+  }
+
   static getPendingScrapSync() {
     try {
       const val = parseInt(localStorage.getItem(Storage.PENDING_SCRAP_KEY), 10);

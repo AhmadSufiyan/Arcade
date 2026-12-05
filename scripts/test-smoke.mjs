@@ -2435,6 +2435,25 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (Storage.getPendingScrapSync() !== 0 || !Storage.getHangarUnlocks().includes('orb_attractor') || Storage.getScrap() < afterQuitScrap + 500) {
       throw new Error('Expected applyRemoteProfile to merge unlocks, pull higher remote scrap balance, and clear synced queue');
     }
+
+    // Verify Galaxy Attack Opening Screen, Tactical Suggestion, and Wave Change Title
+    const sug = Storage.getTacticalSuggestion({ campaignLevel: 5, gameMode: 'campaign' });
+    if (!sug || !sug.headline || !sug.detail || !sug.tab || !sug.moduleId) {
+      throw new Error(`Expected getTacticalSuggestion to return structured advice, got ${JSON.stringify(sug)}`);
+    }
+    const waveTexts = [];
+    const origFt = mockCtx.fillText;
+    mockCtx.fillText = (text) => waveTexts.push(String(text));
+    try {
+      game.waveManager.startWave(3);
+      game.waveManager.bannerTimer = 1.4;
+      game.renderer._renderHUD(mockCtx, game, 60);
+    } finally {
+      mockCtx.fillText = origFt;
+    }
+    if (!waveTexts.some((t) => t.includes('WAVE 3') && (t.includes('STAGE ') || t.includes('BOSS WAVE 3')))) {
+      throw new Error(`Expected Wave Change Title ribbon on wave transition, got ${waveTexts.join(', ')}`);
+    }
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
