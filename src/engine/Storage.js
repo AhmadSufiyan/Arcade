@@ -731,6 +731,8 @@ export class Storage {
   }
 
   static SCRAP_KEY = 'aether_drift_scrap_v1';
+  static PENDING_SCRAP_KEY = 'aether_drift_pending_scrap_v1';
+  static TOTAL_POINTS_EARNED_KEY = 'aether_drift_total_points_v1';
   static HANGAR_UNLOCKS_KEY = 'aether_drift_hangar_unlocks_v1';
   static HANGAR_LOADOUT_KEY = 'aether_drift_hangar_loadout_v1';
 
@@ -776,12 +778,96 @@ export class Storage {
     return Storage.getScrap();
   }
 
-  static addScrap(amount) {
-    const next = Storage.getScrap() + Math.max(0, Math.floor(amount || 0));
+  static addScrap(amount, { queueSync = true } = {}) {
+    const delta = Math.max(0, Math.floor(amount || 0));
+    const next = Storage.getScrap() + delta;
     try {
       localStorage.setItem(Storage.SCRAP_KEY, String(next));
+      if (delta > 0) {
+        const total = Storage.getTotalPointsEarned() + delta;
+        localStorage.setItem(Storage.TOTAL_POINTS_EARNED_KEY, String(total));
+        if (queueSync) {
+          const pending = Storage.getPendingScrapSync() + delta;
+          localStorage.setItem(Storage.PENDING_SCRAP_KEY, String(pending));
+        }
+      }
     } catch (_) { }
     return next;
+  }
+
+  static getTotalPointsEarned() {
+    try {
+      const val = parseInt(localStorage.getItem(Storage.TOTAL_POINTS_EARNED_KEY), 10);
+      return Number.isNaN(val) ? 0 : Math.max(0, val);
+    } catch {
+      return 0;
+    }
+  }
+
+  static getPendingScrapSync() {
+    try {
+      const val = parseInt(localStorage.getItem(Storage.PENDING_SCRAP_KEY), 10);
+      return Number.isNaN(val) ? 0 : Math.max(0, val);
+    } catch {
+      return 0;
+    }
+  }
+
+  static clearPendingScrapSync(syncedAmount = null) {
+    try {
+      if (syncedAmount === null || syncedAmount === undefined) {
+        localStorage.setItem(Storage.PENDING_SCRAP_KEY, '0');
+        return 0;
+      }
+      const next = Math.max(0, Storage.getPendingScrapSync() - Math.max(0, Math.floor(syncedAmount)));
+      localStorage.setItem(Storage.PENDING_SCRAP_KEY, String(next));
+      return next;
+    } catch {
+      return 0;
+    }
+  }
+
+  static applyRemoteProfile(profile, { syncedPending = 0 } = {}) {
+    if (!profile || typeof profile !== 'object') return false;
+    try {
+      if (syncedPending > 0) {
+        Storage.clearPendingScrapSync(syncedPending);
+      }
+      const localUnlocks = Storage.getHangarUnlocks();
+      const remoteUnlocks = Array.isArray(profile.hangar_unlocks) ? profile.hangar_unlocks : [];
+      const mergedUnlocks = Array.from(new Set([...localUnlocks, ...remoteUnlocks]));
+      localStorage.setItem(Storage.HANGAR_UNLOCKS_KEY, JSON.stringify(mergedUnlocks));
+
+      const pendingLeft = Storage.getPendingScrapSync();
+      const localScrap = Storage.getScrap();
+      const remoteScrap = Math.max(0, Math.floor(Number(profile.scrap_balance) || 0));
+      if (pendingLeft === 0 && remoteScrap > localScrap) {
+        localStorage.setItem(Storage.SCRAP_KEY, String(remoteScrap));
+      }
+      const remoteTotal = Math.max(0, Math.floor(Number(profile.total_points_earned) || 0));
+      if (remoteTotal > Storage.getTotalPointsEarned()) {
+        localStorage.setItem(Storage.TOTAL_POINTS_EARNED_KEY, String(remoteTotal));
+      }
+
+      const curLoadout = Storage.getHangarLoadout();
+      const remLoadout = profile.hangar_loadout;
+      const isDefaultLocal =
+        curLoadout.weapon === 'standard' &&
+        curLoadout.dash === 'standard_phase' &&
+        curLoadout.atomCore === 'standard_atom' &&
+        (!curLoadout.passives || curLoadout.passives.length === 0);
+      if (isDefaultLocal && remLoadout && typeof remLoadout === 'object') {
+        localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify({
+          weapon: remLoadout.weapon || 'standard',
+          dash: remLoadout.dash || 'standard_phase',
+          passives: Array.isArray(remLoadout.passives) ? remLoadout.passives.slice(0, 2) : [],
+          atomCore: remLoadout.atomCore || 'standard_atom',
+        }));
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   static spendScrap(amount) {
@@ -1055,6 +1141,8 @@ export class Storage {
       Storage.CAREER_KEY,
       Storage.XP_KEY,
       Storage.SCRAP_KEY,
+      Storage.PENDING_SCRAP_KEY,
+      Storage.TOTAL_POINTS_EARNED_KEY,
       Storage.CAMPAIGN_SAVE_KEY,
       Storage.HANGAR_UNLOCKS_KEY,
       Storage.HANGAR_LOADOUT_KEY,

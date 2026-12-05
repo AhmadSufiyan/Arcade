@@ -78,6 +78,10 @@ class Database {
                     games_played INT NOT NULL DEFAULT 0,
                     highest_score INT NOT NULL DEFAULT 0,
                     highest_wave INT NOT NULL DEFAULT 1,
+                    scrap_balance INT NOT NULL DEFAULT 0,
+                    total_points_earned INT NOT NULL DEFAULT 0,
+                    hangar_unlocks TEXT,
+                    hangar_loadout TEXT,
                     INDEX idx_platform (platform),
                     INDEX idx_visitor_type (visitor_type),
                     INDEX idx_last_visit (last_visit_at),
@@ -111,6 +115,7 @@ class Database {
                     boss_kills INT NOT NULL DEFAULT 0,
                     ship_skin VARCHAR(32) DEFAULT 'cyan',
                     perks_used TEXT,
+                    points_earned INT NOT NULL DEFAULT 0,
                     play_duration_seconds INT NOT NULL DEFAULT 0,
                     game_over_reason VARCHAR(64) DEFAULT 'hull_breach',
                     created_at DATETIME NOT NULL,
@@ -134,7 +139,11 @@ class Database {
                     total_time_spent INTEGER NOT NULL DEFAULT 0,
                     games_played INTEGER NOT NULL DEFAULT 0,
                     highest_score INTEGER NOT NULL DEFAULT 0,
-                    highest_wave INTEGER NOT NULL DEFAULT 1
+                    highest_wave INTEGER NOT NULL DEFAULT 1,
+                    scrap_balance INTEGER NOT NULL DEFAULT 0,
+                    total_points_earned INTEGER NOT NULL DEFAULT 0,
+                    hangar_unlocks TEXT,
+                    hangar_loadout TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS visitor_sessions (
@@ -162,11 +171,49 @@ class Database {
                     boss_kills INTEGER NOT NULL DEFAULT 0,
                     ship_skin TEXT DEFAULT 'cyan',
                     perks_used TEXT,
+                    points_earned INTEGER NOT NULL DEFAULT 0,
                     play_duration_seconds INTEGER NOT NULL DEFAULT 0,
                     game_over_reason TEXT DEFAULT 'hull_breach',
                     created_at TEXT NOT NULL
                 );
             ");
+        }
+        self::ensureUpgradeColumns($pdo, $driver);
+    }
+
+    private static function ensureUpgradeColumns(PDO $pdo, string $driver): void {
+        $columns = [
+            ['visitors', 'scrap_balance', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'],
+            ['visitors', 'total_points_earned', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'],
+            ['visitors', 'hangar_unlocks', 'TEXT', 'TEXT'],
+            ['visitors', 'hangar_loadout', 'TEXT', 'TEXT'],
+            ['game_scores', 'points_earned', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'],
+        ];
+        foreach ($columns as [$table, $col, $mysqlDef, $sqliteDef]) {
+            if (!preg_match('/^[a-z_]+$/', $table) || !preg_match('/^[a-z_]+$/', $col)) {
+                continue;
+            }
+            if ($driver === 'mysql') {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?"
+                );
+                $stmt->execute([$table, $col]);
+                if ((int)$stmt->fetchColumn() === 0) {
+                    $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$mysqlDef}");
+                }
+            } else {
+                $cols = $pdo->query("PRAGMA table_info({$table})")->fetchAll();
+                $exists = false;
+                foreach ($cols as $info) {
+                    if (($info['name'] ?? '') === $col) {
+                        $exists = true;
+                        break;
+                    }
+                }
+                if (!$exists) {
+                    $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$sqliteDef}");
+                }
+            }
         }
     }
 }

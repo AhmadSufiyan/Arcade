@@ -597,6 +597,7 @@ $csrfToken = ad_get_csrf_token();
             <th>Total Time</th>
             <th>Games</th>
             <th>High Score</th>
+            <th>Upgrade Pts</th>
             <th>Max Wave</th>
             <th>Device & Environment</th>
             <th>First Visit</th>
@@ -604,7 +605,7 @@ $csrfToken = ad_get_csrf_token();
           </tr>
         </thead>
         <tbody id="visitorsTbody">
-          <tr><td colspan="11" style="text-align: center; color: var(--text-muted);">Loading visitors data...</td></tr>
+          <tr><td colspan="12" style="text-align: center; color: var(--text-muted);">Loading visitors data...</td></tr>
         </tbody>
       </table>
 
@@ -616,6 +617,7 @@ $csrfToken = ad_get_csrf_token();
             <th>Visitor ID</th>
             <th>Platform</th>
             <th>Final Score</th>
+            <th>Upgrade Pts</th>
             <th>Highest Wave</th>
             <th>Max Combo</th>
             <th>Kills</th>
@@ -627,7 +629,7 @@ $csrfToken = ad_get_csrf_token();
           </tr>
         </thead>
         <tbody id="scoresTbody">
-          <tr><td colspan="12" style="text-align: center; color: var(--text-muted);">Loading scores data...</td></tr>
+          <tr><td colspan="13" style="text-align: center; color: var(--text-muted);">Loading scores data...</td></tr>
         </tbody>
       </table>
 
@@ -807,7 +809,7 @@ $csrfToken = ad_get_csrf_token();
 
         const tbody = document.getElementById('visitorsTbody');
         if (!res.data || res.data.length === 0) {
-          tbody.replaceChildren(makeEmptyRow(11, 'No matching visitor records found.'));
+          tbody.replaceChildren(makeEmptyRow(12, 'No matching visitor records found.'));
         } else {
           const rows = res.data.map(v => {
             const tr = document.createElement('tr');
@@ -821,6 +823,7 @@ $csrfToken = ad_get_csrf_token();
             tr.appendChild(makeCell(formatDuration(v.total_time_spent), 'color:var(--gold);font-family:monospace;'));
             tr.appendChild(makeCell(String(Number(v.games_played) || 0)));
             tr.appendChild(makeCell((Number(v.highest_score) || 0).toLocaleString(), 'color:var(--cyan);font-weight:700;'));
+            tr.appendChild(makeCell(`⬡ ${(Number(v.scrap_balance) || 0).toLocaleString()}`, 'color:var(--gold);font-weight:700;font-family:monospace;'));
             tr.appendChild(makeCell(`W${Number(v.highest_wave) || 1}`));
             const devTd = makeCell(String(v.device_info || 'Browser'), 'max-width:240px;overflow:hidden;text-overflow:ellipsis;');
             devTd.title = String(v.device_info || 'Browser');
@@ -844,7 +847,7 @@ $csrfToken = ad_get_csrf_token();
 
         const tbody = document.getElementById('scoresTbody');
         if (!res.data || res.data.length === 0) {
-          tbody.replaceChildren(makeEmptyRow(12, 'No game score runs recorded yet.'));
+          tbody.replaceChildren(makeEmptyRow(13, 'No game score runs recorded yet.'));
         } else {
           const rows = res.data.map(s => {
             const tr = document.createElement('tr');
@@ -852,6 +855,7 @@ $csrfToken = ad_get_csrf_token();
             tr.appendChild(makeCodeCell(String(s.visitor_id || ''), 'var(--cyan)'));
             tr.appendChild(makeBadgeCell((s.platform || 'web').toUpperCase(), 'badge-green'));
             tr.appendChild(makeCell((Number(s.score) || 0).toLocaleString(), 'color:var(--gold);font-size:15px;font-weight:700;font-family:monospace;'));
+            tr.appendChild(makeCell(`+${(Number(s.points_earned) || 0).toLocaleString()}`, 'color:var(--emerald);font-weight:700;font-family:monospace;'));
             tr.appendChild(makeBadgeCell(`WAVE ${Number(s.highest_wave) || 1}`, 'badge-cyan'));
             tr.appendChild(makeCell(`${Number(s.max_combo) || 1}x`, 'color:var(--magenta);font-weight:700;'));
             tr.appendChild(makeCell(String(Number(s.enemies_killed) || 0)));

@@ -133,7 +133,24 @@ export class Game {
     this.player.perks = Storage.getActivePerks?.() || [];
 
     this.analytics = new Analytics();
-    this.analytics.init();
+    this._runPointsSettled = false;
+    this.analytics.init({
+      onVisitReady: () => {
+        const pending = Storage.getPendingScrapSync?.() || 0;
+        if (pending > 0 || (Storage.getHangarUnlocks?.().length || 0) > 3) {
+          this.analytics.syncUpgrades?.({
+            pendingPoints: pending,
+            hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+            hangarLoadout: Storage.getHangarLoadout?.() || null,
+          });
+        }
+      },
+      onProfileSync: (profile, meta) => {
+        if (Storage.applyRemoteProfile?.(profile, meta)) {
+          this.player?.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+        }
+      },
+    });
     Storage.migrateSaveData?.();
     this.campaignLevel = Storage.getCampaignProgress?.().selectedLevel || 1;
     this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
@@ -328,6 +345,17 @@ export class Game {
   }
 
   startGame(resume = false, dailyChallengeMode = false, startPaused = false) {
+    if (!resume && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+      const banked = this._settleRunPoints?.() || 0;
+      if (banked > 0) {
+        this.analytics?.syncUpgrades?.({
+          pendingPoints: Storage.getPendingScrapSync?.() || banked,
+          hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+          hangarLoadout: Storage.getHangarLoadout?.() || null,
+        });
+      }
+    }
+    this._runPointsSettled = false;
     const saved = resume ? Storage.getActiveSession() : null;
     const isValid = Boolean(
       saved &&
@@ -997,6 +1025,16 @@ export class Game {
   }
 
   returnToTitle() {
+    if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+      const banked = this._settleRunPoints?.() || 0;
+      if (banked > 0) {
+        this.analytics?.syncUpgrades?.({
+          pendingPoints: Storage.getPendingScrapSync?.() || banked,
+          hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+          hangarLoadout: Storage.getHangarLoadout?.() || null,
+        });
+      }
+    }
     this.state = 'TITLE';
     this.titleSubscreen = null;
     this.menuSelectedIndex = 0;
@@ -1004,6 +1042,30 @@ export class Game {
     this._setupTitleDemo();
     this._syncAudioState();
     this.onHudSync?.();
+  }
+
+  _settleRunPoints() {
+    if (this._runPointsSettled) return 0;
+    this._runPointsSettled = true;
+    const hasProgress =
+      (this.score || 0) > 0 ||
+      (this.waveManager?.wave || 1) > 1 ||
+      (this.bonusScrapEarned || 0) > 0;
+    if (!hasProgress) return 0;
+
+    const baseScrap = Storage.computeRunScrap?.(
+      this.score || 0,
+      this.waveManager?.wave || 1,
+      this.perfectWavesThisRun || 0,
+      this.maxCombo || 1
+    ) || 0;
+    const scrapEarned = Math.max(0, baseScrap + (this.bonusScrapEarned || 0));
+    if (scrapEarned > 0) {
+      Storage.addScrap?.(scrapEarned);
+    }
+    this.lastScrapEarned = scrapEarned;
+    this.bonusScrapEarned = 0;
+    return scrapEarned;
   }
 
   _setupTitleDemo() {
@@ -1642,7 +1704,13 @@ export class Game {
         const slot = parseInt(hitId.replace('hangar_replace_', ''), 10);
         if (this.hangarReplacePassivePrompt) {
           Storage.equipHangarModule?.('passives', this.hangarReplacePassivePrompt, slot);
-          this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+          const nextLoadout = Storage.getHangarLoadout?.() || {};
+          this.player.applyHangarLoadout?.(nextLoadout);
+          this.analytics?.syncUpgrades?.({
+            pendingPoints: Storage.getPendingScrapSync?.() || 0,
+            hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+            hangarLoadout: nextLoadout,
+          });
           this.showToast('PASSIVE SLOT UPDATED', '#60a5fa', 1.6);
           this.hangarReplacePassivePrompt = null;
         }
@@ -1654,6 +1722,7 @@ export class Game {
         const mod = (Storage.HANGAR_CATALOG?.[cat] || []).find((m) => m.id === modId);
         if (!mod) return;
         const unlocked = Storage.getHangarUnlocks?.() || [];
+        let didUnlock = false;
         if (!unlocked.includes(mod.id)) {
           if (mod.cost >= 2400 && this.hangarConfirmId !== mod.id) {
             this.hangarConfirmId = mod.id;
@@ -1665,6 +1734,7 @@ export class Game {
             this.showToast(`NEED ${mod.cost.toLocaleString()} SCRAP`, '#ff385c', 1.8);
             return;
           }
+          didUnlock = true;
           this.hangarConfirmId = null;
           this.sound.playPowerUp?.(4);
           this.showToast(`UNLOCKED: ${mod.name}`, mod.accent || '#00f0ff', 1.8);
@@ -1672,11 +1742,24 @@ export class Game {
         // Equip module
         const loadout = Storage.getHangarLoadout?.() || {};
         if (cat === 'passives' && loadout.passives?.length >= 2 && !loadout.passives.includes(mod.id)) {
+          if (didUnlock) {
+            this.analytics?.onUpgradeUnlocked?.(mod.id, loadout);
+          }
           this.hangarReplacePassivePrompt = mod.id;
           return;
         }
         Storage.equipHangarModule?.(cat, mod.id);
-        this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+        const updatedLoadout = Storage.getHangarLoadout?.() || {};
+        this.player.applyHangarLoadout?.(updatedLoadout);
+        if (didUnlock) {
+          this.analytics?.onUpgradeUnlocked?.(mod.id, updatedLoadout);
+        } else {
+          this.analytics?.syncUpgrades?.({
+            pendingPoints: Storage.getPendingScrapSync?.() || 0,
+            hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+            hangarLoadout: updatedLoadout,
+          });
+        }
         this.sound.playComboChime?.(4);
         this.showToast(`EQUIPPED: ${mod.name}`, mod.accent || '#00f0ff', 1.6);
         return;
@@ -4596,7 +4679,10 @@ export class Game {
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
 
-    // Telemetry: record run score, survival time, ability usage, and balance stats
+    // Settle run score & bonus salvage into persistent upgrade points cleanly before telemetry submission
+    const scrapEarned = this._settleRunPoints?.() || 0;
+
+    // Telemetry: record run score, upgrade points, survival time, ability usage, and balance stats
     this.analytics?.onGameOver?.({
       score: this.score,
       wave: this.waveManager.wave,
@@ -4611,6 +4697,7 @@ export class Game {
       damageTaken: this.damageTakenThisRun || 0,
       nearMisses: this.nearMissCount || 0,
       bossAttempts: this.bossAttemptsThisRun || 0,
+      pointsEarned: scrapEarned,
       skin: this.player?.skin || 'cyan',
       perks: this.player?.perks || [],
       reason: this.terminatedBy,
@@ -4628,17 +4715,6 @@ export class Game {
       terminatedBy: this.terminatedBy,
     });
 
-    // Persist meta-progression career achievements & Scrap Currency
-    const baseScrap = Storage.computeRunScrap?.(
-      this.score,
-      this.waveManager.wave,
-      this.perfectWavesThisRun || 0,
-      this.maxCombo || 1
-    ) || 0;
-    const scrapEarned = baseScrap + (this.bonusScrapEarned || 0);
-    if (scrapEarned > 0) {
-      Storage.addScrap?.(scrapEarned);
-    }
     this.lastScrapEarned = scrapEarned;
     this.deathSeqTimer = this.maxCombo >= 5 ? 1.55 : 1.15;
     this.deathSeqMax = this.deathSeqTimer;

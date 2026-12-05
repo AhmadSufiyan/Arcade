@@ -2398,6 +2398,41 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     }
   }
 
+  // Verify Score -> Upgrade Points (Scrap) settlement on Game Over, Quit, Restart & Cloud Profile Sync
+  {
+    const beforeScrap = Storage.getScrap();
+    const beforePending = Storage.getPendingScrapSync();
+    game.startGame(false);
+    game.score = 10000;
+    game.bonusScrapEarned = 50;
+    game.returnToTitle();
+    const afterQuitScrap = Storage.getScrap();
+    const afterQuitPending = Storage.getPendingScrapSync();
+    const quitGain = afterQuitScrap - beforeScrap;
+    if (quitGain < 165 || afterQuitPending !== beforePending + quitGain) {
+      throw new Error(`Expected mid-run quit to bank >=165 upgrade points & queue sync, got gain=${quitGain}, pendingDelta=${afterQuitPending - beforePending}`);
+    }
+    // Calling _triggerGameOver after already settled must not double-credit points
+    game.returnToTitle();
+    if (Storage.getScrap() !== afterQuitScrap) {
+      throw new Error('Expected already settled run points not to double-credit');
+    }
+
+    // Applying synced remote server profile reconciles unlocks and clears synced pending points
+    Storage.applyRemoteProfile(
+      {
+        scrap_balance: afterQuitScrap + 500,
+        total_points_earned: 2000,
+        hangar_unlocks: ['orb_attractor'],
+        hangar_loadout: { weapon: 'standard', dash: 'standard_phase', passives: ['orb_attractor'], atomCore: 'standard_atom' },
+      },
+      { syncedPending: afterQuitPending }
+    );
+    if (Storage.getPendingScrapSync() !== 0 || !Storage.getHangarUnlocks().includes('orb_attractor') || Storage.getScrap() < afterQuitScrap + 500) {
+      throw new Error('Expected applyRemoteProfile to merge unlocks, pull higher remote scrap balance, and clear synced queue');
+    }
+  }
+
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
   const { AetherCommandUI } = (await loadMod('src/aether-command-ui.js')).namespace;
   const makeMockNode = (tag) => {

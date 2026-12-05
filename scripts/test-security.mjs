@@ -62,6 +62,7 @@ async function run() {
   const trackPhp = readText('api/track.php');
   assert(trackPhp.includes("ad_ip_rate_limit_check('telemetry'"), 'Expected telemetry rate limit in api/track.php');
   assert(!trackPhp.includes('/^https:\\/\\/[a-z0-9-]+\\.onrender\\.com$/i'), 'Expected strict app-specific Render CORS origin regex in api/track.php');
+  assert(trackPhp.includes('ad_hangar_catalog') && trackPhp.includes('ad_sanitize_unlocks'), 'Expected server-side Hangar catalog validation in api/track.php');
 
   const adminApiPhp = readText('api/admin_api.php');
   assert(adminApiPhp.includes('ad_touch_admin_session'), 'Expected idle timeout check in api/admin_api.php');
@@ -71,6 +72,7 @@ async function run() {
   const dbPhp = readText('api/db.php');
   assert(dbPhp.includes('ATTR_EMULATE_PREPARES'), 'Expected native prepared statements enabled in api/db.php');
   assert(dbPhp.includes('preg_match(\'/^[a-zA-Z0-9_]{1,64}$/\''), 'Expected strict DB_NAME identifier validation in api/db.php');
+  assert(dbPhp.includes('scrap_balance') && dbPhp.includes('ensureUpgradeColumns'), 'Expected persistent upgrade points columns and migration in api/db.php');
 
   // 4. Web hosting headers & static bundle isolation
   const htaccess = readText('.htaccess');

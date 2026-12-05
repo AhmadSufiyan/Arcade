@@ -23,13 +23,17 @@ export class Analytics {
     this.lastHeartbeatTime = Date.now();
     this.heartbeatTimer = null;
     this.activeRunStartTime = 0;
+    this.onProfileSync = null;
+    this.onVisitReady = null;
   }
 
   /**
    * Initialize analytics tracking on application launch.
    */
-  init() {
+  init(opts = {}) {
     try {
+      if (typeof opts.onProfileSync === 'function') this.onProfileSync = opts.onProfileSync;
+      if (typeof opts.onVisitReady === 'function') this.onVisitReady = opts.onVisitReady;
       this.platform = this._detectPlatform();
       this.deviceInfo = this._detectDeviceInfo();
       this.visitorId = this._getOrCreateVisitorId();
@@ -97,11 +101,64 @@ export class Analytics {
         ship_skin: stats.skin || 'cyan',
         perks_used: stats.perks || [],
         play_duration_seconds: durationSeconds,
+        points_earned: Math.max(0, Math.floor(stats.pointsEarned || 0)),
         game_over_reason: stats.reason || 'hull_breach',
       };
 
-      this._sendData(payload);
+      const sent = this._sendData(payload);
+      if (sent && typeof sent.then === 'function') {
+        sent.then((res) => {
+          if (res?.success && res?.profile) {
+            this.onProfileSync?.(res.profile, { syncedPending: Math.max(0, Math.floor(stats.pointsEarned || 0)) });
+          }
+        }).catch(() => {});
+      }
     } catch (_) {}
+  }
+
+  syncUpgrades({ pendingPoints = 0, hangarUnlocks = [], hangarLoadout = null } = {}) {
+    try {
+      const cleanPending = Math.max(0, Math.floor(pendingPoints || 0));
+      const payload = {
+        action: 'sync_upgrades',
+        visitor_id: this.visitorId,
+        platform: this.platform,
+        pending_points: cleanPending,
+        hangar_unlocks: Array.isArray(hangarUnlocks) ? hangarUnlocks : [],
+        hangar_loadout: hangarLoadout || null,
+      };
+      const req = this._sendData(payload);
+      if (req && typeof req.then === 'function') {
+        return req.then((res) => {
+          if (res?.success && res?.profile) {
+            this.onProfileSync?.(res.profile, { syncedPending: cleanPending });
+          }
+          return res;
+        }).catch(() => null);
+      }
+    } catch (_) {}
+    return Promise.resolve(null);
+  }
+
+  onUpgradeUnlocked(moduleId, hangarLoadout = null) {
+    try {
+      const payload = {
+        action: 'unlock_upgrade',
+        visitor_id: this.visitorId,
+        module_id: String(moduleId || ''),
+        hangar_loadout: hangarLoadout || null,
+      };
+      const req = this._sendData(payload);
+      if (req && typeof req.then === 'function') {
+        return req.then((res) => {
+          if (res?.success && res?.profile) {
+            this.onProfileSync?.(res.profile, { syncedPending: 0 });
+          }
+          return res;
+        }).catch(() => null);
+      }
+    } catch (_) {}
+    return Promise.resolve(null);
   }
 
   _detectPlatform() {
@@ -175,7 +232,17 @@ export class Analytics {
       platform: this.platform,
       device_info: this.deviceInfo,
     };
-    this._sendData(payload);
+    const req = this._sendData(payload);
+    if (req && typeof req.then === 'function') {
+      req.then((res) => {
+        if (res?.success) {
+          this.onVisitReady?.(res);
+          if (res.profile) {
+            this.onProfileSync?.(res.profile, { syncedPending: 0 });
+          }
+        }
+      }).catch(() => {});
+    }
   }
 
   _startHeartbeat() {
@@ -219,27 +286,29 @@ export class Analytics {
   }
 
   _sendData(payload) {
-    if (typeof fetch === 'undefined') return;
+    if (typeof fetch === 'undefined') return Promise.resolve(null);
     const endpoint = String(this.apiEndpoint || '').trim();
     const isRelative = !/^https?:\/\//i.test(endpoint);
     const isNativeApp =
       typeof window !== 'undefined' &&
       (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location?.protocol === 'capacitor:');
-    if (isNativeApp && isRelative) return;
+    if (isNativeApp && isRelative) return Promise.resolve(null);
     // Never downgrade remote telemetry from HTTPS / native app to cleartext HTTP (allow localhost dev only)
     const isRemoteHttp = /^http:\/\//i.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(endpoint);
     if (isRemoteHttp && (isNativeApp || (typeof window !== 'undefined' && window.location?.protocol === 'https:'))) {
-      return;
+      return Promise.resolve(null);
     }
     try {
-      fetch(endpoint, {
+      return fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         keepalive: true,
-      }).catch(() => {
-        // Silently tolerate offline or static hosting environments
-      });
-    } catch (_) {}
+      })
+        .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
+        .catch(() => null);
+    } catch (_) {
+      return Promise.resolve(null);
+    }
   }
 }

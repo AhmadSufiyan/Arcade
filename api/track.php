@@ -68,6 +68,92 @@ if ($action === '') {
     exit;
 }
 
+function ad_hangar_catalog(): array {
+    return [
+        'standard' => ['cat' => 'weapons', 'cost' => 0],
+        'heavy_cannon' => ['cat' => 'weapons', 'cost' => 1800],
+        'twin_linked' => ['cat' => 'weapons', 'cost' => 2200],
+        'spread_shot' => ['cat' => 'weapons', 'cost' => 2600],
+        'rail_lance' => ['cat' => 'weapons', 'cost' => 3500],
+        'standard_phase' => ['cat' => 'dash', 'cost' => 0],
+        'afterimage' => ['cat' => 'dash', 'cost' => 1500],
+        'blink' => ['cat' => 'dash', 'cost' => 2400],
+        'capacitor_dash' => ['cat' => 'dash', 'cost' => 2800],
+        'orb_attractor' => ['cat' => 'passives', 'cost' => 1200],
+        'combo_stabilizer' => ['cat' => 'passives', 'cost' => 1600],
+        'emergency_repair' => ['cat' => 'passives', 'cost' => 2000],
+        'threat_scanner' => ['cat' => 'passives', 'cost' => 1800],
+        'heat_sink' => ['cat' => 'passives', 'cost' => 2200],
+        'standard_atom' => ['cat' => 'atomCore', 'cost' => 0],
+        'wide_burst' => ['cat' => 'atomCore', 'cost' => 2000],
+        'focused_singularity' => ['cat' => 'atomCore', 'cost' => 2700],
+        'chain_reaction' => ['cat' => 'atomCore', 'cost' => 3200],
+    ];
+}
+
+function ad_sanitize_unlocks($raw): array {
+    $catalog = ad_hangar_catalog();
+    $defaults = ['standard', 'standard_phase', 'standard_atom'];
+    $arr = is_array($raw) ? $raw : (is_string($raw) ? (json_decode($raw, true) ?: []) : []);
+    $clean = [];
+    foreach ($arr as $id) {
+        $key = trim(strval($id));
+        if (isset($catalog[$key]) && !in_array($key, $clean, true)) {
+            $clean[] = $key;
+        }
+    }
+    foreach ($defaults as $def) {
+        if (!in_array($def, $clean, true)) {
+            array_unshift($clean, $def);
+        }
+    }
+    return $clean;
+}
+
+function ad_sanitize_loadout($raw, array $unlocked): array {
+    $catalog = ad_hangar_catalog();
+    $arr = is_array($raw) ? $raw : (is_string($raw) ? (json_decode($raw, true) ?: []) : []);
+    $w = trim(strval($arr['weapon'] ?? 'standard'));
+    $d = trim(strval($arr['dash'] ?? 'standard_phase'));
+    $a = trim(strval($arr['atomCore'] ?? 'standard_atom'));
+    $pList = is_array($arr['passives'] ?? null) ? $arr['passives'] : [];
+
+    $weapon = (isset($catalog[$w]) && $catalog[$w]['cat'] === 'weapons' && in_array($w, $unlocked, true)) ? $w : 'standard';
+    $dash = (isset($catalog[$d]) && $catalog[$d]['cat'] === 'dash' && in_array($d, $unlocked, true)) ? $d : 'standard_phase';
+    $atomCore = (isset($catalog[$a]) && $catalog[$a]['cat'] === 'atomCore' && in_array($a, $unlocked, true)) ? $a : 'standard_atom';
+    $passives = [];
+    foreach ($pList as $p) {
+        $pk = trim(strval($p));
+        if (isset($catalog[$pk]) && $catalog[$pk]['cat'] === 'passives' && in_array($pk, $unlocked, true) && !in_array($pk, $passives, true)) {
+            $passives[] = $pk;
+            if (count($passives) >= 2) break;
+        }
+    }
+    return [
+        'weapon' => $weapon,
+        'dash' => $dash,
+        'passives' => $passives,
+        'atomCore' => $atomCore,
+    ];
+}
+
+function ad_fetch_visitor_profile(PDO $pdo, string $visitorId): array {
+    $stmt = $pdo->prepare("SELECT visitor_id, highest_score, highest_wave, scrap_balance, total_points_earned, hangar_unlocks, hangar_loadout FROM visitors WHERE visitor_id = ?");
+    $stmt->execute([$visitorId]);
+    $row = $stmt->fetch();
+    $unlocks = ad_sanitize_unlocks($row['hangar_unlocks'] ?? []);
+    $loadout = ad_sanitize_loadout($row['hangar_loadout'] ?? [], $unlocks);
+    return [
+        'visitor_id' => $visitorId,
+        'scrap_balance' => max(0, intval($row['scrap_balance'] ?? 0)),
+        'total_points_earned' => max(0, intval($row['total_points_earned'] ?? 0)),
+        'highest_score' => max(0, intval($row['highest_score'] ?? 0)),
+        'highest_wave' => max(1, intval($row['highest_wave'] ?? 1)),
+        'hangar_unlocks' => $unlocks,
+        'hangar_loadout' => $loadout,
+    ];
+}
+
 try {
     $pdo = Database::getConnection();
 
@@ -111,10 +197,12 @@ try {
                 $isNew = true;
                 $ins = $pdo->prepare("
                     INSERT INTO visitors 
-                    (visitor_id, first_visit_at, last_visit_at, total_visits, visitor_type, platform, device_info, ip_address, total_time_spent, games_played, highest_score, highest_wave)
-                    VALUES (?, ?, ?, 1, 'new', ?, ?, ?, 0, 0, 0, 1)
+                    (visitor_id, first_visit_at, last_visit_at, total_visits, visitor_type, platform, device_info, ip_address, total_time_spent, games_played, highest_score, highest_wave, scrap_balance, total_points_earned, hangar_unlocks, hangar_loadout)
+                    VALUES (?, ?, ?, 1, 'new', ?, ?, ?, 0, 0, 0, 1, 0, 0, ?, ?)
                 ");
-                $ins->execute([$visitorId, $now, $now, $platform, $deviceInfo, $ip]);
+                $defUnlocks = json_encode(['standard', 'standard_phase', 'standard_atom']);
+                $defLoadout = json_encode(['weapon' => 'standard', 'dash' => 'standard_phase', 'passives' => [], 'atomCore' => 'standard_atom']);
+                $ins->execute([$visitorId, $now, $now, $platform, $deviceInfo, $ip, $defUnlocks, $defLoadout]);
             }
 
             // Create new visitor session
@@ -125,12 +213,14 @@ try {
             ");
             $sessIns->execute([$sessionId, $visitorId, $platform, $now, $now, $ip, substr($userAgent, 0, 500)]);
 
+            $profile = ad_fetch_visitor_profile($pdo, $visitorId);
             echo json_encode([
                 'success'    => true,
                 'is_new'     => $isNew,
                 'visitor_id' => $visitorId,
                 'session_id' => $sessionId,
                 'platform'   => $platform,
+                'profile'    => $profile,
             ]);
             break;
         }
@@ -188,20 +278,37 @@ try {
             $perksClean = array_map(fn($p) => mb_substr(preg_replace('/[^a-zA-Z0-9_ -]/', '', strval($p)), 0, 32), $perksArr);
             $perksStr = mb_substr(implode(', ', array_filter($perksClean)), 0, 255);
 
+            // Compute bounded server-validated upgrade points earned from run score & progress
+            $basePoints = intval(floor($score / 100)) + max(1, $wave) * 15 + ($maxCombo >= 8 ? 50 : 0);
+            $serverMaxPoints = intval(floor($score / 100)) + $wave * 40 + $bossKills * 60 + 2500;
+            $rawClientPoints = isset($data['points_earned']) ? intval($data['points_earned']) : $basePoints;
+            $pointsEarned = max(0, min($serverMaxPoints, $rawClientPoints));
+
             // Record game score run
             $scoreIns = $pdo->prepare("
                 INSERT INTO game_scores 
-                (session_id, visitor_id, platform, score, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, play_duration_seconds, game_over_reason, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (session_id, visitor_id, platform, score, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, points_earned, play_duration_seconds, game_over_reason, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $scoreIns->execute([
                 $sessionId, $visitorId, $platform, $score, $wave, $maxCombo,
-                $kills, $bossKills, $skin, $perksStr, $duration, $reason, $now
+                $kills, $bossKills, $skin, $perksStr, $pointsEarned, $duration, $reason, $now
             ]);
             $runId = $pdo->lastInsertId();
 
-            // Update cumulative visitor stats
+            // Update cumulative visitor stats & credit upgrade points balance
             if (!empty($visitorId)) {
+                $chk = $pdo->prepare("SELECT visitor_id FROM visitors WHERE visitor_id = ?");
+                $chk->execute([$visitorId]);
+                if (!$chk->fetch()) {
+                    $defUnlocks = json_encode(['standard', 'standard_phase', 'standard_atom']);
+                    $defLoadout = json_encode(['weapon' => 'standard', 'dash' => 'standard_phase', 'passives' => [], 'atomCore' => 'standard_atom']);
+                    $pdo->prepare("
+                        INSERT INTO visitors (visitor_id, first_visit_at, last_visit_at, total_visits, visitor_type, platform, device_info, ip_address, total_time_spent, games_played, highest_score, highest_wave, scrap_balance, total_points_earned, hangar_unlocks, hangar_loadout)
+                        VALUES (?, ?, ?, 1, 'new', ?, '', ?, 0, 0, 0, 1, 0, 0, ?, ?)
+                    ")->execute([$visitorId, $now, $now, $platform, $ip, $defUnlocks, $defLoadout]);
+                }
+
                 // If MySQL, use GREATEST(); if SQLite, use MAX()
                 $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
                 if ($driver === 'mysql') {
@@ -210,6 +317,8 @@ try {
                         SET games_played = games_played + 1,
                             highest_score = GREATEST(highest_score, ?),
                             highest_wave = GREATEST(highest_wave, ?),
+                            scrap_balance = scrap_balance + ?,
+                            total_points_earned = total_points_earned + ?,
                             total_time_spent = total_time_spent + ?,
                             last_visit_at = ?
                         WHERE visitor_id = ?
@@ -220,12 +329,14 @@ try {
                         SET games_played = games_played + 1,
                             highest_score = MAX(highest_score, ?),
                             highest_wave = MAX(highest_wave, ?),
+                            scrap_balance = scrap_balance + ?,
+                            total_points_earned = total_points_earned + ?,
                             total_time_spent = total_time_spent + ?,
                             last_visit_at = ?
                         WHERE visitor_id = ?
                     ");
                 }
-                $visUpd->execute([$score, $wave, $duration, $now, $visitorId]);
+                $visUpd->execute([$score, $wave, $pointsEarned, $pointsEarned, $duration, $now, $visitorId]);
             }
 
             // Update session completed count
@@ -239,12 +350,117 @@ try {
                 $sessUpd->execute([$now, $sessionId]);
             }
 
+            $profile = !empty($visitorId) ? ad_fetch_visitor_profile($pdo, $visitorId) : null;
             echo json_encode([
-                'success' => true,
-                'run_id'  => $runId,
-                'score'   => $score,
-                'wave'    => $wave,
+                'success'       => true,
+                'run_id'        => $runId,
+                'score'         => $score,
+                'wave'          => $wave,
+                'points_earned' => $pointsEarned,
+                'profile'       => $profile,
             ]);
+            break;
+        }
+
+        case 'get_profile': {
+            $visitorId = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            if ($visitorId === '') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Missing visitor_id']);
+                break;
+            }
+            $profile = ad_fetch_visitor_profile($pdo, $visitorId);
+            echo json_encode(['success' => true, 'profile' => $profile]);
+            break;
+        }
+
+        case 'unlock_upgrade': {
+            $visitorId = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            $moduleId  = trim(strval($data['module_id'] ?? ''));
+            $catalog   = ad_hangar_catalog();
+            if ($visitorId === '' || !isset($catalog[$moduleId])) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Invalid visitor_id or module_id']);
+                break;
+            }
+            $cost = intval($catalog[$moduleId]['cost']);
+            $pdo->beginTransaction();
+            try {
+                $profile = ad_fetch_visitor_profile($pdo, $visitorId);
+                $unlocks = $profile['hangar_unlocks'];
+                if (!in_array($moduleId, $unlocks, true)) {
+                    if ($cost > 0) {
+                        $deductStmt = $pdo->prepare("UPDATE visitors SET scrap_balance = scrap_balance - ? WHERE visitor_id = ? AND scrap_balance >= ?");
+                        $deductStmt->execute([$cost, $visitorId, $cost]);
+                        if ($deductStmt->rowCount() === 0) {
+                            $pdo->rollBack();
+                            http_response_code(409);
+                            echo json_encode(['success' => false, 'error' => 'Insufficient upgrade points', 'profile' => $profile]);
+                            break;
+                        }
+                    }
+                    $unlocks[] = $moduleId;
+                }
+                $loadout = isset($data['hangar_loadout'])
+                    ? ad_sanitize_loadout($data['hangar_loadout'], $unlocks)
+                    : $profile['hangar_loadout'];
+                $upd = $pdo->prepare("UPDATE visitors SET hangar_unlocks = ?, hangar_loadout = ?, last_visit_at = ? WHERE visitor_id = ?");
+                $upd->execute([json_encode($unlocks), json_encode($loadout), date('Y-m-d H:i:s'), $visitorId]);
+                $pdo->commit();
+                echo json_encode(['success' => true, 'profile' => ad_fetch_visitor_profile($pdo, $visitorId)]);
+            } catch (Exception $txErr) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $txErr;
+            }
+            break;
+        }
+
+        case 'sync_upgrades': {
+            $visitorId = ad_sanitize_id(strval($data['visitor_id'] ?? ''));
+            $platform  = ad_sanitize_platform(strval($data['platform'] ?? 'web'));
+            if ($visitorId === '') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Missing visitor_id']);
+                break;
+            }
+            $now = date('Y-m-d H:i:s');
+            $chk = $pdo->prepare("SELECT visitor_id FROM visitors WHERE visitor_id = ?");
+            $chk->execute([$visitorId]);
+            if (!$chk->fetch()) {
+                $defUnlocks = json_encode(['standard', 'standard_phase', 'standard_atom']);
+                $defLoadout = json_encode(['weapon' => 'standard', 'dash' => 'standard_phase', 'passives' => [], 'atomCore' => 'standard_atom']);
+                $pdo->prepare("
+                    INSERT INTO visitors (visitor_id, first_visit_at, last_visit_at, total_visits, visitor_type, platform, device_info, ip_address, total_time_spent, games_played, highest_score, highest_wave, scrap_balance, total_points_earned, hangar_unlocks, hangar_loadout)
+                    VALUES (?, ?, ?, 1, 'new', ?, '', ?, 0, 0, 0, 1, 0, 0, ?, ?)
+                ")->execute([$visitorId, $now, $now, $platform, $ip, $defUnlocks, $defLoadout]);
+            }
+
+            $pendingPoints = max(0, min(50000, intval($data['pending_points'] ?? 0)));
+            $clientUnlocks = ad_sanitize_unlocks($data['hangar_unlocks'] ?? []);
+            $current = ad_fetch_visitor_profile($pdo, $visitorId);
+            $mergedUnlocks = ad_sanitize_unlocks(array_merge($current['hangar_unlocks'], $clientUnlocks));
+            $mergedLoadout = isset($data['hangar_loadout'])
+                ? ad_sanitize_loadout($data['hangar_loadout'], $mergedUnlocks)
+                : $current['hangar_loadout'];
+
+            $upd = $pdo->prepare("
+                UPDATE visitors
+                SET scrap_balance = scrap_balance + ?,
+                    total_points_earned = total_points_earned + ?,
+                    hangar_unlocks = ?,
+                    hangar_loadout = ?,
+                    last_visit_at = ?
+                WHERE visitor_id = ?
+            ");
+            $upd->execute([
+                $pendingPoints,
+                $pendingPoints,
+                json_encode($mergedUnlocks),
+                json_encode($mergedLoadout),
+                $now,
+                $visitorId,
+            ]);
+            echo json_encode(['success' => true, 'profile' => ad_fetch_visitor_profile($pdo, $visitorId)]);
             break;
         }
 

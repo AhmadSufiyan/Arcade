@@ -190,7 +190,7 @@ try {
             $sort = trim($_GET['sort'] ?? 'last_visit_at');
             $dir = strtoupper(trim($_GET['dir'] ?? 'DESC')) === 'ASC' ? 'ASC' : 'DESC';
 
-            $validSorts = ['last_visit_at', 'first_visit_at', 'total_visits', 'total_time_spent', 'highest_score', 'highest_wave', 'games_played'];
+            $validSorts = ['last_visit_at', 'first_visit_at', 'total_visits', 'total_time_spent', 'highest_score', 'highest_wave', 'games_played', 'scrap_balance', 'total_points_earned'];
             if (!in_array($sort, $validSorts)) $sort = 'last_visit_at';
 
             $where = [];
@@ -314,14 +314,14 @@ try {
             $output = fopen('php://output', 'w');
 
             if ($type === 'scores') {
-                fputcsv($output, ['ID', 'Date Time', 'Visitor ID', 'Platform', 'Score', 'Wave', 'Max Combo', 'Kills', 'Boss Kills', 'Ship Skin', 'Perks Used', 'Duration (s)', 'Reason']);
-                $stmt = $pdo->query("SELECT id, created_at, visitor_id, platform, score, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, play_duration_seconds, game_over_reason FROM game_scores ORDER BY created_at DESC LIMIT 10000");
+                fputcsv($output, ['ID', 'Date Time', 'Visitor ID', 'Platform', 'Score', 'Points Earned', 'Wave', 'Max Combo', 'Kills', 'Boss Kills', 'Ship Skin', 'Perks Used', 'Duration (s)', 'Reason']);
+                $stmt = $pdo->query("SELECT id, created_at, visitor_id, platform, score, points_earned, highest_wave, max_combo, enemies_killed, boss_kills, ship_skin, perks_used, play_duration_seconds, game_over_reason FROM game_scores ORDER BY created_at DESC LIMIT 10000");
                 while ($row = $stmt->fetch()) {
                     fputcsv($output, array_map('ad_csv_safe', $row));
                 }
             } else {
-                fputcsv($output, ['Visitor ID', 'Visitor Type', 'Platform', 'Total Visits', 'Total Time (s)', 'Games Played', 'High Score', 'High Wave', 'Device Info', 'IP Address', 'First Visit', 'Last Visit']);
-                $stmt = $pdo->query("SELECT visitor_id, visitor_type, platform, total_visits, total_time_spent, games_played, highest_score, highest_wave, device_info, ip_address, first_visit_at, last_visit_at FROM visitors ORDER BY last_visit_at DESC LIMIT 10000");
+                fputcsv($output, ['Visitor ID', 'Visitor Type', 'Platform', 'Total Visits', 'Total Time (s)', 'Games Played', 'High Score', 'Upgrade Points', 'Total Points Earned', 'High Wave', 'Hangar Unlocks', 'Device Info', 'IP Address', 'First Visit', 'Last Visit']);
+                $stmt = $pdo->query("SELECT visitor_id, visitor_type, platform, total_visits, total_time_spent, games_played, highest_score, scrap_balance, total_points_earned, highest_wave, hangar_unlocks, device_info, ip_address, first_visit_at, last_visit_at FROM visitors ORDER BY last_visit_at DESC LIMIT 10000");
                 while ($row = $stmt->fetch()) {
                     fputcsv($output, array_map('ad_csv_safe', $row));
                 }
