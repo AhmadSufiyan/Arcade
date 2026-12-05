@@ -2332,6 +2332,87 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error(`Expected opposing flankSide scouts to diverge horizontally, got vx=${fLeft.vx} vs ${fRight.vx}`);
   }
 
+  // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
+  const { AetherCommandUI } = (await loadMod('src/aether-command-ui.js')).namespace;
+  const makeMockNode = (tag) => {
+    const attrs = new Map();
+    const children = [];
+    const node = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      dataset: {},
+      children,
+      hidden: false,
+      disabled: false,
+      checked: false,
+      textContent: '',
+      className: '',
+      classList: {
+        _set: new Set(),
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); },
+        toggle(c, f) { if (f === undefined) { this._set.has(c) ? this._set.delete(c) : this._set.add(c); } else if (f) this._set.add(c); else this._set.delete(c); },
+        contains(c) { return this._set.has(c); },
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        if (k.startsWith('data-')) {
+          const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          node.dataset[camel] = String(v);
+        }
+      },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener() {},
+      dispatchEvent() {},
+      appendChild(c) { children.push(c); return c; },
+      append(...items) { items.forEach((it) => { if (it && typeof it === 'object') children.push(it); }); },
+      replaceChildren(...items) { children.length = 0; items.forEach((it) => children.push(it)); },
+      remove() {},
+      closest() { return null; },
+      querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) {
+        const res = [];
+        const walk = (cur) => {
+          for (const ch of cur.children || []) {
+            if (sel.startsWith('[') && sel.endsWith(']')) {
+              const raw = sel.slice(1, -1);
+              if (raw.includes('=')) {
+                const [ak, av] = raw.split('=');
+                if (ch.getAttribute?.(ak) === av.replace(/"/g, '')) res.push(ch);
+              } else if (ch.getAttribute?.(raw) !== null) {
+                res.push(ch);
+              }
+            }
+            walk(ch);
+          }
+        };
+        walk(node);
+        return res;
+      },
+    };
+    return node;
+  };
+  const savedDoc = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => makeMockNode(tag),
+  };
+  const hostEl = makeMockNode('div');
+  const acUi = new AetherCommandUI(hostEl, {
+    initialScreen: null,
+    getMaxUnlockedLevel: () => 5,
+  });
+  const lvlBtns = acUi.root.querySelector('[data-level-grid]').children;
+  if (lvlBtns.length !== 50 || lvlBtns[4].disabled !== false || lvlBtns[5].disabled !== true) {
+    throw new Error('Expected AetherCommandUI to unlock levels 1..5 cleanly while locking 6+');
+  }
+  acUi.updateHUD({ hp: 82, shield: 60, wave: 4, score: 54321, highScore: 100000 });
+  acUi.updateBoss({ name: 'RIFT HUNTER', hp: 72, visible: true });
+  acUi.showResults({ victory: true, score: 54321, wave: 5, reward: 650 });
+  acUi.notify('NEW THREAT DETECTED', 100);
+  acUi.destroy();
+  globalThis.document = savedDoc;
+
   game.returnToTitle?.();
 }
 

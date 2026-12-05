@@ -1,0 +1,150 @@
+/* AETHER COMMAND UI — visual layer for the existing Canvas game.
+   Load after style.css. The Canvas remains the gameplay renderer. */
+:root {
+  --ac-bg: #050b18;
+  --ac-panel: rgba(8, 20, 39, .90);
+  --ac-panel-2: rgba(11, 29, 52, .88);
+  --ac-cyan: #00d9ff;
+  --ac-blue: #3478ff;
+  --ac-violet: #9b6dff;
+  --ac-green: #39e6a5;
+  --ac-amber: #ffb547;
+  --ac-red: #ff496c;
+  --ac-text: #f2f7ff;
+  --ac-muted: #91a5c2;
+  --ac-line: rgba(0, 217, 255, .28);
+  --ac-glow: 0 0 24px rgba(0, 217, 255, .14);
+  --ac-radius: 16px;
+  --ac-font: Inter, "Segoe UI", system-ui, sans-serif;
+}
+#ac-ui, #ac-ui * { box-sizing: border-box; }
+#ac-ui {
+  position: absolute; inset: 0; z-index: 20; color: var(--ac-text);
+  font-family: var(--ac-font); pointer-events: none; overflow: hidden;
+  user-select: none; isolation: isolate;
+}
+#ac-ui button, #ac-ui input { font: inherit; }
+#ac-ui button { pointer-events: auto; cursor: pointer; color: inherit; }
+#ac-ui .ac-screen {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: clamp(14px, 3vw, 42px); pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 40%, rgba(11, 49, 82, .25), rgba(2, 7, 17, .76) 72%);
+  backdrop-filter: blur(5px);
+}
+#ac-ui .ac-screen[hidden], #ac-ui [hidden] { display: none !important; }
+#ac-ui .ac-panel {
+  width: min(min(940px, 94vw), 100%); max-height: 92%; overflow: auto;
+  border: 1px solid var(--ac-line); border-radius: var(--ac-radius);
+  background: linear-gradient(145deg, rgba(11, 28, 51, .96), rgba(4, 11, 24, .96));
+  box-shadow: var(--ac-glow), 0 24px 80px rgba(0, 0, 0, .48);
+  padding: clamp(20px, 3vw, 36px); position: relative;
+}
+#ac-ui .ac-panel.ac-panel-compact { max-width: 520px; text-align: center; }
+#ac-ui .ac-panel.ac-panel-results { max-width: 620px; text-align: center; }
+#ac-ui .ac-panel:before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(120deg, rgba(0, 217, 255, .08), transparent 35%, rgba(155, 109, 255, .06));
+}
+#ac-ui .ac-kicker { color: var(--ac-cyan); text-transform: uppercase; letter-spacing: .22em; font-size: .72rem; font-weight: 800; }
+#ac-ui h1, #ac-ui h2, #ac-ui h3, #ac-ui p { margin: 0; }
+#ac-ui h1 {
+  font-size: clamp(2.4rem, 7vw, 5.8rem); line-height: .92; letter-spacing: .04em;
+  text-transform: uppercase; text-shadow: 0 0 26px rgba(0, 217, 255, .4);
+}
+#ac-ui .ac-title-accent { color: var(--ac-cyan); }
+#ac-ui h2 { font-size: clamp(1.45rem, 3vw, 2.25rem); text-transform: uppercase; letter-spacing: .08em; }
+#ac-ui .ac-subtitle { color: var(--ac-muted); margin-top: 12px; letter-spacing: .16em; text-transform: uppercase; font-size: .78rem; }
+#ac-ui .ac-menu-layout { display: grid; grid-template-columns: 1.15fr .85fr; gap: 30px; align-items: center; }
+#ac-ui .ac-menu-copy { padding: clamp(8px, 3vw, 32px); }
+#ac-ui .ac-logo-mark { display: inline-block; color: var(--ac-cyan); font-weight: 900; letter-spacing: .32em; font-size: .78rem; margin-bottom: 18px; }
+#ac-ui .ac-menu-actions { display: grid; gap: 10px; margin-top: 30px; max-width: 340px; }
+#ac-ui .ac-menu-actions.ac-center { margin-inline: auto; }
+#ac-ui .ac-btn {
+  border: 1px solid rgba(0, 217, 255, .42); border-radius: 10px; padding: 13px 18px;
+  background: linear-gradient(110deg, rgba(0, 217, 255, .18), rgba(52, 120, 255, .12));
+  text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: .83rem;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+#ac-ui .ac-btn:hover { transform: translateY(-2px); border-color: var(--ac-cyan); box-shadow: 0 0 20px rgba(0, 217, 255, .2); }
+#ac-ui .ac-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+#ac-ui .ac-btn.primary { color: #00121b; background: linear-gradient(100deg, #00d9ff, #55aaff); border: 0; box-shadow: 0 0 24px rgba(0, 217, 255, .25); }
+#ac-ui .ac-btn.danger { border-color: rgba(255, 73, 108, .5); background: rgba(255, 73, 108, .12); }
+#ac-ui .ac-btn.ghost { background: rgba(7, 17, 32, .55); border-color: rgba(145, 165, 194, .25); }
+#ac-ui .ac-menu-art {
+  min-height: 300px; border: 1px solid rgba(0, 217, 255, .16); border-radius: 18px;
+  background: radial-gradient(ellipse at 55% 50%, rgba(0, 217, 255, .18), transparent 40%),
+             radial-gradient(ellipse at 25% 70%, rgba(52, 120, 255, .2), transparent 45%),
+             linear-gradient(145deg, rgba(13, 36, 66, .7), rgba(3, 9, 20, .5));
+  display: grid; place-items: center; overflow: hidden; position: relative;
+}
+#ac-ui .ac-ship {
+  width: 130px; height: 130px; border: 1px solid rgba(0, 217, 255, .35); transform: rotate(45deg);
+  clip-path: polygon(50% 0, 68% 34%, 100% 50%, 68% 66%, 50% 100%, 32% 66%, 0 50%, 32% 34%);
+  background: linear-gradient(135deg, #d7faff 0%, #00d9ff 24%, #3478ff 62%, #13244d 100%);
+  filter: drop-shadow(0 0 22px rgba(0, 217, 255, .75));
+}
+#ac-ui .ac-art-label { position: absolute; bottom: 18px; left: 20px; color: var(--ac-muted); font-size: .7rem; letter-spacing: .18em; }
+#ac-ui .ac-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
+#ac-ui .ac-tile { border: 1px solid rgba(0, 217, 255, .22); border-radius: 12px; padding: 16px; background: rgba(7, 20, 38, .72); min-height: 110px; }
+#ac-ui .ac-tile strong { display: block; color: var(--ac-cyan); font-size: 1.05rem; margin-bottom: 8px; }
+#ac-ui .ac-tile small { color: var(--ac-muted); line-height: 1.45; }
+#ac-ui .ac-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+#ac-ui .ac-actions.ac-center { justify-content: center; }
+#ac-ui .ac-level { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px; }
+#ac-ui .ac-level button { min-height: 82px; border: 1px solid var(--ac-line); border-radius: 10px; background: rgba(5, 17, 34, .85); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+#ac-ui .ac-level button.current { border-color: var(--ac-cyan); box-shadow: 0 0 18px rgba(0, 217, 255, .22); }
+#ac-ui .ac-level button:disabled { opacity: .38; cursor: not-allowed; }
+#ac-ui .ac-level b { display: block; font-size: 1.25rem; }
+#ac-ui .ac-level small { color: var(--ac-muted); font-size: .68rem; }
+#ac-ui .ac-upgrades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
+#ac-ui .ac-upgrade { text-align: left; border: 1px solid rgba(0, 217, 255, .28); border-radius: 12px; padding: 18px; background: rgba(6, 20, 39, .9); }
+#ac-ui .ac-upgrade[aria-pressed="true"] { border-color: var(--ac-amber); box-shadow: 0 0 20px rgba(255, 181, 71, .18); }
+#ac-ui .ac-upgrade span { display: block; color: var(--ac-cyan); font-weight: 900; margin-bottom: 8px; }
+#ac-ui .ac-hud { position: absolute; inset: 0; pointer-events: none; padding: clamp(10px, 2vw, 22px); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+#ac-ui .ac-hud-card { min-width: 150px; border: 1px solid var(--ac-line); border-radius: 12px; padding: 10px 14px; background: rgba(4, 14, 29, .72); backdrop-filter: blur(8px); box-shadow: var(--ac-glow); }
+#ac-ui .ac-hud-card.ac-center-card { text-align: center; }
+#ac-ui .ac-hud-label { color: var(--ac-muted); text-transform: uppercase; font-size: .62rem; letter-spacing: .16em; }
+#ac-ui .ac-hud-label.ac-mt { margin-top: 6px; }
+#ac-ui .ac-hud-value { font-size: 1.12rem; font-weight: 900; margin-top: 3px; }
+#ac-ui .ac-bars { display: grid; gap: 7px; margin-top: 8px; }
+#ac-ui .ac-bar { height: 7px; background: rgba(145, 165, 194, .18); border-radius: 20px; overflow: hidden; }
+#ac-ui .ac-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--ac-cyan), var(--ac-blue)); border-radius: inherit; transition: width .2s ease; }
+#ac-ui .ac-bar.shield i { background: linear-gradient(90deg, #9b6dff, #00d9ff); }
+#ac-ui .ac-boss { position: absolute; top: clamp(80px, 12vh, 115px); left: 50%; transform: translateX(-50%); width: min(420px, 55vw); text-align: center; }
+#ac-ui .ac-boss .ac-bar { height: 10px; margin-top: 7px; }
+#ac-ui .ac-boss .ac-bar i { background: linear-gradient(90deg, #ff496c, #ffb547); }
+#ac-ui .ac-hud-right { display: grid; gap: 8px; justify-items: end; }
+#ac-ui .ac-pause-hud { border: 1px solid var(--ac-line); background: rgba(4, 14, 29, .8); border-radius: 50%; width: 44px; height: 44px; pointer-events: auto; }
+#ac-ui .ac-mobile-actions { display: none; position: absolute; right: 18px; bottom: 22px; gap: 10px; pointer-events: auto; }
+#ac-ui .ac-mobile-actions button { width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--ac-line); background: rgba(5, 20, 40, .8); box-shadow: var(--ac-glow); font-size: .65rem; font-weight: 900; }
+#ac-ui .ac-toast {
+  position: absolute; top: 18%; left: 50%; transform: translate(-50%, -10px); opacity: 0; transition: .25s ease;
+  background: rgba(5, 20, 40, .94); border: 1px solid var(--ac-cyan); padding: 12px 22px; border-radius: 10px;
+  letter-spacing: .15em; font-weight: 900; text-align: center;
+}
+#ac-ui .ac-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+#ac-ui .ac-setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid rgba(145, 165, 194, .14); }
+#ac-ui .ac-setting input { accent-color: var(--ac-cyan); }
+@media (max-width: 720px) {
+  #ac-ui .ac-menu-layout { grid-template-columns: 1fr; gap: 14px; }
+  #ac-ui .ac-menu-art { min-height: 150px; }
+  #ac-ui .ac-ship { width: 76px; height: 76px; }
+  #ac-ui .ac-grid { grid-template-columns: 1fr; }
+  #ac-ui .ac-upgrades { grid-template-columns: 1fr; }
+  #ac-ui .ac-level { grid-template-columns: repeat(3, 1fr); }
+  #ac-ui .ac-hud-card { min-width: 0; padding: 8px 10px; }
+  #ac-ui .ac-hud-value { font-size: .9rem; }
+  #ac-ui .ac-mobile-actions { display: flex; }
+  #ac-ui .ac-hud { padding: 8px; }
+  #ac-ui .ac-boss { top: 100px; width: 48vw; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #ac-ui .ac-screen { padding: 8px; }
+  #ac-ui .ac-panel { padding: 16px; max-height: 96%; }
+  #ac-ui .ac-menu-art { min-height: 120px; }
+  #ac-ui h1 { font-size: 2.6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ac-ui *, #ac-ui *:before { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

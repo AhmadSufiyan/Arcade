@@ -935,6 +935,18 @@ export class InputManager {
     this.bombJustTriggered = true;
   }
 
+  triggerDashAction() {
+    this.dashJustTriggered = true;
+    this.dashBufferTimer = 0.14;
+  }
+
+  triggerFirePulse(durationMs = 140) {
+    this.touchFire = true;
+    setTimeout(() => {
+      this.touchFire = false;
+    }, durationMs);
+  }
+
   wasBombPressed() {
     return (
       this.bombJustTriggered ||

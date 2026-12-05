@@ -1,10 +1,12 @@
-const CACHE_NAME = 'aether-drift-v45';
+const CACHE_NAME = 'aether-drift-v46';
 const ASSETS = [
   './',
   './index.html',
   './privacy.html',
   './style.css',
   './manifest.json',
+  './src/aether-command.css',
+  './src/aether-command-ui.js',
   './assets/icon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',

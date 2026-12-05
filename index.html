@@ -23,12 +23,15 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261205f" />
-  <script src="src/error-handler.js?v=20261205f"></script>
+  <link rel="stylesheet" href="style.css?v=20261205g" />
+  <link rel="stylesheet" href="src/aether-command.css?v=20261205g" />
+  <script src="src/error-handler.js?v=20261205g"></script>
 </head>
 <body>
   <div id="errorToast" class="error-toast"></div>
-  <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
+  <div id="gameWrapper" class="game-wrapper">
+    <canvas id="gameCanvas" aria-label="Aether Drift Space Shooter"></canvas>
+  </div>
 
   <!-- Top-Right Toolbar: Circular Steel Play/Pause & Utility Toggles -->
   <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
@@ -206,6 +209,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261205f"></script>
+  <script type="module" src="src/main.js?v=20261205g"></script>
 </body>
 </html>
