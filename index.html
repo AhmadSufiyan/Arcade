@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <meta name="aether-api-url" content="" />
   <meta name="theme-color" content="#05060f" />
   <meta name="description" content="ShipOfTheGalaxy — Fast-paced retro-neon arcade space shooter with 50 campaign levels across 5 cosmic worlds, boss fights, Phase Dash, and offline mobile support." />
@@ -23,18 +23,17 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261205x" />
-  <link rel="stylesheet" href="src/aether-command.css?v=20261205x" />
-  <script src="src/error-handler.js?v=20261205x"></script>
+  <link rel="stylesheet" href="style.css?v=20261205y" />
+  <link rel="stylesheet" href="src/aether-command.css?v=20261205y" />
+  <script src="src/error-handler.js?v=20261205y"></script>
 </head>
 <body>
-  <!-- Animated Video Launch Splash Screen (Website, PWA & Capacitor Android App) -->
+  <!-- Full-Screen 60fps HD Launch Splash Screen (Website, PWA & Capacitor Android App) -->
   <div id="splashScreen" class="splash-screen" role="status" aria-label="Loading ShipOfTheGalaxy">
-    <div class="splash-grid" aria-hidden="true"></div>
-    <video id="splashVideo" class="splash-video" src="assets/splash.mp4" poster="assets/logo.jpg" autoplay muted playsinline preload="auto"></video>
+    <canvas id="splashCanvas" class="splash-canvas" aria-hidden="true"></canvas>
     <div class="splash-scrim" aria-hidden="true"></div>
     <div class="splash-hud-bar">
-      <div class="splash-sub">INITIALIZING TACTICAL FLIGHT SYSTEMS</div>
+      <div class="splash-sub">INITIALIZING GALACTIC FLIGHT SYSTEMS</div>
       <div class="splash-progress-track">
         <div id="splashProgressFill" class="splash-progress-fill"></div>
       </div>
@@ -222,6 +221,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=20261205x"></script>
+  <script type="module" src="src/main.js?v=20261205y"></script>
 </body>
 </html>

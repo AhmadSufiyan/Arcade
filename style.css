@@ -1711,6 +1711,8 @@ body.legal-page {
 .splash-screen {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100dvh;
   z-index: 9500;
   display: flex;
   flex-direction: column;
@@ -1718,20 +1720,19 @@ body.legal-page {
   justify-content: flex-end;
   padding: 20px 20px max(24px, env(safe-area-inset-bottom, 24px));
   overflow: hidden;
-  background: #030611;
+  background: #02040c;
   transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
 
-.splash-video {
+.splash-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  display: block;
   z-index: 1;
   pointer-events: none;
-  background: transparent;
 }
 
 .splash-scrim {
@@ -1880,8 +1881,7 @@ body.legal-page {
   border-radius: 999px;
   background: linear-gradient(90deg, #38f2ff 0%, #5ee6ae 65%, #ffbe4d 100%);
   box-shadow: 0 0 12px rgba(56, 242, 255, 0.85);
-  transition: width 0.16s linear;
-  animation: splashProgress 4.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+  transition: width 0.08s linear;
 }
 
 .splash-tap-hint {

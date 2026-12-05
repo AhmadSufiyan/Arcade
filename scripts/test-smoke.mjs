@@ -2646,18 +2646,32 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     }
     game.returnToTitle?.();
 
-    // Verify image logo & video splash wiring across assets, index.html, and Renderer
-    if (!fs.existsSync('assets/logo.jpg') || !fs.existsSync('assets/splash.mp4')) {
-      throw new Error('Expected assets/logo.jpg and assets/splash.mp4 to exist');
+    // Verify image logo & full-screen HD Canvas SplashAnimator across assets, index.html, and Renderer
+    if (!fs.existsSync('assets/logo.jpg')) {
+      throw new Error('Expected assets/logo.jpg to exist');
     }
     const htmlSrc = fs.readFileSync('index.html', 'utf8');
-    if (
-      !htmlSrc.includes('id="splashVideo"') ||
-      !htmlSrc.includes('src="assets/splash.mp4"') ||
-      !htmlSrc.includes('poster="assets/logo.jpg"') ||
-      !htmlSrc.includes("media-src 'self'")
-    ) {
-      throw new Error('Expected index.html splashVideo & media-src CSP wiring');
+    if (!htmlSrc.includes('id="splashCanvas"') || !htmlSrc.includes('id="splashScreen"')) {
+      throw new Error('Expected index.html splashCanvas & splashScreen wiring');
+    }
+    const { SplashAnimator } = (await loadMod('src/render/SplashAnimator.js')).namespace;
+    let splashProgressLast = 0;
+    let splashDone = false;
+    const mockSplashCanvas = { width: 0, height: 0, getContext: () => mockCtx };
+    const splashAnim = new SplashAnimator(mockSplashCanvas, {
+      duration: 2.0,
+      onProgress: (p) => { splashProgressLast = p; },
+      onComplete: () => { splashDone = true; },
+    });
+    splashAnim.renderFrame(0.4);
+    splashAnim._logoImg = { naturalWidth: 1376, naturalHeight: 768 };
+    splashAnim._logoLoaded = true;
+    splashAnim.step(1.2);
+    splashAnim.renderFrame(1.2);
+    splashAnim.step(0.9);
+    splashAnim.stop();
+    if (!splashDone || splashProgressLast < 0.99) {
+      throw new Error(`Expected SplashAnimator to advance full progress and invoke onComplete, got progress=${splashProgressLast}, done=${splashDone}`);
     }
     let drewLogoImage = false;
     const prevLogoLoaded = game.renderer._logoLoaded;

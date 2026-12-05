@@ -2,6 +2,7 @@ import { Game } from './engine/Game.js';
 import { InputManager } from './engine/InputManager.js';
 import { Storage } from './engine/Storage.js';
 import { Renderer } from './render/Renderer.js';
+import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { AetherCommandUI } from './aether-command-ui.js';
 
@@ -796,9 +797,10 @@ game.start();
 // Smoothly dismiss animated launch splash screen & play boot/loading sound + menu fanfare
 {
   const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
-  const splashVideo = typeof document !== 'undefined' ? document.getElementById('splashVideo') : null;
+  const splashCanvas = typeof document !== 'undefined' ? document.getElementById('splashCanvas') : null;
   const splashProgressFill = typeof document !== 'undefined' ? document.getElementById('splashProgressFill') : null;
   let dismissed = false;
+  let splashAnim = null;
 
   const ensureLaunchAudio = (includeFanfare = false, allowSplash = true) => {
     try {
@@ -807,9 +809,6 @@ game.start();
       }
       if (includeFanfare && game.state === 'TITLE') {
         sound.playLaunchFanfare?.({ once: true, queueIfSuspended: true });
-      }
-      if (splashVideo && !dismissed && !sound.muted) {
-        splashVideo.muted = false;
       }
       Promise.resolve(sound.unlock?.()).then((unlocked) => {
         if (!unlocked) return;
@@ -849,9 +848,7 @@ game.start();
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
-        try {
-          splashVideo?.pause?.();
-        } catch (_) {}
+        splashAnim?.stop?.();
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
@@ -863,26 +860,18 @@ game.start();
     splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
     window.addEventListener?.('keydown', onKeyDismiss, { once: true });
 
-    if (splashVideo && typeof splashVideo.addEventListener === 'function') {
-      splashVideo.addEventListener('timeupdate', () => {
-        if (splashProgressFill && splashVideo.duration > 0) {
-          const pct = Math.min(100, Math.round((splashVideo.currentTime / splashVideo.duration) * 100));
-          if (splashProgressFill.style) {
-            splashProgressFill.style.animation = 'none';
-            splashProgressFill.style.width = `${pct}%`;
+    if (splashCanvas && typeof splashCanvas.getContext === 'function') {
+      splashAnim = new SplashAnimator(splashCanvas, {
+        duration: 2.9,
+        onProgress: (p) => {
+          if (splashProgressFill?.style) {
+            splashProgressFill.style.width = `${Math.min(100, Math.round(p * 100))}%`;
           }
-        }
+        },
+        onComplete: () => dismissSplash(false),
       });
-      splashVideo.addEventListener('ended', () => dismissSplash(false), { once: true });
-      splashVideo.addEventListener('error', () => {
-        const errTimer = setTimeout(() => dismissSplash(false), 1800);
-        errTimer?.unref?.();
-      }, { once: true });
-      const playAttempt = splashVideo.play?.();
-      if (playAttempt && typeof playAttempt.catch === 'function') {
-        playAttempt.catch(() => {});
-      }
-      autoTimer = setTimeout(() => dismissSplash(false), 7500);
+      splashAnim.start();
+      autoTimer = setTimeout(() => dismissSplash(false), 3200);
     } else {
       autoTimer = setTimeout(() => dismissSplash(false), 1600);
     }
