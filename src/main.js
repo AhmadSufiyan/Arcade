@@ -32,18 +32,13 @@ if (
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
   window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
       .then((reg) => {
         reg.update?.().catch(() => {});
       })
       .catch(() => {});
-    navigator.serviceWorker.addEventListener?.('controllerchange', () => {
-      if (hadController) {
-        window.location.reload();
-      }
-    });
+    // sw.js uses Network-First caching; avoid forced controllerchange reloads mid-boot/resume
   });
 }
 
@@ -815,7 +810,7 @@ game.start();
     };
     splashEl.addEventListener?.('pointerdown', dismissSplash, { once: true });
     window.addEventListener?.('keydown', dismissSplash, { once: true });
-    const autoTimer = setTimeout(dismissSplash, 1250);
+    const autoTimer = setTimeout(dismissSplash, 950);
     autoTimer?.unref?.();
   }
 }

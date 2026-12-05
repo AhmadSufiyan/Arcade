@@ -273,6 +273,8 @@ export class Game {
   }
 
   start() {
+    if (this._started) return;
+    this._started = true;
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
 

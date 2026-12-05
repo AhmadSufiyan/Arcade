@@ -2489,6 +2489,17 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (game.player.fireRateMult <= 1.0 || game.player.maxHp < 108 || game.player.atomRadiusMult < 1.14) {
       throw new Error(`Expected campaign reward tokens to enhance player stats, got fireRate=${game.player.fireRateMult}, maxHp=${game.player.maxHp}, atomRad=${game.player.atomRadiusMult}`);
     }
+
+    // Regression check: Game.start() is idempotent and main.js must not reload mid-boot on controllerchange
+    const preStarted = game._started;
+    game.start();
+    if (!preStarted || !game._started) {
+      throw new Error('Expected Game.start() to guard against duplicate initialization');
+    }
+    const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+    if (mainSrc.includes('window.location.reload()')) {
+      throw new Error('Expected src/main.js not to force window.location.reload() during SW controllerchange');
+    }
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
