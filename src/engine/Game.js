@@ -175,6 +175,9 @@ export class Game {
     this.tsarWakeFlash = 0;
     this.bossArrivalTimer = 0;
     this.dashReadyFlashTimer = 0;
+    this.atomReadyFlashTimer = 0;
+    this.lowHpPulseTimer = 0;
+    this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -349,6 +352,9 @@ export class Game {
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
     this.dashReadyFlashTimer = 0;
+    this.atomReadyFlashTimer = 0;
+    this.lowHpPulseTimer = 0;
+    this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -1012,6 +1018,9 @@ export class Game {
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
     this.dashReadyFlashTimer = 0;
+    this.atomReadyFlashTimer = 0;
+    this.lowHpPulseTimer = 0;
+    this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -1069,9 +1078,9 @@ export class Game {
     this._waveCompletionTriggeredForWave = wNum;
 
     this.triggerWaveCompletionFlash(wNum);
-    this.renderer.addShake(0, 1, 11);
+    this.renderer.addShake(0, 1, 12);
     this.camera?.addShake?.(0.45);
-    this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 450, 3.8);
+    this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 480, 3.8);
     this.particles.spawnGeometricExplosion?.(this.player.x, this.player.y, '#00f0ff', 22);
     this.waveCompleteSlowMoTimer = 0.72;
 
@@ -1861,6 +1870,26 @@ export class Game {
       this.dashReadyFlashTimer = Math.max(0, this.dashReadyFlashTimer - dt);
       if (this.dashReadyFlashTimer === 0) this.onHudSync?.();
     }
+    if ((this.atomReadyFlashTimer || 0) > 0) {
+      this.atomReadyFlashTimer = Math.max(0, this.atomReadyFlashTimer - dt);
+      if (this.atomReadyFlashTimer === 0) this.onHudSync?.();
+    }
+    if (this.damageDirectionIndicator) {
+      this.damageDirectionIndicator.timer -= dt;
+      if (this.damageDirectionIndicator.timer <= 0) {
+        this.damageDirectionIndicator = null;
+      }
+    }
+    // Low-HP warning heartbeat pulse shake when at <= 30% shield/hull integrity
+    if ((this.player.hp / (this.player.maxHp || 100)) <= 0.30 && this.state === 'PLAYING') {
+      this.lowHpPulseTimer = (this.lowHpPulseTimer || 0) + dt;
+      if (this.lowHpPulseTimer >= 0.7) {
+        this.lowHpPulseTimer = 0;
+        this.renderer.addShake(0, 1, 2.5);
+      }
+    } else {
+      this.lowHpPulseTimer = 0;
+    }
     if (this.pickupEdgeGlow && this.pickupEdgeGlow.timer > 0) {
       this.pickupEdgeGlow.timer = Math.max(0, this.pickupEdgeGlow.timer - dt);
     }
@@ -1933,7 +1962,7 @@ export class Game {
         timeScale = 0.0;
       }
     } else if (this.waveCompleteSlowMoTimer > 0) {
-      timeScale = 0.35;
+      timeScale = 0.32;
     } else if (this.atomSlowMoTimer > 0) {
       timeScale = 0.32;
     }
@@ -2169,6 +2198,11 @@ export class Game {
           this.onHudSync?.();
         },
         onAtomCooldownReady: () => {
+          if ((this.player.nukeCount || 0) > 0) {
+            this.sound.playAtomReady?.();
+            this.atomReadyFlashTimer = 0.55;
+            this.particles.spawnPopup(this.player.x, this.player.y - 36, '⚛ ATOM READY', '#ffbe4d', 1.0);
+          }
           this.onHudSync?.();
         },
         onAfterimage: (pl) => {
@@ -4402,8 +4436,16 @@ export class Game {
       this.player.lastEmergencyHeal = 0;
     }
 
-    const shakeMag = Math.min(26, Math.max(10, 8 + (stabilizedDamage / 20) * 12));
+    const shakeMag = Math.min(26, Math.max(8, 5 + stabilizedDamage * 0.3));
     this.renderer.addShake(dirX, dirY, shakeMag);
+    this.flashScreen('#ff2d4a', 0.08, 0.34);
+    if ((dirX || 0) !== 0 || (dirY || 0) !== 0) {
+      this.damageDirectionIndicator = {
+        angle: Math.atan2(dirY, dirX),
+        timer: 0.4,
+        maxTimer: 0.4,
+      };
+    }
     this.loop.triggerHitStop(3);
 
     if (hadShield) {

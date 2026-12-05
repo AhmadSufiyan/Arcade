@@ -81,6 +81,7 @@ const joystickKnob = document.getElementById('joystickKnob');
 const btnMobileDash = document.getElementById('btnMobileDash');
 const dashCooldownRing = document.getElementById('dashCooldownRing');
 const btnMobileAtom = document.getElementById('btnMobileAtom');
+const atomCooldownRing = document.getElementById('atomCooldownRing');
 const mobileAtomBadge = document.getElementById('mobileAtomBadge');
 const btnMobileTsar = document.getElementById('btnMobileTsar');
 const mobileTsarBadge = document.getElementById('mobileTsarBadge');
@@ -416,11 +417,21 @@ function syncHudUI() {
 
   if (btnMobileAtom && mobileAtomBadge && game.player) {
     const count = game.player.nukeCount || 0;
-    const atomReady = count > 0 && (game.player.atomCooldown || 0) <= 0;
+    const atomCd = game.player.atomCooldown || 0;
+    const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, game.player.atomCooldownReduction || 0)));
+    const atomReady = count > 0 && atomCd <= 0;
     mobileAtomBadge.textContent = String(count);
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
+    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0);
+    if (atomCooldownRing) {
+      const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 18;
+      const ratio = count > 0
+        ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
+        : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));
+      atomCooldownRing.style.strokeDashoffset = String(175.93 * (1 - ratio));
+    }
   }
 
   if (btnMobileTsar && mobileTsarBadge && game.player) {

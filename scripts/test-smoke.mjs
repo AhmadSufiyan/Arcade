@@ -2225,6 +2225,37 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.waveCompleteBanner = null;
   game.waveCompleteSlowMoTimer = 0;
 
+  // 10. Verify Low-HP Red Vignette/Pulse, Hit Flash, Directional Damage & Atom Ready Feedback
+  game.player.hp = 20;
+  game.player.maxHp = 100;
+  game.player.invulnTimer = 0;
+  game.player.dashTimer = 0;
+  game.player.dashGraceTimer = 0;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game.lowHpPulseTimer = 0;
+  game._updatePlaying(0.75);
+  if (game.lowHpPulseTimer !== 0) {
+    throw new Error(`Expected lowHpPulseTimer to reset after 0.7s pulse trigger, got ${game.lowHpPulseTimer}`);
+  }
+  game._damagePlayer(10, 40, -25, 'PLASMA');
+  if (game.screenFlash?.color !== '#ff2d4a' || !game.damageDirectionIndicator) {
+    throw new Error('Expected red screen flash (#ff2d4a) and directional damage indicator on player hit');
+  }
+  game.player.atomCooldown = 1.5;
+  game.player.nukeCount = 1;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  game.renderer.render(game, 60);
+  game.player.atomCooldown = 0.05;
+  game.player.update(0.1, { up: false, down: false, left: false, right: false, dash: false, shoot: false }, 1280, 720, {
+    onAtomCooldownReady: () => {
+      game.atomReadyFlashTimer = 0.55;
+    },
+  });
+  if ((game.atomReadyFlashTimer || 0) <= 0) {
+    throw new Error('Expected atomReadyFlashTimer to trigger when Atom cooldown completes');
+  }
+
   game.returnToTitle?.();
 }
 

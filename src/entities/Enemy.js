@@ -519,7 +519,9 @@ export class Enemy {
       this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
       this.angle = Math.atan2(dy, dx);
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = this.fireCooldown || 2.1;
         onFire({
           x: this.x + dirX * (this.radius + 4),
@@ -550,7 +552,9 @@ export class Enemy {
       this.angle = Math.atan2(dy, dx);
       if (!this.isPhased) {
         this.fireTimer -= dt;
+        this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
         if (this.fireTimer <= 0) {
+          this.preFireWarn = false;
           this.fireTimer = 1.7;
           onFire({
             x: this.x + dirX * (this.radius + 4),
@@ -577,7 +581,9 @@ export class Enemy {
       this.y = Math.max(24, Math.min(height - 24, this.y + this.vy * dt));
       this.angle = Math.atan2(dy, dx);
       this.fireTimer -= dt;
+      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
       if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
         this.fireTimer = 1.9;
         for (const offset of [-0.18, 0, 0.18]) {
           const a = this.angle + offset;

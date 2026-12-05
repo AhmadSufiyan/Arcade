@@ -842,7 +842,8 @@ body {
 }
 
 .mobile-dash-btn .cooldown-ring,
-.mobile-dash-btn .cooldown-svg {
+.mobile-dash-btn .cooldown-svg,
+.mobile-atom-btn .cooldown-svg {
   position: absolute;
   inset: -2px;
   width: calc(100% + 4px);
@@ -852,14 +853,16 @@ body {
 }
 
 .mobile-dash-btn .ring-bg,
-.mobile-dash-btn .cooldown-track {
+.mobile-dash-btn .cooldown-track,
+.mobile-atom-btn .cooldown-track {
   fill: none;
   stroke: rgba(91, 163, 208, 0.22);
   stroke-width: 3;
 }
 
 .mobile-dash-btn .ring-fg,
-.mobile-dash-btn .cooldown-fill {
+.mobile-dash-btn .cooldown-fill,
+.mobile-atom-btn .cooldown-fill {
   fill: none;
   stroke: #38f2ff;
   stroke-width: 3;
@@ -867,6 +870,14 @@ body {
   stroke-dashoffset: 0;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.05s linear;
+}
+
+.mobile-atom-btn .cooldown-track {
+  stroke: rgba(251, 191, 36, 0.2);
+}
+
+.mobile-atom-btn .cooldown-fill {
+  stroke: #fbbf24;
 }
 
 /* Primary Glowing Spherical Fire Pad (Bottom-Right Cradle Center — Dominant Visual Hierarchy) */
@@ -947,6 +958,11 @@ body {
 
 .mobile-atom-btn.ready:not(.empty) {
   animation: atomReadyGlow 1.15s infinite alternate ease-in-out;
+}
+
+.mobile-atom-btn.atom-ready-flash {
+  border-color: #ffffff;
+  box-shadow: 0 0 26px rgba(255, 255, 255, 0.92), 0 0 18px rgba(251, 191, 36, 0.95);
 }
 
 @keyframes atomReadyGlow {

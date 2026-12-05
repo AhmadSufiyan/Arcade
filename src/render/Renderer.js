@@ -362,6 +362,57 @@ export class Renderer {
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
+
+    // Low-HP Red Warning Radial Vignette (<= 30% shield/hull)
+    if (game.state === 'PLAYING' && game.player) {
+      const hpRatio = (game.player.hp || 0) / Math.max(1, game.player.maxHp || 100);
+      if (hpRatio <= 0.30) {
+        const intensity = Math.max(0.15, (0.30 - hpRatio) / 0.30);
+        ctx.save();
+        if (typeof ctx.createRadialGradient === 'function') {
+          const vGrad = ctx.createRadialGradient(
+            this.width / 2,
+            this.height / 2,
+            this.height * 0.25,
+            this.width / 2,
+            this.height / 2,
+            this.height * 0.75
+          );
+          vGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          vGrad.addColorStop(1, `rgba(180, 0, 30, ${(0.35 * intensity).toFixed(3)})`);
+          ctx.fillStyle = vGrad;
+          ctx.fillRect(0, 0, this.width, this.height);
+        } else {
+          ctx.strokeStyle = `rgba(180, 0, 30, ${(0.35 * intensity).toFixed(3)})`;
+          ctx.lineWidth = 14;
+          ctx.strokeRect(0, 0, this.width, this.height);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Short Directional Damage Chevron pointing toward hit source
+    if (game.state === 'PLAYING' && game.damageDirectionIndicator && game.damageDirectionIndicator.timer > 0 && game.player) {
+      const di = game.damageDirectionIndicator;
+      const dAlpha = Math.max(0, Math.min(1, di.timer / (di.maxTimer || 0.4)));
+      ctx.save();
+      ctx.translate(game.player.x, game.player.y);
+      ctx.rotate(di.angle);
+      ctx.globalAlpha = dAlpha * 0.92;
+      ctx.strokeStyle = '#ff2d4a';
+      ctx.fillStyle = '#ff2d4a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 40, -0.45, 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(49, 0);
+      ctx.lineTo(41, -5.5);
+      ctx.lineTo(41, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     if (game.pickupEdgeGlow && game.pickupEdgeGlow.timer > 0) {
       const glowRatio = Math.max(0, Math.min(1, game.pickupEdgeGlow.timer / (game.pickupEdgeGlow.maxTimer || 0.52)));
       ctx.save();
@@ -5290,15 +5341,48 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Stored Atom & Tsar triggers on desktop (placed neatly inside right cluster and clickable)
+    // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse)
     if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
       const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
-      const atomCol = atomReady ? (nukePulse > 0.45 ? '#ffd700' : '#ff9f1c') : '#94a3b8';
+      const readyFlash = (game.atomReadyFlashTimer || 0) > 0;
+      const atomCol = atomReady
+        ? (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c')
+        : '#94a3b8';
       const cycle = player.getAtomCooldown?.(waveManager.wave || 1) || 18;
+      const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
       const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
+      const cdProgress = player.nukeCount > 0
+        ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, (player.atomCooldown || 0) / cdMax)))
+        : Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)));
       const atomText = atomReady ? `⚛ x${player.nukeCount}` : `⚛ ${Math.max(1, Math.ceil(waitSec))}s`;
-      const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, null, atomReady ? 0.96 : 0.72);
+
+      ctx.save();
+      if (atomReady) {
+        ctx.shadowColor = readyFlash ? '#ffffff' : '#fbbf24';
+        ctx.shadowBlur = readyFlash ? 16 : 6 + 7 * nukePulse;
+      }
+      const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, cdProgress < 1 ? cdProgress : null, atomReady ? 0.96 : 0.72);
+      ctx.restore();
+
+      // Radial cooldown sweep dial on left edge when recharging
+      if (!atomReady && cdProgress < 1) {
+        ctx.save();
+        const dialX = clusterRightX - wUsed + 8.5;
+        const dialY = row2Y;
+        const dialR = 5.5;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(dialX, dialY, dialR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(dialX, dialY, dialR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cdProgress);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (player.nukeCount > 0) {
         this.buttons.push({
           id: 'atom_btn',
@@ -5318,12 +5402,15 @@ export class Renderer {
       const tsarH = 22;
       const tsarX = clusterRightX - tsarW;
       ctx.save();
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 7 + 8 * tsarPulse;
       ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
       ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
       ctx.lineWidth = 1.6;
       this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
       ctx.fill();
       ctx.stroke();
+      ctx.shadowBlur = 0;
 
       ctx.save();
       ctx.translate(tsarX + 14, row2Y);

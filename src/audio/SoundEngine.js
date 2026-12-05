@@ -474,6 +474,31 @@ export class SoundEngine {
   }
 
   /**
+   * Bright ascending crystalline chime when Atom special comes off cooldown.
+   */
+  playAtomReady() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = [880, 1318.5];
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const st = t + idx * 0.055;
+        osc.frequency.setValueAtTime(freq, st);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.12, st + 0.09);
+        gain.gain.setValueAtTime(0.085, st);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.12);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.13);
+      });
+    } catch (_) {}
+  }
+
+  /**
    * Plasma Flak / Scatter cannon shot (wide cone shotgun burst).
    */
   playShotgun(overdriveTier = 0) {
