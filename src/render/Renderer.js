@@ -6031,6 +6031,8 @@ export class Renderer {
     };
     const bestScore = game.highScores?.[0]?.score || 0;
     const career = Storage.getCareerStats?.() || { highestWave: 1 };
+    const hasResume = Boolean(game.suspendedRun && game.suspendedRun.wave >= 1);
+    const resumeWave = game.suspendedRun?.wave || 1;
     const menuItems = [
       { id: 'start', label: 'LAUNCH RUN', color: '#43eaff' },
       { id: 'open_campaign', label: 'WORLD MAP (1-50)', color: '#c084fc' },
@@ -6142,8 +6144,17 @@ export class Renderer {
       const gap = Math.max(4, Math.min(9, Math.floor((btnAreaH - btnH * 5) / 4)));
       for (let i = 0; i < 4; i++) {
         const item = menuItems[i];
-        const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
-        this._drawDeckMenuButton(ctx, item.id, btnX, curY, btnW, btnH, item.label, item.color, isSelected);
+        if (i === 0 && hasResume) {
+          const ctaGap = 8;
+          const resW = Math.floor((btnW - ctaGap) * 0.52);
+          const newW = btnW - resW - ctaGap;
+          const resSel = (game.menuSelectedIndex || 0) === 0 || this.hoveredButtonId === 'resume_suspended';
+          this._drawDeckMenuButton(ctx, 'resume_suspended', btnX, curY, resW, btnH, `RESUME W${resumeWave}`, '#42ff9e', resSel);
+          this._drawDeckMenuButton(ctx, 'start', btnX + resW + ctaGap, curY, newW, btnH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
+        } else {
+          const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
+          this._drawDeckMenuButton(ctx, item.id, btnX, curY, btnW, btnH, item.label, item.color, isSelected);
+        }
         curY += btnH + gap;
       }
       const splitGap = 8;
@@ -6250,13 +6261,22 @@ export class Renderer {
       this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 20, modeLabel.replace('MODE: ', ''), '#43eaff', { variant: 'active', fontSize: 8.5, radius: 5 });
       this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 5 });
 
-      const lCtaGap = 6;
-      const lStartW = Math.floor(colW * 0.62);
-      const lMapW = colW - lStartW - lCtaGap;
+      const lCtaGap = 5;
       const lCtaY = midY + (compactLand ? 10 : 12);
       const lCtaH = compactLand ? 34 : 38;
-      this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', '#58d8ff', true);
-      this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      if (hasResume) {
+        const lResW = Math.floor(colW * 0.36);
+        const lNewW = Math.floor(colW * 0.36);
+        const lMapW = colW - lResW - lNewW - lCtaGap * 2;
+        this._drawDeckMenuButton(ctx, 'resume_suspended', lColX, lCtaY, lResW, lCtaH, `RESUME W${resumeWave}`, '#42ff9e', true);
+        this._drawDeckMenuButton(ctx, 'start', lColX + lResW + lCtaGap, lCtaY, lNewW, lCtaH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
+        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lResW + lNewW + lCtaGap * 2, lCtaY, lMapW, lCtaH, 'MAP', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      } else {
+        const lStartW = Math.floor(colW * 0.62);
+        const lMapW = colW - lStartW - lCtaGap;
+        this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', '#58d8ff', true);
+        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      }
 
       const subW = Math.floor((colW - 8) / 2);
       const rBtnH = compactLand ? 32 : 36;
@@ -6309,7 +6329,14 @@ export class Renderer {
       this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9, radius: 6 });
 
       const ctaY = mpY + 28;
-      this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
+      if (hasResume) {
+        const rGap = 6;
+        const rHalfW = Math.floor((colW - rGap) * 0.52);
+        this._drawDeckMenuButton(ctx, 'resume_suspended', cx - colW / 2, ctaY, rHalfW, ctaH, `RESUME (W${resumeWave})`, '#42ff9e', true);
+        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2 + rHalfW + rGap, ctaY, colW - rHalfW - rGap, ctaH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
+      } else {
+        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
+      }
 
       const mapY = ctaY + ctaH + gap;
       this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, colW, mapH, '5-WORLD CAMPAIGN MAP (1-50)', '#c084fc', this.hoveredButtonId === 'open_campaign');

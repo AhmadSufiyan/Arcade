@@ -134,6 +134,8 @@ export class Game {
 
     this.analytics = new Analytics();
     this._runPointsSettled = false;
+    this._alreadySettledScrap = 0;
+    this.suspendedRun = null;
     this.analytics.init({
       onVisitReady: () => {
         const pending = Storage.getPendingScrapSync?.() || 0;
@@ -358,13 +360,18 @@ export class Game {
       }
     }
     this._runPointsSettled = false;
-    const saved = resume ? Storage.getActiveSession() : null;
+    const saved = resume ? (this.suspendedRun || Storage.getActiveSession()) : null;
     const isValid = Boolean(
       saved &&
       typeof saved.score === 'number' &&
       typeof saved.wave === 'number' &&
       saved.wave >= 1
     );
+    this.suspendedRun = null;
+    this._alreadySettledScrap = isValid ? (saved.bankedScrap || 0) : 0;
+    if (isValid && saved.difficultyMode) this.difficultyMode = saved.difficultyMode;
+    if (isValid && saved.gameMode) this.gameMode = saved.gameMode;
+    if (isValid && typeof saved.campaignLevel === 'number') this.campaignLevel = saved.campaignLevel;
 
     this.state = isValid && startPaused ? 'PAUSED' : 'PLAYING';
     this.titleSubscreen = null;
@@ -880,99 +887,110 @@ export class Game {
     return picked;
   }
 
+  _buildSessionSnapshot() {
+    if ((this.state !== 'PLAYING' && this.state !== 'PAUSED') || (this.player?.hp || 0) <= 0) {
+      return null;
+    }
+    const pl = this.player;
+    const wm = this.waveManager;
+    return {
+      version: 2,
+      savedAt: Date.now(),
+      state: this.state,
+      difficultyMode: this.difficultyMode || 'normal',
+      gameMode: this.gameMode || 'standard',
+      campaignLevel: this.campaignLevel || 1,
+      score: this.score,
+      wave: wm.wave,
+      combo: this.combo,
+      comboTimer: this.comboTimer,
+      maxCombo: this.maxCombo,
+      waveStartScore: this.waveStartScore,
+      waveComboPeak: this.waveComboPeak,
+      enemiesKilledThisRun: this.enemiesKilledThisRun,
+      bossKillsThisRun: this.bossKillsThisRun,
+      perfectWavesThisRun: this.perfectWavesThisRun,
+      nearMissCount: this.nearMissCount || 0,
+      damageTakenThisRun: this.damageTakenThisRun || 0,
+      bonusScrapEarned: this.bonusScrapEarned || 0,
+      dailyChallengeId: this.dailyChallenge?.id || null,
+      upgrades: {
+        spreadTier: pl.spreadTier,
+        overdriveTier: pl.overdriveTier,
+      },
+      player: {
+        x: pl.x,
+        y: pl.y,
+        hp: pl.hp,
+        maxHp: pl.maxHp,
+        storedHp: pl.storedHp || 0,
+        skin: pl.skin,
+        spreadTier: pl.spreadTier,
+        overdriveTier: pl.overdriveTier,
+        powerMultiplier: pl.powerMultiplier,
+        weaponMode: pl.weaponMode,
+        doubleFireTimer: pl.doubleFireTimer || 0,
+        missileTimer: pl.missileTimer || 0,
+        laserTimer: pl.laserTimer || 0,
+        nukeCount: pl.nukeCount || 0,
+        tsarBombaCount: pl.tsarBombaCount || 0,
+        dashCharges: pl.dashCharges || 0,
+        atomCooldown: pl.atomCooldown || 0,
+        perks: Array.isArray(pl.perks) ? [...pl.perks] : [],
+        extraPierce: pl.extraPierce || 0,
+        fireRateMult: pl.fireRateMult || 1.0,
+        heatBuildupMult: pl.heatBuildupMult || 1.0,
+        dashCooldownFactor: pl.dashCooldownFactor || 1.0,
+        collisionDamageMult: pl.collisionDamageMult || 1.0,
+        magnetMultiplier: pl.magnetMultiplier || 1.0,
+        comboDecayMult: pl.comboDecayMult || 1.0,
+        scannerBoost: Boolean(pl.scannerBoost),
+        atomCooldownReduction: pl.atomCooldownReduction || 0,
+        overclockCoreRisk: Boolean(pl.overclockCoreRisk),
+        weaponOverclockWaves: pl.weaponOverclockWaves || 0,
+        weaponOverclockBonus: pl.weaponOverclockBonus || 0,
+        emergencyRepairUsed: Boolean(pl.emergencyRepairUsed),
+      },
+      waveState: {
+        isBossWave: Boolean(wm.isBossWave),
+        waveTimer: wm.waveTimer || 0,
+        pressureSpikePending: Boolean(wm.pressureSpikePending),
+        _bossSpawned: Boolean(wm._bossSpawned),
+        _spawnTimer: wm._spawnTimer || 0,
+        _waveMaxBatches: wm._waveMaxBatches || 0,
+        densityScale: wm.densityScale || 1.0,
+        spawnQueue: Array.isArray(wm._spawnQueue) ? wm._spawnQueue.map((q) => ({ ...q })) : [],
+      },
+      enemies: this.enemies.slice(0, 40).map((e) => ({
+        type: e.type,
+        x: e.x,
+        y: e.y,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        shieldHp: e.shieldHp || 0,
+        shieldMaxHp: e.shieldMaxHp || 0,
+        angle: e.angle || 0,
+        isElite: Boolean(e.isElite),
+        eliteTitle: e.eliteTitle || null,
+        opts: e.opts || {},
+      })),
+      boss: this.boss
+        ? {
+            bossType: this.boss.bossType,
+            hp: this.boss.hp,
+            maxHp: this.boss.maxHp,
+            phase: this.boss.phase,
+            x: this.boss.x,
+            y: this.boss.y,
+          }
+        : null,
+    };
+  }
+
   _saveSession() {
-    if ((this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
-      const pl = this.player;
-      const wm = this.waveManager;
-      Storage.saveActiveSession({
-        version: 2,
-        savedAt: Date.now(),
-        state: this.state,
-        score: this.score,
-        wave: wm.wave,
-        combo: this.combo,
-        comboTimer: this.comboTimer,
-        maxCombo: this.maxCombo,
-        waveStartScore: this.waveStartScore,
-        waveComboPeak: this.waveComboPeak,
-        enemiesKilledThisRun: this.enemiesKilledThisRun,
-        bossKillsThisRun: this.bossKillsThisRun,
-        perfectWavesThisRun: this.perfectWavesThisRun,
-        nearMissCount: this.nearMissCount || 0,
-        damageTakenThisRun: this.damageTakenThisRun || 0,
-        bonusScrapEarned: this.bonusScrapEarned || 0,
-        dailyChallengeId: this.dailyChallenge?.id || null,
-        upgrades: {
-          spreadTier: pl.spreadTier,
-          overdriveTier: pl.overdriveTier,
-        },
-        player: {
-          x: pl.x,
-          y: pl.y,
-          hp: pl.hp,
-          maxHp: pl.maxHp,
-          storedHp: pl.storedHp || 0,
-          skin: pl.skin,
-          spreadTier: pl.spreadTier,
-          overdriveTier: pl.overdriveTier,
-          powerMultiplier: pl.powerMultiplier,
-          weaponMode: pl.weaponMode,
-          doubleFireTimer: pl.doubleFireTimer || 0,
-          missileTimer: pl.missileTimer || 0,
-          laserTimer: pl.laserTimer || 0,
-          nukeCount: pl.nukeCount || 0,
-          tsarBombaCount: pl.tsarBombaCount || 0,
-          dashCharges: pl.dashCharges || 0,
-          atomCooldown: pl.atomCooldown || 0,
-          perks: Array.isArray(pl.perks) ? [...pl.perks] : [],
-          extraPierce: pl.extraPierce || 0,
-          fireRateMult: pl.fireRateMult || 1.0,
-          heatBuildupMult: pl.heatBuildupMult || 1.0,
-          dashCooldownFactor: pl.dashCooldownFactor || 1.0,
-          collisionDamageMult: pl.collisionDamageMult || 1.0,
-          magnetMultiplier: pl.magnetMultiplier || 1.0,
-          comboDecayMult: pl.comboDecayMult || 1.0,
-          scannerBoost: Boolean(pl.scannerBoost),
-          atomCooldownReduction: pl.atomCooldownReduction || 0,
-          overclockCoreRisk: Boolean(pl.overclockCoreRisk),
-          weaponOverclockWaves: pl.weaponOverclockWaves || 0,
-          weaponOverclockBonus: pl.weaponOverclockBonus || 0,
-          emergencyRepairUsed: Boolean(pl.emergencyRepairUsed),
-        },
-        waveState: {
-          isBossWave: Boolean(wm.isBossWave),
-          waveTimer: wm.waveTimer || 0,
-          pressureSpikePending: Boolean(wm.pressureSpikePending),
-          _bossSpawned: Boolean(wm._bossSpawned),
-          _spawnTimer: wm._spawnTimer || 0,
-          _waveMaxBatches: wm._waveMaxBatches || 0,
-          densityScale: wm.densityScale || 1.0,
-          spawnQueue: Array.isArray(wm._spawnQueue) ? wm._spawnQueue.map((q) => ({ ...q })) : [],
-        },
-        enemies: this.enemies.slice(0, 40).map((e) => ({
-          type: e.type,
-          x: e.x,
-          y: e.y,
-          hp: e.hp,
-          maxHp: e.maxHp,
-          shieldHp: e.shieldHp || 0,
-          shieldMaxHp: e.shieldMaxHp || 0,
-          angle: e.angle || 0,
-          isElite: Boolean(e.isElite),
-          eliteTitle: e.eliteTitle || null,
-          opts: e.opts || {},
-        })),
-        boss: this.boss
-          ? {
-              bossType: this.boss.bossType,
-              hp: this.boss.hp,
-              maxHp: this.boss.maxHp,
-              phase: this.boss.phase,
-              x: this.boss.x,
-              y: this.boss.y,
-            }
-          : null,
-      });
+    const snapshot = this._buildSessionSnapshot();
+    if (snapshot) {
+      Storage.saveActiveSession(snapshot);
     }
   }
 
@@ -1067,7 +1085,8 @@ export class Game {
   }
 
   returnToTitle() {
-    if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+    if ((this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
+      const snapshot = this._buildSessionSnapshot();
       const banked = this._settleRunPoints?.() || 0;
       if (banked > 0) {
         this.analytics?.syncUpgrades?.({
@@ -1076,6 +1095,22 @@ export class Game {
           hangarLoadout: Storage.getHangarLoadout?.() || null,
         });
       }
+      if (snapshot) {
+        snapshot.bankedScrap = this._alreadySettledScrap || banked || 0;
+        this.suspendedRun = snapshot;
+      }
+    } else {
+      if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+        const banked = this._settleRunPoints?.() || 0;
+        if (banked > 0) {
+          this.analytics?.syncUpgrades?.({
+            pendingPoints: Storage.getPendingScrapSync?.() || banked,
+            hangarUnlocks: Storage.getHangarUnlocks?.() || [],
+            hangarLoadout: Storage.getHangarLoadout?.() || null,
+          });
+        }
+      }
+      this.suspendedRun = null;
     }
     this.state = 'TITLE';
     this.titleSubscreen = null;
@@ -1101,9 +1136,11 @@ export class Game {
       this.perfectWavesThisRun || 0,
       this.maxCombo || 1
     ) || 0;
-    const scrapEarned = Math.max(0, baseScrap + (this.bonusScrapEarned || 0));
+    const totalEarned = Math.max(0, baseScrap + (this.bonusScrapEarned || 0));
+    const scrapEarned = Math.max(0, totalEarned - (this._alreadySettledScrap || 0));
     if (scrapEarned > 0) {
       Storage.addScrap?.(scrapEarned);
+      this._alreadySettledScrap = (this._alreadySettledScrap || 0) + scrapEarned;
     }
     this.lastScrapEarned = scrapEarned;
     this.bonusScrapEarned = 0;
@@ -1356,7 +1393,7 @@ export class Game {
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
       if (hitId && this.state !== 'PLAYING') {
-        const isPrimaryAction = hitId === 'start' || hitId === 'start_campaign_level' || hitId === 'retry' || hitId === 'restart';
+        const isPrimaryAction = hitId === 'start' || hitId === 'resume_suspended' || hitId === 'start_campaign_level' || hitId === 'retry' || hitId === 'restart';
         this.sound?.playMenuClick?.(isPrimaryAction);
       }
       if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
@@ -1378,6 +1415,10 @@ export class Game {
       if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
         const idx = parseInt(hitId.replace('wave_choice_', ''), 10);
         if (!Number.isNaN(idx)) this.selectWaveChoice(idx);
+        return;
+      }
+      if (hitId === 'resume_suspended') {
+        this.startGame(true, false, false);
         return;
       }
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
@@ -1848,7 +1889,7 @@ export class Game {
         }
         return;
       }
-      const menuActions = ['start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
+      const menuActions = [this.suspendedRun ? 'resume_suspended' : 'start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
       if (this.input.wasPressed('ArrowUp') || this.input.wasPressed('KeyW')) {
         this.menuSelectedIndex = (this.menuSelectedIndex - 1 + menuActions.length) % menuActions.length;
         return;
@@ -1862,7 +1903,9 @@ export class Game {
         this.input.wasPressed('Space')
       ) {
         const chosen = menuActions[this.menuSelectedIndex] || 'start';
-        if (chosen === 'start') {
+        if (chosen === 'resume_suspended') {
+          this.startGame(true, false, false);
+        } else if (chosen === 'start') {
           this.startGame(false);
         } else if (chosen === 'open_howto') {
           this.onOpenHowToPlay?.();

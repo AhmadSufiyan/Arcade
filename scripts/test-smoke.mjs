@@ -2688,6 +2688,60 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (!drewLogoImage) {
       throw new Error('Expected Renderer._renderAetherLogo to draw image logo when loaded');
     }
+
+    // Verify Pause -> Main Menu preserves RESUME RUN & LAUNCH RUN dual options across all layouts
+    game.startGame(false);
+    game.score = 9999;
+    game.waveManager.startWave(4);
+    game.player.hp = 64;
+    game.togglePause(); // PAUSED
+    game.returnToTitle();
+    if (!game.suspendedRun || game.suspendedRun.wave !== 4 || game.suspendedRun.score !== 9999) {
+      throw new Error(`Expected Pause -> Main Menu to capture suspendedRun, got ${JSON.stringify(game.suspendedRun)}`);
+    }
+    const prevTW = game.renderer.width;
+    const prevTH = game.renderer.height;
+    for (const [rw, rh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
+      game.renderer.width = rw;
+      game.renderer.height = rh;
+      game.titleSubscreen = null;
+      game.renderer.buttons = [];
+      game.renderer._renderTitleOverlay(mockCtx, game);
+      const hasResBtn = game.renderer.buttons.some((b) => b.id === 'resume_suspended');
+      const hasNewBtn = game.renderer.buttons.some((b) => b.id === 'start');
+      if (!hasResBtn || !hasNewBtn) {
+        throw new Error(`Expected both resume_suspended and start buttons on TITLE at ${rw}x${rh}`);
+      }
+      for (const box of game.renderer.buttons) {
+        if (box.x < 0 || box.y < 0 || (box.x + box.w) > rw + 1 || (box.y + box.h) > rh + 1) {
+          throw new Error(`TITLE dual-CTA button "${box.id}" overflows ${rw}x${rh}: ${JSON.stringify(box)}`);
+        }
+      }
+    }
+    game.renderer.width = prevTW;
+    game.renderer.height = prevTH;
+    const scrapBeforeResume = Storage.getScrap();
+    const resBtn = game.renderer.buttons.find((b) => b.id === 'resume_suspended');
+    game.input.mouseX = resBtn.x + resBtn.w * 0.5;
+    game.input.mouseY = resBtn.y + resBtn.h * 0.5;
+    game.input.pointerJustClicked = true;
+    game._handleGlobalInputs();
+    game.input.pointerJustClicked = false;
+    if (game.state !== 'PLAYING' || game.score !== 9999 || game.waveManager.wave !== 4 || game.player.hp !== 64) {
+      throw new Error(`Expected clicking resume_suspended to restore paused run, got state=${game.state}, score=${game.score}, wave=${game.waveManager.wave}, hp=${game.player.hp}`);
+    }
+    // Re-pausing to Main Menu without new progress must not double-credit scrap
+    game.returnToTitle();
+    if (Storage.getScrap() !== scrapBeforeResume) {
+      throw new Error(`Expected no duplicate scrap payout after resuming without extra score, delta=${Storage.getScrap() - scrapBeforeResume}`);
+    }
+    // Selecting start clears suspendedRun and launches fresh wave 1 run
+    game.startGame(false);
+    if (game.score !== 0 || game.waveManager.wave !== 1 || game.suspendedRun !== null) {
+      throw new Error('Expected startGame(false) after Main Menu to launch fresh wave 1 run');
+    }
+    game.returnToTitle();
+    game.suspendedRun = null;
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
