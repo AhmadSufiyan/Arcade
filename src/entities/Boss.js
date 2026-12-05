@@ -76,6 +76,12 @@ export class Boss {
     this._bossSignatureTimer = 4.8;
     this.hoverPhase = 0;
 
+    // Signature Fruit-Ninja Doomsday Bomb: every Boss carries 1 lethal bomb per fight
+    this.bossBombCount = 1;
+    this._bossBombThrown = false;
+    this._bossBombTimer = 3.5;
+    this._bossBombTelegraph = 0;
+
     // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
     this.residualShards = []; // Fractal Warden nova lingering crystal shards
     this.afterimages = [];    // Vesper fading afterimages
@@ -367,6 +373,9 @@ export class Boss {
     if (this.phase !== oldPhase) {
       phaseChanged = true;
       this.phaseTransitionTimer = 0.9;
+      if (this.phase >= 2 && !this._bossBombThrown && this._bossBombTelegraph <= 0) {
+        this._bossBombTimer = Math.min(this._bossBombTimer ?? 3.5, 0.8);
+      }
     }
 
     // Trigger archetype-specific phase events
@@ -430,6 +439,36 @@ export class Boss {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
       this.activeBeams.length = 0;
       return;
+    }
+
+    // Signature Fruit-Ninja Doomsday Bomb (strictly 1 bomb thrown per boss fight)
+    if (!this._bossBombThrown) {
+      if (this._bossBombTelegraph > 0) {
+        this._bossBombTelegraph -= dt;
+        if (this._bossBombTelegraph <= 0) {
+          this._bossBombTelegraph = 0;
+          this._bossBombThrown = true;
+          this.bossBombCount = 0;
+          onEvent?.({
+            type: 'boss_bomb_throw',
+            x: this.x,
+            y: this.y + (this.radius || 38) * 0.45,
+            targetX: playerX,
+            targetY: playerY,
+            bossName: this.name,
+          });
+        }
+      } else {
+        this._bossBombTimer -= dt;
+        if (this._bossBombTimer <= 0) {
+          this._bossBombTelegraph = 0.95;
+          onEvent?.({
+            type: 'boss_bomb_telegraph',
+            x: this.x,
+            y: this.y,
+          });
+        }
+      }
     }
 
     // Phase 3 minion support reinforcement customized per Sector Boss & Phase 4 Enraged aggression scaling

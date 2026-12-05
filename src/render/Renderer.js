@@ -187,6 +187,9 @@ export class Renderer {
     if (game.boss) {
       this._renderBoss(ctx, game.boss);
     }
+    if (game.bossBombs && game.bossBombs.length > 0) {
+      this._renderBossBombs(ctx, game.bossBombs);
+    }
     if (game.state !== 'GAME_OVER') {
       this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId);
       this._renderAtomShield(ctx, game.player, game);
@@ -2248,6 +2251,24 @@ export class Renderer {
       ctx.restore();
     }
 
+    // 5b. Boss Doomsday Bomb Arming Telegraph (Fruit-Ninja Fuse Ignition)
+    if (!boss._bossBombThrown && (boss._bossBombTelegraph || 0) > 0) {
+      const tp = Math.min(1, Math.max(0, 1 - boss._bossBombTelegraph / 0.95));
+      const pulse = 0.5 + 0.5 * Math.sin(boss.age * 28);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 45, 74, ${0.55 + 0.45 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, (boss.radius || 38) + 8 + tp * 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = pulse > 0.5 ? '#ffbe4d' : '#ff385c';
+      ctx.font = '900 10.5px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('💣 ARMING DOOMSDAY BOMB!', boss.x, boss.y + (boss.radius || 38) + 22);
+      ctx.restore();
+    }
+
     // 6. Rotating Tactical Target-Lock Corner Brackets
     {
       const lockR = (boss.radius || 38) + 18;
@@ -2277,6 +2298,143 @@ export class Renderer {
     }
 
     ctx.restore();
+  }
+
+  /**
+   * Renders Boss Doomsday Bombs styled after classic Fruit Ninja bombs:
+   * dark metallic sphere, crimson X hazard emblem, curling rope fuse, incandescent spark flare,
+   * and pulsing red danger aura.
+   */
+  _renderBossBombs(ctx, bossBombs) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    for (const bomb of bossBombs) {
+      const r = bomb.radius || 22;
+      const pulse = 0.5 + 0.5 * Math.sin(now * 16 + (bomb.age || 0) * 4);
+
+      ctx.save();
+      ctx.translate(bomb.x, bomb.y);
+
+      // 1. Pulsing crimson outer danger halo + rotating dashed hazard ring
+      ctx.save();
+      const auraR = r * 2.05 + pulse * 6;
+      if (typeof ctx.createRadialGradient === 'function') {
+        const auraGrad = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, auraR);
+        auraGrad.addColorStop(0, `rgba(255, 45, 74, ${0.32 + pulse * 0.22})`);
+        auraGrad.addColorStop(0.65, 'rgba(255, 68, 34, 0.14)');
+        auraGrad.addColorStop(1, 'rgba(255, 0, 40, 0)');
+        ctx.fillStyle = auraGrad;
+      } else {
+        ctx.fillStyle = 'rgba(255, 45, 74, 0.28)';
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(-now * 2.6);
+      ctx.strokeStyle = pulse > 0.45 ? '#ff385c' : '#ffbe4d';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 2. Spinning Classic Fruit Ninja Iron Bomb Body + Rope Fuse
+      ctx.save();
+      ctx.rotate(bomb.angle || 0);
+
+      // Brass/iron fuse collar cap on top
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, -6, -r - 4, 12, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Curling braided rope fuse sticking out the top
+      ctx.strokeStyle = '#d6b37c';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -r - 4);
+      ctx.quadraticCurveTo(9, -r - 11, 5, -r - 17);
+      ctx.stroke();
+
+      // Incandescent Fruit-Ninja spark star at fuse tip
+      const fx = 5;
+      const fy = -r - 17;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = pulse > 0.5 ? '#fff7aa' : '#ff8c1a';
+      const starR = 7 + pulse * 4;
+      for (let ray = 0; ray < 4; ray++) {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate((ray * Math.PI) / 4 + now * 12);
+        ctx.fillRect(-starR, -1.2, starR * 2, 2.4);
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 3.2 + pulse * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 3D Dark Obsidian-Iron Sphere
+      if (typeof ctx.createRadialGradient === 'function') {
+        const sphereGrad = ctx.createRadialGradient(-r * 0.34, -r * 0.34, r * 0.12, 0, 0, r);
+        sphereGrad.addColorStop(0, '#52607a');
+        sphereGrad.addColorStop(0.35, '#1e2433');
+        sphereGrad.addColorStop(0.82, '#0a0d16');
+        sphereGrad.addColorStop(1, '#04060b');
+        ctx.fillStyle = sphereGrad;
+      } else {
+        ctx.fillStyle = '#141923';
+      }
+      ctx.strokeStyle = pulse > 0.5 ? '#ff5277' : '#ef4444';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Specular metallic highlight crescent
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.24, r * 0.13, -Math.PI / 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crimson Hazard Ring & Fruit Ninja Red "X" Mark on front of Bomb
+      ctx.strokeStyle = '#ff2d4a';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      const xr = r * 0.38;
+      ctx.beginPath();
+      ctx.moveTo(-xr, -xr);
+      ctx.lineTo(xr, xr);
+      ctx.moveTo(xr, -xr);
+      ctx.lineTo(-xr, xr);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 190, 77, 0.8)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // 3. Unrotated Crisp Warning Callout Label
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = pulse > 0.5 ? '#ffbe4d' : '#ff5277';
+      ctx.fillText('💣 DODGE OR ATOM!', 0, r + 20);
+
+      ctx.restore();
+    }
   }
 
   _renderBossFractalWarden(ctx, boss) {

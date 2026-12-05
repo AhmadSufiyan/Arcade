@@ -240,6 +240,7 @@ export class Game {
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
     this.dangerZones = [];
+    this.bossBombs = [];
     this.waveChoiceOffer = null;
     this.lastWaveChoiceIds = [];
     this.waveEnemySpeedMult = 1.0;
@@ -449,6 +450,7 @@ export class Game {
     this.powerUps.length = 0;
     this.spawnPortals.length = 0;
     this.dangerZones.length = 0;
+    this.bossBombs.length = 0;
     this.waveChoiceOffer = null;
     this.lastWaveChoiceIds = [];
     this.waveEnemySpeedMult = 1.0;
@@ -1172,6 +1174,7 @@ export class Game {
     this.powerUps.length = 0;
     this.spawnPortals.length = 0;
     this.dangerZones.length = 0;
+    this.bossBombs.length = 0;
     this.waveChoiceOffer = null;
     this.projectiles.clear();
     this.particles.clear();
@@ -2878,6 +2881,7 @@ export class Game {
 
     // Update periodic environmental threats (crossing meteors, scanning beams, black hole gravity pulses)
     this._updateEnvHazards(worldDt, w, h);
+    this._updateBossBombs(worldDt, w, h);
 
     // Update Campaign Warp Extraction Portal (fly through portal for Warp Bonus)
     if (this.levelExtractPortal) {
@@ -3981,6 +3985,159 @@ export class Game {
       this.renderer.addShake(0, 1, 16);
       this.showToast('☠ AETHER PRIME // FINAL OVERDRIVE UNLEASHED ☠', '#ff385c', 2.6);
       this.sound.playBossSting?.(false);
+    } else if (evt.type === 'boss_bomb_telegraph') {
+      this.sound.playTelegraphWarning?.('sniper');
+      this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 115, 3.2);
+      this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — DODGE OR NUKE!', '#ff385c', 2.3);
+    } else if (evt.type === 'boss_bomb_throw') {
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      const startX = Math.max(40, Math.min(rw - 40, evt.x ?? rw * 0.5));
+      const startY = Math.max(48, Math.min(rh * 0.55, evt.y ?? 140));
+      const aimX = Math.max(36, Math.min(rw - 36, evt.targetX ?? this.player?.x ?? rw * 0.5));
+      const flightTime = 1.95;
+      const gravity = Math.max(170, Math.min(270, rh * 0.36));
+      const vx = Math.max(-220, Math.min(220, (aimX - startX) / flightTime));
+      const vy = -115;
+      if (!this.bossBombs) this.bossBombs = [];
+      this.bossBombs.push({
+        x: startX,
+        y: startY,
+        vx,
+        vy,
+        gravity,
+        radius: 22,
+        angle: 0,
+        spin: (vx >= 0 ? 1 : -1) * 4.4,
+        age: 0,
+        sparkTimer: 0,
+        deflectToastCooldown: 0,
+      });
+      this.sound.playDash?.();
+      this.sound.playTelegraphWarning?.('charger');
+      this.particles.spawnExplosion(startX, startY, '#ff6a00', 1.2);
+      this.particles.spawnPopup(startX, startY - 26, '💣 INCOMING DOOMSDAY BOMB!', '#ff385c', 1.45);
+    }
+  }
+
+  neutralizeBossBombsInRadius(cx, cy, r = Infinity, label = '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛') {
+    if (!this.bossBombs || this.bossBombs.length === 0) return 0;
+    let cleared = 0;
+    for (let i = this.bossBombs.length - 1; i >= 0; i--) {
+      const bomb = this.bossBombs[i];
+      if (!bomb) continue;
+      const hit = r === Infinity || distSq(bomb.x, bomb.y, cx, cy) <= (r + (bomb.radius || 22) + 36) ** 2;
+      if (!hit) continue;
+      this.bossBombs.splice(i, 1);
+      cleared += 1;
+      this.particles.spawnShockwave(bomb.x, bomb.y, '#00ffff', 170, 3.6);
+      this.particles.spawnExplosion(bomb.x, bomb.y, '#ffbe4d', 2.0);
+      this.particles.spawnPopup(bomb.x, bomb.y - 26, label, '#42ff9e', 1.45);
+      this.sound.playExplosion?.(1.5);
+      this.score += 500 * Math.max(1, this.combo || 1);
+    }
+    return cleared;
+  }
+
+  _updateBossBombs(dt, w, h) {
+    if (!this.bossBombs || this.bossBombs.length === 0) return;
+    const pl = this.player;
+    const atomProtected = Boolean(
+      pl?.atomShieldActive ||
+      (pl?.atomShieldTimer || 0) > 0 ||
+      this.nuclearMissile ||
+      this.mushroomBlast ||
+      this.tsarBomba
+    );
+
+    for (let i = this.bossBombs.length - 1; i >= 0; i--) {
+      const bomb = this.bossBombs[i];
+      bomb.age = (bomb.age || 0) + dt;
+      bomb.vy += (bomb.gravity || 210) * dt;
+      bomb.x += bomb.vx * dt;
+      bomb.y += bomb.vy * dt;
+      bomb.angle = (bomb.angle || 0) + (bomb.spin || 4) * dt;
+      if (bomb.deflectToastCooldown > 0) {
+        bomb.deflectToastCooldown = Math.max(0, bomb.deflectToastCooldown - dt);
+      }
+
+      // Keep Fruit Ninja arc readable inside left/right screen borders
+      const padX = (bomb.radius || 22) + 8;
+      if (bomb.x < padX) {
+        bomb.x = padX;
+        bomb.vx = Math.abs(bomb.vx);
+      } else if (bomb.x > w - padX) {
+        bomb.x = w - padX;
+        bomb.vx = -Math.abs(bomb.vx);
+      }
+
+      // Sizzling Fruit Ninja fuse sparks
+      bomb.sparkTimer = (bomb.sparkTimer || 0) - dt;
+      if (bomb.sparkTimer <= 0) {
+        bomb.sparkTimer = 0.045;
+        const fuseDist = (bomb.radius || 22) + 12;
+        const fx = bomb.x + Math.sin(bomb.angle) * fuseDist;
+        const fy = bomb.y - Math.cos(bomb.angle) * fuseDist;
+        this.particles.spawnSparks(fx, fy, '#ffbe4d', 2, 110, 1.4);
+      }
+
+      // Regular player shots clang harmlessly off the iron shell (only Dodge or Atom/Tsar stops it!)
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer || p.life <= 0) continue;
+        if (distSq(p.x, p.y, bomb.x, bomb.y) <= ((bomb.radius || 22) + (p.radius || 4)) ** 2) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, '#94a3b8', 2, 130, 1.1);
+          if (bomb.deflectToastCooldown <= 0) {
+            bomb.deflectToastCooldown = 1.4;
+            this.particles.spawnPopup(bomb.x, bomb.y - 30, 'IMMUNE! DODGE OR ATOM', '#ffbe4d', 1.0);
+          }
+        }
+      }
+
+      // Collision vs Player Ship
+      if (pl && pl.hp > 0) {
+        const hitR = (bomb.radius || 22) * 0.85 + (pl.hitboxRadius || 7);
+        if (distSq(bomb.x, bomb.y, pl.x, pl.y) <= hitR * hitR) {
+          if (atomProtected) {
+            this.bossBombs.splice(i, 1);
+            this.particles.spawnShockwave(bomb.x, bomb.y, '#00ffff', 170, 3.6);
+            this.particles.spawnExplosion(bomb.x, bomb.y, '#ffd700', 2.0);
+            this.particles.spawnPopup(bomb.x, bomb.y - 26, '⚛ SAVED BY ATOM SHIELD! ⚛', '#00ffff', 1.5);
+            this.sound.playShieldDeflect?.();
+            this.score += 500 * Math.max(1, this.combo || 1);
+            continue;
+          }
+
+          // Lethal Fruit-Ninja bomb hit -> instant kill & GAME OVER!
+          this.bossBombs.splice(i, 1);
+          this.lastDamageSource = 'BOSS DOOMSDAY BOMB';
+          this.damageTakenThisWave = true;
+          this.damageTakenThisRun = (this.damageTakenThisRun || 0) + Math.max(100, pl.hp || 100);
+          pl.hp = 0;
+          this.particles.spawnExplosion(bomb.x, bomb.y, '#ff2d4a', 3.4);
+          this.particles.spawnShockwave(bomb.x, bomb.y, '#ffbe4d', 280, 5.0);
+          this.flashScreen('#ff2d4a', 0.16, 0.55);
+          this.renderer.addShake(0, 1, 28);
+          this.sound.playExplosion?.(3.0);
+          this.onHudSync?.();
+          this._triggerGameOver();
+          return;
+        }
+      }
+
+      // Safely dodged past bottom of screen
+      if (bomb.y > h + (bomb.radius || 22) + 44) {
+        this.bossBombs.splice(i, 1);
+        this.score += 300 * Math.max(1, this.combo || 1);
+        this.particles.spawnPopup(
+          Math.max(76, Math.min(w - 76, bomb.x)),
+          Math.max(90, h - 54),
+          'DODGED BOSS BOMB! +300',
+          '#42ff9e',
+          1.25
+        );
+        this.sound.playComboChime?.(3);
+      }
     }
   }
 
@@ -4394,6 +4551,7 @@ export class Game {
         this.spawnPortals.splice(i, 1);
       }
     }
+    this.neutralizeBossBombsInRadius(tb.x, tb.y, r, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -4430,6 +4588,7 @@ export class Game {
     this.camera?.clearCinematicFocus?.();
 
     // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
+    this.neutralizeBossBombsInRadius(tb?.x || 0, tb?.y || 0, Infinity, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
     if (this.boss) {
       this._handleBossKilled();
     }
@@ -4438,6 +4597,7 @@ export class Game {
     }
     this.spawnPortals.length = 0;
     this.dangerZones.length = 0;
+    this.bossBombs.length = 0;
     for (const p of this.projectiles.active) {
       if (!p.isPlayer) p.life = 0;
     }
@@ -4481,6 +4641,7 @@ export class Game {
         this.particles.spawnSparks(p.x, p.y, '#ffd480', 3, 120, 2);
       }
     }
+    this.neutralizeBossBombsInRadius(b.x, b.y, r, '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛');
 
     // Vaporize active spawn portals touched by shockwave so no enemies emerge
     for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
@@ -4892,6 +5053,7 @@ export class Game {
     this.deathSeqMax = 0;
     this.player.hp = Math.max(1, Math.ceil((this.player.maxHp || 3) * 0.6));
     this.player.invulnTimer = 3.2;
+    this.bossBombs.length = 0;
     this.projectiles?.update?.((p) => Boolean(p.isPlayer));
     this.camera?.clearCinematicFocus?.();
     this.particles?.spawnExplosion?.(this.player.x, this.player.y, '#42ff9e', 2.0);

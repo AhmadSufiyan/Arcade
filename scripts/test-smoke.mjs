@@ -3000,6 +3000,124 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
 }
 
+// Boss Doomsday Bomb (Fruit Ninja style) smoke tests: strictly 1 bomb per fight, dodge/Atom/Tsar counters, instant Game Over on hit
+{
+  const boss = new Boss(1280, 5, 'vesper');
+  if (boss.bossBombCount !== 1 || boss._bossBombThrown !== false) {
+    throw new Error('Expected Boss to start with 1 throwable bomb');
+  }
+  boss.entering = false;
+  boss.age = 6.0;
+  let throwEvents = 0;
+  for (let s = 0; s < 16; s++) {
+    boss.update(0.5, 640, 520, 1280, 720, noop, noop, (evt) => {
+      if (evt?.type === 'boss_bomb_throw') throwEvents += 1;
+    });
+  }
+  if (throwEvents !== 1 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
+    throw new Error(`Expected Boss to throw strictly 1 bomb per fight, threw ${throwEvents}`);
+  }
+
+  // Test render + Atom Bomb interception
+  game.startGame();
+  game.boss = null;
+  game.bossBombs.push({
+    x: 640,
+    y: 220,
+    vx: 0,
+    vy: 20,
+    gravity: 200,
+    radius: 22,
+    angle: 0,
+    spin: 4,
+    age: 0.2,
+    sparkTimer: 0,
+    deflectToastCooldown: 0,
+  });
+  game._render(0, 60);
+  game._triggerAtomicBomb(640, 220);
+  for (let i = 0; i < 6; i++) {
+    game._updateMushroomBlastWave();
+    if (game.mushroomBlast) {
+      game.mushroomBlast.waveRadius += 60;
+    }
+  }
+  if (game.bossBombs.length !== 0 || game.state !== 'PLAYING') {
+    throw new Error('Expected Atomic Bomb blast wave to destroy Boss Bomb safely');
+  }
+
+  // Test Tsar Bomba interception
+  game.startGame();
+  game.bossBombs.push({
+    x: 640,
+    y: 260,
+    vx: 0,
+    vy: 20,
+    gravity: 200,
+    radius: 22,
+    angle: 0,
+    spin: 4,
+    age: 0.2,
+    sparkTimer: 0,
+    deflectToastCooldown: 0,
+  });
+  game.player.tsarBombaCount = 1;
+  game.detonateTsarBomba();
+  if (!game.tsarBomba) {
+    throw new Error('Expected Tsar Bomba launch to succeed');
+  }
+  game.tsarBomba.stage = 'blast';
+  game.tsarBomba.waveRadius = 900;
+  game._applyTsarDestructionWave();
+  if (game.bossBombs.length !== 0) {
+    throw new Error('Expected Tsar Bomba shockwave to wipe out Boss Bomb');
+  }
+
+  // Test Dodge off bottom saves player
+  game.startGame();
+  game.bossBombs.push({
+    x: 200,
+    y: 780,
+    vx: 0,
+    vy: 120,
+    gravity: 200,
+    radius: 22,
+    angle: 0,
+    spin: 4,
+    age: 1.5,
+    sparkTimer: 0,
+    deflectToastCooldown: 0,
+  });
+  game._updateBossBombs(0.05, 1280, 720);
+  if (game.bossBombs.length !== 0 || game.state !== 'PLAYING' || game.player.hp <= 0) {
+    throw new Error('Expected dodging Boss Bomb past bottom to save player cleanly');
+  }
+
+  // Test direct hit without Atom/Tsar shield kills player instantly -> GAME_OVER
+  game.startGame();
+  game.player.hp = 100;
+  game.player.invulnTimer = 2.0;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game.bossBombs.push({
+    x: game.player.x,
+    y: game.player.y,
+    vx: 0,
+    vy: 80,
+    gravity: 200,
+    radius: 22,
+    angle: 0,
+    spin: 4,
+    age: 0.5,
+    sparkTimer: 0,
+    deflectToastCooldown: 0,
+  });
+  game._updateBossBombs(1 / 60, 1280, 720);
+  if (game.player.hp !== 0 || game.state !== 'GAME_OVER' || game.lastDamageSource !== 'BOSS DOOMSDAY BOMB') {
+    throw new Error(`Expected Boss Bomb direct hit to trigger instant GAME_OVER, got state=${game.state}, hp=${game.player.hp}`);
+  }
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 
