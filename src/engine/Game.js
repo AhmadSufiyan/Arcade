@@ -1345,6 +1345,10 @@ export class Game {
     // Handle Canvas button clicks
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
+      if (hitId && this.state !== 'PLAYING') {
+        const isPrimaryAction = hitId === 'start' || hitId === 'start_campaign_level' || hitId === 'retry' || hitId === 'restart';
+        this.sound?.playMenuClick?.(isPrimaryAction);
+      }
       if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
         this.detonateTsarBomba();
         return;

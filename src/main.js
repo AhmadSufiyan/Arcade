@@ -793,14 +793,36 @@ if (gameWrapper && typeof document?.createElement === 'function') {
 
 game.start();
 
-// Smoothly dismiss animated launch splash screen once engine boots cleanly (or on tap/key skip)
+// Smoothly dismiss animated launch splash screen & play launch fanfare / upbeat menu groove
 {
+  const triggerMenuLaunchSound = () => {
+    try {
+      sound.unlock?.();
+      if (sound.ctx?.state === 'running' && game.state === 'TITLE') {
+        sound.playLaunchFanfare?.({ once: true });
+      }
+    } catch (_) {}
+  };
+
+  // Best-effort auto-start on permissive runtimes (e.g. Android WebView); fallback to first tap/key on strict browsers
+  triggerMenuLaunchSound();
+  const unlockOnce = () => {
+    triggerMenuLaunchSound();
+    if (sound.ctx?.state === 'running') {
+      window.removeEventListener?.('pointerdown', unlockOnce);
+      window.removeEventListener?.('keydown', unlockOnce);
+    }
+  };
+  window.addEventListener?.('pointerdown', unlockOnce);
+  window.addEventListener?.('keydown', unlockOnce);
+
   const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
   if (splashEl && splashEl.classList) {
     let dismissed = false;
     const dismissSplash = () => {
       if (dismissed) return;
       dismissed = true;
+      triggerMenuLaunchSound();
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
         splashEl.classList.add('hidden');

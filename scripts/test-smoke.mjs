@@ -2500,6 +2500,18 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (mainSrc.includes('window.location.reload()')) {
       throw new Error('Expected src/main.js not to force window.location.reload() during SW controllerchange');
     }
+
+    // Verify upbeat menu groove, launch fanfare & menu click audio hooks run cleanly
+    if (
+      typeof game.sound.playLaunchFanfare !== 'function' ||
+      typeof game.sound.playMenuClick !== 'function' ||
+      typeof game.sound._scheduleMenuBeat !== 'function'
+    ) {
+      throw new Error('Expected SoundEngine to expose playLaunchFanfare, playMenuClick, and _scheduleMenuBeat');
+    }
+    game.sound.playLaunchFanfare({ once: true });
+    game.sound.playMenuClick(true);
+    game.sound._scheduleMenuBeat(0, 0);
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

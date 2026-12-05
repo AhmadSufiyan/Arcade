@@ -27,6 +27,8 @@ export class SoundEngine {
     this._waveMode = 1;
     this._lowHpMode = false;
     this._bassStep = 0;
+    this._menuGrooveStep = 0;
+    this._launchFanfarePlayed = false;
     this._nextBassTime = 0;
     this._bassTimerId = 0;
     this.musicFilter = null;
@@ -1345,21 +1347,152 @@ export class SoundEngine {
 
       while (this._nextBassTime < this.ctx.currentTime + lookahead) {
         if (!this.muted && !this._pausedMode) {
-          const freq = pattern[this._bassStep % pattern.length];
-          this._scheduleBassNote(this._nextBassTime, freq);
+          if (this._titleMode) {
+            this._scheduleMenuBeat(this._nextBassTime, this._menuGrooveStep);
+          } else {
+            const freq = pattern[this._bassStep % pattern.length];
+            this._scheduleBassNote(this._nextBassTime, freq);
+          }
         }
         const waveBpmBoost = Math.min(20, Math.max(0, (this._waveMode || 1) - 1) * 1.1);
         const comboBpmBoost = Math.min(14, Math.max(0, (this._comboMode || 1) - 1) * 1.0);
         const bpm = this._bossMode
           ? Math.min(160, 140 + comboBpmBoost * 0.7)
           : this._titleMode
-            ? 98
+            ? 134
             : 118 + waveBpmBoost + comboBpmBoost;
         const eighthStep = 60 / bpm / 2;
         this._nextBassTime += eighthStep;
         this._bassStep = (this._bassStep + 1) % pattern.length;
+        this._menuGrooveStep = (this._menuGrooveStep + 1) % 16;
       }
     }, 35);
+  }
+
+  /**
+   * Upbeat, bouncy arcade menu groove (synth bass + catchy plucked lead + crisp kick/hat pulse).
+   */
+  _scheduleMenuBeat(time, step) {
+    try {
+      const targetOut = this.musicGain || this.masterGain;
+      const s = step % 16;
+
+      // 1. Syncopated bouncy electro bassline (A2-C3-D3-E3 / G2 / F2)
+      const bassNotes = [110, 0, 130.81, 146.83, 110, 0, 164.81, 146.83, 98, 0, 110, 130.81, 87.31, 98, 130.81, 0];
+      const bassFreq = bassNotes[s];
+      if (bassFreq > 0) {
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(bassFreq, time);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(620, time);
+        filt.frequency.exponentialRampToValueAtTime(160, time + 0.14);
+        g.gain.setValueAtTime(0.082, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(targetOut);
+        osc.start(time);
+        osc.stop(time + 0.17);
+      }
+
+      // 2. Catchy upbeat menu pluck melody (C5 pentatonic/major hook)
+      const leadNotes = [523.25, 0, 659.25, 783.99, 0, 880, 783.99, 659.25, 587.33, 0, 659.25, 783.99, 659.25, 587.33, 523.25, 0];
+      const leadFreq = leadNotes[s];
+      if (leadFreq > 0) {
+        const lOsc = this.ctx.createOscillator();
+        const lGain = this.ctx.createGain();
+        lOsc.type = 'triangle';
+        lOsc.frequency.setValueAtTime(leadFreq, time);
+        lGain.gain.setValueAtTime(0.001, time);
+        lGain.gain.linearRampToValueAtTime(0.068, time + 0.01);
+        lGain.gain.exponentialRampToValueAtTime(0.001, time + 0.19);
+        lOsc.connect(lGain);
+        lGain.connect(targetOut);
+        lOsc.start(time);
+        lOsc.stop(time + 0.21);
+      }
+
+      // 3. Four-on-the-floor arcade kick on beats (0, 4, 8, 12) + crisp off-beat hi-hat
+      if (s % 4 === 0) {
+        const kOsc = this.ctx.createOscillator();
+        const kGain = this.ctx.createGain();
+        kOsc.type = 'sine';
+        kOsc.frequency.setValueAtTime(132, time);
+        kOsc.frequency.exponentialRampToValueAtTime(44, time + 0.09);
+        kGain.gain.setValueAtTime(0.11, time);
+        kGain.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
+        kOsc.connect(kGain);
+        kGain.connect(targetOut);
+        kOsc.start(time);
+        kOsc.stop(time + 0.11);
+      } else if (s % 2 === 1 && this.noiseBuffer) {
+        const hat = this.ctx.createBufferSource();
+        hat.buffer = this.noiseBuffer;
+        const hFilt = this.ctx.createBiquadFilter();
+        const hGain = this.ctx.createGain();
+        hFilt.type = 'highpass';
+        hFilt.frequency.value = 6800;
+        hGain.gain.setValueAtTime(0.022, time);
+        hGain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+        hat.connect(hFilt);
+        hFilt.connect(hGain);
+        hGain.connect(targetOut);
+        hat.start(time, 0, 0.04);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Energetic Subway-Surfers-inspired splash/start fanfare chime on launch or first tap.
+   */
+  playLaunchFanfare({ once = false } = {}) {
+    if (once && this._launchFanfarePlayed) return;
+    if (!this._ready()) return;
+    this._launchFanfarePlayed = true;
+    try {
+      const t = this.ctx.currentTime;
+      // Quick upward whoosh + bright 4-note major arpeggio fanfare
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const nt = t + idx * 0.075;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx === notes.length - 1 ? 'triangle' : 'square';
+        osc.frequency.setValueAtTime(freq, nt);
+        const dur = idx === notes.length - 1 ? 0.34 : 0.12;
+        gain.gain.setValueAtTime(0.001, nt);
+        gain.gain.linearRampToValueAtTime(idx === notes.length - 1 ? 0.14 : 0.085, nt + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, nt + dur);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(nt);
+        osc.stop(nt + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Crisp arcade button pop/chime for Start Menu & Hangar navigation.
+   */
+  playMenuClick(isPrimary = false) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isPrimary ? 620 : 480, t);
+      osc.frequency.exponentialRampToValueAtTime(isPrimary ? 1040 : 760, t + 0.065);
+      gain.gain.setValueAtTime(isPrimary ? 0.13 : 0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.085);
+    } catch (_) {}
   }
 
   _scheduleBassNote(time, freq) {
