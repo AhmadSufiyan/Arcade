@@ -57,6 +57,7 @@ export class SpaceBackground {
     this.warpFactor = 0;
     this.flightSpeed = 1.0;
     this.targetFlightSpeed = 1.0;
+    this.sectorIndex = 0;
 
     this.waveThemes = WAVE_THEMES;
     this.starField = new StarField(this.width, this.height);
@@ -106,9 +107,11 @@ export class SpaceBackground {
 
   setWave(waveNumber) {
     const w = Math.max(1, Math.floor(waveNumber || 1));
-    // Map Levels 1..50 cleanly onto Worlds 1..5 (10 levels per World)
+    // Map Levels 1..50 cleanly onto Worlds 1..5 (10 levels per World) and 10 Sectors (5 levels per Sector)
     const worldIdx = Math.min(this.waveThemes.length - 1, Math.floor((w - 1) / 10));
+    this.sectorIndex = Math.min(9, Math.floor((w - 1) / 5));
     this.nebula.setTargetTheme(this.waveThemes[worldIdx]);
+    this.effects.setSector?.(this.sectorIndex);
   }
 
   setBossMode(active, accentColor = null) {

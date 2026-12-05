@@ -468,6 +468,36 @@ export class Game {
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
     }
 
+    // Apply earned Campaign milestone reward tokens (bounded, deterministic; excluded from Daily Challenge)
+    if (!dailyChallengeMode) {
+      const rewardTokens = new Set(Storage.getCampaignProgress?.().rewardUnlocks || []);
+      if (rewardTokens.has('weapon:pulse_shot')) {
+        this.player.fireRateMult = Math.round(((this.player.fireRateMult || 1.0) + 0.04) * 100) / 100;
+      }
+      if (rewardTokens.has('perk:phase_shield')) {
+        this.player.maxHp = Math.min(220, (this.player.maxHp || 100) + 8);
+        this.player.hp = this.player.maxHp;
+      }
+      if (rewardTokens.has('ability:gravity_bomb_plus')) {
+        this.player.atomRadiusMult = Math.round(((this.player.atomRadiusMult || 1.0) + 0.14) * 100) / 100;
+      } else if (rewardTokens.has('ability:gravity_bomb')) {
+        this.player.atomRadiusMult = Math.round(((this.player.atomRadiusMult || 1.0) + 0.08) * 100) / 100;
+      }
+      if (rewardTokens.has('weapon:chain_lightning_plus')) {
+        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.07) * 100) / 100);
+      } else if (rewardTokens.has('weapon:chain_lightning')) {
+        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.04) * 100) / 100);
+      }
+      if (rewardTokens.has('ability:time_surge_plus')) {
+        this.player.dashCooldownFactor = Math.max(0.55, Math.round((this.player.dashCooldownFactor || 1.0) * 0.90 * 100) / 100);
+      } else if (rewardTokens.has('ability:time_surge')) {
+        this.player.dashCooldownFactor = Math.max(0.55, Math.round((this.player.dashCooldownFactor || 1.0) * 0.94 * 100) / 100);
+      }
+      if (rewardTokens.has('weapon:repair_breaker') || rewardTokens.has('weapon:aether_plus')) {
+        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.05) * 100) / 100);
+      }
+    }
+
     this.dailyChallenge = dailyChallengeMode ? (Storage.getDailyChallenge?.() || null) : null;
     if (this.dailyChallenge) {
       if (this.dailyChallenge.speedMult) {

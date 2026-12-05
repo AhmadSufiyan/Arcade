@@ -1131,7 +1131,7 @@ const prevRespH = game.renderer.height;
 for (const [vw, vh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
   game.renderer.width = vw;
   game.renderer.height = vh;
-  for (const sub of [null, 'hangar', 'scores', 'settings']) {
+  for (const sub of [null, 'campaign', 'hangar', 'scores', 'settings']) {
     game.titleSubscreen = sub;
     game.renderer.buttons = [];
     game.renderer._renderTitleOverlay(mockCtx, game);
@@ -2346,6 +2346,10 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     new EnemyClass('elite-destroyer', 450, 150, 12),
     new EnemyClass('sniper', 500, 150, 11),
     new EnemyClass('carrier', 550, 150, 16),
+    new EnemyClass('commander', 600, 150, 19),
+    new EnemyClass('phase_enemy', 650, 150, 21),
+    new EnemyClass('mirror_drone', 700, 150, 22),
+    new EnemyClass('artillery', 750, 150, 29),
   ];
   game.renderer._renderEnemies(mockCtx, visualEnemies, { x: 500, y: 500 }, false);
 
@@ -2468,6 +2472,22 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     }
     if (!inTexts.some((t) => t.includes('12,50,000'))) {
       throw new Error(`Expected Indian number formatting "12,50,000" on HUD/Score Card, got ${inTexts.join(', ')}`);
+    }
+
+    // Verify 10-Sector SpaceBackground themes & Campaign Reward Token runtime bonuses
+    for (const wv of [1, 12, 22, 34, 46]) {
+      game.background.setWave(wv);
+      game.background.render(mockCtx);
+    }
+    if (game.background.sectorIndex !== 9) {
+      throw new Error(`Expected wave 46 to map to sectorIndex 9, got ${game.background.sectorIndex}`);
+    }
+    Storage.unlockRewardToken('weapon:pulse_shot');
+    Storage.unlockRewardToken('perk:phase_shield');
+    Storage.unlockRewardToken('ability:gravity_bomb_plus');
+    game.startGame(false, false);
+    if (game.player.fireRateMult <= 1.0 || game.player.maxHp < 108 || game.player.atomRadiusMult < 1.14) {
+      throw new Error(`Expected campaign reward tokens to enhance player stats, got fireRate=${game.player.fireRateMult}, maxHp=${game.player.maxHp}, atomRad=${game.player.atomRadiusMult}`);
     }
   }
 

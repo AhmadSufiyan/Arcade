@@ -1733,9 +1733,15 @@ export class Renderer {
           ctx.arc(4, 0, (e.radius || 22) + 6, -0.9, 0.9);
           ctx.stroke();
         }
+        // Aether Brute molten armor trim on Tier 3+ / Elite Heavy cruisers (PDF Page 1)
+        if (e.isElite || (e.waveTier || 1) >= 3) {
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(-10, -17, 6, 2.2);
+          ctx.fillRect(-10, 14.8, 6, 2.2);
+        }
       } else if (e.type === 'artillery') {
-        // Orbital Siege Battery: armored octagonal turret base with rotating railgun ring
-        ctx.fillStyle = 'rgba(12, 32, 58, 0.9)';
+        // Void Turret / Orbital Siege Battery: crystalline octagon turret + triple energy nodes (PDF Page 1)
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(26, 14, 52, 0.92)';
         ctx.beginPath();
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -1974,6 +1980,65 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, 0, 5, 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.type === 'commander') {
+        // Support Officer Command Frigate: gilded crown wings & buff spire
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(46, 30, 6, 0.94)';
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(-8, -18);
+        ctx.lineTo(-14, -10);
+        ctx.lineTo(-9, 0);
+        ctx.lineTo(-14, 10);
+        ctx.lineTo(-8, 18);
+        ctx.lineTo(6, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(-5, -3.5, 10, 7);
+        ctx.beginPath();
+        ctx.arc(4, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'phase_enemy') {
+        // Evasive Phase Stalker: split amethyst stealth boomerang + shifting phase ring
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(32, 10, 58, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(19, 0);
+        ctx.lineTo(-2, -14);
+        ctx.lineTo(-14, -11);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-14, 11);
+        ctx.lineTo(-2, 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = e.isPhased ? '#38f2ff' : '#c084fc';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, e.age * 2, e.age * 2 + Math.PI * 1.4);
+        ctx.stroke();
+      } else if (e.type === 'mirror_drone') {
+        // Mirror Decoy Prism: holographic twin-faceted diamond delta
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(10, 44, 64, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(0, -12);
+        ctx.lineTo(-14, -6);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(-14, 6);
+        ctx.lineTo(0, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-6, -7);
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-6, 7);
+        ctx.stroke();
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -2373,7 +2438,32 @@ export class Renderer {
 
     const r = boss.radius;
     const cfgId = boss.bossConfig?.id || '';
-    if (cfgId === 'frontier_guardian') {
+    if (cfgId === 'aether_warden') {
+      // Lv 45 AETHER Warden / Rift Sentinel: radiant crystalline barrier wings & sacred halo (PDF Page 1 & 8)
+      ctx.save();
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#38f2ff';
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(8, 36, 62, 0.9)';
+      ctx.lineWidth = 2.2;
+      for (const side of [-1, 1]) {
+        for (let tier = 0; tier < 2; tier++) {
+          const span = r * (1.85 - tier * 0.3);
+          const offY = tier === 0 ? -r * 0.15 : r * 0.42;
+          ctx.beginPath();
+          ctx.moveTo(side * r * 0.5, offY - r * 0.18);
+          ctx.lineTo(side * span, offY - r * 0.38);
+          ctx.lineTo(side * (span * 0.88), offY + r * 0.22);
+          ctx.lineTo(side * r * 0.5, offY + r * 0.16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = isFlashing ? '#ffffff' : 'rgba(251, 191, 36, 0.72)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.48, boss.age * 0.7, boss.age * 0.7 + Math.PI * 1.5);
+      ctx.stroke();
+      ctx.restore();
+    } else if (cfgId === 'frontier_guardian') {
       // Pawarumi-inspired Meso-Cybernetic Serpent-Monolith Wing Blades
       ctx.save();
       ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(6, 40, 48, 0.92)';
@@ -2536,7 +2626,33 @@ export class Renderer {
     if (isPhased) {
       ctx.globalAlpha = 0.28;
     }
-    if (boss.bossConfig?.id === 'rift_hunter') {
+    if (boss.bossConfig?.id === 'dimension_breaker') {
+      // Lv 30 Dimension Breaker / Chrono Warden: dual counter-rotating diamond reality-rift portals (PDF Page 1 & 8)
+      ctx.save();
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#fbbf24';
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(20, 12, 54, 0.88)';
+      ctx.lineWidth = 2.1;
+      for (const side of [-1, 1]) {
+        const px = side * boss.radius * 1.32;
+        ctx.save();
+        ctx.translate(px, 0);
+        ctx.rotate(boss.age * (side > 0 ? 1.4 : -1.4));
+        ctx.beginPath();
+        ctx.moveTo(0, -boss.radius * 0.52);
+        ctx.lineTo(boss.radius * 0.34, 0);
+        ctx.lineTo(0, boss.radius * 0.52);
+        ctx.lineTo(-boss.radius * 0.34, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = isFlashing ? '#ffffff' : 'rgba(56, 242, 255, 0.65)';
+      ctx.beginPath();
+      ctx.arc(0, 0, boss.radius * 1.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (boss.bossConfig?.id === 'rift_hunter') {
       // Haunted Space Jagged Spectral Reaper Wing Blades
       ctx.save();
       ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(28, 8, 48, 0.92)';
@@ -2685,7 +2801,26 @@ export class Renderer {
     ctx.save();
     ctx.translate(boss.x, boss.y);
 
-    if (boss.bossConfig?.id === 'armada_commander') {
+    if (boss.bossConfig?.id === 'graveyard_engine') {
+      // Lv 35 Graveyard Engine: bio-mechanical skeletal rib claws & emerald repair conduits (PDF Page 8)
+      ctx.save();
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#0b2219';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#34d399';
+      ctx.lineWidth = 2.2;
+      for (const side of [-1, 1]) {
+        for (let rib = -1; rib <= 1; rib++) {
+          const ry = rib * boss.radius * 0.36;
+          ctx.beginPath();
+          ctx.moveTo(side * boss.radius * 0.48, ry - 5);
+          ctx.quadraticCurveTo(side * boss.radius * 1.55, ry - 14, side * boss.radius * 1.38, ry + 14);
+          ctx.quadraticCurveTo(side * boss.radius * 1.15, ry + 2, side * boss.radius * 0.48, ry + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else if (boss.bossConfig?.id === 'armada_commander') {
       // 4X Golden Fleet Flagship Carrier Wings + Dual Bridge Spires
       ctx.save();
       const spanX = boss.radius * 2.05;
@@ -3010,7 +3145,27 @@ export class Renderer {
     ctx.rotate(sway * 0.02);
 
     const dreadCfgId = boss.bossConfig?.id || '';
-    if (dreadCfgId === 'void_colossus') {
+    if (dreadCfgId === 'moonbreaker') {
+      // Lv 25 Moonbreaker: fractured glowing lunar crescent armor & orbiting debris rocks (PDF Page 8)
+      ctx.save();
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#38f2ff';
+      ctx.lineWidth = 2.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 72 * s, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 72 * s, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#334155';
+      for (let i = 0; i < 4; i++) {
+        const ma = boss.age * 0.9 + (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ma) * 76 * s, Math.sin(ma) * 76 * s, 7 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (dreadCfgId === 'void_colossus') {
       // Shadow Harvester Colossal Obsidian-Amethyst Swept Pincer Horns
       ctx.save();
       ctx.fillStyle = isFlashing ? '#ffffff' : '#130724';
@@ -6206,7 +6361,7 @@ export class Renderer {
       ctx.fillText('ARROWS/WASD: NAV  •  ENTER/SPACE: SELECT', deckX + deckW / 2, deckY + deckH - 34);
       ctx.fillText('SHIFT: DASH  •  Q/E: GUN  •  P: PAUSE  •  M: MUTE', deckX + deckW / 2, deckY + deckH - 18);
 
-      // Right Hero Stage: Holographic Hangar Pad + Equipped Ship + Interactive Suggestion Card
+      // Cosmic Portal Vortex Halo + Active Ship Identity Badge + Hero Ship
       const rightX = deckX + deckW + 24;
       const rightW = this.width - rightX - 24;
       if (rightW >= 250) {
@@ -6217,17 +6372,28 @@ export class Renderer {
         const skCol = skinCols[game.player?.skin] || '#38f2ff';
         const wName = (catalog.weapons?.find((m) => m.id === loadout.weapon) || catalog.weapons?.[0])?.name || 'STANDARD BURST';
         const aName = (catalog.atomCore?.find((m) => m.id === loadout.atomCore) || catalog.atomCore?.[0])?.name || 'STANDARD CORE';
+        const shipIdentity = (SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor);
 
-        // Galactic orbital rings framing hero ship
+        // Galactic orbital rings & PDF cosmic portal aura framing hero ship
         ctx.save();
         const ringR = Math.min(118, rightW * 0.34);
-        ctx.strokeStyle = 'rgba(56, 242, 255, 0.24)';
-        ctx.lineWidth = 1.6;
+        if (typeof ctx.createRadialGradient === 'function') {
+          const pg = ctx.createRadialGradient(stageCx, stageCy, 8, stageCx, stageCy, ringR);
+          pg.addColorStop(0, 'rgba(129, 140, 248, 0.24)');
+          pg.addColorStop(0.55, 'rgba(56, 242, 255, 0.09)');
+          pg.addColorStop(1, 'rgba(10, 14, 34, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 190, 77, 0.28)';
+        ctx.strokeStyle = 'rgba(255, 190, 77, 0.36)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(stageCx, stageCy, ringR * 0.78, nowOrb, nowOrb + Math.PI * 1.35);
@@ -6235,8 +6401,8 @@ export class Renderer {
 
         ctx.textAlign = 'center';
         ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#42ff9e';
-        ctx.fillText(`READY FOR SORTIE  •  ${wName}  •  ${aName}`, stageCx, stageCy - ringR - 18);
+        ctx.fillStyle = shipIdentity.accent || '#42ff9e';
+        ctx.fillText(`${shipIdentity.name} CLASS  •  ${wName}  •  ${aName}`, stageCx, stageCy - ringR - 18);
 
         ctx.translate(stageCx, stageCy + Math.sin(nowOrb * 1.6) * 5);
         ctx.rotate(-Math.PI * 0.5);
@@ -6481,11 +6647,19 @@ export class Renderer {
     ctx.lineTo(leftX + panelW - 10, topY + headerH);
     ctx.stroke();
 
-    // 2. Five World Selector Tabs
+    // 2. Five World Selector Orbs + Connected Progression Rail (PDF Page 1 Infographic)
     const tabY = topY + headerH + (isTinyH ? 4 : 6);
     const tabH = isTinyH ? 24 : 32;
     const tabGap = 4;
     const tabW = Math.floor((innerW - tabGap * 4) / 5);
+    if (!isTinyH) {
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(innerX + tabW * 0.5, tabY + tabH / 2);
+      ctx.lineTo(innerX + innerW - tabW * 0.5, tabY + tabH / 2);
+      ctx.stroke();
+    }
     for (let i = 0; i < WORLDS.length; i++) {
       const w = WORLDS[i];
       const tx = innerX + i * (tabW + tabGap);
@@ -6497,6 +6671,12 @@ export class Renderer {
         fontSize: panelW < 380 ? 9.5 : 9,
         radius: 6,
       });
+      if (panelW >= 540 && !isTinyH) {
+        ctx.fillStyle = w.accent || '#38f2ff';
+        ctx.beginPath();
+        ctx.arc(tx + 10, tabY + tabH / 2, isActive ? 4 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 3. World Subtitle & Ship Selector Strip
@@ -7982,22 +8162,22 @@ export class Renderer {
     ctx.save();
     if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, 'rgba(11, 20, 42, 0.94)');
-      grad.addColorStop(0.55, 'rgba(13, 24, 46, 0.91)');
-      grad.addColorStop(1, 'rgba(7, 13, 28, 0.93)');
+      grad.addColorStop(0, 'rgba(13, 20, 54, 0.94)');
+      grad.addColorStop(0.55, 'rgba(19, 18, 56, 0.92)');
+      grad.addColorStop(1, 'rgba(8, 12, 34, 0.94)');
       ctx.fillStyle = grad;
     } else {
-      ctx.fillStyle = 'rgba(10, 17, 34, 0.92)';
+      ctx.fillStyle = 'rgba(12, 16, 42, 0.93)';
     }
-    ctx.strokeStyle = 'rgba(125, 196, 255, 0.36)';
+    ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     this._drawRoundedRect(ctx, x, y, w, h, 14);
     ctx.fill();
     ctx.stroke();
 
-    // Subtle top cyan glass highlight
-    ctx.strokeStyle = 'rgba(88, 216, 255, 0.32)';
+    // Top cosmic cyan-indigo rim highlight (PDF Page 1 Infographic Style)
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.48)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x + 14, y + 1);

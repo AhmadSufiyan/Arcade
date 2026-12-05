@@ -13,6 +13,7 @@ export class EnvironmentEffects {
     this.bossAccent = [255, 56, 92];
     this.dashTimer = 0;
     this.lightPhase = 0;
+    this.sectorIndex = 0;
 
     this.dustClouds = [];
     this.dust = [];
@@ -63,6 +64,10 @@ export class EnvironmentEffects {
 
   setPerformanceMode(enabled) {
     this.performanceMode = Boolean(enabled);
+  }
+
+  setSector(sectorIdx = 0) {
+    this.sectorIndex = Math.max(0, Math.min(9, Math.floor(sectorIdx || 0)));
   }
 
   setBossMode(active, accentColor = null) {
@@ -196,6 +201,37 @@ export class EnvironmentEffects {
         ctx.ellipse(cx, cy, rx * 1.06, ry * 1.06, 0, Math.PI, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+      // Sector-specific architectural cosmic silhouettes (Void Spires / Chrono Expanse / Aether Core)
+      const worldIdx = Math.floor((this.sectorIndex || 0) / 2);
+      if (worldIdx === 1) {
+        // Void Spires crystalline obelisk silhouettes along horizon flanks
+        ctx.fillStyle = `rgba(${Math.round(vCol[0])}, ${Math.round(vCol[1])}, ${Math.round(vCol[2])}, 0.08)`;
+        for (const sx of [0.08, 0.16, 0.84, 0.92]) {
+          const bx = this.width * sx;
+          ctx.beginPath();
+          ctx.moveTo(bx - 16, this.height);
+          ctx.lineTo(bx, this.height * 0.56);
+          ctx.lineTo(bx + 16, this.height);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (worldIdx === 3) {
+        // Chrono Expanse subtle concentric clockwork orbit arc
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.11)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(this.width * 0.5, this.height * 0.48, Math.min(this.width, this.height) * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (worldIdx >= 4) {
+        // Aether Core cosmic conduit convergence beams
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.10)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, this.height * 0.2);
+        ctx.lineTo(this.width * 0.5, this.height * 0.45);
+        ctx.lineTo(this.width, this.height * 0.2);
+        ctx.stroke();
       }
       ctx.restore();
     }
