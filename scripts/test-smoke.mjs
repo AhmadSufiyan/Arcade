@@ -2354,6 +2354,50 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.renderer._renderBoss(mockCtx, sectorBoss);
   }
 
+  // Verify Hangar rounded-rect path isolation & full text visibility (desktop DASH tab regression check)
+  {
+    const prevTab = game.hangarTab;
+    const prevW = game.renderer.width;
+    const prevH = game.renderer.height;
+    const origBeginPath = mockCtx.beginPath;
+    const origRoundRect = mockCtx.roundRect;
+    const origFillTextH = mockCtx.fillText;
+    let roundRectsSinceBeginPath = 0;
+    let maxRoundRectsWithoutBegin = 0;
+    const hangarTexts = [];
+    mockCtx.beginPath = () => {
+      roundRectsSinceBeginPath = 0;
+    };
+    mockCtx.roundRect = () => {
+      roundRectsSinceBeginPath += 1;
+      if (roundRectsSinceBeginPath > maxRoundRectsWithoutBegin) {
+        maxRoundRectsWithoutBegin = roundRectsSinceBeginPath;
+      }
+    };
+    mockCtx.fillText = (text) => hangarTexts.push(String(text));
+    try {
+      game.hangarTab = 'dash';
+      game.renderer.width = 1280;
+      game.renderer.height = 720;
+      game.renderer._renderHangarSubscreen(mockCtx, game);
+    } finally {
+      mockCtx.beginPath = origBeginPath;
+      mockCtx.roundRect = origRoundRect;
+      mockCtx.fillText = origFillTextH;
+      game.hangarTab = prevTab;
+      game.renderer.width = prevW;
+      game.renderer.height = prevH;
+    }
+    if (maxRoundRectsWithoutBegin > 1) {
+      throw new Error(`Expected every _drawRoundedRect in Hangar to isolate its path via beginPath(), found ${maxRoundRectsWithoutBegin} accumulated roundRects`);
+    }
+    for (const reqText of ['SHIP HANGAR', 'WEAPONS', 'DASH', 'PASSIVES', 'ATOM CORE', 'BLINK', 'CAPACITOR DASH', 'BACK TO TITLE', 'LAUNCH RUN']) {
+      if (!hangarTexts.includes(reqText)) {
+        throw new Error(`Expected Hangar to render visible label "${reqText}", got ${hangarTexts.join(', ')}`);
+      }
+    }
+  }
+
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression
   const { AetherCommandUI } = (await loadMod('src/aether-command-ui.js')).namespace;
   const makeMockNode = (tag) => {

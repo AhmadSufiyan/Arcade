@@ -5613,6 +5613,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
       ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
       ctx.lineWidth = 1.6;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
       ctx.fill();
       ctx.stroke();
@@ -5820,6 +5821,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(8, 20, 38, 0.94)';
       ctx.strokeStyle = '#42ff9e';
       ctx.lineWidth = 1.6;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 8);
       ctx.fill();
       ctx.stroke();
@@ -5852,6 +5854,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(8, 16, 36, 0.92)';
       ctx.strokeStyle = '#38f2ff';
       ctx.lineWidth = 1.6;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, tutX, tutY, tutW, 32, 8);
       ctx.fill();
       ctx.stroke();
@@ -5876,6 +5879,7 @@ export class Renderer {
         ctx.fillStyle = 'rgba(10, 18, 38, 0.88)';
         ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
         ctx.lineWidth = 1.2;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, legX, legY, legW, 26, 6);
         ctx.fill();
         ctx.stroke();
@@ -6777,6 +6781,7 @@ export class Renderer {
         ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
         ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
         ctx.lineWidth = isAct ? 1.8 : 1;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, navX, ty, navW, 36, 7);
         ctx.fill();
         ctx.stroke();
@@ -6801,6 +6806,7 @@ export class Renderer {
       }
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, centerX, bodyTop, centerW, prevH, 8);
       ctx.fill();
       ctx.stroke();
@@ -6906,6 +6912,7 @@ export class Renderer {
         ctx.fillStyle = 'rgba(10, 22, 44, 0.9)';
         ctx.strokeStyle = sl.col;
         ctx.lineWidth = 1;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, sx, slotY, slotW, 22, 5);
         ctx.fill();
         ctx.stroke();
@@ -6940,6 +6947,7 @@ export class Renderer {
         ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
         ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
         ctx.lineWidth = isEq || isSel ? 1.8 : 1;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
         ctx.fill();
         ctx.stroke();
@@ -6963,6 +6971,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(7, 15, 30, 0.88)';
       ctx.strokeStyle = tabColor;
       ctx.lineWidth = 1.2;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, detailX, bodyTop, detailW, bodyH, 8);
       ctx.fill();
       ctx.stroke();
@@ -7031,6 +7040,7 @@ export class Renderer {
         ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
         ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
         ctx.lineWidth = isAct ? 1.6 : 1;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, tx, bodyTop, tabW, 28, 6);
         ctx.fill();
         ctx.stroke();
@@ -7045,6 +7055,7 @@ export class Renderer {
       const prevH = panelH < 340 ? 32 : (isShort ? 42 : 52);
       ctx.fillStyle = 'rgba(7, 15, 30, 0.8)';
       ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+      ctx.beginPath();
       this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 7);
       ctx.fill();
       ctx.stroke();
@@ -7082,6 +7093,7 @@ export class Renderer {
         ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
         ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
         ctx.lineWidth = isEq || isSel ? 1.6 : 1;
+        ctx.beginPath();
         this._drawRoundedRect(ctx, mx, my, cardW, cardH, 6);
         ctx.fill();
         ctx.stroke();
@@ -7098,6 +7110,7 @@ export class Renderer {
       // Bottom Mobile Detail Sheet
       ctx.fillStyle = 'rgba(7, 15, 30, 0.9)';
       ctx.strokeStyle = tabColor;
+      ctx.beginPath();
       this._drawRoundedRect(ctx, leftX + 10, detY, panelW - 20, detailH, 7);
       ctx.fill();
       ctx.stroke();
@@ -7791,6 +7804,9 @@ export class Renderer {
   }
 
   _drawRoundedRect(ctx, x, y, w, h, r = 0) {
+    if (typeof ctx.beginPath === 'function') {
+      ctx.beginPath();
+    }
     if (typeof ctx.roundRect === 'function') {
       try {
         ctx.roundRect(x, y, w, h, r);
