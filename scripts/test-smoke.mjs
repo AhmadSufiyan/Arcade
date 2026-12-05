@@ -2512,6 +2512,43 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.sound.playLaunchFanfare({ once: true });
     game.sound.playMenuClick(true);
     game.sound._scheduleMenuBeat(0, 0);
+
+    // Verify armored villain sprites and Badges & Codex 2-tab showcase across viewports
+    if (typeof game.renderer._drawArmoredVillainSprite !== 'function') {
+      throw new Error('Expected Renderer._drawArmoredVillainSprite to exist');
+    }
+    const villainKinds = [
+      'drift_scout', 'void_turret', 'aether_brute',
+      'rift_sentinel', 'chrono_warden', 'nebula_colossus', 'aether_devourer', 'drift_overseer'
+    ];
+    for (const kind of villainKinds) {
+      game.renderer._drawArmoredVillainSprite(mockCtx, kind, 200, 200, 1, 0.5, false);
+      game.renderer._drawArmoredVillainSprite(mockCtx, kind, 200, 200, 1, 0.5, true);
+    }
+    const prevBadgeW = game.renderer.width;
+    const prevBadgeH = game.renderer.height;
+    for (const [rw, rh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
+      game.renderer.width = rw;
+      game.renderer.height = rh;
+      game.state = 'TITLE';
+      game.titleSubscreen = 'badges';
+      for (const tab of ['roster', 'ach']) {
+        game.badgesTab = tab;
+        game.renderer.buttons = [];
+        game.renderer._renderBadgesSubscreen(mockCtx, game);
+        if (!Array.isArray(game.renderer.buttons) || game.renderer.buttons.length < 4) {
+          throw new Error(`Expected Badges & Codex (${tab}) buttons at ${rw}x${rh}`);
+        }
+        for (const box of game.renderer.buttons) {
+          if (box.x < 0 || box.y < 0 || (box.x + box.w) > rw + 1 || (box.y + box.h) > rh + 1) {
+            throw new Error(`Badges (${tab}) button "${box.id}" overflows ${rw}x${rh}: ${JSON.stringify(box)}`);
+          }
+        }
+      }
+    }
+    game.titleSubscreen = null;
+    game.renderer.width = prevBadgeW;
+    game.renderer.height = prevBadgeH;
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

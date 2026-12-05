@@ -1575,47 +1575,11 @@ export class Renderer {
       }
 
       if (e.type === 'scout') {
-        // Alien Recon Interceptor: sleek metallic obsidian carapace with glowing emerald alien conduits
-        const g = ctx.createLinearGradient(15, -10, -11, 10);
-        g.addColorStop(0, '#334155');
-        g.addColorStop(0.55, '#0f2924');
-        g.addColorStop(1, '#071210');
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
-        // pzUH-inspired Emerald & Slate Delta Interceptor with outboard twin wing pods
-        ctx.beginPath();
-        ctx.moveTo(16.5, 0);
-        ctx.lineTo(5, -5.2);
-        ctx.lineTo(-4, -14.5);
-        ctx.lineTo(-12.5, -13);
-        ctx.lineTo(-9, -5.5);
-        ctx.lineTo(-13, -3.5);
-        ctx.lineTo(-7.5, 0);
-        ctx.lineTo(-13, 3.5);
-        ctx.lineTo(-9, 5.5);
-        ctx.lineTo(-12.5, 13);
-        ctx.lineTo(-4, 14.5);
-        ctx.lineTo(5, 5.2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Twin emerald wing-pod stripes & armored cockpit visor
-        ctx.fillStyle = e.isElite ? '#fde047' : '#34d399';
-        ctx.fillRect(-8, -11.8, 7.5, 2.2);
-        ctx.fillRect(-8, 9.6, 7.5, 2.2);
-        ctx.strokeStyle = 'rgba(94, 230, 174, 0.65)';
-        ctx.lineWidth = 1.05;
-        ctx.beginPath();
-        ctx.moveTo(6, -2.5);
-        ctx.lineTo(-6, -8.8);
-        ctx.moveTo(6, 2.5);
-        ctx.lineTo(-6, 8.8);
-        ctx.stroke();
-
-        ctx.fillStyle = '#a7f3d0';
-        ctx.beginPath();
-        ctx.ellipse(4.8, 0, 4.6, 2.1, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Drift Scout (Fast, low HP): amber-orange & obsidian cyber-scout with bright cyan optic visor (Image spec)
+        ctx.save();
+        ctx.rotate(Math.PI / 2);
+        this._drawArmoredVillainSprite(ctx, 'drift_scout', 0, 0, e.isElite ? 0.56 : 0.48, e.age || 0, e.hitFlash > 0);
+        ctx.restore();
       } else if (e.type === 'swarmer') {
         // Alien Bio-Stinger: dark chitin-titanium twin scythe wings + pulsing violet-pink reactor
         const g = ctx.createLinearGradient(16, -8, -12, 8);
@@ -1684,48 +1648,11 @@ export class Renderer {
         ctx.fillStyle = '#fff1f2';
         ctx.fillRect(5, -1.3, 6.5, 2.6);
       } else if (e.type === 'heavy') {
-        // Juggernaut Dread Cruiser (Ruslan Kostiw heavy broadside warship + active Aegis frontal barrier)
-        const g = ctx.createLinearGradient(25, -21, -23, 21);
-        g.addColorStop(0, '#64748b');
-        g.addColorStop(0.45, '#1e1b4b');
-        g.addColorStop(1, '#090918');
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
-        ctx.beginPath();
-        ctx.moveTo(26, -5);
-        ctx.lineTo(26, 5);
-        ctx.lineTo(13, 14);
-        ctx.lineTo(9, 22);
-        ctx.lineTo(-15, 22);
-        ctx.lineTo(-23, 12);
-        ctx.lineTo(-17, 5);
-        ctx.lineTo(-24, 0);
-        ctx.lineTo(-17, -5);
-        ctx.lineTo(-23, -12);
-        ctx.lineTo(-15, -22);
-        ctx.lineTo(9, -22);
-        ctx.lineTo(13, -14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Stepped armored dorsal command deck & glowing reactor vents
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-13, -10, 24, 20);
-        ctx.strokeStyle = e.isElite ? '#38f2ff' : '#c084fc';
-        ctx.lineWidth = 1.3;
-        ctx.strokeRect(-13, -10, 24, 20);
-
-        // Twin heavy cannon barrels + broadside tungsten plating
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(4, -18.5, 13, 3.4);
-        ctx.fillRect(4, 15.1, 13, 3.4);
-        ctx.fillStyle = '#38f2ff';
-        ctx.fillRect(15, -18, 3.2, 2.4);
-        ctx.fillRect(15, 15.6, 3.2, 2.4);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(-4, -3.5, 6.5, 7);
-
-        // Active frontal energy shield barrier when shieldHp > 0 (e.g. Elite Destroyer)
+        // Aether Brute (High HP): royal purple & gold spiked-pauldron juggernaut + Aegis frontal shield (Image spec)
+        ctx.save();
+        ctx.rotate(Math.PI / 2);
+        this._drawArmoredVillainSprite(ctx, 'aether_brute', 0, 0, e.isElite ? 0.78 : 0.68, e.age || 0, e.hitFlash > 0);
+        ctx.restore();
         if ((e.shieldHp || 0) > 0) {
           ctx.strokeStyle = 'rgba(56, 242, 255, 0.88)';
           ctx.lineWidth = 2.6;
@@ -1733,40 +1660,19 @@ export class Renderer {
           ctx.arc(4, 0, (e.radius || 22) + 6, -0.9, 0.9);
           ctx.stroke();
         }
-        // Aether Brute molten armor trim on Tier 3+ / Elite Heavy cruisers (PDF Page 1)
-        if (e.isElite || (e.waveTier || 1) >= 3) {
-          ctx.fillStyle = '#fb923c';
-          ctx.fillRect(-10, -17, 6, 2.2);
-          ctx.fillRect(-10, 14.8, 6, 2.2);
-        }
       } else if (e.type === 'artillery') {
-        // Void Turret / Orbital Siege Battery: crystalline octagon turret + triple energy nodes (PDF Page 1)
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(26, 14, 52, 0.92)';
-        ctx.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-          const px = Math.cos(a) * 18;
-          const py = Math.sin(a) * 18;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
+        // Void Turret (Area control): floating obsidian-violet sentry over neon purple rune pedestal (Image spec)
+        ctx.save();
+        ctx.rotate(Math.PI / 2);
+        this._drawArmoredVillainSprite(ctx, 'void_turret', 0, 0, e.isElite ? 0.68 : 0.60, e.age || 0, e.hitFlash > 0);
+        ctx.restore();
         ctx.save();
         ctx.rotate(e.ringRot || 0);
-        ctx.strokeStyle = '#58d8ff';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
         ctx.stroke();
-
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * Math.PI * 2;
-          ctx.fillStyle = '#e0f2fe';
-          ctx.fillRect(Math.cos(a) * 10 - 2, Math.sin(a) * 10 - 2, 4, 4);
-        }
         ctx.restore();
       } else if (e.type === 'carrier' && !e.detonatesOnDeath) {
         // Aetherna Gilded Carrier Mothership: wide amber-bronze deck + dual lit fighter launch hangars
@@ -2438,52 +2344,9 @@ export class Renderer {
 
     const r = boss.radius;
     const cfgId = boss.bossConfig?.id || '';
-    if (cfgId === 'aether_warden') {
-      // Lv 45 AETHER Warden / Rift Sentinel: radiant crystalline barrier wings & sacred halo (PDF Page 1 & 8)
-      ctx.save();
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#38f2ff';
-      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(8, 36, 62, 0.9)';
-      ctx.lineWidth = 2.2;
-      for (const side of [-1, 1]) {
-        for (let tier = 0; tier < 2; tier++) {
-          const span = r * (1.85 - tier * 0.3);
-          const offY = tier === 0 ? -r * 0.15 : r * 0.42;
-          ctx.beginPath();
-          ctx.moveTo(side * r * 0.5, offY - r * 0.18);
-          ctx.lineTo(side * span, offY - r * 0.38);
-          ctx.lineTo(side * (span * 0.88), offY + r * 0.22);
-          ctx.lineTo(side * r * 0.5, offY + r * 0.16);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      ctx.strokeStyle = isFlashing ? '#ffffff' : 'rgba(251, 191, 36, 0.72)';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.48, boss.age * 0.7, boss.age * 0.7 + Math.PI * 1.5);
-      ctx.stroke();
-      ctx.restore();
-    } else if (cfgId === 'frontier_guardian') {
-      // Pawarumi-inspired Meso-Cybernetic Serpent-Monolith Wing Blades
-      ctx.save();
-      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(6, 40, 48, 0.92)';
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#00ffe5';
-      ctx.lineWidth = 2.0;
-      for (const side of [-1, 1]) {
-        for (let w = 0; w < 3; w++) {
-          const wy = -r * 0.25 + w * r * 0.34;
-          const span = r * (1.72 - w * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(side * r * 0.55, wy - r * 0.14);
-          ctx.lineTo(side * span, wy - r * 0.28);
-          ctx.lineTo(side * (span - r * 0.18), wy + r * 0.14);
-          ctx.lineTo(side * r * 0.55, wy + r * 0.12);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
+    if (cfgId === 'aether_warden' || cfgId === 'frontier_guardian') {
+      // The Rift Sentinel: radiant ice-blue winged armor titan aura behind core (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'rift_sentinel', 0, -4, (boss.radius || 38) / 26, boss.age || 0, isFlashing);
     }
     // Articulated swept outer alien mandibles & bio-spines
     ctx.save();
@@ -2627,49 +2490,11 @@ export class Renderer {
       ctx.globalAlpha = 0.28;
     }
     if (boss.bossConfig?.id === 'dimension_breaker') {
-      // Lv 30 Dimension Breaker / Chrono Warden: dual counter-rotating diamond reality-rift portals (PDF Page 1 & 8)
-      ctx.save();
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#fbbf24';
-      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(20, 12, 54, 0.88)';
-      ctx.lineWidth = 2.1;
-      for (const side of [-1, 1]) {
-        const px = side * boss.radius * 1.32;
-        ctx.save();
-        ctx.translate(px, 0);
-        ctx.rotate(boss.age * (side > 0 ? 1.4 : -1.4));
-        ctx.beginPath();
-        ctx.moveTo(0, -boss.radius * 0.52);
-        ctx.lineTo(boss.radius * 0.34, 0);
-        ctx.lineTo(0, boss.radius * 0.52);
-        ctx.lineTo(-boss.radius * 0.34, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.strokeStyle = isFlashing ? '#ffffff' : 'rgba(56, 242, 255, 0.65)';
-      ctx.beginPath();
-      ctx.arc(0, 0, boss.radius * 1.45, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      // Chrono Warden: golden-crested cyan-steel temporal warden + diamond portals (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'chrono_warden', 0, -4, (boss.radius || 42) / 26, boss.age || 0, isFlashing);
     } else if (boss.bossConfig?.id === 'rift_hunter') {
-      // Haunted Space Jagged Spectral Reaper Wing Blades
-      ctx.save();
-      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(28, 8, 48, 0.92)';
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#c084fc';
-      ctx.lineWidth = 1.9;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * boss.radius * 0.45, -boss.radius * 0.5);
-        ctx.lineTo(side * boss.radius * 1.55, -boss.radius * 0.85);
-        ctx.lineTo(side * boss.radius * 1.25, -boss.radius * 0.1);
-        ctx.lineTo(side * boss.radius * 1.65, boss.radius * 0.45);
-        ctx.lineTo(side * boss.radius * 0.65, boss.radius * 0.72);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
+      // The Drift Overseer / Rift Hunter: dark gunmetal warlord w/ dual crimson blades (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'drift_overseer', 0, -4, (boss.radius || 42) / 26, boss.age || 0, isFlashing);
     }
     this._drawVesperHull(ctx, boss.radius, isFlashing, false);
     ctx.restore();
@@ -3017,26 +2842,8 @@ export class Renderer {
     const bioPulse = 0.5 + 0.5 * Math.sin(boss.age * 7);
 
     if (boss.bossConfig?.id === 'aether_prime') {
-      // Stellaris Leviathan/Titan Final Boss Citadel Superstructure & Crimson Overdrive Halo
-      ctx.save();
-      ctx.strokeStyle = isFlashing ? '#ffffff' : (boss.phase >= 3 ? '#ff0055' : '#f43f5e');
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, halfW * 1.18, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = isFlashing ? '#ffffff' : '#180614';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * halfW * 0.72, -halfH * 0.85);
-        ctx.lineTo(side * halfW * 1.48, -halfH * 0.55);
-        ctx.lineTo(side * halfW * 1.38, halfH * 0.88);
-        ctx.lineTo(side * halfW * 0.82, halfH * 0.65);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
+      // The Drift Overseer / AETHER Prime Final Boss: armored warlord + dual blazing crimson-orange blades (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'drift_overseer', 0, -4, 2.25, boss.age || 0, isFlashing);
     }
 
     if (!isFlashing && typeof ctx.createLinearGradient === 'function') {
@@ -3166,37 +2973,11 @@ export class Renderer {
       }
       ctx.restore();
     } else if (dreadCfgId === 'void_colossus') {
-      // Shadow Harvester Colossal Obsidian-Amethyst Swept Pincer Horns
-      ctx.save();
-      ctx.fillStyle = isFlashing ? '#ffffff' : '#130724';
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#c084fc';
-      ctx.lineWidth = 2.4 * s;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 42 * s, -22 * s);
-        ctx.quadraticCurveTo(side * 96 * s, -48 * s, side * 74 * s, 58 * s);
-        ctx.quadraticCurveTo(side * 68 * s, 8 * s, side * 36 * s, 14 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
+      // Nebula Colossus: hulking purple & molten-gold armored colossus titan (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'nebula_colossus', 0, -2, 1.95 * s, boss.age || 0, isFlashing);
     } else if (dreadCfgId === 'solar_devourer') {
-      // Solar Devourer Magma Thermal Crucible Corona & Radiator Fins
-      ctx.save();
-      ctx.strokeStyle = isFlashing ? '#ffffff' : '#fb923c';
-      ctx.lineWidth = 2.8 * s;
-      ctx.beginPath();
-      ctx.arc(0, 0, 74 * s, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(251, 146, 60, 0.25)';
-      for (let i = 0; i < 8; i++) {
-        const fa = (i / 8) * Math.PI * 2 + boss.age * 0.6;
-        ctx.beginPath();
-        ctx.arc(Math.cos(fa) * 74 * s, Math.sin(fa) * 74 * s, 5.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      // The Aether Devourer: sapphire-obsidian horned armor titan with incandescent void-star head (Image spec)
+      this._drawArmoredVillainSprite(ctx, 'aether_devourer', 0, -2, 1.95 * s, boss.age || 0, isFlashing);
     }
 
     // --- A. Heavy Connecting Struts / Pylons (attaching Central Cylinder to Left & Right Spheres) ---
@@ -6710,7 +6491,7 @@ export class Renderer {
       fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
       radius: 7,
     });
-    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'BADGES' : 'BADGES & TRAILS', '#c084fc', {
+    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'CODEX' : 'BADGES & CODEX', '#c084fc', {
       variant: 'active',
       fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
       radius: 7,
@@ -6855,8 +6636,149 @@ export class Renderer {
     ctx.lineTo(leftX + panelW - 10, topY + headerH);
     ctx.stroke();
 
-    // 2. Pilot XP Progress + Cosmetic Trail Cycle Strip
-    const xpY = topY + headerH + 6;
+    // 2. Sub-tabs: [ENEMIES & BOSSES] vs [BADGES & TRAILS]
+    const subTabY = topY + headerH + 6;
+    const subTabH = isTinyH ? 22 : 26;
+    const activeBadgesTab = game.badgesTab || 'roster';
+    const halfTabW = Math.floor((innerW - 8) / 2);
+    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, halfTabW, subTabH, 'ENEMIES & BOSSES', '#38f2ff', {
+      variant: activeBadgesTab === 'roster' ? 'active' : 'secondary',
+      fontSize: panelW < 380 ? 8.5 : 10,
+      radius: 6,
+    });
+    this._drawButton(ctx, 'badges_tab_ach', innerX + halfTabW + 8, subTabY, innerW - halfTabW - 8, subTabH, 'BADGES & TRAILS', '#c084fc', {
+      variant: activeBadgesTab === 'ach' ? 'active' : 'secondary',
+      fontSize: panelW < 380 ? 8.5 : 10,
+      radius: 6,
+    });
+
+    // 3. Footer Navigation
+    const footBtnH = isTinyH ? 26 : 32;
+    const footY = topY + panelH - footBtnH - 8;
+    const footBtnW = Math.min(190, Math.floor((innerW - 10) / 2));
+    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', '#38f2ff', {
+      variant: 'active',
+      fontSize: isTinyH ? 10 : 11,
+      radius: 7,
+    });
+    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8', {
+      variant: 'secondary',
+      fontSize: isTinyH ? 10 : 11,
+      radius: 7,
+    });
+
+    const contentTop = subTabY + subTabH + 8;
+    const contentH = Math.max(80, footY - contentTop - 8);
+
+    if (activeBadgesTab === 'roster') {
+      // Infographic 2-Card Roster Showcase matching the image (Enemies | Bosses 5 Unique)
+      const nowT = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.002;
+      const sideBySide = panelW >= 620 && contentH >= 170;
+      const boxGap = 10;
+      const leftBoxW = sideBySide ? Math.floor((innerW - boxGap) * 0.40) : innerW;
+      const leftBoxH = sideBySide ? contentH : Math.floor((contentH - boxGap) * 0.45);
+      const rightBoxX = sideBySide ? innerX + leftBoxW + boxGap : innerX;
+      const rightBoxY = sideBySide ? contentTop : contentTop + leftBoxH + boxGap;
+      const rightBoxW = sideBySide ? innerW - leftBoxW - boxGap : innerW;
+      const rightBoxH = sideBySide ? contentH : contentH - leftBoxH - boxGap;
+
+      // Left Card: Enemies (3 showcase units)
+      ctx.fillStyle = 'rgba(10, 14, 38, 0.88)';
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, innerX, contentTop, leftBoxW, leftBoxH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.font = `900 ${isTinyH ? 10 : 12.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('Enemies', innerX + 12, contentTop + 16);
+
+      const showcaseEnemies = [
+        { kind: 'drift_scout', name: 'Drift Scout', sub: '(Fast, low HP)' },
+        { kind: 'void_turret', name: 'Void Turret', sub: '(Area control)' },
+        { kind: 'aether_brute', name: 'Aether Brute', sub: '(High HP)' },
+      ];
+      const eSlotW = leftBoxW / 3;
+      const eSpriteY = contentTop + Math.max(46, Math.round(leftBoxH * 0.46));
+      const eScale = Math.max(0.65, Math.min(1.55, Math.min(eSlotW / 68, leftBoxH / 125)));
+      for (let i = 0; i < showcaseEnemies.length; i++) {
+        const it = showcaseEnemies[i];
+        const sx = innerX + eSlotW * (i + 0.5);
+        this._drawArmoredVillainSprite(ctx, it.kind, sx, eSpriteY, eScale, nowT + i * 0.9, false);
+        // Blue diamond indicator
+        const pipY = eSpriteY + 30 * eScale + 6;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(sx, pipY - 3.5);
+        ctx.lineTo(sx + 3.5, pipY);
+        ctx.lineTo(sx, pipY + 3.5);
+        ctx.lineTo(sx - 3.5, pipY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `800 ${leftBoxW < 300 ? 8 : 9.5}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(it.name, sx, Math.min(contentTop + leftBoxH - 18, pipY + 12));
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `600 ${leftBoxW < 300 ? 7 : 8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(it.sub, sx, Math.min(contentTop + leftBoxH - 7, pipY + 23));
+      }
+
+      // Right Card: Bosses (5 Unique)
+      ctx.fillStyle = 'rgba(10, 14, 38, 0.88)';
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, rightBoxX, rightBoxY, rightBoxW, rightBoxH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.font = `900 ${isTinyH ? 10 : 12.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('Bosses (5 Unique)', rightBoxX + 12, rightBoxY + 16);
+
+      const showcaseBosses = [
+        { kind: 'rift_sentinel', l1: 'The Rift', l2: 'Sentinel' },
+        { kind: 'chrono_warden', l1: 'Chrono', l2: 'Warden' },
+        { kind: 'nebula_colossus', l1: 'Nebula', l2: 'Colossus' },
+        { kind: 'aether_devourer', l1: 'The Aether', l2: 'Devourer' },
+        { kind: 'drift_overseer', l1: 'The Drift', l2: 'Overseer' },
+      ];
+      const bSlotW = rightBoxW / 5;
+      const bSpriteY = rightBoxY + Math.max(46, Math.round(rightBoxH * 0.46));
+      const bScale = Math.max(0.58, Math.min(1.5, Math.min(bSlotW / 64, rightBoxH / 128)));
+      for (let i = 0; i < showcaseBosses.length; i++) {
+        const b = showcaseBosses[i];
+        const bx = rightBoxX + bSlotW * (i + 0.5);
+        this._drawArmoredVillainSprite(ctx, b.kind, bx, bSpriteY, bScale, nowT + i * 0.7, false);
+        const pipY = bSpriteY + 30 * bScale + 6;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(bx, pipY - 3.5);
+        ctx.lineTo(bx + 3.5, pipY);
+        ctx.lineTo(bx, pipY + 3.5);
+        ctx.lineTo(bx - 3.5, pipY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `800 ${rightBoxW < 360 ? 7.2 : 8.8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(b.l1, bx, Math.min(rightBoxY + rightBoxH - 17, pipY + 11));
+        ctx.fillText(b.l2, bx, Math.min(rightBoxY + rightBoxH - 7, pipY + 21));
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // 2b. Pilot XP Progress + Cosmetic Trail Cycle Strip (Badges & Trails Tab)
+    const xpY = contentTop;
     const xpH = isTinyH ? 28 : 40;
     const trailBtnW = Math.min(220, Math.floor(innerW * 0.44));
     const xpBoxW = innerW - trailBtnW - 8;
@@ -6892,21 +6814,6 @@ export class Renderer {
       activeTrail?.color || '#38f2ff',
       { variant: 'active', fontSize: isTinyH || panelW < 380 ? 8.5 : 9.5, radius: 6 }
     );
-
-    // 3. Footer Navigation
-    const footBtnH = isTinyH ? 26 : 32;
-    const footY = topY + panelH - footBtnH - 8;
-    const footBtnW = Math.min(190, Math.floor((innerW - 10) / 2));
-    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', '#38f2ff', {
-      variant: 'active',
-      fontSize: isTinyH ? 10 : 11,
-      radius: 7,
-    });
-    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8', {
-      variant: 'secondary',
-      fontSize: isTinyH ? 10 : 11,
-      radius: 7,
-    });
 
     // 4. Achievements Grid + Selectable Trails Swatches
     const bodyTop = xpY + xpH + 6;
@@ -8368,5 +8275,208 @@ export class Renderer {
       }
     }
     ctx.fillText(line.trim(), x, curY);
+  }
+
+  /**
+   * Shared stylized cyber-armored vector sprite renderer for the 3 Enemies & 5 Unique Bosses
+   * (used both in live combat and in the Codex Showcase).
+   */
+  _drawArmoredVillainSprite(ctx, kind, cx, cy, scale = 1, age = 0, isFlashing = false) {
+    const specs = {
+      drift_scout: {
+        armor: '#1e293b', trim: '#f97316', eye: '#38f2ff', aura: 'rgba(249, 115, 22, 0.28)',
+        horn: '#ea580c', shoulderW: 13, torsoW: 11, crest: true, swords: false, pedestal: false, wings: false, starHead: false,
+      },
+      void_turret: {
+        armor: '#2e1065', trim: '#c084fc', eye: '#ffffff', aura: 'rgba(192, 132, 252, 0.45)',
+        horn: '#9333ea', shoulderW: 14, torsoW: 12, crest: false, swords: false, pedestal: true, wings: false, starHead: false,
+      },
+      aether_brute: {
+        armor: '#4c1d95', trim: '#f59e0b', eye: '#fb923c', aura: 'rgba(245, 158, 11, 0.28)',
+        horn: '#a855f7', shoulderW: 20, torsoW: 16, crest: false, swords: false, pedestal: false, wings: false, starHead: false,
+      },
+      rift_sentinel: {
+        armor: '#0c4a6e', trim: '#38bdf8', eye: '#e0f2fe', aura: 'rgba(56, 189, 248, 0.42)',
+        horn: '#7dd3fc', shoulderW: 17, torsoW: 13, crest: true, swords: false, pedestal: false, wings: true, starHead: false,
+      },
+      chrono_warden: {
+        armor: '#155e75', trim: '#fbbf24', eye: '#38f2ff', aura: 'rgba(251, 191, 36, 0.34)',
+        horn: '#f59e0b', shoulderW: 16, torsoW: 13, crest: true, swords: false, pedestal: false, wings: false, starHead: false,
+      },
+      nebula_colossus: {
+        armor: '#581c87', trim: '#f97316', eye: '#f472b6', aura: 'rgba(217, 70, 239, 0.48)',
+        horn: '#c084fc', shoulderW: 21, torsoW: 17, crest: false, swords: false, pedestal: false, wings: false, starHead: false,
+      },
+      aether_devourer: {
+        armor: '#172554', trim: '#6366f1', eye: '#ff2d95', aura: 'rgba(236, 72, 153, 0.48)',
+        horn: '#818cf8', shoulderW: 17, torsoW: 13, crest: false, swords: false, pedestal: false, wings: false, starHead: true,
+      },
+      drift_overseer: {
+        armor: '#1e1b4b', trim: '#8b5cf6', eye: '#c084fc', aura: 'rgba(244, 63, 94, 0.34)',
+        horn: '#a855f7', shoulderW: 18, torsoW: 14, crest: false, swords: true, pedestal: false, wings: false, starHead: false,
+      },
+    };
+    const cfg = specs[kind] || specs.drift_scout;
+    const pulse = 0.5 + 0.5 * Math.sin(age * 4);
+    const fillArmor = isFlashing ? '#ffffff' : cfg.armor;
+    const strokeTrim = isFlashing ? '#ffffff' : cfg.trim;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // 1. Background aura / plasma halo (or Void Turret base vortex ring)
+    if (!isFlashing && typeof ctx.createRadialGradient === 'function') {
+      const ag = ctx.createRadialGradient(0, cfg.pedestal ? 14 : -2, 2, 0, cfg.pedestal ? 14 : -2, 28);
+      ag.addColorStop(0, cfg.aura);
+      ag.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(0, cfg.pedestal ? 12 : -2, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (cfg.pedestal) {
+      ctx.strokeStyle = strokeTrim;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 17, 18 + pulse * 2, 5.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2. Rift Sentinel crystalline azure energy wings
+    if (cfg.wings) {
+      ctx.fillStyle = isFlashing ? '#ffffff' : 'rgba(56, 242, 255, 0.32)';
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#7dd3fc';
+      ctx.lineWidth = 1.6;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 8, -10);
+        ctx.lineTo(side * 28, -24 - pulse * 2);
+        ctx.lineTo(side * 22, -8);
+        ctx.lineTo(side * 26, 2);
+        ctx.lineTo(side * 10, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 3. Drift Overseer dual blazing crimson-orange energy swords
+    if (cfg.swords) {
+      ctx.strokeStyle = isFlashing ? '#ffffff' : '#ff385c';
+      ctx.lineWidth = 2.6;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 15, 2);
+        ctx.lineTo(side * 27, 22 + pulse * 1.5);
+        ctx.stroke();
+        ctx.strokeStyle = isFlashing ? '#ffffff' : '#fb923c';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = isFlashing ? '#ffffff' : '#ff385c';
+      }
+    }
+
+    // 4. Lower legs / armored gauntlets
+    ctx.fillStyle = fillArmor;
+    ctx.strokeStyle = strokeTrim;
+    ctx.lineWidth = 1.4;
+    if (!cfg.pedestal) {
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.rect(side > 0 ? 3 : -9, 9, 6, 13);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 5. Armored torso & glowing chest core
+    const tw = cfg.torsoW;
+    ctx.beginPath();
+    ctx.moveTo(-tw * 0.65, -8);
+    ctx.lineTo(tw * 0.65, -8);
+    ctx.lineTo(tw * 0.45, 11);
+    ctx.lineTo(-tw * 0.45, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isFlashing ? '#ffffff' : cfg.eye;
+    ctx.beginPath();
+    ctx.arc(0, 0, cfg.starHead ? 4.2 : 3.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6. Broad spiked shoulder pauldrons & outer gauntlets
+    const sw = cfg.shoulderW;
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = fillArmor;
+      ctx.strokeStyle = strokeTrim;
+      ctx.beginPath();
+      ctx.moveTo(side * (tw * 0.55), -10);
+      ctx.lineTo(side * sw, -13);
+      ctx.lineTo(side * (sw + 3), -3);
+      ctx.lineTo(side * (tw * 0.6), 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gauntlet forearm glow
+      ctx.fillStyle = isFlashing ? '#ffffff' : cfg.trim;
+      ctx.beginPath();
+      ctx.arc(side * (sw - 2), 6, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 7. Helmet / Crest / Horns / Star-Head Optic
+    if (cfg.starHead) {
+      // Aether Devourer blazing crimson-magenta star head
+      ctx.fillStyle = isFlashing ? '#ffffff' : '#ff2d95';
+      ctx.beginPath();
+      ctx.arc(0, -14, 7.2 + pulse * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -14, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = fillArmor;
+      ctx.strokeStyle = strokeTrim;
+      ctx.beginPath();
+      ctx.arc(0, -14, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing visor eyes / cyclops core
+      ctx.fillStyle = isFlashing ? '#ffffff' : cfg.eye;
+      if (cfg.pedestal) {
+        ctx.beginPath();
+        ctx.arc(0, -14, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-3.6, -15, 2.5, 1.8);
+        ctx.fillRect(1.1, -15, 2.5, 1.8);
+      }
+    }
+
+    // Horns / swept crest
+    ctx.strokeStyle = isFlashing ? '#ffffff' : cfg.horn;
+    ctx.lineWidth = cfg.crest ? 2.1 : 1.7;
+    ctx.beginPath();
+    if (cfg.crest && kind === 'drift_scout') {
+      ctx.moveTo(0, -19);
+      ctx.lineTo(-5, -27);
+      ctx.moveTo(0, -19);
+      ctx.lineTo(3, -26);
+    } else {
+      ctx.moveTo(-4, -18);
+      ctx.lineTo(-9, -26);
+      ctx.moveTo(4, -18);
+      ctx.lineTo(9, -26);
+    }
+    ctx.stroke();
+
+    ctx.restore();
   }
 }

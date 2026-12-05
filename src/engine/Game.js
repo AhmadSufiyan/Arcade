@@ -1414,6 +1414,11 @@ export class Game {
       }
       if (hitId === 'open_badges') {
         this.titleSubscreen = 'badges';
+        this.badgesTab = this.badgesTab || 'roster';
+        return;
+      }
+      if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster') {
+        this.badgesTab = hitId === 'badges_tab_roster' ? 'roster' : 'ach';
         return;
       }
       if (hitId === 'cycle_trail' || (hitId && hitId.startsWith('badges_trail_'))) {
