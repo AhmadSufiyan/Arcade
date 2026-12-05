@@ -2256,6 +2256,22 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected atomReadyFlashTimer to trigger when Atom cooldown completes');
   }
 
+  // 11. Verify ParticleManager API compatibility, geometric shapes & layered glow shockwaves
+  const { ParticleManager } = (await loadMod('src/render/ParticleSystem.js')).namespace;
+  const pm = new ParticleManager();
+  pm.geometricExplosion(200, 200, 12);
+  pm.shockwave(200, 200, 280, '#00f0ff');
+  pm.speedLines(200, 200, 0, 5);
+  pm.hitSparks(200, 200, 1.2, 6);
+  pm.enemyDeath(200, 200);
+  pm.nearMiss(200, 200);
+  pm.update(0.05);
+  pm.draw(mockCtx);
+  if (pm.particles.active.length === 0 || pm.shockwaves.active.length === 0) {
+    throw new Error('Expected ParticleManager effects to populate pooled particles and shockwaves');
+  }
+  pm.clear();
+
   game.returnToTitle?.();
 }
 

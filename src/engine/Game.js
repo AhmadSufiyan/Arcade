@@ -1106,6 +1106,7 @@ export class Game {
   createSpeedLines(duration = 0.25) {
     this.dashSpeedLinesTimer = Math.max(this.dashSpeedLinesTimer || 0, duration);
     this.background.triggerDash?.(duration);
+    this.particles.speedLines?.(this.player.x, this.player.y, this.player.angle, 7);
     for (let k = 0; k < 6; k++) {
       this.background.spawnSpeedLine?.();
     }
@@ -1116,7 +1117,10 @@ export class Game {
     enemy.hitFlash = Math.max(enemy.hitFlash || 0, 0.08);
     const sx = proj ? proj.x : enemy.x;
     const sy = proj ? proj.y : enemy.y;
-    this.particles.spawnSparks(sx, sy, '#ffffff', 4, 195, 1.5);
+    const hitAngle = proj && typeof proj.angle === 'number'
+      ? proj.angle
+      : Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+    this.particles.hitSparks?.(sx, sy, hitAngle, 6);
     this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
     this.sound.playHitTick?.();
     if (enemy.isElite || enemy.isBoss) {
@@ -2288,6 +2292,16 @@ export class Game {
       }
     );
 
+    if ((this.player.thrustIntensity || 0) > 0.08) {
+      const a = this.player.angle || -Math.PI / 2;
+      this.particles.thruster?.(
+        this.player.x - Math.cos(a) * 14,
+        this.player.y - Math.sin(a) * 14,
+        a,
+        1 + (this.player.thrustIntensity || 0) * 0.5
+      );
+    }
+
     // Roguelite Perk: Dash EMP Nova Discharge
     if (this.player.empTriggered) {
       this.player.empTriggered = false;
@@ -3366,7 +3380,7 @@ export class Game {
             const grazePts = Math.max(25, 50 * this.combo);
             this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
-            this.particles.spawnSparks(p.x, p.y, '#ffe66d', 5, 140, 1.5);
+            this.particles.nearMiss?.(p.x, p.y);
             this.particles.spawnPopup(pl.x, pl.y - 38, `NEAR MISS +${grazePts}`, '#ffe66d', 0.95);
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.2);
             this.sound.playGraze?.();

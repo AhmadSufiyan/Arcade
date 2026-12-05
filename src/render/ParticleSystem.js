@@ -18,11 +18,13 @@ export class ParticleSystem {
         maxLife: 0.5,
         color: '#38f2ff',
         drag: 3,
-        kind: 'spark', // 'spark' | 'shard' | 'ray' | 'core'
+        gravity: 0,
+        fade: true,
+        kind: 'spark', // 'spark' | 'shard' | 'ray' | 'core' | 'circle' | 'triangle' | 'line'
         angle: 0,
         spin: 0,
       }),
-      160,
+      200,
       480
     );
 
@@ -273,10 +275,146 @@ export class ParticleSystem {
       p.life = p.maxLife;
       p.color = palette[i % palette.length];
       p.drag = 2.8;
-      p.kind = 'shard';
+      p.gravity = 0;
+      p.fade = true;
+      p.kind = i % 3 === 0 ? 'circle' : 'triangle';
       p.angle = angle;
       p.spin = (Math.random() - 0.5) * 11;
     }
+  }
+
+  /**
+   * High-level convenience APIs matching ParticleManager spec.
+   */
+  geometricExplosion(x, y, count = 20) {
+    this.spawnGeometricExplosion(x, y, '#00f0ff', count);
+  }
+
+  shockwave(x, y, maxRadius = 320, color = '#00f0ff') {
+    const sw = this.shockwaves.acquire();
+    sw.x = x;
+    sw.y = y;
+    sw.radius = 8;
+    sw.maxRadius = maxRadius;
+    sw.maxLife = 0.55;
+    sw.life = sw.maxLife;
+    sw.color = color;
+    sw.lineWidth = 7.5;
+  }
+
+  speedLines(x, y, angle, count = 7) {
+    const finalCount = this.performanceMode ? Math.max(3, Math.round(count * 0.5)) : count;
+    for (let i = 0; i < finalCount; i++) {
+      const spread = (Math.random() - 0.5) * 0.9;
+      const a = angle + Math.PI + spread;
+      const spd = 290 + Math.random() * 280;
+      const p = this.particles.acquire();
+      p.x = x + (Math.random() - 0.5) * 18;
+      p.y = y + (Math.random() - 0.5) * 18;
+      p.vx = Math.cos(a) * spd;
+      p.vy = Math.sin(a) * spd;
+      p.maxLife = 0.2 + Math.random() * 0.18;
+      p.life = p.maxLife;
+      p.size = 6 + Math.random() * 7;
+      p.color = '#00f0ff';
+      p.drag = 5.2;
+      p.gravity = 0;
+      p.fade = true;
+      p.kind = 'line';
+      p.angle = a;
+      p.spin = 0;
+    }
+  }
+
+  hitSparks(x, y, angle = 0, count = 6) {
+    const finalCount = this.performanceMode ? Math.max(2, Math.round(count * 0.5)) : count;
+    for (let i = 0; i < finalCount; i++) {
+      const spread = (Math.random() - 0.5) * 1.3;
+      const a = angle + spread;
+      const spd = 130 + Math.random() * 240;
+      const p = this.particles.acquire();
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(a) * spd;
+      p.vy = Math.sin(a) * spd;
+      p.maxLife = 0.22 + Math.random() * 0.22;
+      p.life = p.maxLife;
+      p.size = 2 + Math.random() * 2.2;
+      p.color = '#ffffff';
+      p.drag = 6.2;
+      p.gravity = 0;
+      p.fade = true;
+      p.kind = 'spark';
+      p.angle = a;
+      p.spin = 0;
+    }
+  }
+
+  enemyDeath(x, y) {
+    const count = this.performanceMode ? 4 : 8;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 100 + Math.random() * 200;
+      const p = this.particles.acquire();
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.maxLife = 0.35 + Math.random() * 0.3;
+      p.life = p.maxLife;
+      p.size = 2.8 + Math.random() * 3;
+      p.color = Math.random() > 0.5 ? '#00f0ff' : '#ff2d95';
+      p.drag = 4.2;
+      p.gravity = 0;
+      p.fade = true;
+      p.kind = Math.random() > 0.5 ? 'triangle' : 'circle';
+      p.angle = angle;
+      p.spin = (Math.random() - 0.5) * 10;
+    }
+  }
+
+  nearMiss(x, y) {
+    const count = this.performanceMode ? 2 : 4;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * 120;
+      const p = this.particles.acquire();
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.maxLife = 0.3 + Math.random() * 0.2;
+      p.life = p.maxLife;
+      p.size = 2.2;
+      p.color = '#ffe66d';
+      p.drag = 5.4;
+      p.gravity = 0;
+      p.fade = true;
+      p.kind = 'spark';
+      p.angle = angle;
+      p.spin = 0;
+    }
+  }
+
+  thruster(x, y, angle, strength = 1) {
+    if (this.performanceMode || Math.random() > 0.45) return;
+    const a = angle + Math.PI + (Math.random() - 0.5) * 0.5;
+    const spd = (90 + Math.random() * 120) * strength;
+    const p = this.particles.acquire();
+    p.x = x;
+    p.y = y;
+    p.vx = Math.cos(a) * spd;
+    p.vy = Math.sin(a) * spd;
+    p.maxLife = 0.15 + Math.random() * 0.15;
+    p.life = p.maxLife;
+    p.size = 1.6 + Math.random() * 2;
+    p.color = '#00f0ff';
+    p.drag = 5.5;
+    p.gravity = 0;
+    p.fade = true;
+    p.kind = 'circle';
+    p.angle = a;
+    p.spin = 0;
   }
 
   spawnAfterimage(x, y, angle, color = '#38f2ff') {
@@ -309,6 +447,7 @@ export class ParticleSystem {
       const damp = Math.exp(-p.drag * dt);
       p.vx *= damp;
       p.vy *= damp;
+      if (p.gravity) p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.angle += p.spin * dt;
@@ -361,15 +500,21 @@ export class ParticleSystem {
       ctx.restore();
     }
 
-    // Shockwave rings
+    // Shockwave rings (crisp core ring + soft outer glow halo)
     for (const sw of this.shockwaves.active) {
       const alpha = sw.life / sw.maxLife;
+      ctx.save();
       ctx.globalAlpha = alpha * 0.78 * crowdDamp;
       ctx.strokeStyle = sw.color;
-      ctx.lineWidth = sw.lineWidth * alpha;
+      ctx.lineWidth = Math.max(1, sw.lineWidth * alpha);
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.globalAlpha = alpha * 0.24 * crowdDamp;
+      ctx.lineWidth = Math.max(1.5, sw.lineWidth * alpha * 2.4);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Sparks, starburst rays, flash cores & debris shards
@@ -399,6 +544,37 @@ export class ParticleSystem {
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - Math.cos(p.angle) * len, p.y - Math.sin(p.angle) * len);
         ctx.stroke();
+      } else if (p.kind === 'line') {
+        const s = p.size * (p.fade !== false ? ratio : 1);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-s, 0);
+        ctx.lineTo(s, 0);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'circle') {
+        const s = Math.max(0.6, p.size * (p.fade !== false ? ratio : 1));
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, s, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'triangle') {
+        const s = Math.max(1, p.size * (p.fade !== false ? ratio : 1));
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -s);
+        ctx.lineTo(s * 0.9, s * 0.7);
+        ctx.lineTo(-s * 0.9, s * 0.7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       } else if (p.kind === 'spark') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size * 0.9;
@@ -448,4 +624,10 @@ export class ParticleSystem {
     }
     ctx.restore();
   }
+
+  draw(ctx, viewBounds = null) {
+    this.render(ctx, viewBounds);
+  }
 }
+
+export { ParticleSystem as ParticleManager };
