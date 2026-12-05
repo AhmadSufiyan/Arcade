@@ -2560,6 +2560,52 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.titleSubscreen = null;
     game.renderer.width = prevBadgeW;
     game.renderer.height = prevBadgeH;
+
+    // Verify authentic Solar System & Galaxy drive sequence, relative sizing, shapes & planet nameplates
+    const { PlanetRenderer, SOLAR_GALAXY_CATALOG } = (await loadMod('src/render/PlanetRenderer.js')).namespace;
+    const expectedOrder = ['SUN', 'MERCURY', 'VENUS', 'EARTH', 'MARS', 'JUPITER', 'SATURN', 'URANUS', 'NEPTUNE', 'PLUTO', 'ANDROMEDA'];
+    const actualOrder = SOLAR_GALAXY_CATALOG.map((p) => p.name);
+    if (JSON.stringify(actualOrder) !== JSON.stringify(expectedOrder)) {
+      throw new Error(`Expected authentic Solar/Galaxy order, got: ${JSON.stringify(actualOrder)}`);
+    }
+    const byId = Object.fromEntries(SOLAR_GALAXY_CATALOG.map((p) => [p.id, p]));
+    if (
+      !(byId.pluto.radius < byId.mercury.radius &&
+        byId.mercury.radius < byId.mars.radius &&
+        byId.mars.radius < byId.venus.radius &&
+        byId.venus.radius < byId.earth.radius &&
+        byId.earth.radius < byId.neptune.radius &&
+        byId.neptune.radius < byId.uranus.radius &&
+        byId.uranus.radius < byId.saturn.radius &&
+        byId.saturn.radius < byId.jupiter.radius &&
+        byId.jupiter.radius < byId.sun.radius)
+    ) {
+      throw new Error('Expected authentic relative planet size hierarchy');
+    }
+    if (
+      !(byId.saturn.oblateness < byId.jupiter.oblateness && byId.jupiter.oblateness < 1) ||
+      !byId.saturn.hasRings ||
+      !byId.uranus.hasRings ||
+      Math.abs(byId.uranus.ringTilt) < 1.2 ||
+      !byId.earth.hasMoon ||
+      !byId.andromeda.isGalaxy
+    ) {
+      throw new Error('Expected real planetary shapes, tilts, rings, and Earth moon');
+    }
+    const tour = new PlanetRenderer(1280, 720);
+    const planetLabelsDrawn = [];
+    const labelCtx = {
+      ...mockCtx,
+      fillText(txt) { planetLabelsDrawn.push(String(txt)); },
+      measureText(txt) { return { width: String(txt).length * 7 }; },
+    };
+    for (let step = 0; step < 10; step++) {
+      tour.update(1.5, 0, 220, 1.0, 0.5);
+    }
+    tour.render(labelCtx, { bg: [5, 10, 22] }, 0);
+    if (planetLabelsDrawn.length < 2) {
+      throw new Error(`Expected PlanetRenderer to draw planet telemetry names, got: ${JSON.stringify(planetLabelsDrawn)}`);
+    }
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

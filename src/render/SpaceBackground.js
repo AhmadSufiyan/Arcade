@@ -151,7 +151,7 @@ export class SpaceBackground {
     this.velY += (targetVelY - this.velY) * Math.min(1, dt * 8);
 
     this.nebula.update(dt, this.velX, this.velY, fs);
-    this.planets.update(dt, this.velX, this.velY, fs);
+    this.planets.update(dt, this.velX, this.velY, fs, this.warpFactor);
     this.asteroids.update(dt, this.velX, this.velY, fs);
     this.starField.update(dt, this.velX, this.velY, fs, this.warpFactor);
     this.effects.update(dt, this.velX, this.velY, fs, this.warpFactor, isBoosting);
