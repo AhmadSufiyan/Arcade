@@ -6097,7 +6097,7 @@ export class Renderer {
       ctx.fillStyle = '#fbbf24';
       ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, deckX + deckW - 18, deckY + 22);
 
-      this._renderAetherLogo(ctx, deckX + 18, deckY + 56, 28, 'left');
+      this._renderAetherLogo(ctx, deckX + 18, deckY + 56, 28, 'left', deckW - 36);
 
       ctx.textAlign = 'left';
       ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
@@ -6226,7 +6226,7 @@ export class Renderer {
       ctx.fillStyle = '#5ee6ae';
       ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`, lColX, midY - (compactLand ? 58 : 66));
 
-      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 36 : 42), compactLand ? 17 : 21, 'left');
+      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 36 : 42), compactLand ? 17 : 21, 'left', colW);
 
       const lpGap = 6;
       const lpW = Math.floor((colW - lpGap) / 2);
@@ -6276,8 +6276,8 @@ export class Renderer {
       ctx.fillStyle = '#5ee6ae';
       ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`, cx, startY + 8);
 
-      const titleSize = Math.min(34, Math.max(21, Math.floor(this.width * 0.075)));
-      this._renderAetherLogo(ctx, cx, startY + (compact ? 30 : 36), titleSize, 'center');
+      const titleSize = Math.min(32, Math.max(19, Math.floor(this.width * 0.07)));
+      this._renderAetherLogo(ctx, cx, startY + (compact ? 30 : 36), titleSize, 'center', this.width - 24);
 
       ctx.textAlign = 'center';
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
@@ -6311,28 +6311,37 @@ export class Renderer {
       ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
       ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, footerY - 10);
-      ctx.fillText('v1.0.0  •  AETHER DRIFT', cx, footerY + 4);
+      ctx.fillText('v1.2.0  •  ShipOfTheGalaxy', cx, footerY + 4);
     }
 
     ctx.restore();
   }
 
-  _renderAetherLogo(ctx, x, y, size, align = 'left') {
+  _renderAetherLogo(ctx, x, y, size, align = 'left', maxWidth = null) {
     ctx.save();
     ctx.textBaseline = 'middle';
-    const fontStr = `900 ${size}px "JetBrains Mono", Consolas, monospace`;
-    ctx.font = fontStr;
-    const partA = 'AETHER ';
-    const partB = 'DRIFT';
-    const wA = ctx.measureText(partA).width;
-    const wB = ctx.measureText(partB).width;
-    const embSize = Math.round(size * 0.92);
-    const embGap = Math.max(6, Math.round(size * 0.28));
-    const totalW = embSize + embGap + wA + wB;
+    const partA = 'ShipOfThe';
+    const partB = 'Galaxy';
+    let effSize = size;
+    let wA = 0;
+    let wB = 0;
+    let embSize = 0;
+    let embGap = 0;
+    let totalW = 0;
+    while (effSize >= 12) {
+      ctx.font = `900 ${effSize}px "JetBrains Mono", Consolas, monospace`;
+      wA = typeof ctx.measureText === 'function' ? ctx.measureText(partA).width : partA.length * effSize * 0.6;
+      wB = typeof ctx.measureText === 'function' ? ctx.measureText(partB).width : partB.length * effSize * 0.6;
+      embSize = Math.round(effSize * 0.92);
+      embGap = Math.max(5, Math.round(effSize * 0.24));
+      totalW = embSize + embGap + wA + wB;
+      if (!maxWidth || totalW <= maxWidth) break;
+      effSize -= 1;
+    }
 
     const startX = align === 'center' ? x - totalW / 2 : x;
 
-    // Luminous triangular A-chevron warp emblem
+    // Luminous triangular chevron warp emblem
     const ex = startX + embSize * 0.5;
     const ey = y - 1;
     const r = embSize * 0.52;
@@ -6343,7 +6352,7 @@ export class Renderer {
     ctx.shadowColor = 'rgba(56, 242, 255, 0.55)';
     ctx.shadowBlur = 12;
     ctx.strokeStyle = embGrad;
-    ctx.lineWidth = Math.max(2, size * 0.11);
+    ctx.lineWidth = Math.max(2, effSize * 0.11);
     ctx.beginPath();
     ctx.moveTo(ex, ey - r);
     ctx.lineTo(ex + r * 0.92, ey + r * 0.85);
@@ -6356,7 +6365,7 @@ export class Renderer {
 
     ctx.textAlign = 'left';
     const textX = startX + embSize + embGap;
-    const aGrad = ctx.createLinearGradient(textX, y - size * 0.5, textX + wA, y + size * 0.5);
+    const aGrad = ctx.createLinearGradient(textX, y - effSize * 0.5, textX + wA, y + effSize * 0.5);
     aGrad.addColorStop(0, '#e0faff');
     aGrad.addColorStop(0.55, '#58d8ff');
     aGrad.addColorStop(1, '#38bdf8');
@@ -6366,7 +6375,7 @@ export class Renderer {
     ctx.fillText(partA, textX, y);
 
     const bX = textX + wA;
-    const bGrad = ctx.createLinearGradient(bX, y - size * 0.5, bX + wB, y + size * 0.5);
+    const bGrad = ctx.createLinearGradient(bX, y - effSize * 0.5, bX + wB, y + effSize * 0.5);
     bGrad.addColorStop(0, '#67e8f9');
     bGrad.addColorStop(0.5, '#a855f7');
     bGrad.addColorStop(1, '#e879f9');

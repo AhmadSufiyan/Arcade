@@ -1,6 +1,6 @@
 {
-  "name": "AETHER DRIFT",
-  "short_name": "Aether Drift",
+  "name": "ShipOfTheGalaxy",
+  "short_name": "ShipOfTheGalaxy",
   "description": "Retro-neon 2D arcade space shooter with Phase Dash, homing missiles, mega laser, and atomic mushroom blasts.",
   "start_url": "./index.html",
   "display": "fullscreen",

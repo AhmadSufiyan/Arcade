@@ -47,10 +47,10 @@ export class AetherCommandUI {
     const menuScreen = el('section', 'ac-screen', { 'data-screen': 'menu', hidden: true });
     const menuPanel = el('div', 'ac-panel ac-menu-layout');
     const menuCopy = el('div', 'ac-menu-copy');
-    menuCopy.appendChild(el('div', 'ac-logo-mark', {}, 'AETHER COMMAND // SYSTEM ONLINE'));
+    menuCopy.appendChild(el('div', 'ac-logo-mark', {}, 'SHIP OF THE GALAXY // SYSTEM ONLINE'));
     const h1 = el('h1');
-    h1.append('AETHER', document.createElement('br'));
-    h1.appendChild(el('span', 'ac-title-accent', {}, 'DRIFT'));
+    h1.append('ShipOfThe', document.createElement('br'));
+    h1.appendChild(el('span', 'ac-title-accent', {}, 'Galaxy'));
     menuCopy.appendChild(h1);
     menuCopy.appendChild(el('p', 'ac-subtitle', {}, 'Defend • Drift • Conquer'));
     const menuActions = el('div', 'ac-menu-actions');
