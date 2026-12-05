@@ -97,7 +97,7 @@ export class Boss {
   }
 
   _initArchetype(width, decaMult) {
-    const formulaHp = this.tuning?.bossHP || Math.round(420 * Math.pow(1.25, 1.18) * (this.isMiniBoss ? 0.65 : 1.0));
+    const formulaHp = this.tuning?.bossHP || Math.round(630 * Math.pow(1.25, 1.18) * (this.isMiniBoss ? 0.65 : 1.0));
     const lateDecaBoost = this.decaTier > 1 ? 1 + (this.decaTier - 1) * 0.18 : 1;
 
     if (this.bossType === 'fractal_warden') {
@@ -246,7 +246,7 @@ export class Boss {
       this.shieldOrbitAngle = 0;
 
       const nodeCount = Math.min(8, 3 + this.tier + this.decaTier);
-      const nodeHp = Math.round((70 + (this.tier - 1) * 35) * this.decaScale);
+      const nodeHp = Math.round((105 + (this.tier - 1) * 52) * this.decaScale);
       for (let i = 0; i < nodeCount; i++) {
         this.shieldNodes.push({
           index: i,
@@ -490,7 +490,7 @@ export class Boss {
         }
       }
     }
-    const phaseDt = dt * (this.phase >= 4 ? 1.32 : this.phase === 3 ? 1.14 : 1.0);
+    const phaseDt = dt * (this.phase >= 4 ? 1.55 : this.phase === 3 ? 1.34 : 1.18);
 
     // Dispatch to specific boss archetype update routine
     if (this.bossType === 'fractal_warden') {
@@ -582,11 +582,12 @@ export class Boss {
   }
 
   _fireBullet(onFire, x, y, angle, speed, damage, color, radius = 5.5, maxLife = 4.0, sourceName = null) {
+    const scaledSpeed = speed * 1.18;
     onFire({
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx: Math.cos(angle) * scaledSpeed,
+      vy: Math.sin(angle) * scaledSpeed,
       isPlayer: false,
       damage,
       color,

@@ -3645,7 +3645,7 @@ export class Game {
           const dSq = pointToSegDistSq(pl.x, pl.y, beam.startX, beam.startY, beam.endX, beam.endY);
           const hitR = beam.width / 2 + (pl.hitboxRadius || 5.5);
           if (dSq <= hitR * hitR) {
-            this._damagePlayer(18, pl.x - b.x, pl.y - b.y, 'TITAN ENERGY SWEEP');
+            this._damagePlayer(27, pl.x - b.x, pl.y - b.y, 'TITAN ENERGY SWEEP');
             break;
           }
         }
@@ -3655,7 +3655,7 @@ export class Game {
       if (b.afterimages && b.afterimages.length > 0 && !pl.isInvulnerable) {
         for (const img of b.afterimages) {
           if (distSq(pl.x, pl.y, img.x, img.y) <= (img.radius * 0.7 + pl.radius) ** 2) {
-            this._damagePlayer(10, img.x - pl.x, img.y - pl.y, 'VESPER PHASE AFTERIMAGE');
+            this._damagePlayer(15, img.x - pl.x, img.y - pl.y, 'VESPER PHASE AFTERIMAGE');
             break;
           }
         }
@@ -3669,7 +3669,7 @@ export class Game {
             const pAngle = Math.atan2(pl.y - la.y, pl.x - la.x);
             const diff = Math.atan2(Math.sin(pAngle - la.angle), Math.cos(pAngle - la.angle));
             if (Math.abs(diff) <= la.arc / 2) {
-              this._damagePlayer(14, pl.x - la.x, pl.y - la.y, 'HELIX RESIDUAL PULSE ARC');
+              this._damagePlayer(21, pl.x - la.x, pl.y - la.y, 'HELIX RESIDUAL PULSE ARC');
               break;
             }
           }
@@ -3680,7 +3680,7 @@ export class Game {
       if (b.plasmaPools && b.plasmaPools.length > 0 && !pl.isInvulnerable) {
         for (const pool of b.plasmaPools) {
           if (distSq(pl.x, pl.y, pool.x, pool.y) <= (pool.radius + (pl.hitboxRadius || 5.5)) ** 2) {
-            this._damagePlayer(8, pl.x - pool.x, pl.y - pool.y, 'OBLIVION PLASMA POOL');
+            this._damagePlayer(12, pl.x - pool.x, pl.y - pool.y, 'OBLIVION PLASMA POOL');
             break;
           }
         }
@@ -3690,7 +3690,7 @@ export class Game {
       if (b.expandingRing && b.expandingRing.active && !pl.isInvulnerable) {
         const ringDist = Math.hypot(pl.x - b.x, pl.y - b.y);
         if (Math.abs(ringDist - b.expandingRing.radius) <= 14) {
-          this._damagePlayer(22, pl.x - b.x, pl.y - b.y, 'OVERLORD EXPANDING RING');
+          this._damagePlayer(33, pl.x - b.x, pl.y - b.y, 'OVERLORD EXPANDING RING');
         }
       }
 

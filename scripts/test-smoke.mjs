@@ -298,13 +298,13 @@ if (bossWave3.bossType !== 'fractal_warden' || !bossWave3.isMiniBoss || bossWave
 }
 
 const bossWave5 = new Boss(1280, 5);
-if (bossWave5.bossType !== 'vesper' || bossWave5.maxHp < 700 || bossWave5.maxPhases < 2) {
-  throw new Error(`Expected Wave 5 boss Vesper scaled HP >= 700 & maxPhases >= 2, got ${bossWave5.bossType}, hp=${bossWave5.maxHp}`);
+if (bossWave5.bossType !== 'vesper' || bossWave5.maxHp < 1050 || bossWave5.damageMult < 1.9 || bossWave5.maxPhases < 2) {
+  throw new Error(`Expected Wave 5 boss Vesper 1.5x scaled HP >= 1050, dmgMult >= 1.9 & maxPhases >= 2, got ${bossWave5.bossType}, hp=${bossWave5.maxHp}, dmg=${bossWave5.damageMult}`);
 }
 
 const bossWave7 = new Boss(1280, 7);
-if (bossWave7.bossType !== 'helix' || bossWave7.maxHp < 950) {
-  throw new Error(`Expected Wave 7 boss Helix scaled HP >= 950, got ${bossWave7.bossType}, hp=${bossWave7.maxHp}`);
+if (bossWave7.bossType !== 'helix' || bossWave7.maxHp < 1400) {
+  throw new Error(`Expected Wave 7 boss Helix 1.5x scaled HP >= 1400, got ${bossWave7.bossType}, hp=${bossWave7.maxHp}`);
 }
 
 const bossWave10 = new Boss(1280, 10);
