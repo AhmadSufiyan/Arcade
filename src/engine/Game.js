@@ -24,6 +24,7 @@ import { SpawnDirector } from '../systems/SpawnDirector.js';
 import { RewardSystem } from '../systems/RewardSystem.js';
 import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
 import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
+import { ENEMY_ROLE_INTROS } from '../data/waveConfigs.js';
 
 /**
  * Central game coordinator and state machine:
@@ -212,6 +213,7 @@ export class Game {
     this.perfectWavesThisRun = 0;
     this.damageTakenThisWave = false;
     this.lastScrapEarned = 0;
+    this.seenEnemyTypes = new Set();
 
     // Ship Hangar & Pause Menu UI state
     this.hangarTab = 'weapons';
@@ -398,6 +400,7 @@ export class Game {
     this.perfectWavesThisRun = isValid && typeof saved.perfectWavesThisRun === 'number' ? saved.perfectWavesThisRun : 0;
     this.damageTakenThisWave = false;
     this.lastScrapEarned = 0;
+    this.seenEnemyTypes = new Set();
     this.projectiles.clear();
     this.particles.clear();
     this.mushroomBlast = null;
@@ -2833,8 +2836,9 @@ export class Game {
     if (!this.envHazards) this.envHazards = [];
     const wave = this.waveManager?.wave || 1;
     const lvlHazards = (this.gameMode === 'campaign' && this.waveManager?.currentLevelConfig?.hazards) || [];
-    if ((wave >= 2 || lvlHazards.length > 0) && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0) {
-      this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 ? 7.5 : 14)) - dt;
+    const isHazardWave = this.waveManager?.encounterPattern === 'HAZARD';
+    if ((wave >= 2 || lvlHazards.length > 0 || isHazardWave) && !this.tsarBomba && (this.bossArrivalTimer || 0) <= 0) {
+      this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 || isHazardWave ? 7.5 : 14)) - dt * (isHazardWave ? 1.65 : 1.0);
       if (this.envHazardCooldown <= 0 && this.envHazards.length < 2) {
         this.envHazardCooldown = (lvlHazards.length > 0 ? 9.5 : 14) + Math.random() * 5;
         const rawPool = lvlHazards.length > 0 ? lvlHazards : ['meteor', 'scan_beam', 'gravity_pulse'];
@@ -2956,6 +2960,43 @@ export class Game {
     }
   }
 
+  _announceFirstAppearance(rawType, isElite = false) {
+    if (!rawType || rawType === 'asteroid' || rawType === 'boss') return;
+    if ((this.waveManager?.wave || 1) <= 1) return;
+    if (!this.seenEnemyTypes) this.seenEnemyTypes = new Set();
+
+    const norm = String(rawType).replace(/-/g, '_');
+    const lookupKey =
+      norm === 'elite_drone' || (norm === 'scout' && isElite)
+        ? 'elite_drone'
+        : norm === 'elite_viper' || ((norm === 'charger' || norm === 'viper') && isElite)
+          ? 'elite_viper'
+          : norm === 'elite_destroyer' || ((norm === 'heavy' || norm === 'juggernaut' || norm === 'destroyer') && isElite)
+            ? 'elite_destroyer'
+            : norm === 'drone'
+              ? 'scout'
+              : norm === 'viper'
+                ? 'charger'
+                : norm === 'juggernaut' || norm === 'destroyer'
+                  ? 'heavy'
+                  : norm === 'phantom'
+                    ? 'sniper'
+                    : norm === 'swarm_drone' || norm === 'swarm'
+                      ? 'swarmer'
+                      : norm === 'shield_carrier'
+                        ? 'shielded'
+                        : norm;
+
+    if (this.seenEnemyTypes.has(lookupKey)) return;
+    this.seenEnemyTypes.add(lookupKey);
+
+    const meta = ENEMY_ROLE_INTROS[lookupKey];
+    if (meta) {
+      const prefix = lookupKey.startsWith('elite_') ? 'ELITE ENEMY APPROACHING' : 'NEW THREAT DETECTED';
+      this.showToast(`${prefix}: ${meta.name} — ${meta.role}`, meta.color || '#38f2ff', 2.8);
+    }
+  }
+
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
       const bossCfg = entry.bossId
@@ -2994,6 +3035,7 @@ export class Game {
     const isElite = Boolean(entry.isElite);
     const eliteTitle = entry.eliteTitle;
     const warning = entry.warningDuration || (entry.formation ? 1.1 : 0.95);
+    this._announceFirstAppearance(entry.type, isElite);
 
     // Tactical formation spawns
     if (entry.formation === 'v-shape') {
@@ -3126,8 +3168,21 @@ export class Game {
       return;
     }
 
+    const isAmbushEntry = Boolean(entry.ambushFlank) || this.waveManager?.encounterPattern === 'AMBUSH';
     for (let i = 0; i < count; i++) {
-      const pos = this._randomEdgePos(w, h, entry.topOnly);
+      let pos;
+      if (isAmbushEntry && !entry.topOnly) {
+        const edgeRoll = i % 3;
+        if (edgeRoll === 0) {
+          pos = { x: 26, y: 80 + Math.random() * Math.max(80, h * 0.55) };
+        } else if (edgeRoll === 1) {
+          pos = { x: w - 26, y: 80 + Math.random() * Math.max(80, h * 0.55) };
+        } else {
+          pos = this._randomEdgePos(w, h, true);
+        }
+      } else {
+        pos = this._randomEdgePos(w, h, entry.topOnly);
+      }
       this._queueSpawnEnemy(
         entry.type,
         pos.x,

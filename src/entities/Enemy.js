@@ -21,10 +21,25 @@ export class Enemy {
    * @param {object} [opts]
    */
   constructor(type, x, y, wave, opts = {}) {
+    const variantPresets = {
+      'elite-drone': { base: 'scout', title: 'ELITE DRONE' },
+      elite_drone: { base: 'scout', title: 'ELITE DRONE' },
+      'elite-viper': { base: 'charger', title: 'ELITE VIPER' },
+      elite_viper: { base: 'charger', title: 'ELITE VIPER' },
+      'elite-destroyer': { base: 'heavy', title: 'ELITE DESTROYER' },
+      elite_destroyer: { base: 'heavy', title: 'ELITE DESTROYER' },
+    };
+    const presetVariant = variantPresets[type] || null;
+    if (presetVariant) {
+      opts = { ...opts, isElite: true, eliteTitle: opts.eliteTitle || presetVariant.title };
+      type = presetVariant.base;
+    }
+
     const aliasMap = {
       drone: 'scout',
       viper: 'charger',
       juggernaut: 'heavy',
+      destroyer: 'heavy',
       phantom: 'sniper',
       swarm: 'swarmer',
       swarm_drone: 'swarmer',
@@ -33,7 +48,7 @@ export class Enemy {
     };
     const origRole = type;
     type = aliasMap[type] || type;
-    this.roleName = origRole;
+    this.roleName = presetVariant ? (origRole) : origRole;
     this.type = type;
     this.x = x;
     this.y = y;
@@ -306,7 +321,7 @@ export class Enemy {
       }
     }
 
-    // Elite Modifier: 2.2x HP, +25% damage (capped relatively), 3x score
+    // Elite Modifier: 2.25x HP, +25% damage, 3x score, + combat role/attack upgrades
     this.isElite = Boolean(opts.isElite);
     if (this.isElite) {
       this.maxHp = Math.round(this.maxHp * 2.25);
@@ -317,6 +332,12 @@ export class Enemy {
       this.radius = Math.round(this.radius * 1.35);
       this.speed = Math.round(this.speed * 1.15);
       this.eliteTitle = opts.eliteTitle || 'ELITE VANGUARD';
+      if (this.type === 'heavy') {
+        this.shieldMaxHp = Math.round(this.maxHp * 0.45);
+        this.shieldHp = this.shieldMaxHp;
+      } else if (this.type === 'charger') {
+        this.dashStagesLeft = 1;
+      }
     }
   }
 
@@ -324,8 +345,8 @@ export class Enemy {
     if (this.type === 'phase_enemy' && this.isPhased) {
       return { killed: false, shieldDeflected: true, shieldBroke: false };
     }
-    // If shielded and energy barrier is active, check if hit is in frontal arc
-    if (this.type === 'shielded' && this.shieldHp > 0 && hitAngle !== null) {
+    // If shielded (or Elite Destroyer) and energy barrier is active, check if hit is in frontal arc
+    if ((this.type === 'shielded' || (this.type === 'heavy' && this.isElite)) && this.shieldHp > 0 && hitAngle !== null) {
       let angleDiff = Math.abs(hitAngle - this.angle);
       while (angleDiff > Math.PI) angleDiff = Math.abs(angleDiff - Math.PI * 2);
       // Frontal shield covers ~150 degrees (0.82 rad from nose)
@@ -363,8 +384,8 @@ export class Enemy {
     const dirY = dy / dist;
 
     if (this.type === 'scout') {
-      // Agile flanker drift + occasional aimed dart
-      const osc = Math.sin(this.age * 2.8) * 26;
+      // Agile flanker drift + occasional aimed dart (Elite Drones strafe faster & fire twin bursts)
+      const osc = Math.sin(this.age * (this.isElite ? 4.2 : 2.8)) * (this.isElite ? 44 : 26);
       const perpX = -dirY;
       const perpY = dirX;
       this.vx = dirX * this.speed + perpX * osc;
@@ -381,19 +402,24 @@ export class Enemy {
       }
       if (this.fireTimer <= 0 && dist < 440) {
         this.preFireWarn = false;
-        this.fireTimer = 2.1 + Math.random() * 0.9;
-        onFire({
-          x: this.x + dirX * (this.radius + 4),
-          y: this.y + dirY * (this.radius + 4),
-          vx: dirX * (this.boltSpeed || 175),
-          vy: dirY * (this.boltSpeed || 175),
-          isPlayer: false,
-          damage: 8,
-          color: '#42ff9e',
-          kind: 'plasma',
-          radius: 4.5,
-          maxLife: 2.8,
-        });
+        this.fireTimer = this.isElite ? 1.65 + Math.random() * 0.55 : 2.1 + Math.random() * 0.9;
+        const aimA = Math.atan2(dy, dx);
+        const offsets = this.isElite ? [-0.13, 0.13] : [0];
+        for (const off of offsets) {
+          const sa = aimA + off;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 4),
+            y: this.y + Math.sin(sa) * (this.radius + 4),
+            vx: Math.cos(sa) * (this.boltSpeed || 175),
+            vy: Math.sin(sa) * (this.boltSpeed || 175),
+            isPlayer: false,
+            damage: this.isElite ? 11 : 8,
+            color: this.isElite ? '#4ade80' : '#42ff9e',
+            kind: 'plasma',
+            radius: this.isElite ? 5.0 : 4.5,
+            maxLife: 2.8,
+          });
+        }
       }
       return;
     }
@@ -644,39 +670,6 @@ export class Enemy {
       return;
     }
 
-    if (this.type === 'heavy') {
-      // Armored Cruiser: heavy steady advance, fires dual aimed plasma cannons
-      this.vx = dirX * this.speed;
-      this.vy = dirY * this.speed;
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
-      this.angle = Math.atan2(dy, dx);
-
-      this.fireTimer -= dt;
-      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
-      if (this.fireTimer <= 0) {
-        this.preFireWarn = false;
-        this.fireTimer = this.fireCooldown;
-        for (const side of [-14, 14]) {
-          const perpX = -dirY * side;
-          const perpY = dirX * side;
-          onFire({
-            x: this.x + dirX * (this.radius + 4) + perpX,
-            y: this.y + dirY * (this.radius + 4) + perpY,
-            vx: dirX * this.boltSpeed,
-            vy: dirY * this.boltSpeed,
-            isPlayer: false,
-            damage: 22,
-            color: '#c084fc',
-            kind: 'plasma',
-            radius: 6,
-            maxLife: 3.5,
-          });
-        }
-      }
-      return;
-    }
-
     if (this.type === 'asteroid') {
       // Drifting destructible cover hazard: absorbs player & enemy fire, tumbles slowly
       this.x += this.vx * dt;
@@ -836,8 +829,9 @@ export class Enemy {
 
     if (this.type === 'charger') {
       if (this.state === 'approach') {
-        this.vx = dirX * this.speed;
-        this.vy = dirY * this.speed;
+        const weave = this.isElite ? Math.sin(this.age * 4.8) * 72 : 0;
+        this.vx = dirX * this.speed + (-dirY) * weave;
+        this.vy = dirY * this.speed + dirX * weave;
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         this.angle = Math.atan2(dy, dx);
@@ -850,6 +844,7 @@ export class Enemy {
         if (this.stateTimer <= 0 && insideArena && dist < 520) {
           this.state = 'telegraph';
           this.stateTimer = this.telegraphDuration; // Exact 0.8s telegraph lock
+          this.dashStagesLeft = this.isElite ? 1 : 0;
           this.chargeAngle = Math.atan2(dy, dx);
           this.angle = this.chargeAngle;
           this.vx = 0;
@@ -866,7 +861,7 @@ export class Enemy {
         if (this.stateTimer <= 0) {
           this.state = 'dash';
           this.stateTimer = 0.52;
-          const dashSpeed = 790;
+          const dashSpeed = this.isElite ? 860 : 790;
           this.vx = Math.cos(this.chargeAngle) * dashSpeed;
           this.vy = Math.sin(this.chargeAngle) * dashSpeed;
         }
@@ -884,10 +879,21 @@ export class Enemy {
         ) {
           this.x = Math.max(18, Math.min(width - 18, this.x));
           this.y = Math.max(18, Math.min(height - 18, this.y));
-          this.state = 'recover';
-          this.stateTimer = 0.55;
-          this.vx *= 0.15;
-          this.vy *= 0.15;
+          if (this.isElite && (this.dashStagesLeft || 0) > 0) {
+            this.dashStagesLeft -= 1;
+            this.state = 'telegraph';
+            this.stateTimer = 0.38;
+            this.chargeAngle = Math.atan2(dy, dx);
+            this.angle = this.chargeAngle;
+            this.vx = 0;
+            this.vy = 0;
+            onTelegraph?.(this);
+          } else {
+            this.state = 'recover';
+            this.stateTimer = 0.55;
+            this.vx *= 0.15;
+            this.vy *= 0.15;
+          }
         }
       } else {
         // recover
@@ -927,24 +933,46 @@ export class Enemy {
         this._salvoCount = (this._salvoCount || 0) + 1;
         const perpX = -dirY;
         const perpY = dirX;
-        // Twin barrel delayed-homing tracking salvo + complex wave-scaled bursts
+        // Twin barrel delayed-homing tracking salvo + Elite Destroyer 3-way spread barrage
         const useHoming = Math.random() < (this.complexPatternChance || 0.2) + 0.35;
-        for (const offset of [-14, 14]) {
-          onFire({
-            x: this.x + dirX * 18 + perpX * offset,
-            y: this.y + dirY * 18 + perpY * offset,
-            vx: dirX * this.boltSpeed,
-            vy: dirY * this.boltSpeed,
-            isPlayer: false,
-            damage: this.boltDamage || 20,
-            color: '#c084fc',
-            kind: useHoming ? 'homing_enemy' : 'plasma',
-            homingDelay: 0.35,
-            homingWindow: 1.0,
-            homingTurnRate: this.homingTurnRate || 2.1,
-            radius: 6.0,
-            maxLife: 3.2,
-          });
+        const baseAim = Math.atan2(dy, dx);
+        if (this.isElite) {
+          for (const spOff of [-0.24, 0, 0.24]) {
+            const sa = baseAim + spOff;
+            onFire({
+              x: this.x + Math.cos(sa) * 22,
+              y: this.y + Math.sin(sa) * 22,
+              vx: Math.cos(sa) * (this.boltSpeed * 1.05),
+              vy: Math.sin(sa) * (this.boltSpeed * 1.05),
+              isPlayer: false,
+              damage: this.boltDamage || 22,
+              color: '#d8b4fe',
+              kind: spOff === 0 && useHoming ? 'homing_enemy' : 'plasma',
+              homingDelay: 0.35,
+              homingWindow: 1.0,
+              homingTurnRate: this.homingTurnRate || 2.1,
+              radius: 6.4,
+              maxLife: 3.4,
+            });
+          }
+        } else {
+          for (const offset of [-14, 14]) {
+            onFire({
+              x: this.x + dirX * 18 + perpX * offset,
+              y: this.y + dirY * 18 + perpY * offset,
+              vx: dirX * this.boltSpeed,
+              vy: dirY * this.boltSpeed,
+              isPlayer: false,
+              damage: this.boltDamage || 20,
+              color: '#c084fc',
+              kind: useHoming ? 'homing_enemy' : 'plasma',
+              homingDelay: 0.35,
+              homingWindow: 1.0,
+              homingTurnRate: this.homingTurnRate || 2.1,
+              radius: 6.0,
+              maxLife: 3.2,
+            });
+          }
         }
         if (this._salvoCount % 2 === 0) {
           onFire({

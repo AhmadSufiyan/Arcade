@@ -5526,7 +5526,8 @@ export class Renderer {
 
       ctx.font = `700 ${isMobile ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = waveManager.isBossWave ? '#ff9f1c' : '#42ff9e';
-      ctx.fillText(waveManager.getWaveSubtitle(), this.width / 2, by + 35);
+      const bannerSub = waveManager.announcementText || waveManager.getWaveSubtitle();
+      ctx.fillText(bannerSub, this.width / 2, by + 35);
 
       if (hasAnomaly) {
         ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';

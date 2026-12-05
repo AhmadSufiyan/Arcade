@@ -3,6 +3,7 @@ import { LevelManager } from './LevelManager.js';
 import { ModeManager } from './ModeManager.js';
 import { ThreatBudget } from './ThreatBudget.js';
 import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS } from '../systems/EnemyPatterns.js';
+import { getWaveConfig } from '../data/waveConfigs.js';
 
 /**
  * Pure difficulty curve helper based on wave number and player performance.
@@ -142,6 +143,10 @@ export class WaveManager {
     this.currentWaveKills = 0;
     this.currentWaveQuota = getWaveKillQuota(1);
     this.spawnSettings = getSpawnSettings(1);
+    this.waveConfig = getWaveConfig(1);
+    this.waveConfigName = this.waveConfig.name;
+    this.encounterPattern = this.waveConfig.encounterType;
+    this.announcementText = this.waveConfig.announcement;
 
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
@@ -182,6 +187,10 @@ export class WaveManager {
     this.currentWaveKills = 0;
     this.currentWaveQuota = getWaveKillQuota(1);
     this.spawnSettings = getSpawnSettings(1);
+    this.waveConfig = getWaveConfig(1);
+    this.waveConfigName = this.waveConfig.name;
+    this.encounterPattern = this.waveConfig.encounterType;
+    this.announcementText = this.waveConfig.announcement;
     this.pressureSpikePending = false;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
@@ -290,6 +299,10 @@ export class WaveManager {
       threatBudget: this.directorEval.threatBudget,
       stageName: this.stage.name,
     };
+    this.waveConfig = getWaveConfig(waveNumber);
+    this.waveConfigName = this.waveConfig.name;
+    this.encounterPattern = isBossRush ? 'BOSS' : this.waveConfig.encounterType;
+    this.announcementText = this.waveConfig.announcement;
     this.spawnSettings = getSpawnSettings(waveNumber);
     this.currentWaveKills = 0;
     this.currentWaveQuota = isBossRush ? 1 : getWaveKillQuota(waveNumber);
@@ -347,36 +360,21 @@ export class WaveManager {
       return;
     }
 
-    // Boss / Mini-Boss Wave: Mini-boss every 3 waves (W3, W6, W9...), Apex bosses on W5, W7, W10+
-    // Every consecutive boss wave deploys a distinct escort squadron and stronger tier scaling
+    // Data-driven Wave Progression Queue from waveConfigs.js (Waves 1-10 + escalating 11+ cycles)
+    const cfg = this.waveConfig || getWaveConfig(waveNumber);
+
+    if (this.gameMode === 'boss_rush') {
+      this._spawnQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
+      return;
+    }
+
     if (this.isBossWave) {
       this._spawnQueue.push({ type: 'boss', delay: 0.9 });
-      if (waveNumber === 3) {
-        this._spawnQueue.push({ type: 'mirror_drone', count: 2, delay: 3.4 });
-        this._spawnQueue.push({ type: 'orbiter', count: 2, formation: 'circle', delay: 4.2 });
-      } else if (waveNumber === 5) {
-        this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 3.3 });
-        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.0 });
-      } else if (waveNumber === 6) {
-        this._spawnQueue.push({ type: 'commander', count: 1, delay: 3.2 });
-        this._spawnQueue.push({ type: 'burner', count: 2, delay: 3.8 });
-        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 4.3 });
-      } else if (waveNumber === 7) {
-        this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 3.1 });
-        this._spawnQueue.push({ type: 'sniper', count: 2, delay: 3.8 });
-        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 4.4 });
-      } else if (waveNumber === 9) {
-        this._spawnQueue.push({ type: 'commander', count: 1, delay: 3.0 });
-        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 3.5 });
-        this._spawnQueue.push({ type: 'splitter', count: 2, delay: 4.0 });
-        this._spawnQueue.push({ type: 'burner', count: 2, delay: 4.4 });
-      } else if (waveNumber === 10) {
-        this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'ROYAL GUARD', count: 1, delay: 3.0 });
-        this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 3.4 });
-        this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 3.9 });
-        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 4.3 });
+      if (waveNumber <= 10 || waveNumber % 2 === 1) {
+        for (const entry of cfg.enemies) {
+          this._spawnQueue.push({ ...entry });
+        }
       } else {
-        // Later boss waves (W12+): rotate distinct escort themes per wave number
         const variant = waveNumber % 4;
         if (variant === 0) {
           this._spawnQueue.push({ type: 'commander', isElite: true, eliteTitle: 'WARLORD', count: 1, delay: 3.0 });
@@ -387,128 +385,32 @@ export class WaveManager {
           this._spawnQueue.push({ type: 'sniper', count: 2, delay: 3.7 });
           this._spawnQueue.push({ type: 'mirror_drone', count: 2, delay: 4.2 });
         } else if (variant === 2) {
-          this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'APEX WARDEN', count: 1, delay: 3.2 });
+          this._spawnQueue.push({ type: 'elite-destroyer', count: 1, eliteTitle: 'APEX WARDEN', delay: 3.2 });
           this._spawnQueue.push({ type: 'burner', count: 3, delay: 3.6 });
           this._spawnQueue.push({ type: 'splitter', count: 2, delay: 4.2 });
         } else {
           this._spawnQueue.push({ type: 'bomber', count: 3, delay: 3.1 });
           this._spawnQueue.push({ type: 'mine_layer', count: 2, delay: 3.7 });
-          this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 4.1 });
+          this._spawnQueue.push({ type: 'elite-viper', count: 2, formation: 'pincer', delay: 4.1 });
         }
       }
       return;
     }
 
-    // Wave 1 (Steep Mixed Opening: fast swarmers + frontal shielded units + scouts + slow heavy tracking gunship)
-    if (waveNumber === 1) {
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.32, topOnly: true });
-      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 0.7 });
-      this._spawnQueue.push({ type: 'scout', count: 4, formation: 'wall', delay: 0.65, topOnly: true });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 0.95 });
-      this._spawnQueue.push({ type: 'swarmer', count: 4, formation: 'wall', delay: 0.75 });
-      this._spawnQueue.push({ type: 'shielded', count: 1, delay: 0.85 });
-      if (this.densityScale >= 1.1) {
+    if (waveNumber <= 10 && !(this.gameMode === 'survival' || this.gameMode === 'endless')) {
+      for (const entry of cfg.enemies) {
+        this._spawnQueue.push({ ...entry });
+      }
+      if (waveNumber === 1 && this.densityScale >= 1.1) {
         this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.8 });
       }
-      return;
-    }
-
-    // Wave 2 (Dive-Bomber & Pincer Blitz: Chargers, Orbiters, Bombers, Mine Layers)
-    if (waveNumber === 2) {
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 0.6 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 0.8 });
-      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 0.85 });
-      this._spawnQueue.push({ type: 'mine_layer', count: 1, delay: 0.95 });
-      this._spawnQueue.push({ type: 'charger', count: 2, formation: 'v-shape', delay: 0.85 });
-      if (this.densityScale >= 1.12) {
+      if (waveNumber === 2 && this.densityScale >= 1.12) {
         this._spawnQueue.push({ type: 'sniper', count: 1, delay: 0.95 });
       }
       return;
     }
 
-    // Wave 3 fallback (Mirage & Elite Interceptor Wing)
-    if (waveNumber === 3) {
-      this._spawnQueue.push({ type: 'charger', isElite: true, eliteTitle: 'ELITE CHARGER', count: 1, delay: 0.85 });
-      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 0.85 });
-      this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 0.95 });
-      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 0.9 });
-      return;
-    }
-
-    // Wave 4 (Long-Range Railgun, Splitters, Mine Fields & Artillery Corridor)
-    if (waveNumber === 4) {
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.45 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 0.85 });
-      this._spawnQueue.push({ type: 'splitter', count: 3, delay: 0.9 });
-      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'mine_layer', count: 2, delay: 0.95 });
-      this._spawnQueue.push({ type: 'carrier', count: 2, delay: 0.95 });
-      return;
-    }
-
-    // Wave 5 fallback (Phase Infiltrators & Flame Burners)
-    if (waveNumber === 5) {
-      this._spawnQueue.push({ type: 'phase_enemy', count: 3, delay: 0.8 });
-      this._spawnQueue.push({ type: 'burner', count: 2, delay: 0.9 });
-      this._spawnQueue.push({ type: 'commander', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 0.95 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.1 });
-      return;
-    }
-
-    // Wave 6 fallback (Artillery & Thermal Siege Wing)
-    if (waveNumber === 6) {
-      this._spawnQueue.push({ type: 'commander', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.15 });
-      this._spawnQueue.push({ type: 'burner', count: 3, delay: 1.05 });
-      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 1.05 });
-      this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.25 });
-      return;
-    }
-
-    // Wave 7 fallback (Regenerating Heavy Phalanx & Repair Drones)
-    if (waveNumber === 7) {
-      this._spawnQueue.push({ type: 'shielded', isElite: true, eliteTitle: 'AEGIS COMMODORE', count: 1, delay: 1.3 });
-      this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 0.95 });
-      this._spawnQueue.push({ type: 'heavy', count: 2, delay: 1.25 });
-      this._spawnQueue.push({ type: 'sniper', count: 2, delay: 1.15 });
-      this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'bomber', count: 2, delay: 1.0 });
-      return;
-    }
-
-    // Wave 8 (Spectral Asteroid Storm: Phase Stalkers, Mirror Drones, Carriers & Burners)
-    if (waveNumber === 8) {
-      this._spawnQueue.push({ type: 'asteroid', count: 2, delay: 0.5 });
-      this._spawnQueue.push({ type: 'phase_enemy', isElite: true, eliteTitle: 'PHANTOM VANGUARD', count: 1, delay: 1.0 });
-      this._spawnQueue.push({ type: 'mirror_drone', count: 3, delay: 0.95 });
-      this._spawnQueue.push({ type: 'burner', count: 3, delay: 1.05 });
-      this._spawnQueue.push({ type: 'carrier', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'phase_enemy', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'charger', count: 3, formation: 'pincer', delay: 1.05 });
-      return;
-    }
-
-    // Wave 9 fallback (Nightmare Command Armada)
-    if (waveNumber === 9) {
-      this._spawnQueue.push({ type: 'heavy', isElite: true, eliteTitle: 'DREAD CRADLE', count: 1, delay: 1.4 });
-      this._spawnQueue.push({ type: 'commander', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'repair_drone', count: 2, delay: 1.0 });
-      this._spawnQueue.push({ type: 'artillery', count: 2, delay: 1.2 });
-      this._spawnQueue.push({ type: 'burner', count: 2, delay: 1.1 });
-      this._spawnQueue.push({ type: 'splitter', count: 3, delay: 1.05 });
-      return;
-    }
-
-    // Boss Rush & Director-Managed Stages 4-5 (Waves 11+, or Survival Wave 5+)
-    if (this.gameMode === 'boss_rush') {
-      this._spawnQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
-      return;
-    }
-
-    // Tier 5 / Stage 4-5: Wave 11+ Deep Space Nightmare managed by Threat Director + EnemyPatterns
+    // Deep Space Nightmare (Waves 11+, or Endless Wave 5+) combining waveConfigs + Threat Director
     if (waveNumber >= 11 || ((this.gameMode === 'survival' || this.gameMode === 'endless') && waveNumber >= 5)) {
       this._spawnQueue = ThreatBudget.trimQueueToBudget(
         buildDirectorWaveQueue(waveNumber, this.directorEval),
@@ -517,68 +419,10 @@ export class WaveManager {
       );
       return;
     }
-    const effBudgetW = waveNumber <= 16 ? waveNumber : 16 + Math.sqrt(waveNumber - 16) * 1.8;
-    const budget = Math.min(58, 16 + Math.round(effBudgetW * 1.65));
-    let remaining = budget;
 
-    // Tactical cover asteroids
-    if (Math.random() < 0.7) {
-      this._spawnQueue.push({ type: 'asteroid', count: 1, delay: 0.8 });
-    }
-
-    // Every 3 non-boss waves (e.g. 11, 14), spawn an Elite Dread Cruiser
-    if (waveNumber % 3 === 2) {
-      this._spawnQueue.push({
-        type: 'heavy',
-        isElite: true,
-        eliteTitle: 'DREAD CRADLE',
-        count: 1,
-        delay: 1.7,
-      });
-      remaining -= 5;
-    }
-
-    while (remaining > 0) {
-      const roll = Math.random();
-      if (remaining >= 4 && roll < 0.18) {
-        // Shielded Vanguard Cruiser
-        this._spawnQueue.push({ type: 'shielded', count: 1, delay: 1.3 });
-        remaining -= 4;
-      } else if (remaining >= 4 && roll < 0.32) {
-        // Armored Heavy Cruiser
-        this._spawnQueue.push({ type: 'heavy', count: 1, delay: 1.35 });
-        remaining -= 4;
-      } else if (remaining >= 3 && roll < 0.44) {
-        // Artillery Node (Bullet Hell Turret)
-        this._spawnQueue.push({ type: 'artillery', count: 1, delay: 1.3 });
-        remaining -= 3;
-      } else if (remaining >= 2 && roll < 0.54) {
-        // Volatile Carrier Mine
-        this._spawnQueue.push({ type: 'carrier', count: 1, delay: 1.1 });
-        remaining -= 2;
-      } else if (remaining >= 3 && roll < 0.65) {
-        // Long-range Sniper Marksman
-        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 1.25 });
-        remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.74) {
-        // Charger Pincer Rush
-        this._spawnQueue.push({ type: 'charger', count: 2, formation: 'pincer', delay: 1.3 });
-        remaining -= 3;
-      } else if (remaining >= 3 && roll < 0.82) {
-        // Orbiters or Splitters
-        if (Math.random() < 0.5) {
-          this._spawnQueue.push({ type: 'orbiter', count: 3, formation: 'circle', delay: 1.4 });
-        } else {
-          this._spawnQueue.push({ type: 'splitter', count: 2, delay: 1.2 });
-        }
-        remaining -= 3;
-      } else {
-        // Swarmer Formation Cluster (V-Shape or Wall with revenge bursts)
-        const form = Math.random() < 0.6 ? 'v-shape' : 'wall';
-        const groupSize = Math.min(remaining, 3 + Math.floor(Math.random() * 3));
-        this._spawnQueue.push({ type: 'swarmer', count: groupSize, formation: form, delay: 1.0 });
-        remaining -= groupSize;
-      }
+    // Fallback explicit waveConfig population
+    for (const entry of cfg.enemies) {
+      this._spawnQueue.push({ ...entry });
     }
   }
 
@@ -597,25 +441,21 @@ export class WaveManager {
     }
     const isBoss = (targetWave % 3 === 0 && targetWave >= 3) || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0;
     if (isBoss) {
-      if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN DETECTED';
-      if (targetWave % 10 === 5) return 'WARNING: APEX BOSS // VESPER THE PHASE WEAVER';
-      if (targetWave % 10 === 7) return 'WARNING: APEX HIVE // HELIX THE SWARM CORE';
+      if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN & HEAVY ASSAULT';
+      if (targetWave % 10 === 5) return 'ELITE ASSAULT // VESPER THE PHASE WEAVER';
+      if (targetWave % 10 === 7) return 'HAZARD BREACH // HELIX THE SWARM CORE';
       if (targetWave % 10 === 0) {
         const mult = Math.pow(5, Math.floor(targetWave / 10));
-        return `WARNING: OBLIVION RAIL // APEX SIEGE PLATFORM (${mult}X POWER)`;
+        return `SECTOR BOSS INCOMING // OBLIVION OVERLORD (${mult}X POWER)`;
       }
       if (targetWave % 3 === 0) return `WARNING: SECTOR MINI-BOSS // WAVE ${targetWave} GUARDIAN`;
       return 'WARNING: APEX DREADNOUGHT DETECTED';
     }
-    const titles = {
-      1: 'ORBITAL BREACH — MIXED VANGUARD',
-      2: 'SECTOR PATROL — HEAVY INTERCEPT',
-      4: 'PINCER SIEGE & MORTAR GRID',
-      6: 'ARMORED INCURSION — SHIELDED VANGUARDS',
-      8: 'ASTEROID BELT HAZARD — DENSE ROCK',
-      9: 'NIGHTMARE SQUADRON — MAXIMUM BREACH',
-    };
-    return titles[targetWave] || `SECTOR HAZARD LEVEL ${targetWave}`;
+    const wCfg = getWaveConfig(targetWave);
+    if (wCfg?.name) {
+      return `${wCfg.name} [${wCfg.encounterType}]`;
+    }
+    return `SECTOR HAZARD LEVEL ${targetWave}`;
   }
 
   /**
@@ -625,19 +465,11 @@ export class WaveManager {
     if (this.isBossWave) {
       if (this.wave % 10 === 5) return 'PHASE WEAVER';
       if (this.wave % 10 === 7) return 'SWARM CORE';
-      if (this.wave % 10 === 0) return 'APEX SIEGE';
+      if (this.wave % 10 === 0) return 'SECTOR BOSS';
       if (this.wave % 3 === 0) return 'MINI-BOSS';
       return 'BOSS FIGHT';
     }
-    const labels = {
-      1: 'BREACH',
-      2: 'INTERCEPT',
-      4: 'SIEGE',
-      6: 'SHIELDED',
-      8: 'ASTEROIDS',
-      9: 'NIGHTMARE',
-    };
-    return labels[this.wave] || 'HAZARD';
+    return this.waveConfig?.encounterType || 'HAZARD';
   }
 
   /**

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v43';
+const CACHE_NAME = 'aether-drift-v44';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './src/data/campaignLevels.js',
   './src/data/enemyConfigs.js',
   './src/data/rewardConfigs.js',
+  './src/data/waveConfigs.js',
   './src/engine/AetherImmersion.js',
   './src/engine/Analytics.js',
   './src/engine/DifficultyDirector.js',

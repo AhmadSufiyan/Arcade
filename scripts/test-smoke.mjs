@@ -2272,6 +2272,57 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   pm.clear();
 
+  // 12. Verify Staggered Wave Configs, Elite Combat Variants & First-Appearance Alerts
+  const { WAVE_CONFIGS, getWaveConfig } = (await loadMod('src/data/waveConfigs.js')).namespace;
+  if (!WAVE_CONFIGS[2]?.encounterType || WAVE_CONFIGS[2].encounterType !== 'AMBUSH' || WAVE_CONFIGS[4].encounterType !== 'SNIPER') {
+    throw new Error('Expected waveConfigs.js to define distinct encounter patterns per wave');
+  }
+  const lateCfg = getWaveConfig(14);
+  if (!lateCfg || !Array.isArray(lateCfg.enemies) || lateCfg.enemies.length === 0) {
+    throw new Error('Expected getWaveConfig(14) to generate valid dynamic escalating wave config');
+  }
+
+  const eliteDrone = new EnemyClass('elite-drone', 200, 120, 5);
+  let twinCount = 0;
+  eliteDrone.fireTimer = 0.01;
+  eliteDrone.update(0.02, 200, 300, 1280, 720, () => {
+    twinCount += 1;
+  });
+  if (!eliteDrone.isElite || twinCount !== 2) {
+    throw new Error(`Expected elite-drone to fire double burst shots (2), got ${twinCount}`);
+  }
+
+  const eliteViper = new EnemyClass('elite-viper', 200, 200, 5);
+  if (!eliteViper.isElite || eliteViper.dashStagesLeft !== 1) {
+    throw new Error('Expected elite-viper to carry two-stage dash configuration');
+  }
+
+  const eliteDest = new EnemyClass('elite-destroyer', 200, 120, 9);
+  if (!eliteDest.isElite || (eliteDest.shieldHp || 0) <= 0) {
+    throw new Error('Expected elite-destroyer to equip an active frontal energy shield');
+  }
+  let spreadCount = 0;
+  eliteDest.fireTimer = 0.01;
+  eliteDest.update(0.02, 200, 300, 1280, 720, (opts) => {
+    if (!opts.isDangerZone) spreadCount += 1;
+  });
+  if (spreadCount < 3) {
+    throw new Error(`Expected elite-destroyer to fire 3-way spread attack, got ${spreadCount}`);
+  }
+
+  game.waveManager.startWave(2);
+  game.seenEnemyTypes.clear();
+  game.activeToast = null;
+  game._announceFirstAppearance('viper', false);
+  if (!game.activeToast?.text?.includes('VIPER')) {
+    throw new Error('Expected first-appearance announcement toast for newly encountered Viper');
+  }
+  game.activeToast = null;
+  game._announceFirstAppearance('viper', false);
+  if (game.activeToast !== null) {
+    throw new Error('Expected first-appearance announcement not to repeat for already seen enemy type');
+  }
+
   game.returnToTitle?.();
 }
 
