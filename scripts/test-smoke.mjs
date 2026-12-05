@@ -2323,6 +2323,15 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected first-appearance announcement not to repeat for already seen enemy type');
   }
 
+  // Verify opposing Enemy flanking vectors (-1 vs +1 flankSide diverge instead of stacking dead-center)
+  const fLeft = new EnemyClass('scout', 500, 200, 2, { flankSide: -1 });
+  const fRight = new EnemyClass('scout', 500, 200, 2, { flankSide: 1 });
+  fLeft.update(0.05, 500, 440, 1000, 720, () => {});
+  fRight.update(0.05, 500, 440, 1000, 720, () => {});
+  if (!(fLeft.vx * fRight.vx < 0)) {
+    throw new Error(`Expected opposing flankSide scouts to diverge horizontally, got vx=${fLeft.vx} vs ${fRight.vx}`);
+  }
+
   game.returnToTitle?.();
 }
 

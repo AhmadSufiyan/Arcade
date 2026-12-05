@@ -40,4 +40,32 @@ for (const cfg of BOSS_LIST) {
   }
 }
 
+// Verify named Sector Boss signature events (Void Colossus gravity well, Solar Devourer flare, AETHER Prime Overdrive)
+const voidCfg = BOSS_LIST.find((c) => c.id === 'void_colossus');
+const voidBoss = new Boss(1000, voidCfg.level, null, { bossConfig: voidCfg });
+voidBoss.entering = false;
+voidBoss.age = 6.0;
+voidBoss._bossSignatureTimer = 0.01;
+let seenGravity = false;
+voidBoss.update(0.05, 500, 500, 1000, 720, () => {}, () => {}, (evt) => {
+  if (evt.type === 'boss_gravity_well') seenGravity = true;
+});
+if (!seenGravity) {
+  throw new Error('Expected Void Colossus to trigger boss_gravity_well signature event');
+}
+
+const primeCfg = BOSS_LIST.find((c) => c.id === 'aether_prime');
+const primeBoss = new Boss(1000, primeCfg.level, null, { bossConfig: primeCfg });
+primeBoss.entering = false;
+primeBoss.age = 6.0;
+primeBoss.phase = 4;
+let seenOverdrive = false;
+let primeSummoned = false;
+primeBoss.update(0.05, 500, 500, 1000, 720, () => {}, () => { primeSummoned = true; }, (evt) => {
+  if (evt.type === 'boss_overdrive') seenOverdrive = true;
+});
+if (!seenOverdrive || !primeSummoned) {
+  throw new Error('Expected AETHER Prime Phase 4 to trigger boss_overdrive and escort summon');
+}
+
 console.log('TEST PASSED: boss-phases (all 10 bosses x 4 phases)');

@@ -3059,6 +3059,7 @@ export class Game {
           sy,
           {
             phase: i * 0.85,
+            flankSide: i % 2 === 0 ? -1 : 1,
             isElite: i === 0 && isElite,
             eliteTitle,
           },
@@ -3141,7 +3142,7 @@ export class Game {
           'scout',
           anchor.x + ox,
           anchor.y,
-          { isElite, eliteTitle },
+          { isElite, eliteTitle, flankSide: i % 2 === 0 ? -1 : 1 },
           warning + i * 0.06
         );
       }
@@ -3188,6 +3189,7 @@ export class Game {
         pos.x,
         pos.y,
         {
+          flankSide: i % 2 === 0 ? -1 : 1,
           isElite: i === 0 && isElite,
           eliteTitle,
         },
@@ -3653,6 +3655,40 @@ export class Game {
     } else if (evt.type === 'swarm_warning') {
       this.showToast(evt.label || '⚠ SWARM INCOMING ⚠', '#f59e0b', 2.0);
       this.sound.playTelegraphWarning?.('sniper');
+    } else if (evt.type === 'boss_gravity_well') {
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      this.envHazards.push({
+        kind: 'gravity_pulse',
+        x: Math.max(70, Math.min(rw - 70, evt.x || rw / 2)),
+        y: Math.max(120, Math.min(rh - 110, evt.y || rh * 0.6)),
+        radius: 135,
+        warnTimer: 1.2,
+        maxWarn: 1.2,
+        activeTimer: 2.5,
+        pullOut: false,
+        color: '#a855f7',
+      });
+      this.sound.playTelegraphWarning?.('sniper');
+    } else if (evt.type === 'boss_thermal_zone') {
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      this.dangerZones.push({
+        x: Math.max(60, Math.min(rw - 60, evt.x || rw / 2)),
+        y: Math.max(110, Math.min(rh - 90, evt.y || rh * 0.65)),
+        radius: 64,
+        timer: 1.15,
+        maxTimer: 1.15,
+        damage: 20,
+        color: '#f97316',
+      });
+      this.sound.playTelegraphWarning?.('charger');
+    } else if (evt.type === 'boss_overdrive') {
+      this.particles.spawnShockwave(evt.x, evt.y, '#ff385c', 260, 5.0);
+      this.flashScreen('#ff385c', 0.14, 0.32);
+      this.renderer.addShake(0, 1, 16);
+      this.showToast('☠ AETHER PRIME // FINAL OVERDRIVE UNLEASHED ☠', '#ff385c', 2.6);
+      this.sound.playBossSting?.(false);
     }
   }
 

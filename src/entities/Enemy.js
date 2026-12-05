@@ -59,6 +59,7 @@ export class Enemy {
     this.age = 0;
     this.preFireWarn = false;
     this.opts = opts;
+    this.flankSide = opts.flankSide === -1 ? -1 : opts.flankSide === 1 ? 1 : (Math.random() < 0.5 ? 1 : -1);
     this.warp = new WarpEmergence(0.45);
 
     const tuning = opts.tuning || getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
@@ -384,12 +385,14 @@ export class Enemy {
     const dirY = dy / dist;
 
     if (this.type === 'scout') {
-      // Agile flanker drift + occasional aimed dart (Elite Drones strafe faster & fire twin bursts)
+      // Agile flanker drift: arcs onto diagonal flanking angles at medium range rather than chasing dead-center
       const osc = Math.sin(this.age * (this.isElite ? 4.2 : 2.8)) * (this.isElite ? 44 : 26);
       const perpX = -dirY;
       const perpY = dirX;
-      this.vx = dirX * this.speed + perpX * osc;
-      this.vy = dirY * this.speed + perpY * osc;
+      const flankBias = dist < 340 && dist > 90 ? this.flankSide * (this.isElite ? 0.78 : 0.62) : 0;
+      const radWeight = dist < 130 ? 0.35 : 1.0;
+      this.vx = dirX * this.speed * radWeight + perpX * (osc + this.speed * flankBias);
+      this.vy = dirY * this.speed * radWeight + perpY * (osc + this.speed * flankBias);
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(this.vy, this.vx);
@@ -829,9 +832,10 @@ export class Enemy {
 
     if (this.type === 'charger') {
       if (this.state === 'approach') {
+        const flankArc = dist > 160 && dist < 390 ? this.flankSide * (this.isElite ? 0.56 : 0.42) * this.speed : 0;
         const weave = this.isElite ? Math.sin(this.age * 4.8) * 72 : 0;
-        this.vx = dirX * this.speed + (-dirY) * weave;
-        this.vy = dirY * this.speed + dirX * weave;
+        this.vx = dirX * this.speed + (-dirY) * (weave + flankArc);
+        this.vy = dirY * this.speed + dirX * (weave + flankArc);
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         this.angle = Math.atan2(dy, dx);

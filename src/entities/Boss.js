@@ -72,6 +72,8 @@ export class Boss {
     this.staggerTimer = 0;
     this.phaseTransitionTimer = 0;
     this._phase3SummonDone = false;
+    this._phase4OverdriveTriggered = false;
+    this._bossSignatureTimer = 4.8;
     this.hoverPhase = 0;
 
     // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
@@ -430,11 +432,63 @@ export class Boss {
       return;
     }
 
-    // Phase 3 minion support reinforcement & Phase 4 Enraged aggression scaling
+    // Phase 3 minion support reinforcement customized per Sector Boss & Phase 4 Enraged aggression scaling
     if (this.phase >= 3 && !this._phase3SummonDone) {
       this._phase3SummonDone = true;
-      onSummon?.({ type: 'swarmer', count: 3, formation: 'v-shape' });
+      const bossId = this.bossConfig?.id || '';
+      if (bossId === 'armada_commander') {
+        onSummon?.({ type: 'bomber', count: 2, delay: 0.4 });
+        onSummon?.({ type: 'charger', count: 2, formation: 'pincer', delay: 0.5 });
+      } else if (bossId === 'aether_warden' || bossId === 'aether_prime') {
+        onSummon?.({ type: 'elite-viper', count: 2, formation: 'pincer', delay: 0.4 });
+      } else if (bossId === 'graveyard_engine') {
+        onSummon?.({ type: 'repair_drone', count: 2, delay: 0.4 });
+        onSummon?.({ type: 'splitter', count: 2, delay: 0.5 });
+      } else if (bossId === 'void_colossus') {
+        onSummon?.({ type: 'sniper', count: 2, delay: 0.4 });
+      } else {
+        onSummon?.({ type: 'swarmer', count: 3, formation: 'v-shape' });
+      }
       onEvent?.({ type: 'swarm_warning', label: '⚠ BOSS REINFORCEMENTS INBOUND ⚠' });
+    }
+
+    // Named Sector Boss Signature Mechanics & AETHER Prime Phase 4 Final Overdrive
+    const sigId = this.bossConfig?.id || '';
+    if (sigId && this.phase >= 4 && !this._phase4OverdriveTriggered && sigId === 'aether_prime') {
+      this._phase4OverdriveTriggered = true;
+      onEvent?.({ type: 'boss_overdrive', x: this.x, y: this.y });
+      for (let k = 0; k < 12; k++) {
+        const a = (k * Math.PI * 2) / 12;
+        this._fireBullet(
+          onFire,
+          this.x + Math.cos(a) * this.radius,
+          this.y + Math.sin(a) * this.radius,
+          a,
+          290,
+          12 * this.decaScale,
+          '#ff385c',
+          6.0,
+          4.0,
+          'AETHER OVERDRIVE NOVA'
+        );
+      }
+    }
+    if (sigId) {
+      this._bossSignatureTimer -= dt;
+      if (this._bossSignatureTimer <= 0) {
+        if (sigId === 'void_colossus') {
+          this._bossSignatureTimer = this.phase >= 3 ? 5.2 : 6.6;
+          onEvent?.({ type: 'boss_gravity_well', x: playerX, y: playerY });
+        } else if (sigId === 'solar_devourer') {
+          this._bossSignatureTimer = this.phase >= 3 ? 3.5 : 4.6;
+          onEvent?.({ type: 'boss_thermal_zone', x: playerX, y: playerY });
+        } else if (sigId === 'armada_commander') {
+          this._bossSignatureTimer = this.phase >= 3 ? 7.2 : 8.8;
+          onSummon?.({ type: 'scout', count: 2, formation: 'pincer', delay: 0.3 });
+        } else {
+          this._bossSignatureTimer = 99;
+        }
+      }
     }
     const phaseDt = dt * (this.phase >= 4 ? 1.32 : this.phase === 3 ? 1.14 : 1.0);
 
