@@ -5339,7 +5339,7 @@ export class Renderer {
 
     // 2. TOP-RIGHT TACTICAL SCORE / WAVE COUNTER CAPSULE (auto-expands or stacks cleanly at 1L+ scores)
     const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
-    const scoreStr = game.score.toLocaleString();
+    const scoreStr = game.score.toLocaleString('en-IN');
     ctx.save();
     ctx.font = `800 ${isMobile ? 10.5 : 11.5}px "JetBrains Mono", Consolas, monospace`;
     const waveTagW = ctx.measureText(waveTag).width;
@@ -6159,7 +6159,7 @@ export class Renderer {
       ctx.fillText('SECTOR COMMAND // v1.0.0', deckX + 18, deckY + 22);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`⬡ ${scrap.toLocaleString()} SCRAP`, deckX + deckW - 18, deckY + 22);
+      ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, deckX + deckW - 18, deckY + 22);
 
       this._renderAetherLogo(ctx, deckX + 18, deckY + 56, 28, 'left');
 
@@ -6173,7 +6173,7 @@ export class Renderer {
       ctx.fillText(`${rank.badge} ${rank.name}`, deckX + 18, deckY + 100);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#91a1bd';
-      ctx.fillText(`BEST: ${bestScore.toLocaleString()} • W${career.highestWave || 1}`, deckX + deckW - 18, deckY + 100);
+      ctx.fillText(`BEST: ${bestScore.toLocaleString('en-IN')} • W${career.highestWave || 1}`, deckX + deckW - 18, deckY + 100);
 
       // Mode & Difficulty selector strip
       const pillGap = 8;
@@ -6277,7 +6277,7 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString()} • ⬡ ${scrap.toLocaleString()}`, lColX, midY - (compactLand ? 58 : 66));
+      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`, lColX, midY - (compactLand ? 58 : 66));
 
       this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 36 : 42), compactLand ? 17 : 21, 'left');
 
@@ -6327,7 +6327,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString()}  •  ⬡ ${scrap.toLocaleString()}`, cx, startY + 8);
+      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`, cx, startY + 8);
 
       const titleSize = Math.min(34, Math.max(21, Math.floor(this.width * 0.075)));
       this._renderAetherLogo(ctx, cx, startY + (compact ? 30 : 36), titleSize, 'center');
@@ -6472,7 +6472,7 @@ export class Renderer {
     ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#fbbf24';
     const scrapCredits = Storage.getScrap?.() || 0;
-    ctx.fillText(`★ ${completedSet.size}/50  •  ⬡ ${scrapCredits.toLocaleString()} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
+    ctx.fillText(`★ ${completedSet.size}/50  •  ⬡ ${scrapCredits.toLocaleString('en-IN')} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
 
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.2)';
     ctx.lineWidth = 1;
@@ -6666,7 +6666,7 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText(`🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString()} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
+    ctx.fillText(`🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString('en-IN')} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
 
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
     ctx.lineWidth = 1;
@@ -6692,7 +6692,7 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.font = `800 ${isTinyH || panelW < 380 ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#5ee6ae';
-    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString()} XP`, innerX + 8, xpY + (isTinyH ? 10 : 13));
+    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString('en-IN')} XP`, innerX + 8, xpY + (isTinyH ? 10 : 13));
     if (!isTinyH) {
       const barW = xpBoxW - 16;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
@@ -6888,7 +6888,7 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.font = `800 ${panelW < 420 ? 11 : 13}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText(`⬡ ${scrap.toLocaleString()} SCRAP`, leftX + panelW - 14, topY + 20);
+    ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, leftX + panelW - 14, topY + 20);
 
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
     ctx.lineWidth = 1;
@@ -7115,7 +7115,7 @@ export class Renderer {
 
         ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
-        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString()}`, mx + cardW / 2, my + cardH - 14);
+        ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
         ctx.restore();
       }
 
@@ -7175,7 +7175,7 @@ export class Renderer {
               ? 'EQUIP MODULE'
               : game.hangarConfirmId === selectedMod.id
                 ? `CONFIRM ⬡ ${selectedMod.cost}?`
-                : `UNLOCK ⬡ ${selectedMod.cost.toLocaleString()}`;
+                : `UNLOCK ⬡ ${selectedMod.cost.toLocaleString('en-IN')}`;
           const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : (scrap >= selectedMod.cost ? '#fbbf24' : '#ff385c');
           this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol);
         }
@@ -7277,7 +7277,7 @@ export class Renderer {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillText(selectedMod.stats, leftX + 18, detY + Math.min(34, detailH * 0.62));
 
-        const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost}`;
+        const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
         const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : '#fbbf24';
         this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
       }
@@ -7457,7 +7457,7 @@ export class Renderer {
     ctx.font = `700 ${panelW < 350 ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#e2e8f0';
     ctx.fillText(
-      `SCORE: ${game.score.toLocaleString()}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+      `SCORE: ${game.score.toLocaleString('en-IN')}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
       cx,
       curY
     );
@@ -7471,7 +7471,7 @@ export class Renderer {
       ctx.fillStyle = '#94a3b8';
       ctx.font = `700 ${panelW < 350 ? 8.5 : 9.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillText(
-        `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString()} XP)  •  BEST W${career.highestWave || 1}`,
+        `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString('en-IN')} XP)  •  BEST W${career.highestWave || 1}`,
         cx,
         curY
       );
@@ -7808,7 +7808,7 @@ export class Renderer {
     if (panelW < 360) {
       ctx.font = '800 15px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = isNewBest ? '#5ee6ae' : '#43eaff';
-      ctx.fillText(`SCORE: ${game.score.toLocaleString()}  •  BEST: ${bestScore.toLocaleString()}`, cx, curY);
+      ctx.fillText(`SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}`, cx, curY);
       curY += 18;
       ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#d8ebff';
@@ -7818,7 +7818,7 @@ export class Renderer {
       ctx.font = '700 12.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = isNewBest ? '#5ee6ae' : '#f1f6ff';
       ctx.fillText(
-        `SCORE: ${game.score.toLocaleString()}  •  BEST: ${bestScore.toLocaleString()}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
+        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
         cx,
         curY
       );
@@ -7832,7 +7832,7 @@ export class Renderer {
       const shownScrap = Math.round(game.lastScrapEarned * scrapProg);
       ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`+⬡ ${shownScrap.toLocaleString()} SCRAP SALVAGED`, cx, curY);
+      ctx.fillText(`+⬡ ${shownScrap.toLocaleString('en-IN')} SCRAP SALVAGED`, cx, curY);
       curY += isShort ? 15 : 18;
     }
 
@@ -7950,7 +7950,7 @@ export class Renderer {
       if (!entry) continue;
       const y = startY + 24 + i * rowH;
       ctx.fillStyle = i === 0 ? '#38f2ff' : '#d8ebff';
-      const line = `${i + 1}. ${entry.initials.padEnd(3, ' ')}   ${String(entry.score).padStart(7, ' ')}   W${entry.wave}`;
+      const line = `${i + 1}. ${entry.initials.padEnd(3, ' ')}   ${Number(entry.score || 0).toLocaleString('en-IN').padStart(9, ' ')}   W${entry.wave}`;
       ctx.fillText(line, cx, y);
     }
   }

@@ -727,26 +727,26 @@ $csrfToken = ad_get_csrf_token();
         if (!json.success) return;
         const d = json.data;
 
-        document.getElementById('kpiTotalVisitors').textContent = (d.total_visitors || 0).toLocaleString();
-        document.getElementById('kpiVisitorsToday').textContent = (d.visitors_today || 0).toLocaleString();
-        document.getElementById('kpiVisitors7d').textContent = (d.visitors_7d || 0).toLocaleString();
+        document.getElementById('kpiTotalVisitors').textContent = (d.total_visitors || 0).toLocaleString('en-IN');
+        document.getElementById('kpiVisitorsToday').textContent = (d.visitors_today || 0).toLocaleString('en-IN');
+        document.getElementById('kpiVisitors7d').textContent = (d.visitors_7d || 0).toLocaleString('en-IN');
 
         const newPct = d.total_visitors > 0 ? Math.round((d.new_visitors / d.total_visitors) * 100) : 0;
         document.getElementById('badgeVisitorSplit').textContent = `${newPct}% NEW`;
 
-        document.getElementById('kpiNewCount').textContent = (d.new_visitors || 0).toLocaleString();
-        document.getElementById('kpiRepeatedCount').textContent = (d.repeated_visitors || 0).toLocaleString();
+        document.getElementById('kpiNewCount').textContent = (d.new_visitors || 0).toLocaleString('en-IN');
+        document.getElementById('kpiRepeatedCount').textContent = (d.repeated_visitors || 0).toLocaleString('en-IN');
 
         document.getElementById('kpiTotalTime').textContent = formatDuration(d.total_time_seconds);
         document.getElementById('kpiAvgTime').textContent = formatDuration(d.avg_time_seconds);
 
-        document.getElementById('kpiTotalGames').textContent = (d.total_games || 0).toLocaleString();
-        document.getElementById('kpiAvgScore').textContent = (d.avg_score || 0).toLocaleString();
-        document.getElementById('badgeHighScore').textContent = `HIGH: ${(d.high_score || 0).toLocaleString()}`;
+        document.getElementById('kpiTotalGames').textContent = (d.total_games || 0).toLocaleString('en-IN');
+        document.getElementById('kpiAvgScore').textContent = (d.avg_score || 0).toLocaleString('en-IN');
+        document.getElementById('badgeHighScore').textContent = `HIGH: ${(d.high_score || 0).toLocaleString('en-IN')}`;
 
-        document.getElementById('kpiPlatformWeb').textContent = (d.platforms?.web || 0).toLocaleString();
-        document.getElementById('kpiPlatformApp').textContent = (d.platforms?.android_app || 0).toLocaleString();
-        document.getElementById('kpiPlatformPwa').textContent = (d.platforms?.pwa || 0).toLocaleString();
+        document.getElementById('kpiPlatformWeb').textContent = (d.platforms?.web || 0).toLocaleString('en-IN');
+        document.getElementById('kpiPlatformApp').textContent = (d.platforms?.android_app || 0).toLocaleString('en-IN');
+        document.getElementById('kpiPlatformPwa').textContent = (d.platforms?.pwa || 0).toLocaleString('en-IN');
 
         const liveUsers = d.active_live_users || 0;
         document.getElementById('liveUsersCount').textContent = `${liveUsers} LIVE PLAYER${liveUsers === 1 ? '' : 'S'}`;
@@ -822,8 +822,8 @@ $csrfToken = ad_get_csrf_token();
             tr.appendChild(makeCell(String(Number(v.total_visits) || 0), 'font-weight:700;'));
             tr.appendChild(makeCell(formatDuration(v.total_time_spent), 'color:var(--gold);font-family:monospace;'));
             tr.appendChild(makeCell(String(Number(v.games_played) || 0)));
-            tr.appendChild(makeCell((Number(v.highest_score) || 0).toLocaleString(), 'color:var(--cyan);font-weight:700;'));
-            tr.appendChild(makeCell(`⬡ ${(Number(v.scrap_balance) || 0).toLocaleString()}`, 'color:var(--gold);font-weight:700;font-family:monospace;'));
+            tr.appendChild(makeCell((Number(v.highest_score) || 0).toLocaleString('en-IN'), 'color:var(--cyan);font-weight:700;'));
+            tr.appendChild(makeCell(`⬡ ${(Number(v.scrap_balance) || 0).toLocaleString('en-IN')}`, 'color:var(--gold);font-weight:700;font-family:monospace;'));
             tr.appendChild(makeCell(`W${Number(v.highest_wave) || 1}`));
             const devTd = makeCell(String(v.device_info || 'Browser'), 'max-width:240px;overflow:hidden;text-overflow:ellipsis;');
             devTd.title = String(v.device_info || 'Browser');
@@ -854,8 +854,8 @@ $csrfToken = ad_get_csrf_token();
             tr.appendChild(makeCell(String(s.created_at || ''), 'font-size:11px;color:var(--text-muted);'));
             tr.appendChild(makeCodeCell(String(s.visitor_id || ''), 'var(--cyan)'));
             tr.appendChild(makeBadgeCell((s.platform || 'web').toUpperCase(), 'badge-green'));
-            tr.appendChild(makeCell((Number(s.score) || 0).toLocaleString(), 'color:var(--gold);font-size:15px;font-weight:700;font-family:monospace;'));
-            tr.appendChild(makeCell(`+${(Number(s.points_earned) || 0).toLocaleString()}`, 'color:var(--emerald);font-weight:700;font-family:monospace;'));
+            tr.appendChild(makeCell((Number(s.score) || 0).toLocaleString('en-IN'), 'color:var(--gold);font-size:15px;font-weight:700;font-family:monospace;'));
+            tr.appendChild(makeCell(`+${(Number(s.points_earned) || 0).toLocaleString('en-IN')}`, 'color:var(--emerald);font-weight:700;font-family:monospace;'));
             tr.appendChild(makeBadgeCell(`WAVE ${Number(s.highest_wave) || 1}`, 'badge-cyan'));
             tr.appendChild(makeCell(`${Number(s.max_combo) || 1}x`, 'color:var(--magenta);font-weight:700;'));
             tr.appendChild(makeCell(String(Number(s.enemies_killed) || 0)));

@@ -828,7 +828,7 @@ export class Storage {
         moduleId: top.id,
         badge: 'SUGGESTION',
         headline: `UNLOCK ${top.name}`,
-        detail: `⬡ ${top.cost.toLocaleString()} SCRAP • ${top.benefit}`,
+        detail: `⬡ ${top.cost.toLocaleString('en-IN')} SCRAP • ${top.benefit}`,
         cta: 'UPGRADE ▶',
         color: top.accent || '#ffbe4d',
       };
@@ -865,7 +865,7 @@ export class Storage {
       const pct = Math.min(99, Math.floor((scrap / Math.max(1, next.cost)) * 100));
       const tip = isBossFocus
         ? `BOSS SECTOR L${campaignLevel}: STACK 8X COMBO & SAVE ATOM`
-        : `${scrap.toLocaleString()} / ${next.cost.toLocaleString()} ⬡ • ${next.benefit}`;
+        : `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡ • ${next.benefit}`;
       return {
         kind: 'progress',
         tab: next.cat,

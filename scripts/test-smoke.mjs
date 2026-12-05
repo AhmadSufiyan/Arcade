@@ -2454,6 +2454,21 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (!waveTexts.some((t) => t.includes('WAVE 3') && (t.includes('STAGE ') || t.includes('BOSS WAVE 3')))) {
       throw new Error(`Expected Wave Change Title ribbon on wave transition, got ${waveTexts.join(', ')}`);
     }
+
+    // Verify Indian Number Format (en-IN) across HUD, Game Over Score Card & Leaderboard
+    const inTexts = [];
+    mockCtx.fillText = (text) => inTexts.push(String(text));
+    try {
+      game.score = 1250000;
+      game.highScores = [{ initials: 'ACE', score: 1250000, wave: 7 }];
+      game.renderer._renderHUD(mockCtx, game, 60);
+      game.renderer._renderGameOverOverlay(mockCtx, game);
+    } finally {
+      mockCtx.fillText = origFt;
+    }
+    if (!inTexts.some((t) => t.includes('12,50,000'))) {
+      throw new Error(`Expected Indian number formatting "12,50,000" on HUD/Score Card, got ${inTexts.join(', ')}`);
+    }
   }
 
   // 13. Verify AetherCommandUI DOM overlay API, zero-innerHTML safety & real level unlock progression

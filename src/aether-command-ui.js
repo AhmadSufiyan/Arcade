@@ -379,10 +379,10 @@ export class AetherCommandUI {
     setBar('[data-shield-bar]', data.shield);
     setText('[data-wave]', data.wave);
     if (data.score !== undefined && data.score !== null) {
-      setText('[data-score]', Number(data.score).toLocaleString());
+      setText('[data-score]', Number(data.score).toLocaleString('en-IN'));
     }
     if (data.highScore !== undefined && data.highScore !== null) {
-      setText('[data-high-score]', Number(data.highScore).toLocaleString());
+      setText('[data-high-score]', Number(data.highScore).toLocaleString('en-IN'));
     }
   }
 
@@ -404,9 +404,9 @@ export class AetherCommandUI {
     setT('[data-result-kicker]', victory ? 'Mission complete' : 'Signal lost');
     setT('[data-result-title]', victory ? 'VICTORY' : 'GAME OVER');
     setT('[data-result-subtitle]', victory ? 'Sector secured' : 'Your ship was destroyed');
-    setT('[data-result-score]', Number(score).toLocaleString());
+    setT('[data-result-score]', Number(score).toLocaleString('en-IN'));
     setT('[data-result-wave]', String(wave));
-    setT('[data-result-reward]', Number(reward).toLocaleString());
+    setT('[data-result-reward]', Number(reward).toLocaleString('en-IN'));
     this.showScreen('results');
   }
 
