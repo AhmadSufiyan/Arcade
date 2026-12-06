@@ -7226,7 +7226,9 @@ export class Renderer {
     const activeTab = game.hangarTab || 'weapons';
     const isStoreTab = activeTab === 'store';
     const tabColor = (tabs.find((t) => t.id === activeTab) || tabs[0]).color;
-    const modules = isStoreTab ? (Storage.STORE_CATALOG || []) : (catalog[activeTab] || []);
+    const modules = isStoreTab
+      ? (Storage.STORE_CATALOG || []).filter((m) => m.kind !== 'ad' || game.monetization?.isAdSupported?.())
+      : (catalog[activeTab] || []);
     const selectedMod = modules.find((m) => m.id === game.hangarSelectedId) || modules[0];
 
     ctx.save();

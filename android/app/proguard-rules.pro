@@ -9,10 +9,10 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keepclassmembers class com.aetherdrift.arcade.MainActivity$NativeBridge {
+-keepclassmembers class com.soldierofgalaxy.sog.MainActivity$NativeBridge {
     public *;
 }
--keepclassmembers class com.aetherdrift.arcade.MainActivity$PlayBillingBridge {
+-keepclassmembers class com.soldierofgalaxy.sog.MainActivity$PlayBillingBridge {
     public *;
 }
 -keep class com.android.billingclient.** { *; }

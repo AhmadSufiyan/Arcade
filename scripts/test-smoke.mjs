@@ -1800,7 +1800,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.isDomModalOpen = origIsModal;
   game.onCloseDomModals = origCloseModal;
 
-  const mainActivitySrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/aetherdrift/arcade/MainActivity.java'), 'utf8');
+  const mainActivitySrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
   const androidManifestSrc = fs.readFileSync(path.resolve('android/app/src/main/AndroidManifest.xml'), 'utf8');
   if (
     !mainActivitySrc.includes('OnBackPressedCallback') ||
@@ -2914,8 +2914,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   game.monetization._initialized = false;
   await game.monetization.init();
-  if (consentShown !== 1) {
-    throw new Error(`Expected UMP consent form to be requested once when status=REQUIRED, got ${consentShown}`);
+  if (consentShown !== 0 || game.monetization.isAdSupported() || game.monetization.canShowRewarded()) {
+    throw new Error('Expected AdMob to remain cleanly disabled while ADMOB_ENABLED is false');
   }
 
   game.startGame();
@@ -2928,57 +2928,43 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   game._render(0, 60);
   const goButtons = new Set((game.renderer.buttons || []).map((b) => b.id));
-  if (!goButtons.has('ad_revive') || !goButtons.has('ad_double_scrap')) {
-    throw new Error('Expected ad_revive and ad_double_scrap buttons on GAME_OVER when AdMob is available');
+  if (goButtons.has('ad_revive') || goButtons.has('ad_double_scrap')) {
+    throw new Error('Expected ad_revive and ad_double_scrap buttons hidden while AdMob is commented out');
   }
 
   const dblAd = await game.monetization.showRewardedAd('double_scrap');
+  if (dblAd.rewarded) {
+    throw new Error('Expected showRewardedAd to report rewarded=false while AdMob is commented out');
+  }
   const scrapBeforeDouble = MonStorage.getScrap();
   const baseEarned = game.lastScrapEarned;
-  if (!dblAd.rewarded || baseEarned <= 0 || game.doubleGameOverScrap() !== baseEarned) {
-    throw new Error('Expected 2x Scrap rewarded flow to double Game Over salvage');
+  if (baseEarned <= 0 || game.doubleGameOverScrap() !== baseEarned) {
+    throw new Error('Expected game.doubleGameOverScrap() helper to double Game Over salvage');
   }
   if (MonStorage.getScrap() !== scrapBeforeDouble + baseEarned) {
     throw new Error('Expected wallet scrap to increase by doubled salvage amount');
   }
 
-  const revAd = await game.monetization.showRewardedAd('revive');
-  if (!revAd.rewarded || !game.reviveFromGameOver() || game.state !== 'PLAYING' || !game.revivedThisRun || game.player.hp <= 0) {
-    throw new Error('Expected Rewarded Ad Revive to restore player and resume PLAYING state');
-  }
-  if (rewardedShown !== 2) {
-    throw new Error(`Expected 2 rewarded ads shown, got ${rewardedShown}`);
-  }
-
-  // Rate-limited interstitial then permanent suppression after remove_ads_vip
-  await game.monetization.maybeShowInterstitialAfterGameOver(3);
-  await game.monetization.maybeShowInterstitialAfterGameOver(3);
-  if (interstitialShown !== 1) {
-    throw new Error(`Expected interstitial on 2nd Game Over (wave >= 2), got ${interstitialShown}`);
+  if (!game.reviveFromGameOver() || game.state !== 'PLAYING' || !game.revivedThisRun || game.player.hp <= 0) {
+    throw new Error('Expected game.reviveFromGameOver() helper to restore player and resume PLAYING state');
   }
 
   const buyVip = await game.monetization.purchaseProduct('remove_ads_vip');
   if (!buyVip.ok || !MonStorage.isAdsRemoved()) {
     throw new Error('Expected remove_ads_vip purchase via __AETHER_BILLING__ to succeed');
   }
-  game.monetization._lastInterstitialAt = 0;
-  game.monetization._gameOversSinceInterstitial = 5;
-  await game.monetization.maybeShowInterstitialAfterGameOver(5);
-  if (interstitialShown !== 1) {
-    throw new Error('Expected Remove Ads VIP to permanently suppress interstitial ads');
-  }
 
-  // Verify Hangar STORE tab renders cleanly across target viewports
+  // Verify Hangar STORE tab renders Play Billing packs cleanly across target viewports
   game.returnToTitle();
   game.titleSubscreen = 'hangar';
   game.hangarTab = 'store';
-  game.hangarSelectedId = 'free_scrap_ad';
+  game.hangarSelectedId = 'remove_ads_vip';
   for (const [vw, vh] of [[320, 568], [390, 844], [667, 375], [1280, 720]]) {
     game.renderer.width = vw;
     game.renderer.height = vh;
     game._render(0, 60);
     const ids = new Set((game.renderer.buttons || []).map((b) => b.id));
-    for (const reqBtn of ['hangar_tab_store', 'hangar_card_free_scrap_ad', 'hangar_card_remove_ads_vip', 'hangar_action_free_scrap_ad', 'iap_restore']) {
+    for (const reqBtn of ['hangar_tab_store', 'hangar_card_remove_ads_vip', 'hangar_card_scrap_pack_small', 'hangar_action_remove_ads_vip', 'iap_restore']) {
       if (!ids.has(reqBtn)) {
         throw new Error(`Missing Store button "${reqBtn}" at viewport ${vw}x${vh}`);
       }

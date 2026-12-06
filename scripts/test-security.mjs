@@ -99,7 +99,7 @@ async function run() {
   assert(capConfig.android?.webContentsDebuggingEnabled === false, 'Expected webContentsDebuggingEnabled: false in capacitor.config.json');
   assert(capConfig.server?.androidScheme === 'https', 'Expected androidScheme: https in capacitor.config.json');
 
-  const mainActivity = readText('android/app/src/main/java/com/aetherdrift/arcade/MainActivity.java');
+  const mainActivity = readText('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java');
   assert(mainActivity.includes('setAllowFileAccess(false)'), 'Expected WebView file access disabled in MainActivity.java');
   assert(mainActivity.includes('setAllowUniversalAccessFromFileURLs(false)'), 'Expected universal file URL access disabled in MainActivity.java');
   assert(mainActivity.includes('MIXED_CONTENT_NEVER_ALLOW'), 'Expected MIXED_CONTENT_NEVER_ALLOW in MainActivity.java');

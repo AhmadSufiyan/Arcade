@@ -1,4 +1,4 @@
-package com.aetherdrift.arcade;
+package com.soldierofgalaxy.sog;
 
 import android.app.AlertDialog;
 import android.content.pm.ApplicationInfo;

@@ -1,10 +1,14 @@
 import { Storage } from './Storage.js';
 
 /**
- * Play Store Monetization Controller (AdMob Rewarded + Interstitial + UMP Consent + Google Play Billing).
- * Safely uses Capacitor native plugins/bridges when running inside Android APK and cleanly no-ops on Web/tests.
+ * Play Store Monetization Controller (Google Play Billing active; AdMob temporarily commented out).
+ * Safely uses native bridges when running inside Android APK and cleanly no-ops on Web/tests.
  */
 export class MonetizationManager {
+  // Flip to true and reinstall @capacitor-community/admob@5.3.1 when ready to enable AdMob ads.
+  static ADMOB_ENABLED = false;
+
+  /*
   static AD_CONFIG = {
     // Flip to false and replace with your production AdMob unit IDs before Play Store launch.
     useTestAds: true,
@@ -13,6 +17,7 @@ export class MonetizationManager {
       interstitialId: 'ca-app-pub-3940256099942544/1033173712',
     },
   };
+  */
 
   constructor({ sound = null, onPurchaseGranted = null, onStatusToast = null } = {}) {
     this.sound = sound;
@@ -31,10 +36,14 @@ export class MonetizationManager {
   }
 
   _getAdMobPlugin() {
+    if (!MonetizationManager.ADMOB_ENABLED) return null;
+    /*
     if (typeof window === 'undefined') return null;
     const isNative = Boolean(window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__);
     if (!isNative) return null;
     return window.Capacitor?.Plugins?.AdMob || null;
+    */
+    return null;
   }
 
   _getBillingBridge() {
@@ -43,7 +52,7 @@ export class MonetizationManager {
   }
 
   isAdSupported() {
-    return Boolean(this._getAdMobPlugin());
+    return Boolean(MonetizationManager.ADMOB_ENABLED && this._getAdMobPlugin());
   }
 
   isBillingSupported() {
@@ -60,6 +69,7 @@ export class MonetizationManager {
     this._initialized = true;
     this._bindBillingEvents();
 
+    /*
     const admob = this._getAdMobPlugin();
     if (!admob) return;
 
@@ -80,23 +90,26 @@ export class MonetizationManager {
     } catch (_) {
       // Ad SDK failures must never disrupt gameplay
     }
+    */
   }
 
-  _bindAdMobListeners(admob) {
-    if (this._listenersBound || typeof admob.addListener !== 'function') return;
+  _bindAdMobListeners(_admob) {
+    /*
+    if (this._listenersBound || typeof _admob.addListener !== 'function') return;
     this._listenersBound = true;
-    admob.addListener('onRewardedVideoAdLoaded', () => {
+    _admob.addListener('onRewardedVideoAdLoaded', () => {
       this._rewardedReady = true;
     });
-    admob.addListener('onRewardedVideoAdFailedToLoad', () => {
+    _admob.addListener('onRewardedVideoAdFailedToLoad', () => {
       this._rewardedReady = false;
     });
-    admob.addListener('onInterstitialAdLoaded', () => {
+    _admob.addListener('onInterstitialAdLoaded', () => {
       this._interstitialReady = true;
     });
-    admob.addListener('onInterstitialAdFailedToLoad', () => {
+    _admob.addListener('onInterstitialAdFailedToLoad', () => {
       this._interstitialReady = false;
     });
+    */
   }
 
   _bindBillingEvents() {
@@ -138,6 +151,7 @@ export class MonetizationManager {
   }
 
   async preloadRewarded() {
+    /*
     const admob = this._getAdMobPlugin();
     if (!admob || typeof admob.prepareRewardVideoAd !== 'function') return false;
     try {
@@ -151,9 +165,12 @@ export class MonetizationManager {
       this._rewardedReady = false;
       return false;
     }
+    */
+    return false;
   }
 
   async preloadInterstitial() {
+    /*
     if (Storage.isAdsRemoved?.()) return false;
     const admob = this._getAdMobPlugin();
     if (!admob || typeof admob.prepareInterstitial !== 'function') return false;
@@ -168,13 +185,17 @@ export class MonetizationManager {
       this._interstitialReady = false;
       return false;
     }
+    */
+    return false;
   }
 
   /**
-   * Show a Rewarded Video Ad and invoke reward only after AdMob grants reward.
+   * Show a Rewarded Video Ad (currently disabled while AdMob is commented out).
    * @returns {Promise<{rewarded: boolean, reason?: string}>}
    */
-  async showRewardedAd(placement = 'revive') {
+  async showRewardedAd(_placement = 'revive') {
+    return { rewarded: false, reason: 'ads_disabled' };
+    /*
     const admob = this._getAdMobPlugin();
     if (!admob) {
       return { rewarded: false, reason: 'ads_unavailable' };
@@ -207,7 +228,7 @@ export class MonetizationManager {
         earned = true;
       }
       this._rewardedReady = false;
-      return { rewarded: earned, placement };
+      return { rewarded: earned, placement: _placement };
     } catch {
       this._rewardedReady = false;
       return { rewarded: false, reason: 'show_failed' };
@@ -217,19 +238,22 @@ export class MonetizationManager {
       this.sound?.resume?.();
       this.preloadRewarded();
     }
+    */
   }
 
   /**
-   * Rate-limited Interstitial ad after Game Over (never shown if Remove Ads VIP is owned).
+   * Rate-limited Interstitial ad after Game Over (currently disabled while AdMob is commented out).
    */
-  async maybeShowInterstitialAfterGameOver(wave = 1) {
+  async maybeShowInterstitialAfterGameOver(_wave = 1) {
+    return false;
+    /*
     if (Storage.isAdsRemoved?.()) return false;
     const admob = this._getAdMobPlugin();
     if (!admob || this._interstitialBusy) return false;
 
     this._gameOversSinceInterstitial += 1;
     const now = Date.now();
-    if (wave < 2 || this._gameOversSinceInterstitial < 2 || now - this._lastInterstitialAt < 90000) {
+    if (_wave < 2 || this._gameOversSinceInterstitial < 2 || now - this._lastInterstitialAt < 90000) {
       if (!this._interstitialReady) this.preloadInterstitial();
       return false;
     }
@@ -255,6 +279,7 @@ export class MonetizationManager {
       this.sound?.resume?.();
       this.preloadInterstitial();
     }
+    */
   }
 
   purchaseProduct(sku) {
