@@ -1,7 +1,7 @@
 {
   "name": "aether-drift",
   "version": "1.0.0",
-  "description": "ShipOfTheGalaxy — 2D retro-neon arcade space shooter (Web, PWA & Android)",
+  "description": "Soldier Of Galaxy (SOG) — 2D retro-neon arcade space shooter (Web, PWA & Android)",
   "private": true,
   "scripts": {
     "test": "node --experimental-vm-modules scripts/test-smoke.mjs",

@@ -136,7 +136,7 @@ public class MainActivity extends BridgeActivity {
         }
         new AlertDialog.Builder(this)
             .setTitle("CONFIRM EXIT")
-            .setMessage("Are you sure you want to exit ShipOfTheGalaxy? Your progress is saved.")
+            .setMessage("Are you sure you want to exit Soldier Of Galaxy? Your progress is saved.")
             .setNegativeButton("CANCEL", (dialog, which) -> dialog.dismiss())
             .setPositiveButton("EXIT", (dialog, which) -> finishAffinity())
             .show();

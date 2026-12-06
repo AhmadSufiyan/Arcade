@@ -210,7 +210,7 @@ function openExitConfirm() {
     const midRun = game && (game.state === 'PLAYING' || game.state === 'PAUSED');
     exitConfirmDesc.textContent = midRun
       ? `Your active mission (Wave ${game.waveManager?.wave || 1}) is saved automatically. Continue from where you left off anytime.`
-      : 'Are you sure you want to exit ShipOfTheGalaxy? Your high scores and hangar progress are saved.';
+      : 'Are you sure you want to exit Soldier Of Galaxy? Your high scores and hangar progress are saved.';
   }
   exitConfirmModal.classList.remove('hidden');
   btnCancelExit?.focus?.();

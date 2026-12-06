@@ -22,13 +22,15 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="102" fill="url(#bg)" />
-  <circle cx="256" cy="256" r="184" fill="none" stroke="url(#ring)" stroke-width="10" />
-  <circle cx="256" cy="256" r="168" fill="none" stroke="#38f2ff" stroke-opacity="0.45" stroke-width="4" />
-  <g transform="translate(256 256) rotate(42)">
+  <circle cx="256" cy="240" r="184" fill="none" stroke="url(#ring)" stroke-width="10" />
+  <circle cx="256" cy="240" r="168" fill="none" stroke="#38f2ff" stroke-opacity="0.45" stroke-width="4" />
+  <g transform="translate(256 226) rotate(42) scale(0.9)">
     <polygon points="-24,62 -6,158 -42,158" fill="url(#flame)" />
     <polygon points="24,62 42,158 6,158" fill="url(#flame)" />
     <polygon points="0,-138 118,52 38,34 0,74 -38,34 -118,52" fill="url(#hull)" stroke="#0c4a6e" stroke-width="6" stroke-linejoin="round" />
     <polygon points="0,-78 24,-4 0,24 -24,-4" fill="#082f49" stroke="#38f2ff" stroke-width="5" />
     <circle cx="0" cy="-24" r="10" fill="#7df9ff" />
   </g>
+  <polygon points="154,344 358,344 386,380 358,416 154,416 126,380" fill="#07132c" stroke="#fde68a" stroke-width="5" />
+  <text x="256" y="395" text-anchor="middle" font-family="Arial Black, Segoe UI, sans-serif" font-weight="900" font-size="48" letter-spacing="4" fill="#7df9ff">SOG</text>
 </svg>

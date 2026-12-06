@@ -1,6 +1,6 @@
 {
-  "name": "ShipOfTheGalaxy",
-  "short_name": "ShipOfTheGalaxy",
+  "name": "Soldier Of Galaxy",
+  "short_name": "Soldier Of Galaxy",
   "description": "Retro-neon 2D arcade space shooter with Phase Dash, homing missiles, mega laser, and atomic mushroom blasts.",
   "start_url": "./index.html",
   "display": "fullscreen",

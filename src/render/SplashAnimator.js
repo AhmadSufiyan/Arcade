@@ -1,5 +1,5 @@
 /**
- * Full-screen HiDPI 60fps procedural HD Splash Screen Animator for ShipOfTheGalaxy.
+ * Full-screen HiDPI 60fps procedural HD Splash Screen Animator for Soldier Of Galaxy (SOG).
  * Combines 3D hyperspace star streaks, rotating spiral galaxy backdrop, vector starfighter fly-in,
  * glowing concentric energy rings, and feathered blend of assets/logo.jpg with zero video decode lag.
  */
@@ -393,7 +393,7 @@ export class SplashAnimator {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#e0faff';
       ctx.font = `900 ${Math.max(18, Math.round(rMain * 0.22))}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillText('SHIP OF THE GALAXY', cx, cy + rMain * 0.32);
+      ctx.fillText('SOLDIER OF GALAXY', cx, cy + rMain * 0.32);
       ctx.restore();
     }
   }

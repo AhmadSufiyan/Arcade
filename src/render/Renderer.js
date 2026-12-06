@@ -6543,7 +6543,7 @@ export class Renderer {
       ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#91a1bd';
       ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, footerY - 10);
-      ctx.fillText('v1.2.0  •  ShipOfTheGalaxy', cx, footerY + 4);
+      ctx.fillText('v1.2.0  •  Soldier Of Galaxy (SOG)', cx, footerY + 4);
     }
 
     ctx.restore();
@@ -6553,7 +6553,7 @@ export class Renderer {
     if (this._logoLoaded && this._logoImg && typeof ctx.drawImage === 'function') {
       const iw = this._logoImg.naturalWidth || 1376;
       const ih = this._logoImg.naturalHeight || 768;
-      // Crop comfortably around central emblem + SHIP OF THE GALAXY badge so artwork fills hero card cleanly
+      // Crop comfortably around central emblem + SOG / SOLDIER OF GALAXY badge so artwork fills hero card cleanly
       const sx = iw * 0.12;
       const sw = iw * 0.76;
       const sy = ih * 0.03;
@@ -6586,8 +6586,8 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
-    const partA = 'ShipOfThe';
-    const partB = 'Galaxy';
+    const partA = 'SOLDIER OF ';
+    const partB = 'GALAXY';
     let effSize = size;
     let wA = 0;
     let wB = 0;

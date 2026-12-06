@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ShipOfTheGalaxy</string>
-    <string name="title_activity_main">ShipOfTheGalaxy</string>
+    <string name="app_name">Soldier Of Galaxy</string>
+    <string name="title_activity_main">Soldier Of Galaxy</string>
     <string name="package_name">com.aetherdrift.arcade</string>
     <string name="custom_url_scheme">com.aetherdrift.arcade</string>
     <!-- Replace with your production AdMob App ID before Play Store release -->

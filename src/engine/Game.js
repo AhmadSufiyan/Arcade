@@ -1805,11 +1805,11 @@ export class Game {
         const shareUrl = typeof window !== 'undefined' && window.location?.href && !window.location.href.startsWith('about:')
           ? window.location.href
           : 'https://aether-drift.onrender.com';
-        const challenge = `⚡ ShipOfTheGalaxy Challenge: Beat my score of ${this.score.toLocaleString('en-IN')} on Wave ${this.waveManager.wave}! Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}. Can you survive longer? ${shareUrl}`;
+        const challenge = `⚡ Soldier Of Galaxy (SOG) Challenge: Beat my score of ${this.score.toLocaleString('en-IN')} on Wave ${this.waveManager.wave}! Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}. Can you survive longer? ${shareUrl}`;
 
         if (typeof navigator !== 'undefined' && navigator.share) {
           navigator.share({
-            title: 'ShipOfTheGalaxy High Score Challenge',
+            title: 'Soldier Of Galaxy (SOG) High Score Challenge',
             text: challenge,
             url: shareUrl,
           }).catch(() => {

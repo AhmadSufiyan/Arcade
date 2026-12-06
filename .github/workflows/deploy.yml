@@ -106,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes 2>/dev/null || true
-          gh release create latest aether-drift.apk --title "ShipOfTheGalaxy Latest Android APK" --notes "Automated CI/CD Android APK build from commit $GITHUB_SHA"
+          gh release create latest aether-drift.apk --title "Soldier Of Galaxy (SOG) Latest Android APK" --notes "Automated CI/CD Android APK build from commit $GITHUB_SHA"
 
   deploy:
     name: Deploy Website to Render
