@@ -48,7 +48,7 @@ export class AetherCommandUI {
     const menuPanel = el('div', 'ac-panel ac-menu-layout');
     const menuCopy = el('div', 'ac-menu-copy');
     menuCopy.appendChild(el('div', 'ac-logo-mark', {}, 'SOLDIER OF GALAXY // SOG SYSTEM ONLINE'));
-    menuCopy.appendChild(el('img', 'ac-brand-logo', { src: 'assets/logo.jpg', alt: 'Soldier Of Galaxy (SOG)' }));
+    menuCopy.appendChild(el('img', 'ac-brand-logo', { src: 'assets/logo.jpg?v=20261206h', alt: 'Soldier Of Galaxy (SOG)' }));
     menuCopy.appendChild(el('p', 'ac-subtitle', {}, 'Defend • Drift • Conquer'));
     const menuActions = el('div', 'ac-menu-actions');
     menuActions.appendChild(makeBtn('▶  Start Campaign', 'ac-btn primary', { 'data-action': 'start', 'data-mode': 'campaign' }));

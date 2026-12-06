@@ -40,7 +40,7 @@ export class Renderer {
       logoImg.onload = () => {
         this._logoLoaded = Boolean(logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0);
       };
-      logoImg.src = 'assets/logo.jpg';
+      logoImg.src = 'assets/logo.jpg?v=20261206h';
       this._logoImg = logoImg;
     }
   }

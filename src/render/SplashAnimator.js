@@ -29,7 +29,7 @@ export class SplashAnimator {
       img.onload = () => {
         this._logoLoaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
       };
-      img.src = 'assets/logo.jpg';
+      img.src = 'assets/logo.jpg?v=20261206h';
       this._logoImg = img;
     }
 

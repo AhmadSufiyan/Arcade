@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v72';
+const CACHE_NAME = 'aether-drift-v73';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const ASSETS = [
   './assets/icon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/logo.jpg',
+  './assets/logo.jpg?v=20261206h',
   './src/render/SplashAnimator.js',
   './src/error-handler.js',
   './src/main.js',
