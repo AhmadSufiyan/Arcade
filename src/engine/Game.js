@@ -667,6 +667,7 @@ export class Game {
       if (typeof saved.boss.phase === 'number') b.phase = saved.boss.phase;
       this.boss = b;
       this.bossArrivalTimer = 1.2;
+      this._clearNonBossEnemiesForBoss();
     }
 
     if (!isValid) {
@@ -2988,7 +2989,7 @@ export class Game {
           });
         },
         (summonOpts) => {
-          if (!this.isBossBombActive()) {
+          if (!this.boss && !this.isBossBombActive()) {
             this._spawnWaveEntry(summonOpts, w, h);
           }
         },
@@ -3307,6 +3308,7 @@ export class Game {
         comboPeak: this.waveComboPeak || 1,
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
       });
+      this._clearNonBossEnemiesForBoss();
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
       this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
       this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.32);
@@ -3318,7 +3320,7 @@ export class Game {
       return;
     }
 
-    if (this.isBossBombActive()) return;
+    if (this.boss || this.isBossBombActive()) return;
 
     if (entry.type === 'asteroid') {
       const pos = this._randomEdgePos(w, h, false);
@@ -3953,8 +3955,10 @@ export class Game {
       this.renderer.addShake(0, 1, 12);
       this.sound.playExplosion?.(1.8);
     } else if (evt.type === 'swarm_warning') {
-      this.showToast(evt.label || '⚠ SWARM INCOMING ⚠', '#f59e0b', 2.0);
-      this.sound.playTelegraphWarning?.('sniper');
+      if (!this.boss) {
+        this.showToast(evt.label || '⚠ SWARM INCOMING ⚠', '#f59e0b', 2.0);
+        this.sound.playTelegraphWarning?.('sniper');
+      }
     } else if (evt.type === 'boss_gravity_well') {
       const rw = Math.max(320, this.renderer.width || 640);
       const rh = Math.max(240, this.renderer.height || 480);
@@ -4031,6 +4035,16 @@ export class Game {
       (this.boss && (this.boss._bossBombTelegraph || 0) > 0) ||
       (this.bossBombs && this.bossBombs.length > 0)
     );
+  }
+
+  _clearNonBossEnemiesForBoss() {
+    if (this.enemies && this.enemies.length > 0) {
+      for (const e of this.enemies) {
+        this.particles?.spawnSparks?.(e.x, e.y, e.color || '#38f2ff', 5, 120, 1.2);
+      }
+      this.enemies.length = 0;
+    }
+    if (this.spawnPortals) this.spawnPortals.length = 0;
   }
 
   _clearArenaForBossBomb() {

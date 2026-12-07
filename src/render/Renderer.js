@@ -170,7 +170,9 @@ export class Renderer {
         this._renderTsarBlast(ctx, game.tsarBomba);
       }
     }
-    this._renderSpawnPortals(ctx, game.spawnPortals);
+    if (!game.boss) {
+      this._renderSpawnPortals(ctx, game.spawnPortals);
+    }
     this._renderDangerZones(ctx, game.dangerZones);
     if (game.envHazards && game.envHazards.length > 0) {
       this._renderEnvHazards(ctx, game.envHazards);
@@ -183,7 +185,9 @@ export class Renderer {
       this._renderMegaLaser(ctx, game.player);
     }
     this._renderProjectiles(ctx, game.projectiles.active);
-    this._renderEnemies(ctx, game.enemies);
+    if (!game.boss) {
+      this._renderEnemies(ctx, game.enemies);
+    }
     if (game.boss) {
       this._renderBoss(ctx, game.boss);
     }

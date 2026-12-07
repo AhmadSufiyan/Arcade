@@ -775,11 +775,11 @@ if (!testBoss.isOverloading) {
 // Verify Fractal Warden Shard Rage, Telegraph, Nova Shards & Post-Nova Stagger
 const warden = new Boss(1280, 3);
 if (warden.shieldNodes.length !== 2) throw new Error('Expected Fractal Warden to have 2 shards');
-warden.damageNode(warden.shieldNodes[0], 200);
+warden.damageNode(warden.shieldNodes[0], warden.shieldNodes[0].maxHp + 10);
 if (warden.rageTimer <= 0 || warden.phase !== 2) {
   throw new Error('Expected Fractal Warden to enter rage mode and Phase 2 when first shard destroyed');
 }
-warden.damageNode(warden.shieldNodes[1], 200);
+warden.damageNode(warden.shieldNodes[1], warden.shieldNodes[1].maxHp + 10);
 warden.damageCore(warden.maxHp * 0.8);
 if (!warden.isSelfDestructing) throw new Error('Expected Fractal Warden to initiate Nova Core charge when HP < 25%');
 warden.entering = false;
@@ -2986,23 +2986,42 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
 }
 
-// Boss Doomsday Bomb (Fruit Ninja style) smoke tests: strictly 1 bomb per fight, dodge/Atom/Tsar counters, instant Game Over on hit
+// Boss buffs (+50% HP & Power, 2x Firing & Bombing, Solo Boss Arena clarity) + Doomsday Bomb tests
 {
+  const t5 = getWaveTuning(5);
+  if (t5.bossHP < 1500 || t5.bossDamageMult < 2.8) {
+    throw new Error(`Expected +50% Boss HP (>=1500) & Power (>=2.8) on Wave 5, got hp=${t5.bossHP}, dmg=${t5.bossDamageMult}`);
+  }
+
   const boss = new Boss(1280, 5, 'vesper');
-  if (boss.bossBombCount !== 1 || boss._bossBombThrown !== false) {
-    throw new Error('Expected Boss to start with 1 throwable bomb');
+  if (boss.bossBombCount !== 2 || boss._bossBombThrown !== false) {
+    throw new Error(`Expected Boss to carry 2 throwable bombs (2x bombing), got ${boss.bossBombCount}`);
   }
   boss.entering = false;
   boss.age = 6.0;
   let throwEvents = 0;
-  for (let s = 0; s < 16; s++) {
+  for (let s = 0; s < 26; s++) {
     boss.update(0.5, 640, 520, 1280, 720, noop, noop, (evt) => {
       if (evt?.type === 'boss_bomb_throw') throwEvents += 1;
     });
   }
-  if (throwEvents !== 1 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
-    throw new Error(`Expected Boss to throw strictly 1 bomb per fight, threw ${throwEvents}`);
+  if (throwEvents !== 2 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
+    throw new Error(`Expected Boss to throw strictly 2 bombs (2x bombing), threw ${throwEvents}`);
   }
+
+  // Verify Solo Boss Arena: spawning Boss clears active enemies/portals and blocks subsequent spawns while Boss is alive
+  game.startGame();
+  game.enemies.push(new Enemy('scout', 220, 200, 3));
+  game.spawnPortals.push({ x: 300, y: 180, timer: 1, maxTimer: 1, type: 'scout', color: '#42ff9e', radius: 18 });
+  game._spawnWaveEntry({ type: 'boss' }, 1280, 720);
+  if (!game.boss || game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
+    throw new Error('Expected Boss arrival to clear all other enemies and spawn portals');
+  }
+  game._spawnWaveEntry({ type: 'scout', count: 3 }, 1280, 720);
+  if (game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
+    throw new Error('Expected no other enemies to spawn while Boss is on screen');
+  }
+  game.boss = null;
 
   // Test arena clarity & spawn suppression + slow flight time on Boss Bomb telegraph/throw
   game.startGame();

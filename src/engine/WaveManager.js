@@ -91,8 +91,8 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const repairAmount = Math.floor(baseRepair * (1.1 - 0.04 * Math.min(w, 12)));
 
   const isMiniBossWave = w % 3 === 0 && w >= 3 && w % 10 !== 0;
-  const bossHP = Math.round(630 * Math.pow(D, 1.18) * (isMiniBossWave ? 0.65 : 1.0));
-  const bossDamageMult = Math.min(3.25, (1.12 + 0.04 * effW) * 1.5);
+  const bossHP = Math.round(945 * Math.pow(D, 1.18) * (isMiniBossWave ? 0.65 : 1.0));
+  const bossDamageMult = Math.min(4.88, (1.12 + 0.04 * effW) * 2.25);
   const bossPhases = Math.min(4, 1 + Math.floor((w - 1) / 4));
 
   return {
@@ -647,6 +647,11 @@ export class WaveManager {
       if (this.isBossWave && this._bossSpawned && !activeBossAlive) {
         // Boss defeated -> clear remaining escort queue
         this._spawnQueue.length = 0;
+        return;
+      }
+
+      if (this.isBossWave && activeBossAlive) {
+        // Solo Boss Arena: no other enemies spawn while Boss is on screen
         return;
       }
 
