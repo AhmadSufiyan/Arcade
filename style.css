@@ -481,23 +481,23 @@ body {
 
 .touch-overlay.controls-mirrored .mobile-dash-btn {
   left: auto;
-  right: 136px;
+  right: 122px;
 }
 
 .touch-overlay.controls-mirrored .mobile-autofire-btn {
   left: auto;
-  right: 8px;
+  right: 4px;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster {
   right: auto;
-  left: max(14px, env(safe-area-inset-left, 14px));
+  left: max(12px, env(safe-area-inset-left, 12px));
   transform-origin: bottom left;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster::before {
   right: auto;
-  left: -4px;
+  left: -2px;
 }
 
 .touch-overlay.controls-mirrored .mobile-fire-btn {
@@ -512,12 +512,12 @@ body {
 
 .touch-overlay.controls-mirrored .mobile-aim-btn {
   right: auto;
-  left: 84px;
+  left: 78px;
 }
 
 .touch-overlay.controls-mirrored .mobile-atom-btn {
   right: auto;
-  left: 110px;
+  left: 98px;
 }
 
 .touch-overlay.controls-mirrored .mobile-tsar-btn {
@@ -553,13 +553,13 @@ body {
   display: none !important;
 }
 
-/* Left Control Deck: Enlarged Joystick + Deadzone Ring + Satellites */
+/* Left Control Deck: Sleek Translucent Cyber-Glass Stick + Compact Satellites */
 .left-control-deck {
   position: absolute;
-  left: max(14px, env(safe-area-inset-left, 14px));
-  bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 12px));
-  width: 188px;
-  height: 188px;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px));
+  width: 172px;
+  height: 168px;
   pointer-events: none;
 }
 
@@ -567,8 +567,8 @@ body {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 140px;
-  height: 140px;
+  width: 126px;
+  height: 126px;
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
@@ -579,15 +579,16 @@ body {
 }
 
 .joystick-base {
-  width: 134px;
-  height: 134px;
+  width: 122px;
+  height: 122px;
   border-radius: 50%;
-  border: 2.5px solid #4d8cb5;
-  background: radial-gradient(circle, rgba(16, 36, 58, 0.74) 0%, rgba(7, 17, 30, 0.94) 68%, rgba(4, 10, 18, 0.98) 100%);
+  border: 1.6px solid rgba(56, 242, 255, 0.38);
+  background: radial-gradient(circle, rgba(8, 17, 36, 0.34) 0%, rgba(5, 11, 24, 0.62) 100%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   box-shadow:
-    inset 0 0 18px rgba(8, 18, 32, 0.95),
-    inset 0 2px 8px rgba(147, 197, 253, 0.25),
-    0 4px 20px rgba(0, 0, 0, 0.65);
+    inset 0 0 14px rgba(56, 242, 255, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.42);
   position: relative;
   touch-action: none;
 }
@@ -595,10 +596,10 @@ body {
 .joystick-base::before {
   content: '';
   position: absolute;
-  inset: 15px;
+  inset: 16px;
   border-radius: 50%;
-  border: 1.8px solid rgba(91, 163, 208, 0.38);
-  background: radial-gradient(circle, rgba(10, 24, 42, 0.75) 0%, rgba(4, 12, 24, 0.9) 100%);
+  border: 1px dashed rgba(125, 211, 252, 0.22);
+  background: transparent;
   pointer-events: none;
 }
 
@@ -626,19 +627,19 @@ body {
 }
 
 .joystick-knob {
-  width: 64px;
-  height: 64px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 38% 35%, #dbeafe 0%, #60a5fa 48%, #2563eb 88%, #1e3a8a 100%);
-  border: 2.5px solid #bfdbfe;
+  background: radial-gradient(circle at 38% 35%, rgba(186, 230, 253, 0.85) 0%, rgba(56, 189, 248, 0.72) 55%, rgba(14, 116, 144, 0.85) 100%);
+  border: 1.8px solid rgba(224, 242, 254, 0.75);
   box-shadow:
-    0 0 18px rgba(96, 165, 250, 0.7),
-    inset 0 2px 6px rgba(255, 255, 255, 0.75);
-  color: #0b1b33;
+    0 0 14px rgba(56, 242, 255, 0.45),
+    inset 0 2px 6px rgba(255, 255, 255, 0.55);
+  color: #06182b;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -670,13 +671,13 @@ body {
   height: 16px;
 }
 
-/* Mobile Action Cluster (Right Side Radial Fire Pad & Arc Satellites) */
+/* Mobile Action Cluster (Minimal Translucent Right Action Deck) */
 .mobile-action-cluster {
   position: absolute;
-  right: max(14px, var(--ad-safe-right));
-  bottom: max(20px, calc(var(--ad-safe-bottom) + 12px));
-  width: 176px;
-  height: 172px;
+  right: max(12px, var(--ad-safe-right));
+  bottom: max(16px, calc(var(--ad-safe-bottom) + 10px));
+  width: 162px;
+  height: 156px;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -686,14 +687,13 @@ body {
 .mobile-action-cluster::before {
   content: '';
   position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 144px;
-  height: 144px;
+  right: -2px;
+  bottom: -2px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(16, 36, 62, 0.65) 45%, rgba(7, 17, 32, 0.92) 100%);
-  border: 2px solid rgba(91, 163, 208, 0.55);
-  box-shadow: inset 0 2px 10px rgba(147, 197, 253, 0.2), 0 4px 18px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle, rgba(8, 18, 38, 0.25) 40%, rgba(5, 11, 24, 0.52) 100%);
+  border: 1.2px solid rgba(56, 242, 255, 0.22);
   pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
@@ -756,7 +756,7 @@ body {
 .mobile-action-btn {
   appearance: none;
   position: relative;
-  border: 2px solid #5ba3d0;
+  border: 1.5px solid rgba(56, 242, 255, 0.42);
   outline: none;
   cursor: pointer;
   display: flex;
@@ -767,13 +767,15 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  color: #dbeafe;
+  color: #e0f2fe;
   font-family: inherit;
   font-weight: 800;
-  background: radial-gradient(circle at 35% 30%, #23466f 0%, #0b1b30 72%, #050d1a 100%);
+  background: rgba(7, 16, 34, 0.64);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   box-shadow:
-    inset 0 1px 5px rgba(191, 219, 254, 0.35),
-    0 3px 12px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(186, 230, 253, 0.18),
+    0 3px 10px rgba(0, 0, 0, 0.48);
   transition: transform 110ms cubic-bezier(0.2, 0.9, 0.3, 1.4), border-color 140ms ease, box-shadow 140ms ease, filter 110ms ease;
 }
 
@@ -811,18 +813,18 @@ body {
 /* Auto-Fire Lock-On Satellite above-left of Joystick */
 .mobile-autofire-btn {
   position: absolute;
-  left: 6px;
-  top: 2px;
-  width: 46px;
-  height: 46px;
+  left: 4px;
+  top: 4px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
 }
 
 .mobile-autofire-btn.active {
   border-color: #42ff9e;
   color: #a7f3d0;
-  background: radial-gradient(circle at 35% 30%, #14532d 0%, #092e1a 75%, #04170d 100%);
-  box-shadow: inset 0 1px 6px rgba(167, 243, 208, 0.45), 0 0 16px rgba(66, 255, 158, 0.52);
+  background: rgba(9, 46, 26, 0.68);
+  box-shadow: inset 0 1px 4px rgba(167, 243, 208, 0.3), 0 0 12px rgba(66, 255, 158, 0.38);
 }
 
 .mobile-autofire-btn.active .mobile-btn-sub {
@@ -832,10 +834,10 @@ body {
 /* Phase Dash Satellite at lower-right of Joystick */
 .mobile-dash-btn {
   position: absolute;
-  left: 136px;
+  left: 122px;
   bottom: 6px;
-  width: 50px;
-  height: 50px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
 }
 
@@ -903,55 +905,56 @@ body {
   stroke: #fbbf24;
 }
 
-/* Primary Glowing Spherical Fire Pad (Bottom-Right Cradle Center — Dominant Visual Hierarchy) */
+/* Primary Sleek Translucent Fire Ring Pad (Bottom-Right Cradle Center) */
 .mobile-fire-btn {
   position: absolute;
   right: 8px;
   bottom: 8px;
-  width: 90px;
-  height: 90px;
+  width: 76px;
+  height: 76px;
   border-radius: 50%;
-  border: 3.5px solid #e0f2fe;
-  background: radial-gradient(circle at 42% 38%, #ffffff 0%, #dbeafe 34%, #38bdf8 74%, #1d4ed8 100%);
+  border: 2.2px solid rgba(125, 211, 252, 0.85);
+  background: radial-gradient(circle at 45% 40%, rgba(56, 242, 255, 0.34) 0%, rgba(14, 52, 92, 0.72) 72%, rgba(6, 18, 38, 0.86) 100%);
   box-shadow:
-    inset 0 4px 14px rgba(255, 255, 255, 0.94),
-    0 0 0 4px rgba(56, 242, 255, 0.16),
-    0 0 26px rgba(56, 242, 255, 0.8);
+    inset 0 2px 10px rgba(224, 242, 254, 0.36),
+    0 0 0 3px rgba(56, 242, 255, 0.12),
+    0 0 18px rgba(56, 242, 255, 0.42);
 }
 
 .mobile-fire-btn .fire-pad-core {
-  width: 46px;
-  height: 46px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(186, 230, 253, 0.35) 68%, transparent 100%);
+  border: 1.5px solid rgba(224, 242, 254, 0.7);
+  background: radial-gradient(circle, rgba(224, 242, 254, 0.85) 0%, rgba(56, 242, 255, 0.25) 68%, transparent 100%);
   pointer-events: none;
 }
 
 .mobile-fire-btn.active {
   transform: scale(0.91);
   box-shadow:
-    inset 0 4px 14px rgba(255, 255, 255, 0.98),
-    0 0 0 6px rgba(56, 242, 255, 0.32),
-    0 0 36px rgba(125, 211, 252, 0.98);
+    inset 0 2px 12px rgba(255, 255, 255, 0.65),
+    0 0 0 4px rgba(56, 242, 255, 0.28),
+    0 0 26px rgba(125, 211, 252, 0.85);
 }
 
 /* Top Arc Satellite: Switch Weapon */
 .mobile-weapon-btn {
   position: absolute;
   right: 16px;
-  bottom: 112px;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px 14px 10px 10px;
+  bottom: 98px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
 }
 
 /* Upper-Left Arc Satellite: Aim Mode / Evasive Roll */
 .mobile-aim-btn {
   position: absolute;
-  right: 84px;
-  bottom: 88px;
-  width: 44px;
-  height: 44px;
+  right: 78px;
+  bottom: 78px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
 }
 
@@ -964,12 +967,12 @@ body {
 /* Lower-Left Arc Satellite: Atom Missile */
 .mobile-atom-btn {
   position: absolute;
-  right: 110px;
-  bottom: 24px;
-  width: 46px;
-  height: 46px;
+  right: 98px;
+  bottom: 18px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border-color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.72);
   z-index: 6;
 }
 
