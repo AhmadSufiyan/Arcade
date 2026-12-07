@@ -344,6 +344,23 @@ export class Storage {
         scoreMult: 1.75,
         speedMult: 1.1,
       },
+      {
+        id: 'nuclear_surge',
+        name: 'NUCLEAR SURGE',
+        desc: '+2 Starting Atoms, +30% Blast Radius & +55% Score',
+        scoreMult: 1.55,
+        speedMult: 1.0,
+        extraAtoms: 2,
+        atomRadiusMult: 1.3,
+      },
+      {
+        id: 'hyper_salvage',
+        name: 'SALVAGE OVERCLOCK',
+        desc: '+25% Fire Rate & +65% Mission Score Multiplier',
+        scoreMult: 1.65,
+        speedMult: 1.08,
+        fireRateMult: 1.25,
+      },
     ];
     return challenges[dayInt % challenges.length];
   }
@@ -427,9 +444,10 @@ export class Storage {
 
   static getAutoPickPerks() {
     try {
-      return localStorage.getItem(Storage.AUTO_PICK_PERKS_KEY) === 'true';
+      const val = localStorage.getItem(Storage.AUTO_PICK_PERKS_KEY);
+      return val === null ? true : val === 'true';
     } catch {
-      return false;
+      return true;
     }
   }
 
@@ -707,6 +725,50 @@ export class Storage {
     const cur = Storage.getTouchOpacity();
     const next = cur > 0.88 ? 0.75 : cur > 0.65 ? 0.55 : 1.0;
     Storage.setTouchOpacity(next);
+    return next;
+  }
+
+  static HIGH_CONTRAST_KEY = 'sog_high_contrast_shots_v1';
+  static HAPTICS_KEY = 'sog_haptics_enabled_v1';
+
+  static getHighContrastShots() {
+    try {
+      return localStorage.getItem(Storage.HIGH_CONTRAST_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setHighContrastShots(val) {
+    try {
+      localStorage.setItem(Storage.HIGH_CONTRAST_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleHighContrastShots() {
+    const next = !Storage.getHighContrastShots();
+    Storage.setHighContrastShots(next);
+    return next;
+  }
+
+  static getHapticsEnabled() {
+    try {
+      const val = localStorage.getItem(Storage.HAPTICS_KEY);
+      return val === null ? true : val === 'true';
+    } catch {
+      return true;
+    }
+  }
+
+  static setHapticsEnabled(val) {
+    try {
+      localStorage.setItem(Storage.HAPTICS_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleHapticsEnabled() {
+    const next = !Storage.getHapticsEnabled();
+    Storage.setHapticsEnabled(next);
     return next;
   }
 

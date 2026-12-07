@@ -532,6 +532,34 @@ function syncHudUI() {
   }
 }
 
+let deferredPwaPrompt = null;
+
+const triggerPwaInstall = () => {
+  if (!deferredPwaPrompt) return;
+  try {
+    deferredPwaPrompt.prompt();
+    deferredPwaPrompt.userChoice?.then?.(() => {
+      deferredPwaPrompt = null;
+      if (game) game.pwaInstallAvailable = false;
+    }).catch?.(() => {});
+  } catch (_) {}
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault?.();
+    deferredPwaPrompt = e;
+    if (game) game.pwaInstallAvailable = true;
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredPwaPrompt = null;
+    if (game) {
+      game.pwaInstallAvailable = false;
+      game.showToast?.('📲 SOLDIER OF GALAXY INSTALLED!', '#42ff9e', 2.4);
+    }
+  });
+}
+
 game = new Game({
   renderer,
   input,
@@ -540,6 +568,7 @@ game = new Game({
   onOpenHowToPlay: openHowToPlay,
   onOpenSavePrivacy: openSavePrivacyModal,
   onRequestExitConfirm: openExitConfirm,
+  onInstallPwa: triggerPwaInstall,
   isDomModalOpen,
   onCloseDomModals: closeDomModals,
 });

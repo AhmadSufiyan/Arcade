@@ -106,6 +106,7 @@ export class Game {
     onOpenHowToPlay,
     onOpenSavePrivacy,
     onRequestExitConfirm,
+    onInstallPwa,
     isDomModalOpen,
     onCloseDomModals,
   }) {
@@ -116,6 +117,8 @@ export class Game {
     this.onOpenHowToPlay = onOpenHowToPlay;
     this.onOpenSavePrivacy = onOpenSavePrivacy;
     this.onRequestExitConfirm = onRequestExitConfirm;
+    this.onInstallPwa = onInstallPwa;
+    this.pwaInstallAvailable = false;
     this.isDomModalOpen = isDomModalOpen;
     this.onCloseDomModals = onCloseDomModals;
     this._sessionSaveTimer = 1.5;
@@ -552,6 +555,18 @@ export class Game {
         this.player.hp = 50;
         this.player.powerMultiplier = 1.5;
       }
+      if (this.dailyChallenge.extraAtoms) {
+        this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
+      }
+      if (this.dailyChallenge.atomRadiusMult) {
+        this.player.atomRadiusMult = Math.round(((this.player.atomRadiusMult || 1.0) * this.dailyChallenge.atomRadiusMult) * 100) / 100;
+      }
+      if (this.dailyChallenge.fireRateMult) {
+        this.player.fireRateMult = Math.round(((this.player.fireRateMult || 1.0) * this.dailyChallenge.fireRateMult) * 100) / 100;
+      }
+      if (!isValid && !startPaused) {
+        this.showToast(`⚡ DAILY MUTATOR: ${this.dailyChallenge.name} — ${this.dailyChallenge.desc}`, '#fbbf24', 3.4);
+      }
     }
     if (isValid && saved.upgrades) {
       if (typeof saved.upgrades.spreadTier === 'number') {
@@ -758,6 +773,7 @@ export class Game {
       { id: 'weapon_overclock', title: 'WEAPON OVERCLOCK', desc: '+18% Dmg (2 Waves)', color: '#ffbe4d' },
       { id: 'rapid_fire', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffbe4d' },
       { id: 'piercing_rounds', title: 'PIERCING ROUNDS', desc: '+1 Bullet Penetration', color: '#ffbe4d' },
+      { id: 'wingman_drone', title: 'ESCORT DRONE', desc: '+1 Orbiting Defense Drone', color: '#38bdf8' },
     ],
     defense: [
       { id: 'shield_capacitor', title: 'SHIELD CAPACITOR', desc: '+15 Max Shield Layer', color: '#38bdf8' },
@@ -827,18 +843,25 @@ export class Game {
   }
 
   openWaveChoices() {
-    // Auto-assign a random beneficial wave upgrade silently with zero popup cards
     const choices = this.generateWaveChoices(this.waveManager.wave || 1);
-    const safePool = choices.filter((c) => c.category !== 'risk' && c.id !== 'bank_score');
-    const pool = safePool.length > 0 ? safePool : choices.filter((c) => c.category !== 'risk');
-    const hpRatio = (this.player?.hp || 100) / (this.player?.maxHp || 100);
-    const repairOpt = hpRatio < 0.72 ? pool.find((c) => c.category === 'repair') : null;
-    const picked = repairOpt || (pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : choices[0]);
-    this.waveChoiceOffer = null;
-    if (picked) {
-      this._applyWaveUpgrade(picked, true);
+    if (Storage.getAutoPickPerks?.()) {
+      // Auto-assign a beneficial upgrade seamlessly when Auto-Pick is enabled
+      const safePool = choices.filter((c) => c.category !== 'risk' && c.id !== 'bank_score');
+      const pool = safePool.length > 0 ? safePool : choices.filter((c) => c.category !== 'risk');
+      const hpRatio = (this.player?.hp || 100) / (this.player?.maxHp || 100);
+      const repairOpt = hpRatio < 0.72 ? pool.find((c) => c.category === 'repair') : null;
+      const picked = repairOpt || (pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : choices[0]);
+      this.waveChoiceOffer = null;
+      if (picked) {
+        this._applyWaveUpgrade(picked, true);
+      }
+      return picked || null;
     }
-    return picked || null;
+
+    // Non-blocking 3-Card Tactical Draft strip between waves (keys [1][2][3] or tap card)
+    this.waveChoiceOffer = { choices, timer: 8.5, maxTimer: 8.5 };
+    this.onHudSync?.();
+    return this.waveChoiceOffer;
   }
 
   selectWaveChoice(index, silent = false) {
@@ -876,6 +899,15 @@ export class Game {
     } else if (picked.id === 'piercing_rounds') {
       pl.extraPierce = (pl.extraPierce || 0) + 1;
       if (!silent) this.showToast('PIERCING ROUNDS: +1 PENETRATION', picked.color, 1.8);
+    } else if (picked.id === 'wingman_drone') {
+      if ((pl.wingmanDrones || 0) < 2) {
+        pl.wingmanDrones = (pl.wingmanDrones || 0) + 1;
+        if (!silent) this.showToast(`🛸 ESCORT DRONE DEPLOYED (${pl.wingmanDrones}/2)`, picked.color, 2.0);
+      } else {
+        pl.overchargeTimer = Math.max(pl.overchargeTimer || 0, 5.0);
+        this.score += 500;
+        if (!silent) this.showToast('🛸 DRONE OVERCLOCK (+500 PTS)', picked.color, 1.8);
+      }
     } else if (picked.id === 'shield_capacitor') {
       pl.maxHp += 15;
       pl.heal(15);
@@ -1847,6 +1879,26 @@ export class Game {
         const nextOp = Storage.cycleTouchOpacity?.() ?? 1.0;
         this.showToast(`TOUCH OPACITY: ${Math.round(nextOp * 100)}%`, '#38f2ff');
         this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_high_contrast') {
+        const nextHc = Storage.toggleHighContrastShots?.();
+        this.showToast(`HIGH-CONTRAST SHOTS: ${nextHc ? 'ON' : 'OFF'}`, nextHc ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_haptics') {
+        const nextHap = Storage.toggleHapticsEnabled?.();
+        this.showToast(`HAPTICS: ${nextHap ? 'ON' : 'OFF'}`, nextHap ? '#42ff9e' : '#94a3b8');
+        if (nextHap) this.triggerHaptic(18);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'install_pwa') {
+        this.onInstallPwa?.();
         return;
       }
 
@@ -3970,7 +4022,7 @@ export class Game {
         const iconMap = {
           shield: '🛡', heal: '💚', overdrive: '⚡', rapid: '🔥', speed: '»',
           spread: '⑂', missile: '🚀', laser: '🔦', bomb: '⚛', double_fire: '🔥',
-          coin: '🪙', magnet: '🧲',
+          coin: '🪙', magnet: '🧲', drone: '🛸',
         };
         const pIcon = iconMap[pu.type] || '✦';
         this.levelOrbsCollected = (this.levelOrbsCollected || 0) + 1;
@@ -5149,7 +5201,8 @@ export class Game {
     if (
       typeof navigator !== 'undefined' &&
       typeof navigator.vibrate === 'function' &&
-      !Storage.getReducedMotion?.()
+      !Storage.getReducedMotion?.() &&
+      Storage.getHapticsEnabled?.() !== false
     ) {
       try {
         navigator.vibrate(pattern);
@@ -5388,6 +5441,19 @@ export class Game {
         this.globalLeaderboardStatus = 'offline';
         return localMerged;
       });
+  }
+
+  /**
+   * Compute standout feat badge for Game Over MVP highlight display.
+   */
+  getRunHighlight() {
+    if ((this.bossKillsThisRun || 0) >= 2) return `👑 TITAN SLAYER (${this.bossKillsThisRun} BOSSES)`;
+    if ((this.bossKillsThisRun || 0) === 1) return '⚔ BOSS BREAKER';
+    if ((this.nearMissCount || 0) >= 10) return `⚡ GRAZE ACE (${this.nearMissCount} NEAR MISSES)`;
+    if ((this.maxCombo || 1) >= 12) return `🔥 COMBO MASTER (x${this.maxCombo})`;
+    if ((this.enemiesKilledThisRun || 0) >= 75) return `💥 SWARM CRUSHER (${this.enemiesKilledThisRun} KILLS)`;
+    if ((this.waveManager?.wave || 1) >= 5 && !this.damageTakenThisWave) return '🛡 UNTOUCHABLE WAVE';
+    return `🚀 SECTOR WAVE ${this.waveManager?.wave || 1} SURVIVOR`;
   }
 
   _render(_alpha, fps) {

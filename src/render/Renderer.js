@@ -4536,6 +4536,7 @@ export class Renderer {
   _renderProjectiles(ctx, projectiles) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    const highContrastShots = Boolean(Storage.getHighContrastShots?.());
 
     // Lazy initialize cached hi-tech ion tracer gradient
     if (!this._tracerGrad) {
@@ -4546,6 +4547,16 @@ export class Renderer {
     }
 
     for (const p of projectiles) {
+      if (highContrastShots && !p.isPlayer) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (p.radius || 5) + 3.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.strokeStyle = p.color;
       ctx.fillStyle = p.color;
       if (p.kind === 'missile') {
@@ -6154,7 +6165,63 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Perks & wave upgrades are auto-assigned seamlessly without popups.
+    // Non-blocking 3-Card Mid-Run Tactical Upgrade Draft strip
+    if (game.state === 'PLAYING' && game.waveChoiceOffer && Array.isArray(game.waveChoiceOffer.choices)) {
+      const offer = game.waveChoiceOffer;
+      const choices = offer.choices;
+      const stripW = Math.min(this.width - 20, isMobile ? 356 : 560);
+      const cardGap = isMobile ? 6 : 10;
+      const cardW = Math.floor((stripW - cardGap * 2) / 3);
+      const cardH = isMobile ? 62 : 70;
+      const stripX = (this.width - stripW) / 2;
+      const stripY = Math.max(94, Math.min(this.height * 0.62, this.height - (isMobile ? 210 : 148)));
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${isMobile ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#ffbe4d';
+      ctx.fillText(
+        `⚡ TACTICAL UPGRADE — TAP OR [1/2/3] (${Math.ceil(Math.max(0, offer.timer || 0))}s)`,
+        this.width / 2,
+        stripY - 12
+      );
+
+      const tProg = Math.max(0, Math.min(1, (offer.timer || 0) / Math.max(1, offer.maxTimer || 8.5)));
+      for (let i = 0; i < 3 && i < choices.length; i++) {
+        const ch = choices[i];
+        const cxCard = stripX + i * (cardW + cardGap);
+        const btnId = `wave_choice_${i}`;
+        this.buttons.push({ id: btnId, x: cxCard, y: stripY, w: cardW, h: cardH });
+        const isHov = this.hoveredButtonId === btnId;
+
+        ctx.fillStyle = isHov ? 'rgba(18, 44, 78, 0.95)' : 'rgba(8, 16, 36, 0.93)';
+        ctx.strokeStyle = isHov ? '#ffffff' : (ch.color || '#38f2ff');
+        ctx.lineWidth = isHov ? 2.0 : 1.5;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cxCard, stripY, cardW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Key / Slot accent tag
+        ctx.fillStyle = ch.color || '#38f2ff';
+        ctx.fillRect(cxCard + 4, stripY + 6, cardW - 8, 3);
+
+        ctx.textAlign = 'center';
+        ctx.font = `800 ${cardW < 120 ? 8.2 : 10}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = ch.color || '#38f2ff';
+        ctx.fillText(`[${i + 1}] ${ch.title}`, cxCard + cardW / 2, stripY + cardH * 0.40, cardW - 10);
+
+        ctx.font = `600 ${cardW < 120 ? 7.4 : 8.8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(ch.desc || '', cxCard + cardW / 2, stripY + cardH * 0.72, cardW - 10);
+      }
+
+      // Thin countdown bar along bottom of strip
+      ctx.fillStyle = 'rgba(255, 190, 77, 0.75)';
+      ctx.fillRect(stripX, stripY + cardH + 4, stripW * tProg, 2.5);
+      ctx.restore();
+    }
 
     // Bottom-Center Tactical Trapezoidal Nameplate (sized cleanly to clear bottom touch decks on any screen)
     if (game.state === 'PLAYING' || game.state === 'PAUSED') {
@@ -6431,6 +6498,13 @@ export class Renderer {
       ctx.fillStyle = '#91a1bd';
       ctx.fillText('ARROWS/WASD: NAV  •  ENTER/SPACE: SELECT', deckX + deckW / 2, deckY + deckH - 34);
       ctx.fillText('SHIFT: DASH  •  Q/E: GUN  •  P: PAUSE  •  M: MUTE', deckX + deckW / 2, deckY + deckH - 18);
+      if (game.pwaInstallAvailable) {
+        this._drawButton(ctx, 'install_pwa', deckX + deckW - 116, deckY + 34, 98, 20, '📲 INSTALL APP', '#42ff9e', {
+          variant: 'active',
+          fontSize: 8.2,
+          radius: 6,
+        });
+      }
 
       // Cosmic Portal Vortex Halo + Active Ship Identity Badge + Hero Ship
       const rightX = deckX + deckW + 24;
@@ -6589,10 +6663,22 @@ export class Renderer {
       this._renderAetherLogo(ctx, cx, startY + 20 + logoH * 0.5, titleSize, 'center', colW, logoH);
 
       const portMetaY = startY + 24 + logoH;
+      const dailyMutator = curMode === 'daily' ? Storage.getDailyChallenge?.() : null;
       ctx.textAlign = 'center';
       ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText('DRIFT • ADAPT • ASCEND (50 LEVELS)', cx, portMetaY + 8);
+      ctx.fillStyle = dailyMutator ? '#fbbf24' : '#91a1bd';
+      ctx.fillText(
+        dailyMutator ? `⚡ DAILY: ${dailyMutator.name}` : 'DRIFT • ADAPT • ASCEND (50 LEVELS)',
+        cx,
+        portMetaY + 8
+      );
+      if (game.pwaInstallAvailable) {
+        this._drawButton(ctx, 'install_pwa', cx + colW / 2 - 84, startY + 18, 84, 18, '📲 INSTALL', '#42ff9e', {
+          variant: 'active',
+          fontSize: 7.8,
+          radius: 5,
+        });
+      }
 
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap) / 2);
@@ -8250,6 +8336,8 @@ export class Renderer {
       const stickText = `STICK: ${stickMode.toUpperCase()}`;
       const touchOp = Math.round((Storage.getTouchOpacity?.() ?? 1.0) * 100);
       const touchOpText = `CTRL OPACITY: ${touchOp}%`;
+      const hapticsOn = Storage.getHapticsEnabled?.() !== false;
+      const hapticsText = hapticsOn ? 'HAPTICS: ON' : 'HAPTICS: OFF';
       const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
       const aimText = `AIM: ${aimMode}${isTouchEnv ? '' : ' [C]'}`;
 
@@ -8268,6 +8356,7 @@ export class Renderer {
         { id: 'cycle_joy_sens', label: joySensText, color: '#38f2ff', variant: 'active' },
         { id: 'toggle_stick_mode', label: stickText, color: '#38f2ff', variant: 'active' },
         { id: 'cycle_touch_opacity', label: touchOpText, color: '#38f2ff', variant: 'active' },
+        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? '#42ff9e' : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: '#38f2ff', variant: 'active' },
       ];
 
@@ -8304,6 +8393,10 @@ export class Renderer {
       const motionText = reducedMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF';
       const batterySaver = Storage.getBatterySaver?.() || false;
       const fpsCapText = batterySaver ? 'FPS: 30 (SAVER)' : 'FPS: 60 (STD)';
+      const hcShots = Storage.getHighContrastShots?.() || false;
+      const hcText = hcShots ? 'HI-CONTRAST: ON' : 'HI-CONTRAST: OFF';
+      const autoPick = Storage.getAutoPickPerks?.() || false;
+      const autoPickText = autoPick ? 'AUTO-DRAFT: ON' : 'AUTO-DRAFT: OFF';
 
       const avItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? '#38f2ff' : '#64748b', variant: sfxOn ? 'active' : 'off' },
@@ -8312,6 +8405,8 @@ export class Renderer {
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? '#38f2ff' : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? '#38f2ff' : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? '#5ee6ae' : '#38f2ff', variant: batterySaver ? 'active' : 'off' },
+        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? '#42ff9e' : '#64748b', variant: hcShots ? 'active' : 'off' },
+        { id: 'toggle_autopick', label: autoPickText, color: autoPick ? '#38f2ff' : '#fbbf24', variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: '#5ee6ae', variant: 'active' },
       ];
 
@@ -8448,7 +8543,15 @@ export class Renderer {
       cx,
       curY
     );
-    curY += isShort ? 15 : 18;
+    curY += isShort ? 13 : 16;
+
+    const highlightText = game.getRunHighlight?.();
+    if (highlightText) {
+      ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(highlightText, cx, curY);
+      curY += isShort ? 14 : 16;
+    }
 
     // 4. Interactive Buttons or Record Input
     if (game.enteringInitials) {

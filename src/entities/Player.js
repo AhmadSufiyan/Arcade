@@ -1054,6 +1054,22 @@ export class Player {
         isSpeed: true,
       };
     }
+    if (type === 'drone') {
+      if ((this.wingmanDrones || 0) < 2) {
+        this.wingmanDrones = (this.wingmanDrones || 0) + 1;
+        return {
+          label: `🛸 ESCORT DRONE (${this.wingmanDrones}/2)`,
+          bonusScore: 250,
+          isDrone: true,
+        };
+      }
+      this.overchargeTimer = Math.max(this.overchargeTimer || 0, 5.0);
+      return {
+        label: '🛸 DRONE OVERCHARGE (+500 PTS)',
+        bonusScore: 500,
+        isDrone: true,
+      };
+    }
     if (type === 'bait_core') {
       this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
       if (this.overdriveTier < 4) this.overdriveTier += 1;

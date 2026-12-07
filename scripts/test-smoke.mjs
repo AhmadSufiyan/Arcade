@@ -3304,6 +3304,58 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.titleSubscreen = null;
 }
 
+// Overall Gaming Experience upgrades: Daily Mutators, Escort Drone, 3-Card Draft, High-Contrast Shots, Haptics, PWA & Run Highlight
+{
+  const mutIds = new Set();
+  for (let d = 1; d <= 12; d++) {
+    mutIds.add(Storage.getDailyChallenge(`2026-12-${String(d).padStart(2, '0')}`).id);
+  }
+  if (!mutIds.has('nuclear_surge') || !mutIds.has('hyper_salvage')) {
+    throw new Error(`Expected new Daily Mutators nuclear_surge & hyper_salvage in rotation, got ${Array.from(mutIds).join(', ')}`);
+  }
+
+  game.startGame();
+  const droneRes = game.player.applyPowerUp('drone');
+  if (game.player.wingmanDrones !== 1 || !droneRes.isDrone) {
+    throw new Error('Expected drone power-up to deploy orbiting Escort Drone (1/2)');
+  }
+
+  Storage.setAutoPickPerks(false);
+  const offer = game.openWaveChoices();
+  if (!offer || !Array.isArray(offer.choices) || offer.choices.length !== 3 || !game.waveChoiceOffer) {
+    throw new Error('Expected openWaveChoices to present non-blocking 3-card Tactical Draft when auto-pick is off');
+  }
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'wave_choice_0')) {
+    throw new Error('Expected HUD render to expose interactive wave_choice_0..2 draft cards');
+  }
+  game.selectWaveChoice(0, true);
+  Storage.setAutoPickPerks(true);
+
+  Storage.setHighContrastShots(true);
+  if (!Storage.getHighContrastShots()) throw new Error('Expected High-Contrast Shots toggle to persist');
+  Storage.setHighContrastShots(false);
+
+  if (Storage.getHapticsEnabled() !== true) throw new Error('Expected Haptics enabled by default');
+  Storage.toggleHapticsEnabled();
+  if (Storage.getHapticsEnabled() !== false) throw new Error('Expected Haptics toggle to disable haptics');
+  Storage.setHapticsEnabled(true);
+
+  game.nearMissCount = 14;
+  game.bossKillsThisRun = 0;
+  if (!game.getRunHighlight().includes('GRAZE ACE')) {
+    throw new Error(`Expected GRAZE ACE highlight for 14 near misses, got ${game.getRunHighlight()}`);
+  }
+
+  game.state = 'TITLE';
+  game.pwaInstallAvailable = true;
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'install_pwa')) {
+    throw new Error('Expected Title screen to render install_pwa pill when browser install prompt is ready');
+  }
+  game.pwaInstallAvailable = false;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 
