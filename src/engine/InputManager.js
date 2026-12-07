@@ -61,9 +61,10 @@ export class InputManager {
     this.motionPermissionRequested = false;
     this.isTiltActive = false;
 
-    // Auto-fire enabled by default (synced with Storage preference)
+    // Auto-fire & touch stick behavior synced with Storage preferences
     this.autoFire = Storage.getAutoFire?.() ?? true;
     this.joystickSensitivity = Storage.getJoystickSensitivity?.() ?? 1.0;
+    this.joystickMode = Storage.getJoystickMode?.() || 'fixed';
 
     // Direct touch-to-move / drag tracking state
     this.touchDragging = false;
@@ -316,24 +317,34 @@ export class InputManager {
     const maxRadius = 48;
     const deadzonePx = 7;
 
-    // 1. Move Joystick (Left Stick: Controls ship motion direction with tactile deadzone)
+    // 1. Move Joystick (Left Stick: Fixed or Floating origin under thumb with tactile deadzone)
     if (moveZone && moveKnob) {
       let movePointerId = null;
+      let floatOrigin = null;
 
       const resetMoveStick = () => {
         movePointerId = null;
+        floatOrigin = null;
         this.touchMoveX = 0;
         this.touchMoveY = 0;
         this.touchMoveActive = false;
         moveWrap?.classList?.remove('is-moving');
+        if (moveZone.style) moveZone.style.transform = '';
         moveKnob.style.transform = 'translate(-50%, -50%)';
       };
 
       const updateMoveStick = (clientX, clientY) => {
         wakeOverlay();
-        const rect = moveZone.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
+        let cx = 0;
+        let cy = 0;
+        if (this.joystickMode === 'floating' && floatOrigin) {
+          cx = floatOrigin.x;
+          cy = floatOrigin.y;
+        } else {
+          const rect = moveZone.getBoundingClientRect();
+          cx = rect.left + rect.width / 2;
+          cy = rect.top + rect.height / 2;
+        }
         let dx = clientX - cx;
         let dy = clientY - cy;
         const dist = Math.hypot(dx, dy);
@@ -364,6 +375,17 @@ export class InputManager {
         e.preventDefault();
         e.stopPropagation();
         movePointerId = e.pointerId;
+        if (this.joystickMode === 'floating') {
+          const rect = moveZone.getBoundingClientRect();
+          const restCx = rect.left + rect.width / 2;
+          const restCy = rect.top + rect.height / 2;
+          const shiftX = Math.max(-44, Math.min(44, e.clientX - restCx));
+          const shiftY = Math.max(-44, Math.min(44, e.clientY - restCy));
+          floatOrigin = { x: restCx + shiftX, y: restCy + shiftY };
+          if (moveZone.style) moveZone.style.transform = `translate(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px)`;
+        } else {
+          floatOrigin = null;
+        }
         try {
           moveZone.setPointerCapture(e.pointerId);
         } catch (_) {}
@@ -982,6 +1004,10 @@ export class InputManager {
 
   setJoystickSensitivity(val) {
     this.joystickSensitivity = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
+  }
+
+  setJoystickMode(mode) {
+    this.joystickMode = mode === 'floating' ? 'floating' : 'fixed';
   }
 
   _bindDeviceOrientation() {

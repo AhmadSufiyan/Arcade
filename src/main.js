@@ -118,6 +118,9 @@ if (touchOverlay) {
   const btnSize = Storage.getTouchButtonSize?.() || 'M';
   if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
   touchOverlay.setAttribute?.('data-btn-size', btnSize);
+  const stickMode = Storage.getJoystickMode?.() || 'fixed';
+  touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
+  touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
 }
 if (typeof document !== 'undefined' && document.body?.classList) {
   document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
@@ -493,12 +496,17 @@ function syncHudUI() {
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
     touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
+    const stickMode = Storage.getJoystickMode?.() || 'fixed';
+    touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
+    touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
+    touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
     touchOverlay.classList.toggle('hidden', !touchVisible);
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
   }
 
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
+    document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && touchVisible);
   }
 
   if (btnPause) {

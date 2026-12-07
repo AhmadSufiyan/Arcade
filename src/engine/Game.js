@@ -1565,6 +1565,21 @@ export class Game {
         this.badgesTab = this.badgesTab || 'roster';
         return;
       }
+      if (hitId === 'open_bounties') {
+        this.titleSubscreen = 'badges';
+        this.badgesTab = 'bounties';
+        return;
+      }
+      if (hitId === 'go_hangar') {
+        const wasGameOver = this.state === 'GAME_OVER';
+        const lastWave = this.waveManager?.wave || 1;
+        this.returnToTitle();
+        this.titleSubscreen = 'hangar';
+        if (wasGameOver) {
+          this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
+        }
+        return;
+      }
       if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster' || hitId === 'badges_tab_bounties') {
         this.badgesTab =
           hitId === 'badges_tab_roster'
@@ -1816,6 +1831,21 @@ export class Game {
         const nextSens = Storage.cycleJoystickSensitivity?.() || 1.0;
         this.input.setJoystickSensitivity?.(nextSens);
         this.showToast(`JOYSTICK SENSITIVITY: ${nextSens.toFixed(2)}x`, '#ffe638');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_stick_mode') {
+        const nextMode = Storage.toggleJoystickMode?.() || 'fixed';
+        this.input.setJoystickMode?.(nextMode);
+        this.showToast(`STICK MODE: ${nextMode.toUpperCase()}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_touch_opacity') {
+        const nextOp = Storage.cycleTouchOpacity?.() ?? 1.0;
+        this.showToast(`TOUCH OPACITY: ${Math.round(nextOp * 100)}%`, '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -2209,6 +2239,11 @@ export class Game {
     // Full 1.0x real-time simulation during normal play; slow-motion ONLY during Tsar Bomba cinematic scene
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
+    }
+    const nextCinematicDim = Boolean(this.tsarBomba || this.bossArrivalTimer > 1.2);
+    if (nextCinematicDim !== Boolean(this.cinematicDimActive)) {
+      this.cinematicDimActive = nextCinematicDim;
+      this.onHudSync?.();
     }
     if (this.dashReadyFlashTimer > 0) {
       this.dashReadyFlashTimer = Math.max(0, this.dashReadyFlashTimer - dt);

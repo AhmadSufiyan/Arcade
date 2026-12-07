@@ -421,8 +421,19 @@ body {
   z-index: 25;
   pointer-events: none;
   touch-action: none;
-  opacity: 0.94;
-  transition: opacity 0.15s ease;
+  --touch-opacity: 0.94;
+  opacity: var(--touch-opacity);
+  transition: opacity 0.2s ease;
+}
+
+.touch-overlay.stick-floating .virtual-joystick:not(.is-moving) {
+  opacity: 0.54;
+  transition: opacity 0.2s ease;
+}
+
+.touch-overlay.cinematic-dim {
+  opacity: 0.24 !important;
+  transition: opacity 0.28s ease;
 }
 
 .touch-overlay.menu-inactive {
@@ -431,7 +442,7 @@ body {
 }
 
 .touch-overlay.touch-active {
-  opacity: 1.0;
+  opacity: max(var(--touch-opacity), 0.92);
 }
 
 .touch-overlay[data-btn-size="S"] {
@@ -1328,6 +1339,10 @@ body {
 }
 
 @media (max-width: 768px) {
+  body.mobile-in-flight #btnMute {
+    display: none !important;
+  }
+
   .hud-controls {
     top: max(6px, env(safe-area-inset-top, 6px));
     right: max(8px, env(safe-area-inset-right, 8px));

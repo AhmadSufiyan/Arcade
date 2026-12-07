@@ -663,6 +663,53 @@ export class Storage {
     return next;
   }
 
+  static JOYSTICK_MODE_KEY = 'sog_joystick_mode_v1';
+  static TOUCH_OPACITY_KEY = 'sog_touch_opacity_v1';
+
+  static getJoystickMode() {
+    try {
+      return localStorage.getItem(Storage.JOYSTICK_MODE_KEY) === 'floating' ? 'floating' : 'fixed';
+    } catch {
+      return 'fixed';
+    }
+  }
+
+  static setJoystickMode(mode) {
+    try {
+      localStorage.setItem(Storage.JOYSTICK_MODE_KEY, mode === 'floating' ? 'floating' : 'fixed');
+    } catch (_) {}
+  }
+
+  static toggleJoystickMode() {
+    const next = Storage.getJoystickMode() === 'floating' ? 'fixed' : 'floating';
+    Storage.setJoystickMode(next);
+    return next;
+  }
+
+  static getTouchOpacity() {
+    try {
+      const val = parseFloat(localStorage.getItem(Storage.TOUCH_OPACITY_KEY));
+      if (!Number.isNaN(val) && val >= 0.45 && val <= 1.0) return val;
+      return 1.0;
+    } catch {
+      return 1.0;
+    }
+  }
+
+  static setTouchOpacity(val) {
+    try {
+      const clamped = Math.max(0.55, Math.min(1.0, Number(val) || 1.0));
+      localStorage.setItem(Storage.TOUCH_OPACITY_KEY, String(clamped));
+    } catch (_) {}
+  }
+
+  static cycleTouchOpacity() {
+    const cur = Storage.getTouchOpacity();
+    const next = cur > 0.88 ? 0.75 : cur > 0.65 ? 0.55 : 1.0;
+    Storage.setTouchOpacity(next);
+    return next;
+  }
+
   static getReducedMotion() {
     try {
       const stored = localStorage.getItem(Storage.REDUCED_MOTION_KEY);

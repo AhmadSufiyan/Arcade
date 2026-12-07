@@ -3241,6 +3241,69 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.boss = null;
 }
 
+// Mobile UI upgrades: Floating vs Fixed Stick, Touch Opacity, Cinematic Dim, Mobile Title Bounties Pill & Game Over Hangar Bar
+{
+  globalThis.localStorage.removeItem(Storage.JOYSTICK_MODE_KEY);
+  globalThis.localStorage.removeItem(Storage.TOUCH_OPACITY_KEY);
+  if (Storage.getJoystickMode() !== 'fixed') {
+    throw new Error(`Expected default joystick mode to be 'fixed', got ${Storage.getJoystickMode()}`);
+  }
+  const toggledStick = Storage.toggleJoystickMode();
+  if (toggledStick !== 'floating' || Storage.getJoystickMode() !== 'floating') {
+    throw new Error('Expected toggleJoystickMode to switch to floating');
+  }
+  game.input.setJoystickMode?.('floating');
+  if (game.input.joystickMode !== 'floating') {
+    throw new Error('Expected InputManager.setJoystickMode to persist floating');
+  }
+
+  if (Storage.getTouchOpacity() !== 1.0) {
+    throw new Error(`Expected default touch opacity 1.0, got ${Storage.getTouchOpacity()}`);
+  }
+  const op75 = Storage.cycleTouchOpacity();
+  const op55 = Storage.cycleTouchOpacity();
+  const op100 = Storage.cycleTouchOpacity();
+  if (op75 !== 0.75 || op55 !== 0.55 || op100 !== 1.0) {
+    throw new Error(`Expected touch opacity cycle 0.75 -> 0.55 -> 1.0, got ${op75}, ${op55}, ${op100}`);
+  }
+
+  // Mobile Portrait (390x844) & Landscape (800x360) Title + Controls + Game Over renders
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'open_bounties')) {
+    throw new Error('Expected Mobile Portrait Title to expose direct open_bounties button');
+  }
+
+  game.renderer.width = 800;
+  game.renderer.height = 360;
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'open_bounties')) {
+    throw new Error('Expected Mobile Landscape Title to expose direct open_bounties button');
+  }
+
+  game.state = 'PAUSED';
+  game.pauseTab = 'controls';
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'toggle_stick_mode') || !game.renderer.buttons.some((b) => b.id === 'cycle_touch_opacity')) {
+    throw new Error('Expected Controls settings to render toggle_stick_mode and cycle_touch_opacity buttons');
+  }
+
+  game.state = 'GAME_OVER';
+  game.enteringInitials = false;
+  game._render(0, 60);
+  if (!game.renderer.buttons.some((b) => b.id === 'go_hangar')) {
+    throw new Error('Expected Game Over overlay to expose go_hangar button');
+  }
+
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

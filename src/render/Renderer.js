@@ -6525,21 +6525,29 @@ export class Renderer {
       this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 20, modeLabel.replace('MODE: ', ''), '#43eaff', { variant: 'active', fontSize: 8.5, radius: 5 });
       this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 5 });
 
+      const bountiesState = Storage.getDailyBounties?.() || { items: [] };
+      const claimableBounties = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
+      const bountyBtnLabel = claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES';
+      const bountyBtnCol = claimableBounties > 0 ? '#42ff9e' : '#fbbf24';
       const lCtaGap = 5;
       const lCtaY = midY + (compactLand ? 10 : 12);
       const lCtaH = compactLand ? 34 : 38;
       if (hasResume) {
-        const lResW = Math.floor(colW * 0.36);
-        const lNewW = Math.floor(colW * 0.36);
-        const lMapW = colW - lResW - lNewW - lCtaGap * 2;
+        const lResW = Math.floor(colW * 0.34);
+        const lNewW = Math.floor(colW * 0.34);
+        const lMapW = Math.floor((colW - lResW - lNewW - lCtaGap * 3) * 0.5);
+        const lBouW = colW - lResW - lNewW - lMapW - lCtaGap * 3;
         this._drawDeckMenuButton(ctx, 'resume_suspended', lColX, lCtaY, lResW, lCtaH, `RESUME W${resumeWave}`, '#42ff9e', true);
         this._drawDeckMenuButton(ctx, 'start', lColX + lResW + lCtaGap, lCtaY, lNewW, lCtaH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
         this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lResW + lNewW + lCtaGap * 2, lCtaY, lMapW, lCtaH, 'MAP', '#c084fc', this.hoveredButtonId === 'open_campaign');
+        this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lResW + lNewW + lMapW + lCtaGap * 3, lCtaY, lBouW, lCtaH, claimableBounties > 0 ? `${claimableBounties}★` : 'DAILY', bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
       } else {
-        const lStartW = Math.floor(colW * 0.62);
-        const lMapW = colW - lStartW - lCtaGap;
+        const lStartW = Math.floor(colW * 0.48);
+        const lMapW = Math.floor((colW - lStartW - lCtaGap * 2) * 0.52);
+        const lBouW = colW - lStartW - lMapW - lCtaGap * 2;
         this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', '#58d8ff', true);
         this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', '#c084fc', this.hoveredButtonId === 'open_campaign');
+        this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lStartW + lMapW + lCtaGap * 2, lCtaY, lBouW, lCtaH, bountyBtnLabel, bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
       }
 
       const subW = Math.floor((colW - 8) / 2);
@@ -6602,8 +6610,23 @@ export class Renderer {
         this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
       }
 
+      const bountiesState = Storage.getDailyBounties?.() || { items: [] };
+      const claimableBounties = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
       const mapY = ctaY + ctaH + gap;
-      this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, colW, mapH, '5-WORLD CAMPAIGN MAP (1-50)', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      const mapPortW = Math.floor((colW - gap) * 0.64);
+      const bouPortW = colW - mapPortW - gap;
+      this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, mapPortW, mapH, 'CAMPAIGN MAP (1-50)', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      this._drawDeckMenuButton(
+        ctx,
+        'open_bounties',
+        cx - colW / 2 + mapPortW + gap,
+        mapY,
+        bouPortW,
+        mapH,
+        claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES',
+        claimableBounties > 0 ? '#42ff9e' : '#fbbf24',
+        claimableBounties > 0 || this.hoveredButtonId === 'open_bounties'
+      );
 
       const subW = Math.floor((colW - gap) / 2);
       const row1Y = mapY + mapH + (compact ? 6 : 8);
@@ -8223,6 +8246,10 @@ export class Renderer {
       const btnSizeText = `BTN SIZE: ${btnSize}`;
       const joySens = (Storage.getJoystickSensitivity?.() ?? 1.0).toFixed(2).replace(/0$/, '');
       const joySensText = `JOY SENS: ${joySens}x`;
+      const stickMode = Storage.getJoystickMode?.() || 'fixed';
+      const stickText = `STICK: ${stickMode.toUpperCase()}`;
+      const touchOp = Math.round((Storage.getTouchOpacity?.() ?? 1.0) * 100);
+      const touchOpText = `CTRL OPACITY: ${touchOp}%`;
       const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
       const aimText = `AIM: ${aimMode}${isTouchEnv ? '' : ' [C]'}`;
 
@@ -8239,6 +8266,8 @@ export class Renderer {
         { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? '#38f2ff' : '#64748b', variant: autoFireOn ? 'active' : 'off' },
         { id: 'cycle_btn_size', label: btnSizeText, color: '#38f2ff', variant: 'active' },
         { id: 'cycle_joy_sens', label: joySensText, color: '#38f2ff', variant: 'active' },
+        { id: 'toggle_stick_mode', label: stickText, color: '#38f2ff', variant: 'active' },
+        { id: 'cycle_touch_opacity', label: touchOpText, color: '#38f2ff', variant: 'active' },
         { id: 'toggle_aim_mode', label: aimText, color: '#38f2ff', variant: 'active' },
       ];
 
@@ -8497,30 +8526,41 @@ export class Renderer {
       );
       curY += retryH + (isShort ? 8 : 10);
 
-      const subGap = 8;
-      const subW = Math.floor((ctaW - subGap) / 2);
-      const subH = isShort ? 30 : 34;
+      const subGap = 6;
+      const triW = Math.floor((ctaW - subGap * 2) / 3);
+      const subH = isTouchEnv ? (isShort ? 34 : 38) : (isShort ? 30 : 34);
       this._drawButton(
         ctx,
         'shareIntel',
         cx - ctaW / 2,
         curY,
-        subW,
+        triW,
         subH,
-        'SHARE SCORE',
+        isTouchEnv ? 'SHARE' : 'SHARE SCORE',
         '#38f2ff',
-        { variant: 'active', fontSize: 10.5 }
+        { variant: 'active', fontSize: isTouchEnv ? 9.5 : 10 }
+      );
+      this._drawButton(
+        ctx,
+        'go_hangar',
+        cx - ctaW / 2 + triW + subGap,
+        curY,
+        triW,
+        subH,
+        'HANGAR',
+        '#ffbe4d',
+        { variant: 'active', fontSize: isTouchEnv ? 9.5 : 10 }
       );
       this._drawButton(
         ctx,
         'title',
-        cx - ctaW / 2 + subW + subGap,
+        cx - ctaW / 2 + (triW + subGap) * 2,
         curY,
-        subW,
+        ctaW - (triW + subGap) * 2,
         subH,
-        'MAIN MENU',
+        'MENU',
         '#64748b',
-        { variant: 'off', fontSize: 10.5 }
+        { variant: 'off', fontSize: isTouchEnv ? 9.5 : 10 }
       );
       curY += subH + (isShort ? 10 : 16);
     }
