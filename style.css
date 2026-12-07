@@ -1,18 +1,22 @@
 :root {
   color-scheme: dark;
   --ad-bg: #040917;
-  --ad-panel: rgba(8, 16, 34, 0.90);
-  --ad-panel-soft: rgba(14, 26, 52, 0.84);
-  --ad-cyan: #58d8ff;
-  --ad-purple: #818cf8;
-  --ad-magenta: #f472d0;
-  --ad-amber: #ffbe4d;
-  --ad-green: #5ee6ae;
-  --ad-danger: #ff647c;
-  --ad-text: #f1f6ff;
-  --ad-muted: #93a7c7;
-  --ad-border: rgba(125, 196, 255, 0.26);
-  --ad-radius: 14px;
+  --ad-panel: rgba(9, 17, 36, 0.94);
+  --ad-panel-soft: rgba(14, 24, 48, 0.88);
+  --ad-cyan: #38bdf8;
+  --ad-cyan-bright: #67e8f9;
+  --ad-purple: #a78bfa;
+  --ad-magenta: #e879f9;
+  --ad-amber: #fbbf24;
+  --ad-green: #34d399;
+  --ad-danger: #fb7185;
+  --ad-text: #f8fafc;
+  --ad-muted: #94a3b8;
+  --ad-border: rgba(148, 163, 184, 0.24);
+  --ad-font-display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --ad-font-body: "Segoe UI", "SF Pro Text", -apple-system, system-ui, sans-serif;
+  --ad-font-mono: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  --ad-radius: 16px;
   --ad-control-size: clamp(56px, 6vw, 72px);
   --ad-safe-bottom: env(safe-area-inset-bottom, 0px);
   --ad-safe-left: env(safe-area-inset-left, 0px);
@@ -96,7 +100,7 @@ body {
   overflow: hidden;
   background-color: var(--bg-void);
   color: var(--text-primary);
-  font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--ad-font-body);
   font-variant-numeric: tabular-nums;
   touch-action: none;
 }
@@ -1108,11 +1112,11 @@ body {
 }
 
 .touch-tutorial-card {
-  background: linear-gradient(135deg, rgba(16, 26, 52, 0.95) 0%, rgba(6, 12, 26, 0.98) 100%);
-  border: 1px solid rgba(56, 242, 255, 0.5);
-  border-radius: 14px;
-  box-shadow: 0 0 35px rgba(56, 242, 255, 0.25);
-  max-width: 480px;
+  background: linear-gradient(155deg, rgba(13, 22, 46, 0.96) 0%, rgba(6, 11, 26, 0.98) 100%);
+  border: 1.2px solid var(--ad-border);
+  border-radius: 16px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  max-width: 492px;
   width: 100%;
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
@@ -1129,16 +1133,17 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid rgba(56, 242, 255, 0.25);
-  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ad-border);
+  padding-bottom: 10px;
 }
 
 .tutorial-badge {
-  font-size: clamp(10px, 3.2vw, 14px);
-  font-weight: 900;
-  letter-spacing: clamp(0.05em, 0.25vw, 0.14em);
-  color: var(--neon-cyan);
-  text-shadow: 0 0 14px rgba(56, 242, 255, 0.7);
+  font-family: var(--ad-font-display);
+  font-size: clamp(12px, 3.4vw, 16px);
+  font-weight: 800;
+  letter-spacing: clamp(0.05em, 0.2vw, 0.12em);
+  color: var(--ad-cyan-bright);
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
   text-align: left;
   white-space: nowrap;
   min-width: 0;
@@ -1148,19 +1153,23 @@ body {
 
 .tutorial-skip-btn {
   min-height: 30px !important;
-  min-width: 58px !important;
-  padding: 4px 10px !important;
-  font-size: 10px !important;
+  min-width: 62px !important;
+  padding: 4px 12px !important;
+  font-family: var(--ad-font-display);
+  font-size: 10.5px !important;
   font-weight: 800;
+  letter-spacing: 0.06em;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.82);
   color: #cbd5e1;
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
 .tutorial-skip-btn:hover {
-  border-color: var(--neon-cyan);
+  border-color: var(--ad-cyan);
+  background: rgba(56, 189, 248, 0.16);
   color: #ffffff;
 }
 
@@ -1202,14 +1211,15 @@ body {
 }
 
 .tutorial-col {
-  background: rgba(10, 20, 42, 0.75);
-  border: 1px solid rgba(56, 242, 255, 0.22);
-  border-radius: 10px;
-  padding: 12px;
+  background: rgba(13, 23, 46, 0.86);
+  border: 1px solid var(--ad-border);
+  border-radius: 12px;
+  padding: 13px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .tutorial-anim {
@@ -1279,10 +1289,11 @@ body {
 }
 
 .tutorial-title {
-  font-size: clamp(10px, 2.8vw, 11.5px);
+  font-family: var(--ad-font-display);
+  font-size: clamp(11px, 2.9vw, 13px);
   font-weight: 800;
-  color: #fff;
-  letter-spacing: 0.06em;
+  color: #ffffff;
+  letter-spacing: 0.05em;
   margin-bottom: 4px;
   white-space: nowrap;
   max-width: 100%;
@@ -1291,26 +1302,30 @@ body {
 }
 
 .tutorial-desc {
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  line-height: 1.35;
+  font-family: var(--ad-font-body);
+  font-size: 11px;
+  color: var(--ad-muted);
+  line-height: 1.4;
 }
 
 .tutorial-dismiss-btn {
   min-height: 46px;
   width: 100%;
-  font-size: 12.5px;
+  border-radius: 10px;
+  font-family: var(--ad-font-display);
+  font-size: 13.5px;
   font-weight: 800;
-  letter-spacing: 0.12em;
-  background: rgba(56, 242, 255, 0.22);
-  border: 2px solid var(--neon-cyan);
-  color: #ffffff;
-  box-shadow: 0 0 18px rgba(56, 242, 255, 0.35);
+  letter-spacing: 0.1em;
+  background: linear-gradient(180deg, #38e8ff 0%, #0284c7 100%);
+  border: 1.5px solid #bae6fd;
+  color: #04101f;
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  cursor: pointer;
 }
 
 .tutorial-dismiss-btn:active {
-  background: var(--neon-cyan);
-  color: #000;
+  filter: brightness(1.08);
+  transform: scale(0.985);
 }
 
 /* ==========================================================================
@@ -1587,12 +1602,12 @@ body.reduced-motion .anim-btn.atom-preview {
 
 .exit-confirm-card {
   width: 100%;
-  max-width: 360px;
-  padding: 20px;
-  border-radius: 14px;
-  background: linear-gradient(155deg, rgba(14, 24, 50, 0.96) 0%, rgba(6, 12, 26, 0.98) 100%);
-  border: 1.5px solid rgba(88, 216, 255, 0.45);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 28px rgba(56, 242, 255, 0.16);
+  max-width: 372px;
+  padding: 22px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(13, 22, 46, 0.96) 0%, rgba(6, 11, 26, 0.98) 100%);
+  border: 1.2px solid var(--ad-border);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1600,16 +1615,18 @@ body.reduced-motion .anim-btn.atom-preview {
 }
 
 .exit-confirm-title {
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  color: var(--ad-cyan);
-  text-shadow: 0 0 12px rgba(88, 216, 255, 0.55);
+  font-family: var(--ad-font-display);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--ad-cyan-bright);
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
 }
 
 .exit-confirm-desc {
-  font-size: 12px;
-  line-height: 1.45;
+  font-family: var(--ad-font-body);
+  font-size: 12.5px;
+  line-height: 1.48;
   color: #cbd5e1;
 }
 
@@ -1622,22 +1639,28 @@ body.reduced-motion .anim-btn.atom-preview {
 
 .exit-btn-cancel {
   min-height: 44px;
-  font-size: 12px;
+  border-radius: 10px;
+  font-family: var(--ad-font-display);
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  background: rgba(56, 242, 255, 0.16);
-  border: 1.5px solid var(--ad-cyan);
-  color: #e0faff;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.25) 0%, rgba(2, 132, 199, 0.16) 100%);
+  border: 1.4px solid var(--ad-cyan);
+  color: #f0f9ff;
+  cursor: pointer;
 }
 
 .exit-btn-confirm {
   min-height: 44px;
-  font-size: 12px;
+  border-radius: 10px;
+  font-family: var(--ad-font-display);
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  background: rgba(255, 56, 92, 0.18);
-  border: 1.5px solid #ff5277;
-  color: #ffe4e6;
+  background: linear-gradient(180deg, rgba(251, 113, 133, 0.25) 0%, rgba(225, 29, 72, 0.16) 100%);
+  border: 1.4px solid var(--ad-danger);
+  color: #fff1f2;
+  cursor: pointer;
 }
 
 .save-privacy-card {
@@ -1647,13 +1670,13 @@ body.reduced-motion .anim-btn.atom-preview {
 .save-backup-input {
   width: 100%;
   resize: none;
-  border-radius: 8px;
-  border: 1px solid rgba(88, 216, 255, 0.4);
-  background: rgba(3, 8, 20, 0.88);
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(3, 8, 20, 0.90);
   color: #e2e8f0;
-  padding: 8px;
-  font-family: inherit;
-  font-size: 10.5px;
+  padding: 10px;
+  font-family: var(--ad-font-mono);
+  font-size: 11px;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1667,12 +1690,15 @@ body.reduced-motion .anim-btn.atom-preview {
 
 .save-btn-import {
   min-height: 44px;
-  font-size: 12px;
+  border-radius: 10px;
+  font-family: var(--ad-font-display);
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  background: rgba(66, 255, 158, 0.16);
-  border: 1.5px solid #42ff9e;
-  color: #d1fae5;
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.25) 0%, rgba(16, 185, 129, 0.15) 100%);
+  border: 1.4px solid var(--ad-green);
+  color: #ecfdf5;
+  cursor: pointer;
 }
 
 .privacy-notice-box {
@@ -1704,33 +1730,38 @@ body.legal-page {
 .legal-card {
   width: 100%;
   max-width: 680px;
-  padding: 24px;
-  border-radius: 14px;
-  background: rgba(8, 15, 34, 0.92);
-  border: 1.5px solid rgba(88, 216, 255, 0.4);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+  padding: 26px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(13, 22, 46, 0.96) 0%, rgba(6, 11, 26, 0.98) 100%);
+  border: 1.2px solid var(--ad-border);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.6;
+  font-family: var(--ad-font-body);
+  font-size: 13.5px;
+  line-height: 1.62;
 }
 
 .legal-card h2 {
+  font-family: var(--ad-font-display);
   margin: 18px 0 6px;
-  font-size: 14px;
-  color: #7dd3fc;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ad-cyan-bright);
 }
 
 .legal-title {
+  font-family: var(--ad-font-display);
   margin: 0 0 4px;
-  font-size: 20px;
-  color: var(--ad-cyan);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ad-cyan-bright);
   letter-spacing: 0.08em;
 }
 
 .legal-meta {
   margin: 0 0 14px;
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 11.5px;
+  color: var(--ad-muted);
 }
 
 .legal-back-btn {
@@ -1739,13 +1770,14 @@ body.legal-page {
   justify-content: center;
   margin-top: 16px;
   text-decoration: none;
-  min-height: 42px;
-  padding: 0 20px;
-  background: rgba(56, 242, 255, 0.16);
-  border: 1.5px solid var(--ad-cyan);
-  color: #e0faff;
+  min-height: 44px;
+  padding: 0 22px;
+  font-family: var(--ad-font-display);
+  background: linear-gradient(180deg, #38e8ff 0%, #0284c7 100%);
+  border: 1.4px solid #bae6fd;
+  color: #04101f;
   font-weight: 800;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .exit-btn-confirm:hover {

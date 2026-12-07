@@ -3,6 +3,48 @@ import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS } from '../data/rewardConfigs.js';
 
+const UI_FONTS = {
+  display: '"Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, -apple-system, sans-serif',
+  body: '"Segoe UI", "SF Pro Text", -apple-system, system-ui, sans-serif',
+  mono: '"JetBrains Mono", "SF Mono", Consolas, monospace',
+};
+
+const UI_PALETTE = {
+  panelTop: 'rgba(11, 20, 42, 0.95)',
+  panelMid: 'rgba(8, 15, 34, 0.96)',
+  panelBot: 'rgba(5, 10, 24, 0.97)',
+  cardBg: 'rgba(13, 23, 46, 0.86)',
+  cardSelBg: 'rgba(20, 42, 76, 0.94)',
+  hairline: 'rgba(148, 163, 184, 0.24)',
+  cyan: '#38bdf8',
+  cyanBright: '#67e8f9',
+  emerald: '#34d399',
+  amber: '#fbbf24',
+  violet: '#a78bfa',
+  magenta: '#e879f9',
+  coral: '#fb7185',
+  textMain: '#f8fafc',
+  textSub: '#cbd5e1',
+  textMuted: '#94a3b8',
+};
+
+function _hexToRgba(color, alpha = 1) {
+  if (typeof color !== 'string') return `rgba(56, 189, 248, ${alpha})`;
+  const hex = color.trim();
+  if (hex.startsWith('#') && (hex.length === 7 || hex.length === 4)) {
+    const full = hex.length === 4
+      ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
+      : hex;
+    const r = parseInt(full.slice(1, 3), 16);
+    const g = parseInt(full.slice(3, 5), 16);
+    const b = parseInt(full.slice(5, 7), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+  }
+  return color;
+}
+
 /**
  * Full-viewport HiDPI Canvas renderer with additive neon blending,
  * directional screen shake, diegetic HUD, and state screen overlays.
@@ -6251,12 +6293,14 @@ export class Renderer {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 ${isMobile ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#ffbe4d';
-      ctx.fillText(
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawFittedText(
+        ctx,
         `⚡ TACTICAL UPGRADE — TAP OR [1/2/3] (${Math.ceil(Math.max(0, offer.timer || 0))}s)`,
         this.width / 2,
-        stripY - 12
+        stripY - 12,
+        stripW,
+        { weight: 800, maxSize: isMobile ? 9.8 : 11.2, fontType: 'display' }
       );
 
       const tProg = Math.max(0, Math.min(1, (offer.timer || 0) / Math.max(1, offer.maxTimer || 8.5)));
@@ -6266,32 +6310,52 @@ export class Renderer {
         const btnId = `wave_choice_${i}`;
         this.buttons.push({ id: btnId, x: cxCard, y: stripY, w: cardW, h: cardH });
         const isHov = this.hoveredButtonId === btnId;
+        const accent = ch.color || UI_PALETTE.cyan;
 
-        ctx.fillStyle = isHov ? 'rgba(18, 44, 78, 0.95)' : 'rgba(8, 16, 36, 0.93)';
-        ctx.strokeStyle = isHov ? '#ffffff' : (ch.color || '#38f2ff');
-        ctx.lineWidth = isHov ? 2.0 : 1.5;
+        if (typeof ctx.createLinearGradient === 'function') {
+          const cg = ctx.createLinearGradient(cxCard, stripY, cxCard, stripY + cardH);
+          cg.addColorStop(0, _hexToRgba(accent, isHov ? 0.24 : 0.14));
+          cg.addColorStop(1, 'rgba(9, 17, 36, 0.94)');
+          ctx.fillStyle = cg;
+        } else {
+          ctx.fillStyle = isHov ? 'rgba(18, 44, 78, 0.95)' : UI_PALETTE.cardBg;
+        }
+        ctx.strokeStyle = isHov ? '#ffffff' : _hexToRgba(accent, 0.72);
+        ctx.lineWidth = isHov ? 1.8 : 1.25;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, cxCard, stripY, cardW, cardH, 8);
+        this._drawRoundedRect(ctx, cxCard, stripY, cardW, cardH, 10);
         ctx.fill();
         ctx.stroke();
 
-        // Key / Slot accent tag
-        ctx.fillStyle = ch.color || '#38f2ff';
-        ctx.fillRect(cxCard + 4, stripY + 6, cardW - 8, 3);
+        // Key / Slot accent pill bar
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cxCard + 6, stripY + 6, cardW - 12, 3.2, 2);
+        ctx.fill();
 
         ctx.textAlign = 'center';
-        ctx.font = `800 ${cardW < 120 ? 8.2 : 10}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = ch.color || '#38f2ff';
-        ctx.fillText(`[${i + 1}] ${ch.title}`, cxCard + cardW / 2, stripY + cardH * 0.40, cardW - 10);
+        ctx.fillStyle = isHov ? '#ffffff' : accent;
+        this._drawFittedText(ctx, `[${i + 1}] ${ch.title}`, cxCard + cardW / 2, stripY + cardH * 0.41, cardW - 12, {
+          weight: 800,
+          maxSize: cardW < 120 ? 9 : 11,
+          fontType: 'display',
+        });
 
-        ctx.font = `600 ${cardW < 120 ? 7.4 : 8.8}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillText(ch.desc || '', cxCard + cardW / 2, stripY + cardH * 0.72, cardW - 10);
+        ctx.fillStyle = UI_PALETTE.textSub;
+        this._drawFittedText(ctx, ch.desc || '', cxCard + cardW / 2, stripY + cardH * 0.73, cardW - 12, {
+          weight: 600,
+          maxSize: cardW < 120 ? 7.8 : 9.2,
+          fontType: 'body',
+        });
       }
 
       // Thin countdown bar along bottom of strip
-      ctx.fillStyle = 'rgba(255, 190, 77, 0.75)';
-      ctx.fillRect(stripX, stripY + cardH + 4, stripW * tProg, 2.5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      this._drawRoundedRect(ctx, stripX, stripY + cardH + 4, stripW, 3, 2);
+      ctx.fill();
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawRoundedRect(ctx, stripX, stripY + cardH + 4, stripW * tProg, 3, 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -6398,18 +6462,18 @@ export class Renderer {
     const hasResume = Boolean(game.suspendedRun && game.suspendedRun.wave >= 1);
     const resumeWave = game.suspendedRun?.wave || 1;
     const menuItems = [
-      { id: 'start', label: 'LAUNCH RUN', color: '#43eaff' },
-      { id: 'open_campaign', label: 'WORLD MAP (1-50)', color: '#c084fc' },
-      { id: 'open_hangar', label: 'SHIP HANGAR', color: '#ffc66d' },
-      { id: 'open_scores', label: 'HIGHSCORES', color: '#a78bfa' },
-      { id: 'open_howto', label: 'HOW TO PLAY', color: '#5ee6ae' },
+      { id: 'start', label: 'LAUNCH RUN', color: UI_PALETTE.cyan },
+      { id: 'open_campaign', label: 'WORLD MAP (1-50)', color: UI_PALETTE.violet },
+      { id: 'open_hangar', label: 'SHIP HANGAR', color: UI_PALETTE.amber },
+      { id: 'open_scores', label: 'HIGHSCORES', color: '#60a5fa' },
+      { id: 'open_howto', label: 'HOW TO PLAY', color: UI_PALETTE.emerald },
     ];
 
     ctx.save();
     ctx.textBaseline = 'middle';
 
     const diffLabels = { normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
-    const diffColors = { normal: '#43eaff', hard: '#ffbe4d', nightmare: '#ff385c' };
+    const diffColors = { normal: UI_PALETTE.cyan, hard: UI_PALETTE.amber, nightmare: UI_PALETTE.coral };
     const modeLabels = {
       standard: 'MODE: ARCADE',
       campaign: `MODE: CAMP L${game.campaignLevel || 1}`,
@@ -6421,66 +6485,78 @@ export class Renderer {
     const curDiff = game.difficultyMode || 'normal';
     const curMode = game.gameMode || 'standard';
     const diffLabel = diffLabels[curDiff] || 'DIFF: NORMAL';
-    const diffCol = diffColors[curDiff] || '#43eaff';
+    const diffCol = diffColors[curDiff] || UI_PALETTE.cyan;
     const modeLabel = modeLabels[curMode] || 'MODE: ARCADE';
 
     const drawSuggestionCard = (sx, sy, sw, sh, compactCard = false) => {
       this.buttons.push({ id: 'open_suggestion', x: sx, y: sy, w: sw, h: sh });
       const isHov = this.hoveredButtonId === 'open_suggestion';
+      const sugCol = suggestion.color || UI_PALETTE.amber;
       ctx.save();
-      ctx.fillStyle = isHov ? 'rgba(20, 42, 76, 0.94)' : 'rgba(9, 18, 38, 0.88)';
-      ctx.strokeStyle = suggestion.color || '#ffbe4d';
-      ctx.lineWidth = isHov ? 1.8 : 1.25;
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+        g.addColorStop(0, _hexToRgba(sugCol, isHov ? 0.18 : 0.11));
+        g.addColorStop(1, 'rgba(9, 17, 36, 0.92)');
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = isHov ? 'rgba(20, 42, 76, 0.94)' : 'rgba(9, 18, 38, 0.90)';
+      }
+      ctx.strokeStyle = _hexToRgba(sugCol, isHov ? 0.85 : 0.45);
+      ctx.lineWidth = isHov ? 1.5 : 1.1;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, sx, sy, sw, sh, 8);
+      this._drawRoundedRect(ctx, sx, sy, sw, sh, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = suggestion.color || '#ffbe4d';
-      ctx.fillRect(sx + 4, sy + 6, 3, sh - 12);
+      ctx.fillStyle = sugCol;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, sx + 5, sy + 7, 3.2, Math.max(8, sh - 14), 2);
+      ctx.fill();
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = suggestion.color || '#ffbe4d';
+      ctx.fillStyle = sugCol;
       this._drawFittedText(
         ctx,
         `💡 ${suggestion.badge}: ${suggestion.headline}`,
-        sx + 12,
-        sy + (compactCard ? sh * 0.34 : 15),
-        sw - (compactCard ? 22 : 84),
-        { weight: 800, maxSize: compactCard ? 8.2 : 9.2 }
+        sx + 14,
+        sy + (compactCard ? sh * 0.34 : 16),
+        sw - (compactCard ? 24 : 90),
+        { weight: 800, maxSize: compactCard ? 8.5 : 9.8, fontType: 'display' }
       );
 
-      ctx.fillStyle = '#cbd5e1';
-      const detailY = compactCard ? sy + sh * 0.72 : sy + 35;
-      this._drawFittedText(ctx, suggestion.detail, sx + 12, detailY, sw - 22, {
+      ctx.fillStyle = UI_PALETTE.textSub;
+      const detailY = compactCard ? sy + sh * 0.72 : sy + 36;
+      this._drawFittedText(ctx, suggestion.detail, sx + 14, detailY, sw - 24, {
         weight: 600,
-        maxSize: compactCard ? 7.6 : 8.6,
+        maxSize: compactCard ? 7.8 : 9,
+        fontType: 'body',
       });
 
       if (!compactCard) {
         ctx.textAlign = 'right';
-        ctx.font = '800 8.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = suggestion.color || '#ffbe4d';
-        ctx.fillText(suggestion.cta || 'OPEN ▶', sx + sw - 12, sy + 15);
+        ctx.font = `800 9px ${UI_FONTS.display}`;
+        ctx.fillStyle = sugCol;
+        ctx.fillText(suggestion.cta || 'OPEN ▶', sx + sw - 12, sy + 16);
       }
       ctx.restore();
     };
 
     if (isDesktopDeck) {
-      // Galaxy Attack–Inspired Opening Deck + Right Hero Ship Showcase & Suggestion Card
-      const deckW = Math.min(340, Math.floor(this.width * 0.39));
+      // Refined Opening Command Deck + Hero Ship Showcase
+      const deckW = Math.min(348, Math.floor(this.width * 0.39));
       const deckH = Math.min(542, this.height - 24);
       const deckX = 24;
       const deckY = Math.floor((this.height - deckH) / 2);
 
       this._drawGlassPanel(ctx, deckX, deckY, deckW, deckH);
 
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
+      ctx.font = `700 10px ${UI_FONTS.display}`;
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText('SECTOR COMMAND // v1.2.0', deckX + 18, deckY + 20);
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText('SOLDIER OF GALAXY • v1.2.0', deckX + 18, deckY + 20);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#fbbf24';
+      ctx.font = `700 10.5px ${UI_FONTS.mono}`;
+      ctx.fillStyle = UI_PALETTE.amber;
       ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, deckX + deckW - 18, deckY + 20);
 
       const desktopLogoH = deckH >= 500 ? 86 : 66;
@@ -6488,29 +6564,33 @@ export class Renderer {
 
       const metaBaseY = deckY + 38 + desktopLogoH;
       ctx.textAlign = 'center';
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#ffbe4d';
-      ctx.fillText('DRIFT. ADAPT. ASCEND.  •  50 LEVELS', deckX + deckW * 0.5, metaBaseY + 6);
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawFittedText(ctx, 'DRIFT • ADAPT • ASCEND  •  50 CAMPAIGN LEVELS', deckX + deckW * 0.5, metaBaseY + 6, deckW - 32, {
+        weight: 700,
+        maxSize: 9.8,
+        fontType: 'display',
+      });
 
       ctx.textAlign = 'left';
-      ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#5ee6ae';
+      ctx.font = `700 10.5px ${UI_FONTS.display}`;
+      ctx.fillStyle = UI_PALETTE.emerald;
       ctx.fillText(`${rank.badge} ${rank.name}`, deckX + 18, metaBaseY + 23);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText(`BEST: ${bestScore.toLocaleString('en-IN')} • W${career.highestWave || 1}`, deckX + deckW - 18, metaBaseY + 23);
+      ctx.font = `600 10px ${UI_FONTS.mono}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText(`BEST ${bestScore.toLocaleString('en-IN')} • W${career.highestWave || 1}`, deckX + deckW - 18, metaBaseY + 23);
 
-      // Mode & Difficulty selector strip
+      // Mode & Difficulty selector pill strip
       const pillGap = 8;
       const pillW = Math.floor((deckW - 36 - pillGap) / 2);
       const pillY = metaBaseY + 34;
-      this._drawButton(ctx, 'cycle_mode', deckX + 18, pillY, pillW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9.5, radius: 6 });
-      this._drawButton(ctx, 'cycle_difficulty', deckX + 18 + pillW + pillGap, pillY, pillW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9.5, radius: 6 });
+      this._drawButton(ctx, 'cycle_mode', deckX + 18, pillY, pillW, 24, modeLabel, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.8, radius: 12 });
+      this._drawButton(ctx, 'cycle_difficulty', deckX + 18 + pillW + pillGap, pillY, pillW, 24, diffLabel, diffCol, { variant: 'active', fontSize: 9.8, radius: 12 });
 
       // Vertical Command Deck Buttons scaled safely inside deckH (4 rows + split bottom row)
       const btnX = deckX + 18;
       const btnW = deckW - 36;
-      let curY = pillY + 29;
+      let curY = pillY + 31;
       const btnAreaH = Math.max(165, deckY + deckH - 46 - curY);
       const btnH = Math.max(26, Math.min(38, Math.floor((btnAreaH - 24) / 5)));
       const gap = Math.max(4, Math.min(9, Math.floor((btnAreaH - btnH * 5) / 4)));
@@ -6521,8 +6601,8 @@ export class Renderer {
           const resW = Math.floor((btnW - ctaGap) * 0.52);
           const newW = btnW - resW - ctaGap;
           const resSel = (game.menuSelectedIndex || 0) === 0 || this.hoveredButtonId === 'resume_suspended';
-          this._drawDeckMenuButton(ctx, 'resume_suspended', btnX, curY, resW, btnH, `RESUME W${resumeWave}`, '#42ff9e', resSel);
-          this._drawDeckMenuButton(ctx, 'start', btnX + resW + ctaGap, curY, newW, btnH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
+          this._drawDeckMenuButton(ctx, 'resume_suspended', btnX, curY, resW, btnH, `RESUME W${resumeWave}`, UI_PALETTE.emerald, resSel);
+          this._drawDeckMenuButton(ctx, 'start', btnX + resW + ctaGap, curY, newW, btnH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
         } else {
           const isSelected = (game.menuSelectedIndex || 0) === i || this.hoveredButtonId === item.id;
           this._drawDeckMenuButton(ctx, item.id, btnX, curY, btnW, btnH, item.label, item.color, isSelected);
@@ -6531,19 +6611,19 @@ export class Renderer {
       }
       const splitGap = 8;
       const splitW = Math.floor((btnW - splitGap) / 2);
-      this._drawDeckMenuButton(ctx, 'open_howto', btnX, curY, splitW, btnH, 'HOW TO PLAY', '#5ee6ae', (game.menuSelectedIndex || 0) === 4 || this.hoveredButtonId === 'open_howto');
-      this._drawDeckMenuButton(ctx, 'open_settings', btnX + splitW + splitGap, curY, btnW - splitW - splitGap, btnH, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
+      this._drawDeckMenuButton(ctx, 'open_howto', btnX, curY, splitW, btnH, 'HOW TO PLAY', UI_PALETTE.emerald, (game.menuSelectedIndex || 0) === 4 || this.hoveredButtonId === 'open_howto');
+      this._drawDeckMenuButton(ctx, 'open_settings', btnX + splitW + splitGap, curY, btnW - splitW - splitGap, btnH, 'SETTINGS', UI_PALETTE.textMuted, this.hoveredButtonId === 'open_settings');
 
       ctx.textAlign = 'center';
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText('ARROWS/WASD: NAV  •  ENTER/SPACE: SELECT', deckX + deckW / 2, deckY + deckH - 34);
-      ctx.fillText('SHIFT: DASH  •  Q/E: GUN  •  P: PAUSE  •  M: MUTE', deckX + deckW / 2, deckY + deckH - 18);
+      ctx.font = `600 9.8px ${UI_FONTS.body}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText('Arrows / WASD to Navigate  •  Enter / Space to Select', deckX + deckW / 2, deckY + deckH - 32);
+      ctx.fillText('Shift: Dash  •  Q / E: Weapon  •  P: Pause  •  M: Mute', deckX + deckW / 2, deckY + deckH - 16);
       if (game.pwaInstallAvailable) {
-        this._drawButton(ctx, 'install_pwa', deckX + deckW - 116, deckY + 34, 98, 20, '📲 INSTALL APP', '#42ff9e', {
+        this._drawButton(ctx, 'install_pwa', deckX + deckW - 116, deckY + 34, 98, 21, '📲 INSTALL APP', UI_PALETTE.emerald, {
           variant: 'active',
-          fontSize: 8.2,
-          radius: 6,
+          fontSize: 8.4,
+          radius: 10,
         });
       }
 
@@ -6554,41 +6634,46 @@ export class Renderer {
         const stageCx = rightX + rightW * 0.5;
         const stageCy = Math.floor(this.height * 0.44);
         const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0014;
-        const skinCols = { cyan: '#38f2ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
-        const skCol = skinCols[game.player?.skin] || '#38f2ff';
+        const skinCols = { cyan: '#38bdf8', gold: '#fbbf24', crimson: '#fb7185', void: '#a78bfa' };
+        const skCol = skinCols[game.player?.skin] || '#38bdf8';
         const wName = (catalog.weapons?.find((m) => m.id === loadout.weapon) || catalog.weapons?.[0])?.name || 'STANDARD BURST';
         const aName = (catalog.atomCore?.find((m) => m.id === loadout.atomCore) || catalog.atomCore?.[0])?.name || 'STANDARD CORE';
         const shipIdentity = (SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor);
 
-        // Galactic orbital rings & PDF cosmic portal aura framing hero ship
         ctx.save();
         const ringR = Math.min(118, rightW * 0.34);
         if (typeof ctx.createRadialGradient === 'function') {
           const pg = ctx.createRadialGradient(stageCx, stageCy, 8, stageCx, stageCy, ringR);
-          pg.addColorStop(0, 'rgba(129, 140, 248, 0.24)');
-          pg.addColorStop(0.55, 'rgba(56, 242, 255, 0.09)');
+          pg.addColorStop(0, _hexToRgba(skCol, 0.22));
+          pg.addColorStop(0.58, 'rgba(56, 189, 248, 0.08)');
           pg.addColorStop(1, 'rgba(10, 14, 34, 0)');
           ctx.fillStyle = pg;
           ctx.beginPath();
           ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 190, 77, 0.36)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(stageCx, stageCy, ringR * 0.78, nowOrb, nowOrb + Math.PI * 1.35);
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = '800 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = shipIdentity.accent || '#42ff9e';
-        ctx.fillText(`${shipIdentity.name} CLASS  •  ${wName}  •  ${aName}`, stageCx, stageCy - ringR - 18);
+        ctx.fillStyle = shipIdentity.accent || UI_PALETTE.emerald;
+        this._drawFittedText(
+          ctx,
+          `${shipIdentity.name} CLASS  •  ${wName}  •  ${aName}`,
+          stageCx,
+          stageCy - ringR - 18,
+          rightW - 20,
+          { weight: 800, maxSize: 10.5, fontType: 'display' }
+        );
 
         ctx.translate(stageCx, stageCy + Math.sin(nowOrb * 1.6) * 5);
         ctx.rotate(-Math.PI * 0.5);
@@ -6609,7 +6694,7 @@ export class Renderer {
         drawSuggestionCard(cardX, cardY, cardW, cardH, false);
       }
     } else if (isLandscapePhone) {
-      // Compact 2-Column Mobile Landscape Landing Layout (100% visible even at 320-414px height)
+      // Compact 2-Column Mobile Landscape Landing Layout
       const safeTop = 54;
       const safeBot = 12;
       const availH = Math.max(200, this.height - safeTop - safeBot);
@@ -6627,9 +6712,15 @@ export class Renderer {
       const compactLand = panelH < 248;
 
       ctx.textAlign = 'left';
-      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`, lColX, midY - (compactLand ? 64 : 72));
+      ctx.fillStyle = UI_PALETTE.emerald;
+      this._drawFittedText(
+        ctx,
+        `${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`,
+        lColX,
+        midY - (compactLand ? 64 : 72),
+        colW,
+        { weight: 700, maxSize: 9.2, fontType: 'mono' }
+      );
 
       const landLogoH = compactLand ? 44 : 52;
       this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 38 : 42), compactLand ? 16 : 19, 'left', colW, landLogoH);
@@ -6637,13 +6728,13 @@ export class Renderer {
       const lpGap = 6;
       const lpW = Math.floor((colW - lpGap) / 2);
       const lpY = midY - (compactLand ? 18 : 20);
-      this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 20, modeLabel.replace('MODE: ', ''), '#43eaff', { variant: 'active', fontSize: 8.5, radius: 5 });
-      this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 5 });
+      this._drawButton(ctx, 'cycle_mode', lColX, lpY, lpW, 21, modeLabel.replace('MODE: ', ''), UI_PALETTE.cyan, { variant: 'active', fontSize: 8.8, radius: 10 });
+      this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 21, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.8, radius: 10 });
 
       const bountiesState = Storage.getDailyBounties?.() || { items: [] };
       const claimableBounties = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
       const bountyBtnLabel = claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES';
-      const bountyBtnCol = claimableBounties > 0 ? '#42ff9e' : '#fbbf24';
+      const bountyBtnCol = claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
       const lCtaGap = 5;
       const lCtaY = midY + (compactLand ? 10 : 12);
       const lCtaH = compactLand ? 34 : 38;
@@ -6652,16 +6743,16 @@ export class Renderer {
         const lNewW = Math.floor(colW * 0.34);
         const lMapW = Math.floor((colW - lResW - lNewW - lCtaGap * 3) * 0.5);
         const lBouW = colW - lResW - lNewW - lMapW - lCtaGap * 3;
-        this._drawDeckMenuButton(ctx, 'resume_suspended', lColX, lCtaY, lResW, lCtaH, `RESUME W${resumeWave}`, '#42ff9e', true);
-        this._drawDeckMenuButton(ctx, 'start', lColX + lResW + lCtaGap, lCtaY, lNewW, lCtaH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
-        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lResW + lNewW + lCtaGap * 2, lCtaY, lMapW, lCtaH, 'MAP', '#c084fc', this.hoveredButtonId === 'open_campaign');
+        this._drawDeckMenuButton(ctx, 'resume_suspended', lColX, lCtaY, lResW, lCtaH, `RESUME W${resumeWave}`, UI_PALETTE.emerald, true);
+        this._drawDeckMenuButton(ctx, 'start', lColX + lResW + lCtaGap, lCtaY, lNewW, lCtaH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
+        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lResW + lNewW + lCtaGap * 2, lCtaY, lMapW, lCtaH, 'MAP', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
         this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lResW + lNewW + lMapW + lCtaGap * 3, lCtaY, lBouW, lCtaH, claimableBounties > 0 ? `${claimableBounties}★` : 'DAILY', bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
       } else {
         const lStartW = Math.floor(colW * 0.48);
         const lMapW = Math.floor((colW - lStartW - lCtaGap * 2) * 0.52);
         const lBouW = colW - lStartW - lMapW - lCtaGap * 2;
-        this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', '#58d8ff', true);
-        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', '#c084fc', this.hoveredButtonId === 'open_campaign');
+        this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', UI_PALETTE.cyan, true);
+        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
         this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lStartW + lMapW + lCtaGap * 2, lCtaY, lBouW, lCtaH, bountyBtnLabel, bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
       }
 
@@ -6669,16 +6760,16 @@ export class Renderer {
       const rBtnH = compactLand ? 32 : 36;
       const rTop = compactLand ? midY - 36 : midY - 42;
       const rBot = midY + 4;
-      this._drawDeckMenuButton(ctx, 'open_hangar', rColX, rTop, subW, rBtnH, 'HANGAR', '#ffbe4d', this.hoveredButtonId === 'open_hangar');
-      this._drawDeckMenuButton(ctx, 'open_scores', rColX + subW + 8, rTop, subW, rBtnH, 'SCORES', '#a78bfa', this.hoveredButtonId === 'open_scores');
-      this._drawDeckMenuButton(ctx, 'open_howto', rColX, rBot, subW, rBtnH, 'HOW TO', '#5ee6ae', this.hoveredButtonId === 'open_howto');
-      this._drawDeckMenuButton(ctx, 'open_settings', rColX + subW + 8, rBot, subW, rBtnH, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
+      this._drawDeckMenuButton(ctx, 'open_hangar', rColX, rTop, subW, rBtnH, 'HANGAR', UI_PALETTE.amber, this.hoveredButtonId === 'open_hangar');
+      this._drawDeckMenuButton(ctx, 'open_scores', rColX + subW + 8, rTop, subW, rBtnH, 'SCORES', '#60a5fa', this.hoveredButtonId === 'open_scores');
+      this._drawDeckMenuButton(ctx, 'open_howto', rColX, rBot, subW, rBtnH, 'HOW TO', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
+      this._drawDeckMenuButton(ctx, 'open_settings', rColX + subW + 8, rBot, subW, rBtnH, 'SETTINGS', UI_PALETTE.textMuted, this.hoveredButtonId === 'open_settings');
 
       const sugH = 30;
       const sugY = topY + panelH - sugH - 8;
       drawSuggestionCard(lColX, sugY, panelW - 32, sugH, true);
     } else {
-      // Responsive Mobile Portrait Landing Layout (100% visible across 320x568 through 430x932+)
+      // Responsive Mobile Portrait Landing Layout
       const cx = this.width / 2;
       const safeTop = 56;
       const safeBot = 14;
@@ -6696,14 +6787,14 @@ export class Renderer {
       const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#5ee6ae';
+      ctx.fillStyle = UI_PALETTE.emerald;
       this._drawFittedText(
         ctx,
         `${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`,
         cx,
         startY + 8,
         colW - 6,
-        { weight: 700, maxSize: 9.5 }
+        { weight: 700, maxSize: 9.6, fontType: 'mono' }
       );
 
       const titleSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.065)));
@@ -6712,37 +6803,37 @@ export class Renderer {
       const portMetaY = startY + 24 + logoH;
       const dailyMutator = curMode === 'daily' ? Storage.getDailyChallenge?.() : null;
       ctx.textAlign = 'center';
-      ctx.fillStyle = dailyMutator ? '#fbbf24' : '#91a1bd';
+      ctx.fillStyle = dailyMutator ? UI_PALETTE.amber : UI_PALETTE.textMuted;
       this._drawFittedText(
         ctx,
         dailyMutator ? `⚡ DAILY: ${dailyMutator.name}` : 'DRIFT • ADAPT • ASCEND (50 LEVELS)',
         cx,
         portMetaY + 8,
         colW - 8,
-        { weight: 700, maxSize: 9 }
+        { weight: 700, maxSize: 9.5, fontType: 'display' }
       );
       if (game.pwaInstallAvailable) {
-        this._drawButton(ctx, 'install_pwa', cx + colW / 2 - 84, startY + 18, 84, 18, '📲 INSTALL', '#42ff9e', {
+        this._drawButton(ctx, 'install_pwa', cx + colW / 2 - 84, startY + 18, 84, 19, '📲 INSTALL', UI_PALETTE.emerald, {
           variant: 'active',
-          fontSize: 7.8,
-          radius: 5,
+          fontSize: 8.0,
+          radius: 9,
         });
       }
 
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap) / 2);
       const mpY = portMetaY + (compact ? 18 : 22);
-      this._drawButton(ctx, 'cycle_mode', cx - colW / 2, mpY, mpW, 22, modeLabel, '#43eaff', { variant: 'active', fontSize: 9, radius: 6 });
-      this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 22, diffLabel, diffCol, { variant: 'active', fontSize: 9, radius: 6 });
+      this._drawButton(ctx, 'cycle_mode', cx - colW / 2, mpY, mpW, 23, modeLabel, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 11 });
+      this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 23, diffLabel, diffCol, { variant: 'active', fontSize: 9.2, radius: 11 });
 
-      const ctaY = mpY + 28;
+      const ctaY = mpY + 29;
       if (hasResume) {
         const rGap = 6;
         const rHalfW = Math.floor((colW - rGap) * 0.52);
-        this._drawDeckMenuButton(ctx, 'resume_suspended', cx - colW / 2, ctaY, rHalfW, ctaH, `RESUME (W${resumeWave})`, '#42ff9e', true);
-        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2 + rHalfW + rGap, ctaY, colW - rHalfW - rGap, ctaH, 'LAUNCH RUN', '#58d8ff', this.hoveredButtonId === 'start');
+        this._drawDeckMenuButton(ctx, 'resume_suspended', cx - colW / 2, ctaY, rHalfW, ctaH, `RESUME (W${resumeWave})`, UI_PALETTE.emerald, true);
+        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2 + rHalfW + rGap, ctaY, colW - rHalfW - rGap, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
       } else {
-        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', '#58d8ff', true);
+        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, true);
       }
 
       const bountiesState = Storage.getDailyBounties?.() || { items: [] };
@@ -6750,7 +6841,7 @@ export class Renderer {
       const mapY = ctaY + ctaH + gap;
       const mapPortW = Math.floor((colW - gap) * 0.64);
       const bouPortW = colW - mapPortW - gap;
-      this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, mapPortW, mapH, 'CAMPAIGN MAP (1-50)', '#c084fc', this.hoveredButtonId === 'open_campaign');
+      this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, mapPortW, mapH, 'CAMPAIGN MAP (1-50)', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
       this._drawDeckMenuButton(
         ctx,
         'open_bounties',
@@ -6759,26 +6850,26 @@ export class Renderer {
         bouPortW,
         mapH,
         claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES',
-        claimableBounties > 0 ? '#42ff9e' : '#fbbf24',
+        claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
         claimableBounties > 0 || this.hoveredButtonId === 'open_bounties'
       );
 
       const subW = Math.floor((colW - gap) / 2);
       const row1Y = mapY + mapH + (compact ? 6 : 8);
       const row2Y = row1Y + subH + gap;
-      this._drawDeckMenuButton(ctx, 'open_hangar', cx - colW / 2, row1Y, subW, subH, 'SHIP HANGAR', '#ffbe4d', this.hoveredButtonId === 'open_hangar');
-      this._drawDeckMenuButton(ctx, 'open_scores', cx - colW / 2 + subW + gap, row1Y, subW, subH, 'HIGHSCORES', '#a78bfa', this.hoveredButtonId === 'open_scores');
-      this._drawDeckMenuButton(ctx, 'open_howto', cx - colW / 2, row2Y, subW, subH, 'HOW TO PLAY', '#5ee6ae', this.hoveredButtonId === 'open_howto');
-      this._drawDeckMenuButton(ctx, 'open_settings', cx - colW / 2 + subW + gap, row2Y, subW, subH, 'SETTINGS', '#91a1bd', this.hoveredButtonId === 'open_settings');
+      this._drawDeckMenuButton(ctx, 'open_hangar', cx - colW / 2, row1Y, subW, subH, 'SHIP HANGAR', UI_PALETTE.amber, this.hoveredButtonId === 'open_hangar');
+      this._drawDeckMenuButton(ctx, 'open_scores', cx - colW / 2 + subW + gap, row1Y, subW, subH, 'HIGHSCORES', '#60a5fa', this.hoveredButtonId === 'open_scores');
+      this._drawDeckMenuButton(ctx, 'open_howto', cx - colW / 2, row2Y, subW, subH, 'HOW TO PLAY', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
+      this._drawDeckMenuButton(ctx, 'open_settings', cx - colW / 2 + subW + gap, row2Y, subW, subH, 'SETTINGS', UI_PALETTE.textMuted, this.hoveredButtonId === 'open_settings');
 
       const sugY = row2Y + subH + gap;
       drawSuggestionCard(cx - colW / 2, sugY, colW, sugH, true);
 
       const footerY = Math.min(this.height - 12, sugY + sugH + (compact ? 18 : 24));
-      ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#91a1bd';
-      ctx.fillText('DRAG TO FLY • DOUBLE-TAP: DASH • ⚛: ATOM', cx, footerY - 10);
-      ctx.fillText('v1.2.0  •  Soldier Of Galaxy (SOG)', cx, footerY + 4);
+      ctx.font = `600 9.5px ${UI_FONTS.body}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText('Drag to Fly  •  Double-Tap: Dash  •  ⚛ Atom Bomb', cx, footerY - 10);
+      ctx.fillText('v1.2.0  •  Soldier Of Galaxy', cx, footerY + 4);
     }
 
     ctx.restore();
@@ -6918,33 +7009,33 @@ export class Renderer {
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
 
     // 1. Header
-    const headerH = isTinyH ? 28 : 38;
+    const headerH = isTinyH ? 28 : 40;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.font = `900 ${panelW < 380 ? 12 : (isTinyH ? 13 : 16)}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = worldMeta.accent || '#38f2ff';
-    ctx.fillText(panelW < 380 ? 'WORLD MAP (1-50)' : '5-WORLD CAMPAIGN MAP', innerX, topY + headerH / 2 + 1);
+    ctx.font = `800 ${panelW < 380 ? 13 : (isTinyH ? 14 : 17.5)}px ${UI_FONTS.display}`;
+    ctx.fillStyle = worldMeta.accent || UI_PALETTE.cyan;
+    ctx.fillText(panelW < 380 ? 'WORLD MAP (1–50)' : '5-WORLD CAMPAIGN MAP', innerX, topY + headerH / 2 + 1);
 
     ctx.textAlign = 'right';
-    ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#fbbf24';
+    ctx.font = `700 ${panelW < 380 ? 9.8 : 11.5}px ${UI_FONTS.mono}`;
+    ctx.fillStyle = UI_PALETTE.amber;
     const scrapCredits = Storage.getScrap?.() || 0;
     ctx.fillText(`★ ${completedSet.size}/50  •  ⬡ ${scrapCredits.toLocaleString('en-IN')} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
 
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.2)';
+    ctx.strokeStyle = UI_PALETTE.hairline;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(leftX + 10, topY + headerH);
-    ctx.lineTo(leftX + panelW - 10, topY + headerH);
+    ctx.moveTo(leftX + 12, topY + headerH);
+    ctx.lineTo(leftX + panelW - 12, topY + headerH);
     ctx.stroke();
 
-    // 2. Five World Selector Orbs + Connected Progression Rail (PDF Page 1 Infographic)
-    const tabY = topY + headerH + (isTinyH ? 4 : 6);
+    // 2. Five World Selector Pills
+    const tabY = topY + headerH + (isTinyH ? 4 : 7);
     const tabH = isTinyH ? 24 : 32;
-    const tabGap = 4;
+    const tabGap = 5;
     const tabW = Math.floor((innerW - tabGap * 4) / 5);
     if (!isTinyH) {
-      ctx.strokeStyle = 'rgba(129, 140, 248, 0.32)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(innerX + tabW * 0.5, tabY + tabH / 2);
@@ -6959,11 +7050,11 @@ export class Renderer {
       const lbl = panelW >= 720 ? `W${w.world} ${w.name.replace('THE ', '')}` : (panelW >= 440 ? `W${w.world} L${w.levels[0]}-${w.levels[1]}` : `W${w.world}`);
       this._drawButton(ctx, `campaign_world_${w.world}`, tx, tabY, tw, tabH, lbl, w.accent, {
         variant: isActive ? 'active' : 'secondary',
-        fontSize: panelW < 380 ? 9.5 : 9,
-        radius: 6,
+        fontSize: panelW < 380 ? 9.5 : 9.8,
+        radius: 10,
       });
       if (panelW >= 540 && !isTinyH) {
-        ctx.fillStyle = w.accent || '#38f2ff';
+        ctx.fillStyle = w.accent || UI_PALETTE.cyan;
         ctx.beginPath();
         ctx.arc(tx + 10, tabY + tabH / 2, isActive ? 4 : 3, 0, Math.PI * 2);
         ctx.fill();
@@ -6971,45 +7062,45 @@ export class Renderer {
     }
 
     // 3. World Subtitle & Ship Selector Strip
-    const infoY = tabY + tabH + (isTinyH ? 4 : 6);
+    const infoY = tabY + tabH + (isTinyH ? 4 : 7);
     const infoH = isTinyH ? 22 : 26;
     const shipBtnW = Math.min(200, Math.floor(innerW * (panelW < 380 ? 0.48 : 0.36)));
     ctx.textAlign = 'left';
-    ctx.font = `800 ${isTinyH || panelW < 380 ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
+    ctx.font = `800 ${isTinyH || panelW < 380 ? 11 : 13}px ${UI_FONTS.display}`;
     ctx.fillStyle = worldMeta.accent;
     ctx.fillText(`W${worldMeta.world}: ${worldMeta.name}`, innerX, infoY + infoH / 2);
     if (panelW >= 540) {
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillText(`  •  ${worldMeta.subtitle}`, innerX + 185, infoY + infoH / 2);
+      ctx.font = `600 10.5px ${UI_FONTS.body}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText(`  •  ${worldMeta.subtitle}`, innerX + 190, infoY + infoH / 2);
     }
-    this._drawButton(ctx, 'cycle_ship', leftX + panelW - 12 - shipBtnW, infoY, shipBtnW, infoH, `SHIP: ${shipCfg.name}`, shipCfg.accent || '#38f2ff', {
+    this._drawButton(ctx, 'cycle_ship', leftX + panelW - 12 - shipBtnW, infoY, shipBtnW, infoH, `SHIP: ${shipCfg.name}`, shipCfg.accent || UI_PALETTE.cyan, {
       variant: 'active',
-      fontSize: isTinyH || panelW < 380 ? 8.5 : 9.5,
-      radius: 6,
+      fontSize: isTinyH || panelW < 380 ? 8.8 : 9.8,
+      radius: 10,
     });
 
     // 4. Footer Actions (Launch | Badges & Trails | Back)
-    const footBtnH = isTinyH ? 26 : 32;
+    const footBtnH = isTinyH ? 26 : 34;
     const footY = topY + panelH - footBtnH - 8;
-    const footGap = 6;
-    const footBtnW = Math.min(180, Math.floor((innerW - footGap * 2) / 3));
+    const footGap = 7;
+    const footBtnW = Math.min(184, Math.floor((innerW - footGap * 2) / 3));
     const footRowW = footBtnW * 3 + footGap * 2;
     const footStartX = Math.floor(cx - footRowW / 2);
-    this._drawButton(ctx, 'start_campaign_level', footStartX, footY, footBtnW, footBtnH, `LAUNCH L${selectedLevel}`, '#38f2ff', {
+    this._drawButton(ctx, 'start_campaign_level', footStartX, footY, footBtnW, footBtnH, `LAUNCH L${selectedLevel}`, UI_PALETTE.cyan, {
       variant: 'primary',
-      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
-      radius: 7,
+      fontSize: isTinyH || panelW < 380 ? 9.8 : 11,
+      radius: 9,
     });
-    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'CODEX' : 'BADGES & CODEX', '#c084fc', {
+    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'CODEX' : 'BADGES & CODEX', UI_PALETTE.violet, {
       variant: 'active',
       fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
-      radius: 7,
+      radius: 9,
     });
-    this._drawButton(ctx, 'close_settings', footStartX + (footBtnW + footGap) * 2, footY, footBtnW, footBtnH, panelW < 380 ? 'BACK' : 'BACK TO TITLE', '#94a3b8', {
+    this._drawButton(ctx, 'close_settings', footStartX + (footBtnW + footGap) * 2, footY, footBtnW, footBtnH, panelW < 380 ? 'BACK' : 'BACK TO TITLE', UI_PALETTE.textMuted, {
       variant: 'secondary',
       fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
-      radius: 7,
+      radius: 9,
     });
 
     // 5. 2x5 Level Grid + Selected Level Preview
@@ -7038,29 +7129,29 @@ export class Renderer {
       this.buttons.push({ id: `campaign_level_${lvlNum}`, x: cx0, y: cy0, w: cw, h: cellH });
 
       ctx.fillStyle = isSelected
-        ? 'rgba(56, 242, 255, 0.22)'
-        : (isUnlocked ? 'rgba(15, 24, 50, 0.85)' : 'rgba(9, 13, 28, 0.6)');
+        ? _hexToRgba(worldMeta.accent || UI_PALETTE.cyan, 0.22)
+        : (isUnlocked ? UI_PALETTE.cardBg : 'rgba(8, 13, 28, 0.56)');
       ctx.strokeStyle = isSelected
-        ? '#7df9ff'
-        : (isDone ? '#34d399' : (isUnlocked ? (isBoss ? '#f472b6' : worldMeta.accent) : 'rgba(100, 116, 139, 0.35)'));
-      ctx.lineWidth = isSelected ? 2 : 1.2;
+        ? '#bae6fd'
+        : (isDone ? UI_PALETTE.emerald : (isUnlocked ? (isBoss ? '#f472b6' : _hexToRgba(worldMeta.accent, 0.65)) : 'rgba(100, 116, 139, 0.28)'));
+      ctx.lineWidth = isSelected ? 2 : 1.15;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, cx0, cy0, cw, cellH, 7);
+      this._drawRoundedRect(ctx, cx0, cy0, cw, cellH, 9);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = isUnlocked ? '#f8fafc' : '#64748b';
-      ctx.font = `900 ${cellH < 44 ? 12 : 15}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = isUnlocked ? UI_PALETTE.textMain : '#64748b';
+      ctx.font = `800 ${cellH < 44 ? 12.5 : 15.5}px ${UI_FONTS.mono}`;
       const numY = cy0 + cellH * (cellH < 44 ? 0.36 : 0.38);
       ctx.fillText(`L${lvlNum}`, cx0 + cw / 2, numY);
 
-      ctx.font = `700 ${cellH < 44 ? 8.5 : 9.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.font = `700 ${cellH < 44 ? 8.5 : 9.8}px ${UI_FONTS.display}`;
       if (!isUnlocked) {
         ctx.fillStyle = '#64748b';
         ctx.fillText('LOCKED', cx0 + cw / 2, cy0 + cellH * 0.72);
       } else if (isDone) {
-        ctx.fillStyle = '#34d399';
+        ctx.fillStyle = UI_PALETTE.emerald;
         ctx.fillText(isBoss ? '★ BOSS' : '★ CLEAR', cx0 + cw / 2, cy0 + cellH * 0.72);
       } else if (isBoss) {
         ctx.fillStyle = '#f472b6';
@@ -7075,36 +7166,36 @@ export class Renderer {
     const detY = gridTop + cellH * 2 + cellGap + 6;
     const detH = Math.max(28, footY - detY - 6);
     const selObj = CAMPAIGN_LEVELS[selectedLevel - 1] || CAMPAIGN_LEVELS[0];
-    ctx.fillStyle = 'rgba(11, 18, 38, 0.85)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.25)';
+    ctx.fillStyle = 'rgba(10, 18, 38, 0.90)';
+    ctx.strokeStyle = UI_PALETTE.hairline;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, innerX, detY, innerW, detH, 7);
+    this._drawRoundedRect(ctx, innerX, detY, innerW, detH, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = UI_PALETTE.textMain;
     const bossTag = selObj.boss ? `  •  BOSS: ${String(selObj.boss).toUpperCase()}` : '';
     this._drawFittedText(
       ctx,
       `LV ${selObj.id}: ${selObj.name}${panelW >= 460 ? bossTag : ''}`,
-      innerX + 10,
+      innerX + 12,
       detY + detH * (detH < 42 ? 0.5 : 0.34),
-      innerW - 20,
-      { weight: 800, maxSize: isTinyH || panelW < 380 ? 9.5 : 11 }
+      innerW - 24,
+      { weight: 800, maxSize: isTinyH || panelW < 380 ? 10 : 12, fontType: 'display' }
     );
     if (detH >= 42) {
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = UI_PALETTE.amber;
       const rew = selObj.rewards || {};
       const milTag = rew.milestone ? `  •  UNLOCK: ${rew.milestone}` : '';
       this._drawFittedText(
         ctx,
         `REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`,
-        innerX + 10,
+        innerX + 12,
         detY + detH * 0.72,
-        innerW - 20,
-        { weight: 600, maxSize: 9.5 }
+        innerW - 24,
+        { weight: 600, maxSize: 10, fontType: 'body' }
       );
     }
 
@@ -7139,42 +7230,42 @@ export class Renderer {
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
 
     // 1. Header
-    const headerH = isTinyH ? 28 : 38;
+    const headerH = isTinyH ? 28 : 40;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.font = `900 ${panelW < 380 ? 11.5 : (isTinyH ? 13 : 16)}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#c084fc';
-    ctx.fillText(panelW < 420 ? 'BADGES & TRAILS' : 'BADGES, TRAILS & PILOT XP', innerX, topY + headerH / 2 + 1);
+    ctx.font = `800 ${panelW < 380 ? 12.5 : (isTinyH ? 13.5 : 17.5)}px ${UI_FONTS.display}`;
+    ctx.fillStyle = UI_PALETTE.violet;
+    ctx.fillText(panelW < 420 ? 'BADGES & BOUNTIES' : 'BADGES, TRAILS & BOUNTIES', innerX, topY + headerH / 2 + 1);
 
     ctx.textAlign = 'right';
-    ctx.font = `700 ${panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#fbbf24';
+    ctx.font = `700 ${panelW < 380 ? 9.8 : 11.5}px ${UI_FONTS.mono}`;
+    ctx.fillStyle = UI_PALETTE.amber;
     ctx.fillText(`🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString('en-IN')} CR`, leftX + panelW - 12, topY + headerH / 2 + 1);
 
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+    ctx.strokeStyle = UI_PALETTE.hairline;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(leftX + 10, topY + headerH);
-    ctx.lineTo(leftX + panelW - 10, topY + headerH);
+    ctx.moveTo(leftX + 12, topY + headerH);
+    ctx.lineTo(leftX + panelW - 12, topY + headerH);
     ctx.stroke();
 
     // 2. Sub-tabs: [ENEMIES & BOSSES] | [BADGES & TRAILS] | [DAILY BOUNTIES]
-    const subTabY = topY + headerH + 6;
-    const subTabH = isTinyH ? 22 : 26;
+    const subTabY = topY + headerH + 7;
+    const subTabH = isTinyH ? 22 : 27;
     const activeBadgesTab = game.badgesTab || 'roster';
     const bountiesState = Storage.getDailyBounties?.() || { items: [] };
     const claimableCount = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
     const tabGap = 6;
     const thirdTabW = Math.floor((innerW - tabGap * 2) / 3);
-    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, thirdTabW, subTabH, panelW < 420 ? 'ENEMIES' : 'ENEMIES & BOSSES', '#38f2ff', {
+    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, thirdTabW, subTabH, panelW < 420 ? 'ENEMIES' : 'ENEMIES & BOSSES', UI_PALETTE.cyan, {
       variant: activeBadgesTab === 'roster' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.0 : 9.5,
-      radius: 6,
+      fontSize: panelW < 420 ? 8.5 : 10,
+      radius: 10,
     });
-    this._drawButton(ctx, 'badges_tab_ach', innerX + thirdTabW + tabGap, subTabY, thirdTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', '#c084fc', {
+    this._drawButton(ctx, 'badges_tab_ach', innerX + thirdTabW + tabGap, subTabY, thirdTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', UI_PALETTE.violet, {
       variant: activeBadgesTab === 'ach' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.0 : 9.5,
-      radius: 6,
+      fontSize: panelW < 420 ? 8.5 : 10,
+      radius: 10,
     });
     const bountyLbl = claimableCount > 0 ? `BOUNTIES (${claimableCount}★)` : 'DAILY BOUNTIES';
     this._drawButton(
@@ -7185,34 +7276,34 @@ export class Renderer {
       innerW - (thirdTabW + tabGap) * 2,
       subTabH,
       bountyLbl,
-      claimableCount > 0 ? '#42ff9e' : '#fbbf24',
+      claimableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
       {
         variant: activeBadgesTab === 'bounties' ? 'active' : 'secondary',
-        fontSize: panelW < 420 ? 8.0 : 9.5,
-        radius: 6,
+        fontSize: panelW < 420 ? 8.5 : 10,
+        radius: 10,
       }
     );
 
     // 3. Footer Navigation
-    const footBtnH = isTinyH ? 26 : 32;
+    const footBtnH = isTinyH ? 26 : 34;
     const footY = topY + panelH - footBtnH - 8;
-    const footBtnW = Math.min(190, Math.floor((innerW - 10) / 2));
-    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', '#38f2ff', {
-      variant: 'active',
-      fontSize: isTinyH ? 10 : 11,
-      radius: 7,
+    const footBtnW = Math.min(194, Math.floor((innerW - 10) / 2));
+    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', UI_PALETTE.cyan, {
+      variant: 'primary',
+      fontSize: isTinyH ? 10 : 11.5,
+      radius: 9,
     });
-    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8', {
+    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', UI_PALETTE.textMuted, {
       variant: 'secondary',
-      fontSize: isTinyH ? 10 : 11,
-      radius: 7,
+      fontSize: isTinyH ? 10 : 11.5,
+      radius: 9,
     });
 
     const contentTop = subTabY + subTabH + 8;
     const contentH = Math.max(80, footY - contentTop - 8);
 
     if (activeBadgesTab === 'roster') {
-      // Infographic 2-Card Roster Showcase matching the image (Enemies | Bosses 5 Unique)
+      // Clean 2-Card Roster Showcase (Enemies | Bosses)
       const nowT = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.002;
       const sideBySide = panelW >= 620 && contentH >= 170;
       const boxGap = 10;
@@ -7223,24 +7314,24 @@ export class Renderer {
       const rightBoxW = sideBySide ? innerW - leftBoxW - boxGap : innerW;
       const rightBoxH = sideBySide ? contentH : contentH - leftBoxH - boxGap;
 
-      // Left Card: Enemies (3 showcase units)
-      ctx.fillStyle = 'rgba(10, 14, 38, 0.88)';
-      ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
-      ctx.lineWidth = 1.3;
+      // Left Card: Enemies
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = UI_PALETTE.hairline;
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, innerX, contentTop, leftBoxW, leftBoxH, 10);
+      this._drawRoundedRect(ctx, innerX, contentTop, leftBoxW, leftBoxH, 12);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `900 ${isTinyH ? 10 : 12.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText('Enemies', innerX + 12, contentTop + 16);
+      ctx.font = `800 ${isTinyH ? 11 : 13.5}px ${UI_FONTS.display}`;
+      ctx.fillStyle = UI_PALETTE.cyanBright;
+      ctx.fillText('Hostile Craft', innerX + 12, contentTop + 17);
 
       const showcaseEnemies = [
-        { kind: 'drift_scout', name: 'Drift Scout', sub: '(Fast, low HP)' },
-        { kind: 'void_turret', name: 'Void Turret', sub: '(Area control)' },
-        { kind: 'aether_brute', name: 'Aether Brute', sub: '(High HP)' },
+        { kind: 'drift_scout', name: 'Drift Scout', sub: 'Fast • Low HP' },
+        { kind: 'void_turret', name: 'Void Turret', sub: 'Area control' },
+        { kind: 'aether_brute', name: 'Aether Brute', sub: 'Heavy Armor' },
       ];
       const eSlotW = leftBoxW / 3;
       const eSpriteY = contentTop + Math.max(46, Math.round(leftBoxH * 0.46));
@@ -7249,9 +7340,8 @@ export class Renderer {
         const it = showcaseEnemies[i];
         const sx = innerX + eSlotW * (i + 0.5);
         this._drawArmoredVillainSprite(ctx, it.kind, sx, eSpriteY, eScale, nowT + i * 0.9, false);
-        // Blue diamond indicator
         const pipY = eSpriteY + 30 * eScale + 6;
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = UI_PALETTE.cyan;
         ctx.beginPath();
         ctx.moveTo(sx, pipY - 3.5);
         ctx.lineTo(sx + 3.5, pipY);
@@ -7261,27 +7351,27 @@ export class Renderer {
         ctx.fill();
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = `800 ${leftBoxW < 300 ? 8 : 9.5}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = UI_PALETTE.textMain;
+        ctx.font = `700 ${leftBoxW < 300 ? 8.8 : 10.5}px ${UI_FONTS.display}`;
         ctx.fillText(it.name, sx, Math.min(contentTop + leftBoxH - 18, pipY + 12));
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = `600 ${leftBoxW < 300 ? 7 : 8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = UI_PALETTE.textMuted;
+        ctx.font = `600 ${leftBoxW < 300 ? 7.5 : 8.5}px ${UI_FONTS.body}`;
         ctx.fillText(it.sub, sx, Math.min(contentTop + leftBoxH - 7, pipY + 23));
       }
 
       // Right Card: Bosses (5 Unique)
-      ctx.fillStyle = 'rgba(10, 14, 38, 0.88)';
-      ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
-      ctx.lineWidth = 1.3;
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = UI_PALETTE.hairline;
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, rightBoxX, rightBoxY, rightBoxW, rightBoxH, 10);
+      this._drawRoundedRect(ctx, rightBoxX, rightBoxY, rightBoxW, rightBoxH, 12);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `900 ${isTinyH ? 10 : 12.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText('Bosses (5 Unique)', rightBoxX + 12, rightBoxY + 16);
+      ctx.font = `800 ${isTinyH ? 11 : 13.5}px ${UI_FONTS.display}`;
+      ctx.fillStyle = UI_PALETTE.amber;
+      ctx.fillText('Sector Bosses (5 Unique)', rightBoxX + 12, rightBoxY + 17);
 
       const showcaseBosses = [
         { kind: 'rift_sentinel', l1: 'The Rift', l2: 'Sentinel' },
@@ -7298,7 +7388,7 @@ export class Renderer {
         const bx = rightBoxX + bSlotW * (i + 0.5);
         this._drawArmoredVillainSprite(ctx, b.kind, bx, bSpriteY, bScale, nowT + i * 0.7, false);
         const pipY = bSpriteY + 30 * bScale + 6;
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = UI_PALETTE.amber;
         ctx.beginPath();
         ctx.moveTo(bx, pipY - 3.5);
         ctx.lineTo(bx + 3.5, pipY);
@@ -7308,8 +7398,8 @@ export class Renderer {
         ctx.fill();
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = `800 ${rightBoxW < 360 ? 7.2 : 8.8}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = UI_PALETTE.textMain;
+        ctx.font = `700 ${rightBoxW < 360 ? 7.8 : 9.6}px ${UI_FONTS.display}`;
         ctx.fillText(b.l1, bx, Math.min(rightBoxY + rightBoxH - 17, pipY + 11));
         ctx.fillText(b.l2, bx, Math.min(rightBoxY + rightBoxH - 7, pipY + 21));
       }
@@ -7324,24 +7414,26 @@ export class Renderer {
     const trailBtnW = Math.min(220, Math.floor(innerW * 0.44));
     const xpBoxW = innerW - trailBtnW - 8;
 
-    ctx.fillStyle = 'rgba(13, 21, 44, 0.85)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)';
+    ctx.fillStyle = UI_PALETTE.cardBg;
+    ctx.strokeStyle = UI_PALETTE.hairline;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, innerX, xpY, xpBoxW, xpH, 6);
+    this._drawRoundedRect(ctx, innerX, xpY, xpBoxW, xpH, 8);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.font = `800 ${isTinyH || panelW < 380 ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#5ee6ae';
-    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString('en-IN')} XP`, innerX + 8, xpY + (isTinyH ? 10 : 13));
+    ctx.font = `700 ${isTinyH || panelW < 380 ? 9.5 : 11}px ${UI_FONTS.display}`;
+    ctx.fillStyle = UI_PALETTE.emerald;
+    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString('en-IN')} XP`, innerX + 10, xpY + (isTinyH ? 10 : 13));
     if (!isTinyH) {
-      const barW = xpBoxW - 16;
+      const barW = xpBoxW - 20;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.fillRect(innerX + 8, xpY + 25, barW, 5);
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillRect(innerX + 8, xpY + 25, Math.max(4, barW * (rank.progress || 0)), 5);
+      this._drawRoundedRect(ctx, innerX + 10, xpY + 25, barW, 5, 3);
+      ctx.fill();
+      ctx.fillStyle = UI_PALETTE.cyan;
+      this._drawRoundedRect(ctx, innerX + 10, xpY + 25, Math.max(6, barW * (rank.progress || 0)), 5, 3);
+      ctx.fill();
     }
 
     this._drawButton(
@@ -7352,8 +7444,8 @@ export class Renderer {
       trailBtnW,
       xpH,
       `TRAIL: ${activeTrail?.name || 'ION CYAN'}`,
-      activeTrail?.color || '#38f2ff',
-      { variant: 'active', fontSize: isTinyH || panelW < 380 ? 8.5 : 9.5, radius: 6 }
+      activeTrail?.color || UI_PALETTE.cyan,
+      { variant: 'active', fontSize: isTinyH || panelW < 380 ? 8.8 : 9.8, radius: 8 }
     );
 
     // 4. Achievements Grid + Selectable Trails Swatches
@@ -7378,36 +7470,37 @@ export class Renderer {
       const cw = col === 1 ? innerW - cardW - gap : cardW;
       const isDone = achUnlocked.has(ach.id);
 
-      ctx.fillStyle = isDone ? 'rgba(20, 44, 38, 0.85)' : 'rgba(10, 16, 36, 0.72)';
-      ctx.strokeStyle = isDone ? '#34d399' : 'rgba(100, 116, 139, 0.35)';
-      ctx.lineWidth = isDone ? 1.5 : 1;
+      ctx.fillStyle = isDone ? 'rgba(16, 48, 40, 0.85)' : UI_PALETTE.cardBg;
+      ctx.strokeStyle = isDone ? UI_PALETTE.emerald : UI_PALETTE.hairline;
+      ctx.lineWidth = isDone ? 1.4 : 1;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, ax, ay, cw, cardH, 6);
+      this._drawRoundedRect(ctx, ax, ay, cw, cardH, 9);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = isDone ? '#34d399' : '#e2e8f0';
-      this._drawFittedText(ctx, `${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 8, ay + cardH * (cardH < 36 ? 0.5 : 0.34), cw - 14, {
+      ctx.fillStyle = isDone ? UI_PALETTE.emerald : UI_PALETTE.textMain;
+      this._drawFittedText(ctx, `${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 10, ay + cardH * (cardH < 36 ? 0.5 : 0.34), cw - 18, {
         weight: 800,
-        maxSize: cardH < 36 ? 8.5 : 10,
+        maxSize: cardH < 36 ? 9 : 10.8,
+        fontType: 'display',
       });
       if (cardH >= 36) {
-        ctx.fillStyle = isDone ? '#94a3b8' : '#fbbf24';
+        ctx.fillStyle = isDone ? UI_PALETTE.textMuted : UI_PALETTE.amber;
         this._drawFittedText(
           ctx,
           `${panelW < 380 ? `+${ach.credits} CR` : `${ach.desc} (+${ach.credits} CR)`}`,
-          ax + 8,
+          ax + 10,
           ay + cardH * 0.72,
-          cw - 14,
-          { weight: 600, maxSize: panelW < 380 ? 7.8 : 8.8 }
+          cw - 18,
+          { weight: 600, maxSize: panelW < 380 ? 8.0 : 9.2, fontType: 'body' }
         );
       }
     }
 
     if (showTrailRow) {
       const tY = bodyTop + cardH * rows + gap * (rows - 1) + 8;
-      const tGap = 4;
+      const tGap = 5;
       const tW = Math.floor((innerW - tGap * (trails.length - 1)) / trails.length);
       for (let i = 0; i < trails.length; i++) {
         const tr = trails[i];
@@ -7419,29 +7512,29 @@ export class Renderer {
         const tag = isEq ? `✓ ${lbl}` : (isUnl ? lbl : `${lbl} ⬡${tr.cost}`);
         this._drawButton(ctx, `badges_trail_${tr.id}`, tx, tY, tw, trailRowH, tag, tr.color, {
           variant: isEq ? 'active' : 'secondary',
-          fontSize: panelW < 420 ? 7.8 : 8.5,
-          radius: 6,
+          fontSize: panelW < 420 ? 8.2 : 9,
+          radius: 8,
         });
       }
       if (bodyH - (tY - bodyTop + trailRowH) >= 24) {
         ctx.textAlign = 'center';
-        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(`CAMPAIGN BLUEPRINTS & CODEX UNLOCKED: ${tokenSet.size}  •  EQUIP WEAPONS IN SHIP HANGAR`, cx, footY - 12);
+        ctx.font = `600 9.5px ${UI_FONTS.body}`;
+        ctx.fillStyle = UI_PALETTE.textMuted;
+        ctx.fillText(`Blueprints & Codex Unlocked: ${tokenSet.size}  •  Equip modules inside Ship Hangar`, cx, footY - 12);
       }
     } else if (activeBadgesTab === 'bounties') {
       const items = bountiesState.items || [];
       const bGap = isTinyH ? 6 : 10;
       const headerStripH = isTinyH ? 18 : 24;
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = UI_PALETTE.amber;
       this._drawFittedText(
         ctx,
-        `ROTATING DAILY BOUNTIES (${bountiesState.dateKey || 'TODAY'}) — EARN EXTRA SCRAP & XP`,
+        `DAILY BOUNTIES (${bountiesState.dateKey || 'TODAY'}) — COMPLETE OBJECTIVES FOR BONUS SCRAP & XP`,
         cx,
         contentTop + headerStripH * 0.5,
         innerW - 12,
-        { weight: 700, maxSize: isTinyH ? 9 : 10.5 }
+        { weight: 700, maxSize: isTinyH ? 9.2 : 10.8, fontType: 'display' }
       );
 
       const listTop = contentTop + headerStripH + 4;
@@ -7457,45 +7550,49 @@ export class Renderer {
           ? 'rgba(15, 23, 42, 0.72)'
           : isReady
             ? 'rgba(12, 46, 36, 0.9)'
-            : 'rgba(11, 18, 38, 0.88)';
-        ctx.strokeStyle = b.claimed ? '#334155' : isReady ? '#42ff9e' : 'rgba(251, 191, 36, 0.45)';
-        ctx.lineWidth = isReady ? 1.8 : 1.2;
+            : UI_PALETTE.cardBg;
+        ctx.strokeStyle = b.claimed ? 'rgba(148, 163, 184, 0.22)' : isReady ? UI_PALETTE.emerald : 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = isReady ? 1.6 : 1.1;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, innerX, by, innerW, cardH, 8);
+        this._drawRoundedRect(ctx, innerX, by, innerW, cardH, 10);
         ctx.fill();
         ctx.stroke();
 
-        const btnW = Math.min(118, Math.max(82, innerW * 0.25));
+        const btnW = Math.min(120, Math.max(84, innerW * 0.25));
         const textMaxW = innerW - btnW - 26;
         ctx.textAlign = 'left';
-        ctx.fillStyle = b.claimed ? '#94a3b8' : isReady ? '#42ff9e' : '#f8fafc';
+        ctx.fillStyle = b.claimed ? UI_PALETTE.textMuted : isReady ? UI_PALETTE.emerald : UI_PALETTE.textMain;
         this._drawFittedText(ctx, b.title, innerX + 12, by + cardH * 0.28, textMaxW - 6, {
           weight: 800,
-          maxSize: cardH < 52 ? 10 : 12,
+          maxSize: cardH < 52 ? 10.5 : 12.5,
+          fontType: 'display',
         });
 
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = UI_PALETTE.textSub;
         this._drawFittedText(ctx, `${b.desc} (${b.progress}/${b.target})`, innerX + 12, by + cardH * 0.56, textMaxW - 6, {
           weight: 600,
-          maxSize: cardH < 52 ? 8.2 : 9.5,
+          maxSize: cardH < 52 ? 8.5 : 9.8,
+          fontType: 'body',
         });
 
         // Progress bar inside card
         const progBarW = Math.max(80, textMaxW - 8);
         const progBarY = by + cardH * 0.78;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-        ctx.fillRect(innerX + 12, progBarY, progBarW, 4);
-        ctx.fillStyle = b.claimed ? '#64748b' : isReady ? '#42ff9e' : '#fbbf24';
-        ctx.fillRect(innerX + 12, progBarY, progBarW * Math.min(1, b.progress / Math.max(1, b.target)), 4);
+        this._drawRoundedRect(ctx, innerX + 12, progBarY, progBarW, 4.5, 3);
+        ctx.fill();
+        ctx.fillStyle = b.claimed ? '#64748b' : isReady ? UI_PALETTE.emerald : UI_PALETTE.amber;
+        this._drawRoundedRect(ctx, innerX + 12, progBarY, progBarW * Math.min(1, b.progress / Math.max(1, b.target)), 4.5, 3);
+        ctx.fill();
 
         const cBtnX = innerX + innerW - btnW - 10;
         const cBtnH = Math.min(34, cardH - 12);
         const cBtnY = by + (cardH - cBtnH) / 2;
         const cLabel = b.claimed ? 'CLAIMED ✓' : isReady ? `CLAIM +⬡${b.rewardScrap}` : `+⬡${b.rewardScrap} CR`;
-        this._drawButton(ctx, `claim_bounty_${b.id}`, cBtnX, cBtnY, btnW, cBtnH, cLabel, b.claimed ? '#64748b' : isReady ? '#42ff9e' : '#fbbf24', {
+        this._drawButton(ctx, `claim_bounty_${b.id}`, cBtnX, cBtnY, btnW, cBtnH, cLabel, b.claimed ? '#64748b' : isReady ? UI_PALETTE.emerald : UI_PALETTE.amber, {
           variant: isReady ? 'active' : 'secondary',
-          fontSize: panelW < 380 ? 8.0 : 9.2,
-          radius: 6,
+          fontSize: panelW < 380 ? 8.5 : 9.5,
+          radius: 8,
         });
       }
     }
@@ -7506,42 +7603,80 @@ export class Renderer {
   _drawDeckMenuButton(ctx, id, x, y, w, h, label, color, isHighlighted = false) {
     this.buttons.push({ id, x, y, w, h });
     const isPrimary = id === 'start';
+    const isResume = id === 'resume_suspended';
     const isHovered = this.hoveredButtonId === id;
+    const radius = 9;
     ctx.save();
-    if (isPrimary) {
-      ctx.fillStyle = isHovered ? '#7df9ff' : '#38f2ff';
-      ctx.strokeStyle = '#e0faff';
-      ctx.lineWidth = 2.0;
-      ctx.shadowColor = '#38f2ff';
+
+    if (isPrimary || isResume) {
+      const topC = isResume ? (isHovered ? '#6ee7b7' : '#34d399') : (isHovered ? '#7df9ff' : '#38e8ff');
+      const botC = isResume ? '#10b981' : '#0284c7';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, topC);
+        g.addColorStop(1, botC);
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = topC;
+      }
+      ctx.strokeStyle = isResume ? '#a7f3d0' : '#bae6fd';
+      ctx.lineWidth = 1.6;
+      ctx.shadowColor = _hexToRgba(isResume ? '#34d399' : '#38bdf8', isHovered ? 0.55 : 0.35);
       ctx.shadowBlur = isHovered ? 18 : 12;
     } else {
-      ctx.fillStyle = isHovered ? 'rgba(20, 38, 72, 0.92)' : 'rgba(9, 15, 30, 0.72)';
-      ctx.strokeStyle = isHighlighted ? color : 'rgba(125, 178, 220, 0.22)';
-      ctx.lineWidth = isHovered ? 1.8 : 1.1;
+      const baseAlpha = isHovered ? 0.22 : isHighlighted ? 0.16 : 0.08;
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x + w, y + h);
+        g.addColorStop(0, _hexToRgba(color, baseAlpha));
+        g.addColorStop(1, 'rgba(10, 18, 36, 0.90)');
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = isHovered ? 'rgba(22, 38, 68, 0.94)' : 'rgba(11, 20, 42, 0.88)';
+      }
+      ctx.strokeStyle = isHovered
+        ? _hexToRgba(color, 0.9)
+        : isHighlighted
+          ? _hexToRgba(color, 0.65)
+          : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = isHovered ? 1.6 : 1.1;
       if (isHovered || isHighlighted) {
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 9;
+        ctx.shadowColor = _hexToRgba(color, 0.32);
+        ctx.shadowBlur = 10;
       }
     }
+
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 8);
+    this._drawRoundedRect(ctx, x, y, w, h, radius);
     ctx.fill();
     ctx.stroke();
 
-    if (isHighlighted && !isPrimary) {
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 4, y + 7, 3, h - 14);
+    // Subtle top gloss rim inside button
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = (isPrimary || isResume) ? 'rgba(255, 255, 255, 0.48)' : 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 1.2);
+    ctx.lineTo(x + w - 8, y + 1.2);
+    ctx.stroke();
+
+    if (!isPrimary && !isResume) {
+      const barH = Math.max(8, h - 14);
+      ctx.fillStyle = isHighlighted || isHovered ? color : _hexToRgba(color, 0.72);
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, x + 5, y + (h - barH) / 2, 3.2, barH, 2);
+      ctx.fill();
     }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const fontSize = isPrimary ? (w < 170 ? 12.5 : 14) : (w < 170 ? 10.5 : 12);
-    ctx.fillStyle = isPrimary ? '#040a16' : (isHovered || isHighlighted ? '#ffffff' : color);
-    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 1, w - 16, {
-      weight: isPrimary ? 900 : 700,
+    const isHero = isPrimary || isResume;
+    const fontSize = isHero ? (w < 170 ? 12.5 : 14) : (w < 170 ? 10.5 : 12);
+    ctx.fillStyle = isHero ? '#04101f' : (isHovered || isHighlighted ? '#ffffff' : '#e2e8f0');
+    this._drawFittedText(ctx, label, x + w / 2 + (isHero ? 0 : 2), y + h / 2 + 0.5, w - 18, {
+      weight: isHero ? 800 : 700,
       maxSize: fontSize,
       minSize: 6.2,
+      fontType: 'display',
     });
     ctx.restore();
   }
@@ -7563,11 +7698,11 @@ export class Renderer {
     const rank = Storage.getPilotRank?.() || { name: 'CADET' };
 
     const tabs = [
-      { id: 'weapons', label: 'WEAPONS', color: '#00f0ff', short: 'WPN' },
-      { id: 'dash', label: 'DASH', color: '#bf5fff', short: 'DSH' },
+      { id: 'weapons', label: 'WEAPONS', color: UI_PALETTE.cyan, short: 'WPN' },
+      { id: 'dash', label: 'DASH', color: UI_PALETTE.violet, short: 'DSH' },
       { id: 'passives', label: 'PASSIVES', color: '#60a5fa', short: 'PAS' },
-      { id: 'atomCore', label: 'ATOM CORE', color: '#ff2d95', short: 'ATM' },
-      { id: 'store', label: 'STORE', color: '#42ff9e', short: 'SHOP' },
+      { id: 'atomCore', label: 'ATOM CORE', color: UI_PALETTE.magenta, short: 'ATM' },
+      { id: 'store', label: 'STORE', color: UI_PALETTE.emerald, short: 'SHOP' },
     ];
     const activeTab = game.hangarTab || 'weapons';
     const isStoreTab = activeTab === 'store';
@@ -7580,42 +7715,50 @@ export class Renderer {
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 17, 0.86)';
     ctx.fillRect(0, 0, this.width, this.height);
-    this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
+    this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, tabColor);
 
     // 1. TOP BAR (SHIP HANGAR | RANK | SCRAP)
-    const headerH = 38;
+    const headerH = 40;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.font = `900 ${panelW < 420 ? 14 : 18}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#00f0ff';
+    ctx.font = `800 ${panelW < 420 ? 15 : 19}px ${UI_FONTS.display}`;
+    ctx.fillStyle = UI_PALETTE.cyanBright;
     ctx.fillText('SHIP HANGAR', leftX + 14, topY + 20);
 
     if (panelW >= 460) {
       ctx.textAlign = 'center';
-      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#94a3b8';
+      ctx.font = `700 11px ${UI_FONTS.display}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
       ctx.fillText(rank.name, cx, topY + 20);
     }
 
     ctx.textAlign = 'right';
-    ctx.font = `800 ${panelW < 420 ? 11 : 13}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#fbbf24';
+    ctx.font = `700 ${panelW < 420 ? 11.5 : 13.5}px ${UI_FONTS.mono}`;
+    ctx.fillStyle = UI_PALETTE.amber;
     ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, leftX + panelW - 14, topY + 20);
 
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+    ctx.strokeStyle = UI_PALETTE.hairline;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(leftX + 10, topY + headerH);
-    ctx.lineTo(leftX + panelW - 10, topY + headerH);
+    ctx.moveTo(leftX + 12, topY + headerH);
+    ctx.lineTo(leftX + panelW - 12, topY + headerH);
     ctx.stroke();
 
-    // Footer Buttons ([LAUNCH RUN] & [BACK])
+    // Footer Buttons ([LAUNCH RUN] & [BACK TO TITLE])
     const footerH = panelH < 340 ? 36 : 44;
     const footY = topY + panelH - footerH + 4;
-    const footBtnW = Math.min(180, Math.floor((panelW - 36) / 2));
-    const footBtnH = panelH < 340 ? 26 : 30;
-    this._drawButton(ctx, 'hangar_launch', cx - footBtnW - 6, footY, footBtnW, footBtnH, 'LAUNCH RUN', '#00f0ff');
-    this._drawButton(ctx, 'close_settings', cx + 6, footY, footBtnW, footBtnH, 'BACK TO TITLE', '#94a3b8');
+    const footBtnW = Math.min(186, Math.floor((panelW - 36) / 2));
+    const footBtnH = panelH < 340 ? 27 : 32;
+    this._drawButton(ctx, 'hangar_launch', cx - footBtnW - 6, footY, footBtnW, footBtnH, 'LAUNCH RUN', UI_PALETTE.cyan, {
+      variant: 'primary',
+      fontSize: panelH < 340 ? 10 : 12,
+      radius: 9,
+    });
+    this._drawButton(ctx, 'close_settings', cx + 6, footY, footBtnW, footBtnH, 'BACK TO TITLE', UI_PALETTE.textMuted, {
+      variant: 'secondary',
+      fontSize: panelH < 340 ? 10 : 11.5,
+      radius: 9,
+    });
 
     const bodyTop = topY + headerH + 6;
     const bodyH = footY - bodyTop - 8;
@@ -7642,19 +7785,11 @@ export class Renderer {
         const t = tabs[i];
         const ty = bodyTop + i * 44;
         const isAct = t.id === activeTab;
-        this.buttons.push({ id: `hangar_tab_${t.id}`, x: navX, y: ty, w: navW, h: 36 });
-        ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
-        ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
-        ctx.lineWidth = isAct ? 1.8 : 1;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, navX, ty, navW, 36, 7);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.textAlign = 'left';
-        ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isAct ? t.color : '#cbd5e1';
-        ctx.fillText(t.label, navX + 12, ty + 18);
+        this._drawButton(ctx, `hangar_tab_${t.id}`, navX, ty, navW, 36, t.label, t.color, {
+          variant: isAct ? 'active' : 'secondary',
+          fontSize: 11,
+          radius: 9,
+        });
       }
 
       // Center Top: Dark Neutral Slate-Gray Studio CAD Preview + Subtle Floor Reflection & Exploded B-2 Cutaway
@@ -7810,41 +7945,47 @@ export class Renderer {
 
         this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
         ctx.save();
-        ctx.globalAlpha = (isStoreTab || isUnl) ? 1 : 0.72;
-        ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
-        ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
-        ctx.lineWidth = isEq || isSel ? 1.8 : 1;
+        ctx.globalAlpha = (isStoreTab || isUnl) ? 1 : 0.76;
+        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.16) : UI_PALETTE.cardBg;
+        ctx.strokeStyle = isEq ? UI_PALETTE.emerald : isSel ? tabColor : UI_PALETTE.hairline;
+        ctx.lineWidth = isEq || isSel ? 1.6 : 1;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
+        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 10);
         ctx.fill();
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isEq ? '#42ff9e' : (isStoreTab ? (mod.accent || tabColor) : tabColor);
-        ctx.fillText(mod.name, mx + cardW / 2, my + 16);
+        ctx.fillStyle = isEq ? UI_PALETTE.emerald : (isStoreTab ? (mod.accent || tabColor) : UI_PALETTE.textMain);
+        this._drawFittedText(ctx, mod.name, mx + cardW / 2, my + 16, cardW - 14, {
+          weight: 800,
+          maxSize: 10.8,
+          fontType: 'display',
+        });
 
-        ctx.font = '600 8px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(mod.benefit, mx + cardW / 2, my + 34);
+        ctx.fillStyle = UI_PALETTE.textMuted;
+        this._drawFittedText(ctx, mod.benefit, mx + cardW / 2, my + 36, cardW - 14, {
+          weight: 600,
+          maxSize: 8.8,
+          fontType: 'body',
+        });
 
-        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
+        ctx.font = `700 9.5px ${UI_FONTS.mono}`;
         if (isStoreTab) {
-          ctx.fillStyle = isEq ? '#42ff9e' : (mod.accent || '#fbbf24');
+          ctx.fillStyle = isEq ? UI_PALETTE.emerald : (mod.accent || UI_PALETTE.amber);
           ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - 14);
         } else {
-          ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
-          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED · EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
+          ctx.fillStyle = isEq ? UI_PALETTE.emerald : isUnl ? UI_PALETTE.cyan : UI_PALETTE.amber;
+          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED • EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
         }
         ctx.restore();
       }
 
       // Right Module Detail Panel
-      ctx.fillStyle = 'rgba(7, 15, 30, 0.88)';
-      ctx.strokeStyle = tabColor;
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = _hexToRgba(tabColor, 0.45);
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, detailX, bodyTop, detailW, bodyH, 8);
+      this._drawRoundedRect(ctx, detailX, bodyTop, detailW, bodyH, 11);
       ctx.fill();
       ctx.stroke();
 
@@ -7854,28 +7995,37 @@ export class Renderer {
           : unlocked.includes(selectedMod.id);
         const isEq = isEquippedMod(activeTab, selectedMod.id);
         ctx.textAlign = 'center';
-        ctx.font = '900 12.5px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = tabColor;
-        ctx.fillText(selectedMod.name, detailX + detailW / 2, bodyTop + 26);
+        this._drawFittedText(ctx, selectedMod.name, detailX + detailW / 2, bodyTop + 26, detailW - 20, {
+          weight: 800,
+          maxSize: 14,
+          fontType: 'display',
+        });
 
-        ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#42ff9e';
-        ctx.fillText(selectedMod.stats, detailX + detailW / 2, bodyTop + 52);
+        ctx.fillStyle = UI_PALETTE.emerald;
+        this._drawFittedText(ctx, selectedMod.stats, detailX + detailW / 2, bodyTop + 52, detailW - 20, {
+          weight: 700,
+          maxSize: 10.5,
+          fontType: 'mono',
+        });
 
-        ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillText(selectedMod.effect, detailX + detailW / 2, bodyTop + 76);
+        ctx.fillStyle = UI_PALETTE.textMain;
+        this._drawFittedText(ctx, selectedMod.effect, detailX + detailW / 2, bodyTop + 76, detailW - 20, {
+          weight: 600,
+          maxSize: 10,
+          fontType: 'body',
+        });
 
         // Wrap flavor text cleanly
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 8.5px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = UI_PALETTE.textMuted;
+        ctx.font = `500 9.5px ${UI_FONTS.body}`;
         const words = (selectedMod.flavor || '').split(' ');
         let line = '';
         let ly = bodyTop + 108;
         for (const wd of words) {
           if ((line + ' ' + wd).trim().length > 26) {
             ctx.fillText(line.trim(), detailX + detailW / 2, ly);
-            ly += 14;
+            ly += 15;
             line = wd;
           } else {
             line = (line + ' ' + wd).trim();
@@ -7884,21 +8034,21 @@ export class Renderer {
         if (line) ctx.fillText(line, detailX + detailW / 2, ly);
 
         if (game.hangarReplacePassivePrompt === selectedMod.id) {
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
+          ctx.fillStyle = UI_PALETTE.amber;
+          ctx.font = `700 10px ${UI_FONTS.display}`;
           ctx.fillText('REPLACE PASSIVE SLOT:', detailX + detailW / 2, bodyTop + bodyH - 96);
-          this._drawButton(ctx, 'hangar_replace_0', detailX + 12, bodyTop + bodyH - 80, detailW - 24, 24, 'REPLACE SLOT 1', '#60a5fa');
-          this._drawButton(ctx, 'hangar_replace_1', detailX + 12, bodyTop + bodyH - 52, detailW - 24, 24, 'REPLACE SLOT 2', '#60a5fa');
-          this._drawButton(ctx, 'hangar_replace_cancel', detailX + 12, bodyTop + bodyH - 24, detailW - 24, 20, 'CANCEL', '#94a3b8');
+          this._drawButton(ctx, 'hangar_replace_0', detailX + 12, bodyTop + bodyH - 80, detailW - 24, 24, 'REPLACE SLOT 1', '#60a5fa', { variant: 'active', radius: 8 });
+          this._drawButton(ctx, 'hangar_replace_1', detailX + 12, bodyTop + bodyH - 52, detailW - 24, 24, 'REPLACE SLOT 2', '#60a5fa', { variant: 'active', radius: 8 });
+          this._drawButton(ctx, 'hangar_replace_cancel', detailX + 12, bodyTop + bodyH - 24, detailW - 24, 20, 'CANCEL', UI_PALETTE.textMuted, { variant: 'secondary', radius: 7 });
         } else if (isStoreTab) {
-          this._drawButton(ctx, 'iap_restore', detailX + 12, bodyTop + bodyH - 72, detailW - 24, 24, 'RESTORE PURCHASES', '#94a3b8');
+          this._drawButton(ctx, 'iap_restore', detailX + 12, bodyTop + bodyH - 72, detailW - 24, 24, 'RESTORE PURCHASES', UI_PALETTE.textMuted, { variant: 'secondary', radius: 8 });
           const actLabel = isEq
             ? '✓ VIP ACTIVE'
             : selectedMod.kind === 'ad'
               ? 'WATCH AD (+500)'
               : `BUY ${selectedMod.priceLabel || ''}`;
-          const actCol = isEq ? '#42ff9e' : (selectedMod.accent || '#fbbf24');
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol);
+          const actCol = isEq ? UI_PALETTE.emerald : (selectedMod.accent || UI_PALETTE.amber);
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: 'active', radius: 9 });
         } else {
           const actLabel = isEq
             ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED')
@@ -7907,8 +8057,8 @@ export class Renderer {
               : game.hangarConfirmId === selectedMod.id
                 ? `CONFIRM ⬡ ${selectedMod.cost}?`
                 : `UNLOCK ⬡ ${selectedMod.cost.toLocaleString('en-IN')}`;
-          const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : (scrap >= selectedMod.cost ? '#fbbf24' : '#ff385c');
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol);
+          const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : (scrap >= selectedMod.cost ? UI_PALETTE.amber : UI_PALETTE.coral);
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 9 });
         }
       }
     } else {
@@ -7919,38 +8069,31 @@ export class Renderer {
         const t = tabs[i];
         const tx = leftX + 10 + i * (tabW + tabGap);
         const isAct = t.id === activeTab;
-        this.buttons.push({ id: `hangar_tab_${t.id}`, x: tx, y: bodyTop, w: tabW, h: 28 });
-        ctx.fillStyle = isAct ? 'rgba(18, 38, 68, 0.94)' : 'rgba(8, 16, 32, 0.72)';
-        ctx.strokeStyle = isAct ? t.color : 'rgba(125, 178, 220, 0.22)';
-        ctx.lineWidth = isAct ? 1.6 : 1;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, tx, bodyTop, tabW, 28, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.font = '800 9px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isAct ? t.color : '#cbd5e1';
-        ctx.fillText(panelW < 380 ? t.short : t.label, tx + tabW / 2, bodyTop + 14);
+        this._drawButton(ctx, `hangar_tab_${t.id}`, tx, bodyTop, tabW, 28, panelW < 380 ? t.short : t.label, t.color, {
+          variant: isAct ? 'active' : 'secondary',
+          fontSize: 9.2,
+          radius: 9,
+        });
       }
 
       // Compact Ship Preview Strip & Bottom Detail Sheet scaled safely to avoid grid overlap
       const prevY = bodyTop + 32;
       const prevH = panelH < 340 ? 32 : (isShort ? 42 : 52);
-      ctx.fillStyle = 'rgba(7, 15, 30, 0.8)';
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = UI_PALETTE.hairline;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 7);
+      this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 9);
       ctx.fill();
       ctx.stroke();
 
-      const skinCols = { cyan: '#58d8ff', gold: '#ffbe4d', crimson: '#ff5277', void: '#a78bfa' };
-      const skCol = skinCols[game.player.skin] || '#58d8ff';
+      const skinCols = { cyan: '#38bdf8', gold: '#fbbf24', crimson: '#fb7185', void: '#a78bfa' };
+      const skCol = skinCols[game.player.skin] || '#38bdf8';
       ctx.save();
       ctx.translate(leftX + 36, prevY + prevH / 2);
       ctx.rotate(-Math.PI / 2);
       this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, prevH < 40 ? 0.65 : 0.85);
       ctx.restore();
-      this._drawButton(ctx, 'hangar_cycle_skin', leftX + panelW - 114, prevY + (prevH - 22) / 2, 98, 22, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol);
+      this._drawButton(ctx, 'hangar_cycle_skin', leftX + panelW - 114, prevY + (prevH - 22) / 2, 98, 22, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', radius: 11 });
 
       // Compact 2-Column Module Grid strictly bounded above Detail Sheet
       const gridTop = prevY + prevH + 5;
@@ -7975,48 +8118,49 @@ export class Renderer {
         const isEq = isEquippedMod(activeTab, mod.id);
         const isSel = selectedMod?.id === mod.id;
         this.buttons.push({ id: `hangar_card_${mod.id}`, x: mx, y: my, w: cardW, h: cardH });
-        ctx.fillStyle = isSel ? 'rgba(20, 44, 78, 0.95)' : 'rgba(9, 18, 36, 0.85)';
-        ctx.strokeStyle = isEq ? '#42ff9e' : isSel ? tabColor : 'rgba(125, 178, 220, 0.25)';
-        ctx.lineWidth = isEq || isSel ? 1.6 : 1;
+        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.16) : UI_PALETTE.cardBg;
+        ctx.strokeStyle = isEq ? UI_PALETTE.emerald : isSel ? tabColor : UI_PALETTE.hairline;
+        ctx.lineWidth = isEq || isSel ? 1.5 : 1;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 6);
+        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
         ctx.fill();
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = isEq ? '#42ff9e' : (isStoreTab ? (mod.accent || tabColor) : tabColor);
+        ctx.fillStyle = isEq ? UI_PALETTE.emerald : (isStoreTab ? (mod.accent || tabColor) : UI_PALETTE.textMain);
         this._drawFittedText(ctx, mod.name, mx + cardW / 2, my + Math.max(9, Math.round(cardH * 0.32)), cardW - 10, {
           weight: 800,
-          maxSize: cardH < 32 ? 7.5 : 8.5,
+          maxSize: cardH < 32 ? 8.2 : 9.4,
+          fontType: 'display',
         });
         if (isStoreTab) {
-          ctx.fillStyle = isEq ? '#42ff9e' : (mod.accent || '#fbbf24');
+          ctx.fillStyle = isEq ? UI_PALETTE.emerald : (mod.accent || UI_PALETTE.amber);
           this._drawFittedText(
             ctx,
             isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'),
             mx + cardW / 2,
             my + cardH - Math.max(8, Math.round(cardH * 0.28)),
             cardW - 10,
-            { weight: 700, maxSize: cardH < 32 ? 7.2 : 8 }
+            { weight: 700, maxSize: cardH < 32 ? 7.4 : 8.4, fontType: 'mono' }
           );
         } else {
-          ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
+          ctx.fillStyle = isEq ? UI_PALETTE.emerald : isUnl ? UI_PALETTE.cyan : UI_PALETTE.amber;
           this._drawFittedText(
             ctx,
             isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`,
             mx + cardW / 2,
             my + cardH - Math.max(8, Math.round(cardH * 0.28)),
             cardW - 10,
-            { weight: 700, maxSize: cardH < 32 ? 7.2 : 8 }
+            { weight: 700, maxSize: cardH < 32 ? 7.4 : 8.4, fontType: 'mono' }
           );
         }
       }
 
       // Bottom Mobile Detail Sheet
-      ctx.fillStyle = 'rgba(7, 15, 30, 0.9)';
-      ctx.strokeStyle = tabColor;
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = _hexToRgba(tabColor, 0.45);
       ctx.beginPath();
-      this._drawRoundedRect(ctx, leftX + 10, detY, panelW - 20, detailH, 7);
+      this._drawRoundedRect(ctx, leftX + 10, detY, panelW - 20, detailH, 9);
       ctx.fill();
       ctx.stroke();
       if (selectedMod) {
@@ -8029,27 +8173,29 @@ export class Renderer {
         const detTextMaxW = Math.max(90, panelW - 152);
         this._drawFittedText(ctx, selectedMod.name, leftX + 18, detY + Math.min(16, detailH * 0.28), detTextMaxW, {
           weight: 800,
-          maxSize: 9.5,
+          maxSize: 10.5,
+          fontType: 'display',
         });
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillStyle = UI_PALETTE.textSub;
         this._drawFittedText(ctx, selectedMod.stats, leftX + 18, detY + Math.min(34, detailH * 0.62), detTextMaxW, {
           weight: 600,
-          maxSize: 8,
+          maxSize: 8.6,
+          fontType: 'body',
         });
 
         if (isStoreTab) {
-          this._drawButton(ctx, 'iap_restore', leftX + panelW - 86, detY + 4, 70, 18, 'RESTORE', '#94a3b8', { fontSize: 8 });
+          this._drawButton(ctx, 'iap_restore', leftX + panelW - 86, detY + 4, 70, 18, 'RESTORE', UI_PALETTE.textMuted, { variant: 'secondary', fontSize: 8, radius: 7 });
           const actLabel = isEq
             ? '✓ ACTIVE'
             : selectedMod.kind === 'ad'
               ? 'WATCH AD'
               : `BUY ${selectedMod.priceLabel || ''}`;
-          const actCol = isEq ? '#42ff9e' : (selectedMod.accent || '#fbbf24');
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
+          const actCol = isEq ? UI_PALETTE.emerald : (selectedMod.accent || UI_PALETTE.amber);
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol, { variant: 'active', radius: 8 });
         } else {
           const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
-          const actCol = isEq ? '#42ff9e' : isUnl ? tabColor : '#fbbf24';
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol);
+          const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : UI_PALETTE.amber;
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 8 });
         }
       }
     }
@@ -8061,21 +8207,22 @@ export class Renderer {
     const cx = this.width / 2;
     const isShort = this.height < 520;
     const safeTop = this.width < 760 ? 54 : 16;
-    const panelW = Math.min(500, this.width - 16);
-    const panelH = Math.min(this.height - safeTop - 14, 440);
+    const panelW = Math.min(508, this.width - 16);
+    const panelH = Math.min(this.height - safeTop - 14, 448);
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 14 - panelH) / 2));
 
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 17, 0.78)';
     ctx.fillRect(0, 0, this.width, this.height);
-    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH, UI_PALETTE.violet);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#a78bfa';
+    ctx.fillStyle = UI_PALETTE.cyanBright;
     this._drawFittedText(ctx, 'PILOT RECORDS & TELEMETRY', cx, topY + (isShort ? 22 : 28), panelW - 24, {
-      weight: 900,
-      maxSize: panelW < 360 ? 17 : 22,
+      weight: 800,
+      maxSize: panelW < 360 ? 18 : 23,
+      fontType: 'display',
     });
 
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
@@ -8090,36 +8237,36 @@ export class Renderer {
     const avgSurv = tele.runs > 0 ? Math.round(tele.totalSurvivalSeconds / tele.runs) : 0;
     const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
 
-    ctx.fillStyle = '#5ee6ae';
+    ctx.fillStyle = UI_PALETTE.emerald;
     this._drawFittedText(
       ctx,
       `${rank.badge} ${rank.name}  •  BEST SURV: ${Math.round(tele.bestSurvivalSeconds || 0)}s  •  AVG: ${avgSurv}s`,
       cx,
       topY + (isShort ? 42 : 52),
       panelW - 24,
-      { weight: 700, maxSize: 9.5 }
+      { weight: 700, maxSize: 10.2, fontType: 'display' }
     );
 
-    ctx.fillStyle = '#f1f6ff';
+    ctx.fillStyle = UI_PALETTE.textSub;
     this._drawFittedText(
       ctx,
       `BOSS WIN: ${bossWinPct}%  •  DODGES: ${tele.totalPerfectDodges || 0}  •  W${career.highestWave}  •  KILLS: ${career.totalKills}`,
       cx,
       topY + (isShort ? 58 : 71),
       panelW - 24,
-      { weight: 700, maxSize: panelW < 360 ? 8.8 : 9.8 }
+      { weight: 700, maxSize: panelW < 360 ? 9 : 10, fontType: 'mono' }
     );
 
-    // Difficulty & Global Leaderboard Filter Tabs
+    // Difficulty & Global Leaderboard Filter Pills
     const tabGap = 6;
     const tabW = Math.floor((panelW - 32 - tabGap * 3) / 4);
-    const tabY = topY + (isShort ? 70 : 84);
-    const tabH = isShort ? 20 : 24;
+    const tabY = topY + (isShort ? 70 : 85);
+    const tabH = isShort ? 22 : 26;
     const diffTabs = [
-      { id: 'scores_tab_normal', key: 'normal', label: 'NORMAL', col: '#43eaff' },
-      { id: 'scores_tab_hard', key: 'hard', label: 'HARD', col: '#ffbe4d' },
-      { id: 'scores_tab_nightmare', key: 'nightmare', label: 'NIGHTMARE', col: '#ff385c' },
-      { id: 'scores_tab_global', key: 'global', label: 'GLOBAL', col: '#a78bfa' },
+      { id: 'scores_tab_normal', key: 'normal', label: 'NORMAL', col: UI_PALETTE.cyan },
+      { id: 'scores_tab_hard', key: 'hard', label: 'HARD', col: UI_PALETTE.amber },
+      { id: 'scores_tab_nightmare', key: 'nightmare', label: 'NIGHTMARE', col: UI_PALETTE.coral },
+      { id: 'scores_tab_global', key: 'global', label: 'GLOBAL', col: UI_PALETTE.violet },
     ];
     for (let i = 0; i < diffTabs.length; i++) {
       const dt = diffTabs[i];
@@ -8127,8 +8274,8 @@ export class Renderer {
       const isAct = activeDiff === dt.key;
       this._drawButton(ctx, dt.id, tx, tabY, tabW, tabH, dt.label, isAct ? dt.col : '#64748b', {
         variant: isAct ? 'tab_active' : 'tab_inactive',
-        fontSize: panelW < 360 ? 8.0 : 9.0,
-        radius: 6,
+        fontSize: panelW < 360 ? 8.5 : 9.6,
+        radius: 10,
       });
     }
 
@@ -8142,42 +8289,49 @@ export class Renderer {
       : 'TOP PILOTS';
     this._renderLeaderboard(ctx, cx, tabY + tabH + (isShort ? 10 : 14), diffScores, maxRows, listTitle);
     const backW = Math.min(240, panelW - 36);
-    this._drawButton(ctx, 'close_settings', cx - backW / 2, topY + panelH - (isShort ? 36 : 42), backW, isShort ? 26 : 30, 'BACK TO MAIN MENU', '#43eaff');
+    this._drawButton(ctx, 'close_settings', cx - backW / 2, topY + panelH - (isShort ? 38 : 44), backW, isShort ? 27 : 32, 'BACK TO MAIN MENU', UI_PALETTE.cyan, {
+      variant: 'primary',
+      radius: 9,
+    });
     ctx.restore();
   }
 
   _drawChassisCard(ctx, s, bx, by, w, h, isEquipped, isUnlocked) {
     this.buttons.push({ id: s.id, x: bx, y: by, w, h });
     const isHovered = this.hoveredButtonId === s.id;
+    const accent = s.palette?.main || UI_PALETTE.cyan;
     ctx.save();
-    let fillCol = 'rgba(12, 18, 34, 0.84)';
-    let strokeCol = '#334155';
-    let titleCol = '#cbd5e1';
-    let subCol = '#94a3b8';
+    let fillCol = isHovered ? 'rgba(22, 38, 68, 0.94)' : UI_PALETTE.cardBg;
+    let strokeCol = isHovered ? accent : UI_PALETTE.hairline;
+    let titleCol = UI_PALETTE.textMain;
+    let subCol = UI_PALETTE.textMuted;
 
     if (!isUnlocked) {
-      fillCol = isHovered ? 'rgba(68, 44, 12, 0.9)' : 'rgba(38, 25, 8, 0.82)';
-      strokeCol = '#fbbf24';
-      titleCol = '#fde047';
-      subCol = '#fbbf24';
+      fillCol = isHovered ? 'rgba(64, 42, 12, 0.9)' : 'rgba(34, 22, 8, 0.84)';
+      strokeCol = 'rgba(251, 191, 36, 0.55)';
+      titleCol = '#fde68a';
+      subCol = UI_PALETTE.amber;
     } else if (isEquipped) {
-      fillCol = isHovered ? 'rgba(20, 96, 134, 0.96)' : 'rgba(12, 66, 96, 0.9)';
-      strokeCol = '#38f2ff';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(bx, by, bx, by + h);
+        g.addColorStop(0, _hexToRgba(accent, isHovered ? 0.30 : 0.22));
+        g.addColorStop(1, 'rgba(10, 22, 46, 0.94)');
+        fillCol = g;
+      } else {
+        fillCol = _hexToRgba(accent, 0.22);
+      }
+      strokeCol = accent;
       titleCol = '#ffffff';
-      subCol = '#38f2ff';
-      ctx.shadowColor = 'rgba(56, 242, 255, 0.6)';
+      subCol = accent;
+      ctx.shadowColor = _hexToRgba(accent, 0.42);
       ctx.shadowBlur = 10;
-    } else if (isHovered) {
-      fillCol = 'rgba(24, 38, 66, 0.92)';
-      strokeCol = '#38f2ff';
-      titleCol = '#e2e8f0';
     }
 
     ctx.fillStyle = fillCol;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = isEquipped ? 2 : 1.4;
+    ctx.lineWidth = isEquipped ? 1.8 : 1.1;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, bx, by, w, h, 8);
+    this._drawRoundedRect(ctx, bx, by, w, h, 10);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -8196,14 +8350,20 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const titleLabel = isEquipped ? `✓ ${s.name}` : isUnlocked ? s.name : `🔒 ${s.name}`;
-    ctx.font = `800 ${h < 52 ? 9.5 : 10.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = titleCol;
-    ctx.fillText(titleLabel, bx + w / 2, by + h - (h < 52 ? 19 : 21));
+    this._drawFittedText(ctx, titleLabel, bx + w / 2, by + h - (h < 52 ? 19 : 21), w - 8, {
+      weight: 800,
+      maxSize: h < 52 ? 10 : 11,
+      fontType: 'display',
+    });
 
     const traitText = isUnlocked ? s.trait : s.unlockReq;
-    ctx.font = `700 ${h < 52 ? 7.8 : 8.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = subCol;
-    ctx.fillText(traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9));
+    this._drawFittedText(ctx, traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9), w - 8, {
+      weight: 700,
+      maxSize: h < 52 ? 7.8 : 8.6,
+      fontType: 'body',
+    });
     ctx.restore();
   }
 
@@ -8220,37 +8380,39 @@ export class Renderer {
     const activeTab = game.pauseTab || (isTitleSettings ? 'controls' : 'loadout');
 
     const safeTop = this.width < 760 ? (this.height < 420 ? 44 : 52) : 10;
-    const panelW = Math.min(isLandscapeShort ? 640 : 480, this.width - 16);
-    const panelH = Math.min(this.height - safeTop - 8, isLandscapeShort ? 330 : isShort ? 404 : 444);
+    const panelW = Math.min(isLandscapeShort ? 640 : 488, this.width - 16);
+    const panelH = Math.min(this.height - safeTop - 8, isLandscapeShort ? 330 : isShort ? 404 : 448);
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 8 - panelH) / 2));
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
 
     // Pre-compute bottom footer anchor so body rows always stay strictly above footer
-    const footerResH = isTitleSettings ? (isShort ? 28 : 32) : (panelH < 280 ? 22 : isShort ? 26 : 30);
-    const footerTriH = panelH < 280 ? 20 : (isShort ? 22 : 25);
+    const footerResH = isTitleSettings ? (isShort ? 29 : 34) : (panelH < 280 ? 23 : isShort ? 27 : 31);
+    const footerTriH = panelH < 280 ? 20 : (isShort ? 23 : 26);
     const footerH = isTitleSettings ? footerResH : (footerResH + footerTriH + 5);
     const footerY = topY + panelH - footerH - 8;
     const bodyMaxY = footerY - 6;
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${isLandscapeShort ? 15 : isShort ? 19 : 22}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#38f2ff';
-    ctx.fillText(
+    ctx.fillStyle = UI_PALETTE.cyanBright;
+    this._drawFittedText(
+      ctx,
       isTitleSettings ? 'SYSTEM SETTINGS' : 'TACTICAL PAUSE',
       cx,
-      topY + (isLandscapeShort ? 14 : isShort ? 18 : 22)
+      topY + (isLandscapeShort ? 15 : isShort ? 19 : 23),
+      panelW - 32,
+      { weight: 800, maxSize: isLandscapeShort ? 16 : isShort ? 20 : 23, fontType: 'display' }
     );
 
-    let curY = topY + (isLandscapeShort ? 29 : isShort ? 36 : 43);
-    ctx.fillStyle = '#e2e8f0';
+    let curY = topY + (isLandscapeShort ? 30 : isShort ? 37 : 44);
+    ctx.fillStyle = UI_PALETTE.textMain;
     this._drawFittedText(
       ctx,
       `SCORE: ${game.score.toLocaleString('en-IN')}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
       cx,
       curY,
       panelW - 24,
-      { weight: 700, maxSize: panelW < 350 ? 9 : 10.5 }
+      { weight: 700, maxSize: panelW < 350 ? 9.2 : 10.6, fontType: 'mono' }
     );
 
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1 };
@@ -8259,21 +8421,22 @@ export class Renderer {
 
     if (!isLandscapeShort) {
       curY += 14;
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = UI_PALETTE.textMuted;
       this._drawFittedText(
         ctx,
         `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString('en-IN')} XP)  •  BEST W${career.highestWave || 1}`,
         cx,
         curY,
         panelW - 24,
-        { weight: 700, maxSize: panelW < 350 ? 8.5 : 9.5 }
+        { weight: 600, maxSize: panelW < 350 ? 9 : 10, fontType: 'body' }
       );
       if (daily && panelH >= 380) {
         curY += 12;
-        ctx.fillStyle = '#fbbf24';
+        ctx.fillStyle = UI_PALETTE.amber;
         this._drawFittedText(ctx, `★ DAILY: ${daily.name} — ${daily.desc}`, cx, curY, panelW - 24, {
           weight: 700,
-          maxSize: panelW < 350 ? 7.8 : 8.8,
+          maxSize: panelW < 350 ? 8.2 : 9.2,
+          fontType: 'body',
         });
       }
     }
@@ -8284,20 +8447,20 @@ export class Renderer {
     const contentX = cx - contentW / 2;
     const tabGap = 6;
     const tabW = Math.floor((contentW - tabGap * 2) / 3);
-    const tabH = isLandscapeShort ? 22 : 26;
+    const tabH = isLandscapeShort ? 23 : 27;
     const tabs = [
-      { id: 'pause_tab_loadout', key: 'loadout', label: 'LOADOUT' },
-      { id: 'pause_tab_controls', key: 'controls', label: 'CONTROLS' },
-      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: 'AUDIO / VFX' },
+      { id: 'pause_tab_loadout', key: 'loadout', label: 'LOADOUT', col: UI_PALETTE.cyan },
+      { id: 'pause_tab_controls', key: 'controls', label: 'CONTROLS', col: UI_PALETTE.emerald },
+      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: 'AUDIO / VFX', col: UI_PALETTE.violet },
     ];
     for (let i = 0; i < tabs.length; i++) {
       const t = tabs[i];
       const tx = contentX + i * (tabW + tabGap);
       const isAct = activeTab === t.key;
-      this._drawButton(ctx, t.id, tx, curY, tabW, tabH, t.label, isAct ? '#38f2ff' : '#64748b', {
+      this._drawButton(ctx, t.id, tx, curY, tabW, tabH, t.label, isAct ? t.col : '#64748b', {
         variant: isAct ? 'tab_active' : 'tab_inactive',
-        fontSize: isNarrow ? 9 : 10.5,
-        radius: 6,
+        fontSize: isNarrow ? 9.5 : 10.8,
+        radius: 10,
       });
     }
     curY += tabH + (isLandscapeShort ? 7 : 10);
@@ -8315,7 +8478,7 @@ export class Renderer {
           key: 'cyan',
           trait: 'BALANCED',
           unlockReq: '',
-          palette: { skin: 'cyan', main: '#38f2ff', armor: '#13161d', plate: '#1d222c', dark: '#090b10', metal: '#94a3b8', highlight: '#475569' },
+          palette: { skin: 'cyan', main: '#38bdf8', armor: '#13161d', plate: '#1d222c', dark: '#090b10', metal: '#94a3b8', highlight: '#475569' },
         },
         {
           id: 'skin_gold',
@@ -8323,7 +8486,7 @@ export class Renderer {
           key: 'gold',
           trait: '+15% SCRAP',
           unlockReq: 'W6 / 10K XP',
-          palette: { skin: 'gold', main: '#ffbe4d', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
+          palette: { skin: 'gold', main: '#fbbf24', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
         },
         {
           id: 'skin_crimson',
@@ -8331,7 +8494,7 @@ export class Renderer {
           key: 'crimson',
           trait: '+15 SHIELD',
           unlockReq: 'W3 / 3K XP',
-          palette: { skin: 'crimson', main: '#ff5277', armor: '#1a1115', plate: '#2d161f', dark: '#0c0709', metal: '#fb7185', highlight: '#881337' },
+          palette: { skin: 'crimson', main: '#fb7185', armor: '#1a1115', plate: '#2d161f', dark: '#0c0709', metal: '#fb7185', highlight: '#881337' },
         },
         {
           id: 'skin_void',
@@ -8343,12 +8506,12 @@ export class Renderer {
         },
       ];
       const unlockedList = Storage.getUnlockedSkins?.() || [];
-      const rowH = Math.max(20, Math.min(28, Math.floor(bodyAvail * 0.16)));
+      const rowH = Math.max(21, Math.min(29, Math.floor(bodyAvail * 0.16)));
       const infoSpace = panelH < 290 ? 28 : 42;
       const cardsSpace = Math.max(44, bodyAvail - rowH - infoSpace - 10);
 
       if (isNarrow && !isLandscapeShort) {
-        const cardGap = 5;
+        const cardGap = 6;
         const cardW = Math.floor((contentW - cardGap) / 2);
         const cardH = Math.max(38, Math.min(56, Math.floor((cardsSpace - cardGap) / 2)));
         for (let i = 0; i < skins.length; i++) {
@@ -8376,7 +8539,7 @@ export class Renderer {
         curY += cardH + 6;
       }
 
-      // Passive + Run Loadout summary strip (explicit Weapon, Atom Count, Tsar, and Active Perks)
+      // Passive + Run Loadout summary strip
       const perkLabels = {
         split_shot: '⑂SPLIT',
         dash_emp: '⚡EMP',
@@ -8394,45 +8557,48 @@ export class Renderer {
       const atomCnt = game.player.nukeCount || 0;
       const tsarCnt = game.player.tsarBombaCount || 0;
       const passives = {
-        cyan: 'PASSIVE: BALANCED INTERCEPTOR // STANDARD AGILITY',
-        gold: 'PASSIVE: HIGH-ROLLER // +15% SCRAP & EXTENDED MAGNET',
-        crimson: 'PASSIVE: TITAN ARMOR // +15 SHIELD & 10% ARMOR',
-        void: 'PASSIVE: PHANTOM JETS // +20% DASH & 15% FASTER RECHARGE',
+        cyan: 'Balanced Interceptor • Standard Agility',
+        gold: 'High-Roller • +15% Scrap & Magnet Range',
+        crimson: 'Titan Armor • +15 Shield & 10% Armor',
+        void: 'Phantom Jets • +20% Dash & Faster Recharge',
       };
       const eq = game.player.skin || 'cyan';
       if (panelH >= 310) {
-        ctx.fillStyle = '#38f2ff';
+        ctx.fillStyle = UI_PALETTE.cyanBright;
         this._drawFittedText(ctx, passives[eq] || passives.cyan, cx, curY + 4, contentW - 8, {
           weight: 700,
-          maxSize: panelW < 360 ? 7.6 : 8.5,
+          maxSize: panelW < 360 ? 8.2 : 9.2,
+          fontType: 'body',
         });
         curY += 13;
       }
 
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = UI_PALETTE.textSub;
       this._drawFittedText(
         ctx,
         `WEAPON: ${wMode}  •  ⚛ ATOM: ${atomCnt}${tsarCnt > 0 ? `  •  ☢ TSAR: ${tsarCnt}` : ''}`,
         cx,
         curY + 3,
         contentW - 8,
-        { weight: 700, maxSize: panelW < 360 ? 7.8 : 8.5 }
+        { weight: 700, maxSize: panelW < 360 ? 8.0 : 8.8, fontType: 'mono' }
       );
       curY += 11;
 
-      ctx.fillStyle = '#ffe638';
+      ctx.fillStyle = UI_PALETTE.amber;
       this._drawFittedText(ctx, `PWR: ${pwrPct}%  •  PERKS: ${perksList}`, cx, curY + 3, contentW - 8, {
         weight: 700,
-        maxSize: panelW < 360 ? 7.8 : 8.5,
+        maxSize: panelW < 360 ? 8.0 : 8.8,
+        fontType: 'mono',
       });
       curY += 11;
 
       // Weapon & Auto-Fire Quick Controls strictly clamped above footerY
       const halfW = Math.floor((contentW - 6) / 2);
       const safeBtnY = Math.min(curY + 2, bodyMaxY - rowH);
-      this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, '#38f2ff', { variant: 'active' });
-      this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38f2ff' : '#64748b', {
+      this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, UI_PALETTE.cyan, { variant: 'active', radius: 9 });
+      this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? UI_PALETTE.emerald : '#64748b', {
         variant: autoFireLoadoutOn ? 'active' : 'off',
+        radius: 9,
       });
     } else if (activeTab === 'controls') {
       const tiltOn = Boolean(game.input.tiltEnabled);
@@ -8458,22 +8624,22 @@ export class Renderer {
       const aimText = `AIM: ${aimMode}${isTouchEnv ? '' : ' [C]'}`;
 
       const ctrlItems = [
-        { id: 'toggle_hand', label: handText, color: curHand === 'mirrored' ? '#38f2ff' : '#94a3b8', variant: curHand === 'mirrored' ? 'active' : 'off' },
-        { id: 'toggle_compact', label: compactText, color: compactOn ? '#38f2ff' : '#64748b', variant: compactOn ? 'active' : 'off' },
-        { id: 'toggle_tilt', label: tiltText, color: tiltOn ? '#38f2ff' : '#64748b', variant: tiltOn ? 'active' : 'off' },
+        { id: 'toggle_hand', label: handText, color: curHand === 'mirrored' ? UI_PALETTE.cyan : '#94a3b8', variant: curHand === 'mirrored' ? 'active' : 'off' },
+        { id: 'toggle_compact', label: compactText, color: compactOn ? UI_PALETTE.cyan : '#64748b', variant: compactOn ? 'active' : 'off' },
+        { id: 'toggle_tilt', label: tiltText, color: tiltOn ? UI_PALETTE.cyan : '#64748b', variant: tiltOn ? 'active' : 'off' },
         ...(tiltOn
           ? [
-              { id: 'cycle_sens', label: sensText, color: '#38f2ff', variant: 'active' },
-              { id: 'recalibrate_tilt', label: 'RECALIBRATE TILT', color: '#38f2ff', variant: 'active' },
+              { id: 'cycle_sens', label: sensText, color: UI_PALETTE.cyan, variant: 'active' },
+              { id: 'recalibrate_tilt', label: 'RECALIBRATE TILT', color: UI_PALETTE.cyan, variant: 'active' },
             ]
           : []),
-        { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? '#38f2ff' : '#64748b', variant: autoFireOn ? 'active' : 'off' },
-        { id: 'cycle_btn_size', label: btnSizeText, color: '#38f2ff', variant: 'active' },
-        { id: 'cycle_joy_sens', label: joySensText, color: '#38f2ff', variant: 'active' },
-        { id: 'toggle_stick_mode', label: stickText, color: '#38f2ff', variant: 'active' },
-        { id: 'cycle_touch_opacity', label: touchOpText, color: '#38f2ff', variant: 'active' },
-        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? '#42ff9e' : '#64748b', variant: hapticsOn ? 'active' : 'off' },
-        { id: 'toggle_aim_mode', label: aimText, color: '#38f2ff', variant: 'active' },
+        { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? UI_PALETTE.emerald : '#64748b', variant: autoFireOn ? 'active' : 'off' },
+        { id: 'cycle_btn_size', label: btnSizeText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'cycle_joy_sens', label: joySensText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'toggle_stick_mode', label: stickText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'cycle_touch_opacity', label: touchOpText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
+        { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
       ];
 
       const colW = Math.floor((contentW - 6) / 2);
@@ -8491,7 +8657,8 @@ export class Renderer {
         const by = curY + row * (btnH + rowGap);
         this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, {
           variant: it.variant,
-          fontSize: btnH <= 21 ? 8.8 : undefined,
+          fontSize: btnH <= 21 ? 9.0 : undefined,
+          radius: 8,
         });
       }
     } else {
@@ -8515,15 +8682,15 @@ export class Renderer {
       const autoPickText = autoPick ? 'AUTO-DRAFT: ON' : 'AUTO-DRAFT: OFF';
 
       const avItems = [
-        { id: 'toggle_sfx', label: sfxText, color: sfxOn ? '#38f2ff' : '#64748b', variant: sfxOn ? 'active' : 'off' },
-        { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? '#38f2ff' : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
-        { id: 'toggle_perf', label: perfText, color: vfxActive ? '#38f2ff' : '#64748b', variant: vfxActive ? 'active' : 'off' },
-        { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? '#38f2ff' : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
-        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? '#38f2ff' : '#64748b', variant: reducedMotion ? 'active' : 'off' },
-        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? '#5ee6ae' : '#38f2ff', variant: batterySaver ? 'active' : 'off' },
-        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? '#42ff9e' : '#64748b', variant: hcShots ? 'active' : 'off' },
-        { id: 'toggle_autopick', label: autoPickText, color: autoPick ? '#38f2ff' : '#fbbf24', variant: 'active' },
-        { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: '#5ee6ae', variant: 'active' },
+        { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
+        { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
+        { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
+        { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
+        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
+        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
+        { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
+        { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
       ];
 
       const colW = Math.floor((contentW - 6) / 2);
@@ -8540,15 +8707,15 @@ export class Renderer {
         const bx = isFullLast ? contentX : contentX + col * (colW + 6);
         const bw = isFullLast ? contentW : colW;
         const by = curY + row * (btnH + rowGap);
-        this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, { variant: it.variant });
+        this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, { variant: it.variant, radius: 8 });
       }
       if (teleH > 0) {
         const teleY = curY + rows * (btnH + rowGap) + 5;
         if (teleY <= bodyMaxY - 4) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
-          ctx.fillStyle = '#94a3b8';
+          ctx.font = `600 9.5px ${UI_FONTS.mono}`;
+          ctx.fillStyle = UI_PALETTE.textMuted;
           ctx.fillText(`TELEMETRY: ${this.lastFps ?? 60} FPS  •  VFX TIER: ${curVfx}`, cx, teleY);
         }
       }
@@ -8556,21 +8723,23 @@ export class Renderer {
 
     // Bottom Action Footer anchored cleanly inside panel
     if (isTitleSettings) {
-      this._drawButton(ctx, 'close_settings', contentX, footerY, contentW, footerResH, 'BACK TO MAIN MENU', '#38f2ff', {
+      this._drawButton(ctx, 'close_settings', contentX, footerY, contentW, footerResH, 'BACK TO MAIN MENU', UI_PALETTE.cyan, {
         variant: 'solid_cyan',
+        radius: 9,
       });
     } else {
       const resumeLabel = isTouchEnv ? 'RESUME' : 'RESUME (P)';
-      this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, '#38f2ff', {
+      this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, UI_PALETTE.cyan, {
         variant: 'solid_cyan',
         fontSize: footerResH <= 24 ? 11 : 12.5,
+        radius: 9,
       });
       const triGap = 6;
       const triW = Math.floor((contentW - triGap * 2) / 3);
       const triY = footerY + footerResH + 5;
-      this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#64748b', { variant: 'off' });
-      this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, footerTriH, 'RESTART', '#64748b', { variant: 'off' });
-      this._drawButton(ctx, 'title', contentX + (triW + triGap) * 2, triY, triW, footerTriH, 'MAIN MENU', '#64748b', { variant: 'off' });
+      this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#64748b', { variant: 'off', radius: 8 });
+      this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, footerTriH, 'RESTART', '#64748b', { variant: 'off', radius: 8 });
+      this._drawButton(ctx, 'title', contentX + (triW + triGap) * 2, triY, triW, footerTriH, 'MAIN MENU', '#64748b', { variant: 'off', radius: 8 });
     }
 
     ctx.restore();
@@ -8595,27 +8764,31 @@ export class Renderer {
 
     const isNarrow = this.width < 440;
     const isShort = this.height < 520;
-    const panelW = Math.min(460, this.width - 24);
-    const panelH = Math.min(isShort ? 330 : 460, this.height - 24);
+    const panelW = Math.min(468, this.width - 24);
+    const panelH = Math.min(isShort ? 330 : 464, this.height - 24);
     const topY = cy - panelH / 2;
 
-    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
+    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH, UI_PALETTE.coral);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // 1. SIGNAL LOST Header (Responsive font sizing)
-    const titleSize = isNarrow ? 22 : 30;
-    ctx.font = `900 ${titleSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.fillStyle = '#ff385c';
-    ctx.fillText('SIGNAL LOST', cx, topY + (isShort ? 24 : 34));
+    // 1. SIGNAL LOST Header
+    const titleSize = isNarrow ? 24 : 32;
+    ctx.fillStyle = UI_PALETTE.coral;
+    this._drawFittedText(ctx, 'SIGNAL LOST', cx, topY + (isShort ? 24 : 34), panelW - 24, {
+      weight: 800,
+      maxSize: titleSize,
+      fontType: 'display',
+    });
 
     // 2. Terminated by summary
     let curY = topY + (isShort ? 46 : 60);
-    ctx.fillStyle = '#ff6b81';
+    ctx.fillStyle = '#fda4af';
     this._drawFittedText(ctx, `TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 24, {
-      weight: 800,
+      weight: 700,
       maxSize: 11.5,
+      fontType: 'display',
     });
 
     // 3. Score & Best Score Readout
@@ -8624,31 +8797,32 @@ export class Renderer {
     const isNewBest = game.score > 0 && game.score >= bestScore;
     curY += isShort ? 20 : 26;
     if (panelW < 360) {
-      ctx.fillStyle = isNewBest ? '#5ee6ae' : '#43eaff';
+      ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.cyanBright;
       this._drawFittedText(
         ctx,
         `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}`,
         cx,
         curY,
         panelW - 24,
-        { weight: 800, maxSize: 15 }
+        { weight: 800, maxSize: 14.5, fontType: 'mono' }
       );
       curY += 18;
-      ctx.fillStyle = '#d8ebff';
+      ctx.fillStyle = UI_PALETTE.textSub;
       this._drawFittedText(ctx, `WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY, panelW - 24, {
         weight: 700,
         maxSize: 11,
+        fontType: 'mono',
       });
       curY += 20;
     } else {
-      ctx.fillStyle = isNewBest ? '#5ee6ae' : '#f1f6ff';
+      ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.textMain;
       this._drawFittedText(
         ctx,
         `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
         cx,
         curY,
         panelW - 24,
-        { weight: 700, maxSize: 12.5 }
+        { weight: 700, maxSize: 12.2, fontType: 'mono' }
       );
       curY += isShort ? 18 : 22;
     }
@@ -8658,40 +8832,41 @@ export class Renderer {
         ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85)
         : 1;
       const shownScrap = Math.round(game.lastScrapEarned * scrapProg);
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = UI_PALETTE.amber;
       this._drawFittedText(ctx, `+⬡ ${shownScrap.toLocaleString('en-IN')} SCRAP SALVAGED`, cx, curY, panelW - 24, {
         weight: 800,
-        maxSize: 11,
+        maxSize: 11.5,
+        fontType: 'mono',
       });
       curY += isShort ? 15 : 18;
     }
 
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = UI_PALETTE.textMuted;
     this._drawFittedText(
       ctx,
       `KILLS: ${game.enemiesKilledThisRun || 0}  •  NEAR MISS: ${game.nearMissCount || 0}  •  DMG: ${game.damageTakenThisRun || 0}`,
       cx,
       curY,
       panelW - 24,
-      { weight: 700, maxSize: 10 }
+      { weight: 600, maxSize: 10.2, fontType: 'mono' }
     );
     curY += isShort ? 13 : 16;
 
     const highlightText = game.getRunHighlight?.();
     if (highlightText) {
-      ctx.fillStyle = '#fbbf24';
-      this._drawFittedText(ctx, highlightText, cx, curY, panelW - 24, { weight: 800, maxSize: 9.5 });
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawFittedText(ctx, highlightText, cx, curY, panelW - 24, { weight: 700, maxSize: 10.2, fontType: 'display' });
       curY += isShort ? 14 : 16;
     }
 
     // 4. Interactive Buttons or Record Input
     if (game.enteringInitials) {
-      ctx.font = '700 11.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = '#42ff9e';
+      ctx.font = `700 11.5px ${UI_FONTS.display}`;
+      ctx.fillStyle = UI_PALETTE.emerald;
       ctx.fillText('NEW TOP-5 RECORD! TAP SAVE RECORD:', cx, curY);
       curY += 22;
 
-      ctx.font = '800 24px "JetBrains Mono", Consolas, monospace';
+      ctx.font = `800 24px ${UI_FONTS.mono}`;
       ctx.fillStyle = '#ffffff';
       const display = (game.playerInitials || 'ACE').padEnd(3, '_').split('').join(' ');
       ctx.fillText(display, cx, curY);
@@ -8709,8 +8884,8 @@ export class Renderer {
         saveW,
         saveH,
         'SAVE RECORD',
-        '#42ff9e',
-        { fontSize: 10.5 }
+        UI_PALETTE.emerald,
+        { variant: 'active', fontSize: 10.8, radius: 9 }
       );
       this._drawButton(
         ctx,
@@ -8720,13 +8895,13 @@ export class Renderer {
         saveW,
         saveH,
         'PLAY AGAIN',
-        '#38f2ff',
-        { variant: 'solid_cyan', fontSize: 10.5 }
+        UI_PALETTE.cyan,
+        { variant: 'solid_cyan', fontSize: 10.8, radius: 9 }
       );
       curY += saveH + (isShort ? 12 : 18);
     } else {
       const isTouchEnv = this._isTouchPlatform();
-      const ctaW = Math.min(264, panelW - 36);
+      const ctaW = Math.min(272, panelW - 36);
       const canReviveAd = Boolean(game.monetization?.canShowRewarded?.('revive') && !game.revivedThisRun);
       const canDoubleAd = Boolean(game.monetization?.canShowRewarded?.('double_scrap') && !game.scrapDoubledThisRun && (game.lastScrapEarned || 0) > 0);
       if (canReviveAd || canDoubleAd) {
@@ -8734,12 +8909,12 @@ export class Renderer {
         const adGap = 8;
         if (canReviveAd && canDoubleAd) {
           const halfW = Math.floor((ctaW - adGap) / 2);
-          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, halfW, adH, 'REVIVE (AD)', '#42ff9e', { fontSize: 10 });
-          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, '2× SCRAP (AD)', '#fbbf24', { fontSize: 10 });
+          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, halfW, adH, 'REVIVE (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 10, radius: 9 });
+          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, '2× SCRAP (AD)', UI_PALETTE.amber, { variant: 'gold', fontSize: 10, radius: 9 });
         } else if (canReviveAd) {
-          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, ctaW, adH, 'REVIVE · SECOND CHANCE (AD)', '#42ff9e', { fontSize: 11 });
+          this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, ctaW, adH, 'REVIVE · SECOND CHANCE (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 11, radius: 9 });
         } else {
-          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2, curY, ctaW, adH, '2× SALVAGE SCRAP (AD)', '#fbbf24', { fontSize: 11 });
+          this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2, curY, ctaW, adH, '2× SALVAGE SCRAP (AD)', UI_PALETTE.amber, { variant: 'gold', fontSize: 11, radius: 9 });
         }
         curY += adH + 6;
       }
@@ -8755,8 +8930,8 @@ export class Renderer {
         ctaW,
         retryH,
         retryLabel,
-        '#38f2ff',
-        { variant: 'solid_cyan', fontSize: 13.5 }
+        UI_PALETTE.cyan,
+        { variant: 'solid_cyan', fontSize: 14, radius: 10 }
       );
       curY += retryH + (isShort ? 8 : 10);
 
@@ -8771,8 +8946,8 @@ export class Renderer {
         triW,
         subH,
         isTouchEnv ? 'SHARE' : 'SHARE SCORE',
-        '#38f2ff',
-        { variant: 'active', fontSize: isTouchEnv ? 9.5 : 10 }
+        UI_PALETTE.cyan,
+        { variant: 'active', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
       );
       this._drawButton(
         ctx,
@@ -8782,8 +8957,8 @@ export class Renderer {
         triW,
         subH,
         'HANGAR',
-        '#ffbe4d',
-        { variant: 'active', fontSize: isTouchEnv ? 9.5 : 10 }
+        UI_PALETTE.amber,
+        { variant: 'active', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
       );
       this._drawButton(
         ctx,
@@ -8794,7 +8969,7 @@ export class Renderer {
         subH,
         'MENU',
         '#64748b',
-        { variant: 'off', fontSize: isTouchEnv ? 9.5 : 10 }
+        { variant: 'off', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
       );
       curY += subH + (isShort ? 10 : 16);
     }
@@ -8807,8 +8982,8 @@ export class Renderer {
     }
 
     // 5. Mobile tap hint
-    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#7e96b8';
+    ctx.font = `600 10px ${UI_FONTS.body}`;
+    ctx.fillStyle = UI_PALETTE.textMuted;
     ctx.fillText('TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10);
 
     ctx.restore();
@@ -8817,8 +8992,8 @@ export class Renderer {
   _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5, heading = 'TOP PILOTS') {
     const safeMaxW = Math.max(200, Math.min(440, this.width - 40));
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffb838';
-    this._drawFittedText(ctx, heading, cx, startY + 6, safeMaxW, { weight: 800, maxSize: 12 });
+    ctx.fillStyle = UI_PALETTE.amber;
+    this._drawFittedText(ctx, heading, cx, startY + 6, safeMaxW, { weight: 800, maxSize: 12.5, fontType: 'display' });
 
     const isCompact = maxRows < 5;
     const rowH = isCompact ? 18 : 22;
@@ -8826,9 +9001,9 @@ export class Renderer {
       const entry = scores[i];
       if (!entry) continue;
       const y = startY + 24 + i * rowH;
-      ctx.fillStyle = i === 0 ? '#38f2ff' : '#d8ebff';
+      ctx.fillStyle = i === 0 ? UI_PALETTE.cyanBright : i === 1 ? '#fde68a' : i === 2 ? '#e2e8f0' : UI_PALETTE.textSub;
       const line = `${i + 1}. ${entry.initials.padEnd(3, ' ')}   ${Number(entry.score || 0).toLocaleString('en-IN').padStart(9, ' ')}   W${entry.wave}`;
-      this._drawFittedText(ctx, line, cx, y, safeMaxW, { weight: 600, maxSize: isCompact ? 11 : 12 });
+      this._drawFittedText(ctx, line, cx, y, safeMaxW, { weight: 600, maxSize: isCompact ? 11 : 12, fontType: 'mono' });
     }
   }
 
@@ -8846,18 +9021,20 @@ export class Renderer {
       weight = 700,
       maxSize = 12,
       minSize = 6.2,
-      fontFamily = '"JetBrains Mono", Consolas, monospace',
+      fontType = 'display',
+      fontFamily = null,
     } = {}
   ) {
     const str = String(text ?? '');
     const safeMaxW = Math.max(16, Number(maxWidth) || 100);
+    const resolvedFamily = fontFamily || UI_FONTS[fontType] || UI_FONTS.display;
     let size = maxSize;
-    ctx.font = `${weight} ${size}px ${fontFamily}`;
+    ctx.font = `${weight} ${size}px ${resolvedFamily}`;
     if (typeof ctx.measureText === 'function') {
       const measured = ctx.measureText(str).width;
       if (measured > safeMaxW && measured > 0) {
         size = Math.max(minSize, Math.floor(size * (safeMaxW / measured) * 10) / 10);
-        ctx.font = `${weight} ${size}px ${fontFamily}`;
+        ctx.font = `${weight} ${size}px ${resolvedFamily}`;
       }
     }
     ctx.fillText(str, x, y, safeMaxW);
@@ -8886,52 +9063,57 @@ export class Renderer {
     ctx.closePath();
   }
 
-  _drawGlassPanel(ctx, x, y, w, h) {
+  _drawGlassPanel(ctx, x, y, w, h, accent = UI_PALETTE.cyan) {
     ctx.save();
+    ctx.shadowColor = 'rgba(2, 6, 23, 0.72)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
     if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, 'rgba(13, 20, 54, 0.94)');
-      grad.addColorStop(0.55, 'rgba(19, 18, 56, 0.92)');
-      grad.addColorStop(1, 'rgba(8, 12, 34, 0.94)');
+      grad.addColorStop(0, UI_PALETTE.panelTop);
+      grad.addColorStop(0.55, UI_PALETTE.panelMid);
+      grad.addColorStop(1, UI_PALETTE.panelBot);
       ctx.fillStyle = grad;
     } else {
-      ctx.fillStyle = 'rgba(12, 16, 42, 0.93)';
+      ctx.fillStyle = UI_PALETTE.panelMid;
     }
-    ctx.strokeStyle = 'rgba(129, 140, 248, 0.42)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = UI_PALETTE.hairline;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 14);
+    this._drawRoundedRect(ctx, x, y, w, h, 16);
     ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
     ctx.stroke();
 
-    // Top cosmic cyan-indigo rim highlight (PDF Page 1 Infographic Style)
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.48)';
+    // Subtle top glass specular rim
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x + 14, y + 1);
-    ctx.lineTo(x + w - 14, y + 1);
+    ctx.moveTo(x + 18, y + 1);
+    ctx.lineTo(x + w - 18, y + 1);
     ctx.stroke();
 
-    // Tactical corner L-bracket accents
-    const bl = 12;
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
-    ctx.lineWidth = 1.6;
+    // Clean crisp accent corner brackets
+    const bl = 10;
+    ctx.strokeStyle = _hexToRgba(accent, 0.52);
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     // Top-left
     ctx.moveTo(x + 2, y + 14 + bl);
-    ctx.lineTo(x + 2, y + 8);
+    ctx.lineTo(x + 2, y + 10);
     ctx.lineTo(x + 14 + bl, y + 2);
     // Top-right
     ctx.moveTo(x + w - 14 - bl, y + 2);
-    ctx.lineTo(x + w - 2, y + 8);
+    ctx.lineTo(x + w - 2, y + 10);
     ctx.lineTo(x + w - 2, y + 14 + bl);
     // Bottom-left
     ctx.moveTo(x + 2, y + h - 14 - bl);
-    ctx.lineTo(x + 2, y + h - 8);
+    ctx.lineTo(x + 2, y + h - 10);
     ctx.lineTo(x + 14 + bl, y + h - 2);
     // Bottom-right
     ctx.moveTo(x + w - 14 - bl, y + h - 2);
-    ctx.lineTo(x + w - 2, y + h - 8);
+    ctx.lineTo(x + w - 2, y + h - 10);
     ctx.lineTo(x + w - 2, y + h - 14 - bl);
     ctx.stroke();
     ctx.restore();
@@ -8949,61 +9131,95 @@ export class Renderer {
     this.buttons.push({ id, x, y, w, h });
     const isHovered = this.hoveredButtonId === id;
     const variant = opts.variant || 'default';
+    const accent = color || UI_PALETTE.cyan;
+    const radius = opts.radius ?? 9;
     ctx.save();
 
-    let fillCol = isHovered ? 'rgba(24, 42, 78, 0.96)' : 'rgba(14, 24, 50, 0.9)';
-    let strokeCol = color;
-    let textCol = isHovered ? '#ffffff' : color;
-    let lineW = isHovered ? 2.4 : 1.75;
+    let fillCol = isHovered ? 'rgba(24, 42, 78, 0.96)' : 'rgba(13, 23, 46, 0.90)';
+    let strokeCol = _hexToRgba(accent, isHovered ? 0.92 : 0.62);
+    let textCol = isHovered ? '#ffffff' : UI_PALETTE.textMain;
+    let lineW = isHovered ? 1.8 : 1.25;
 
-    if (variant === 'solid_cyan') {
-      fillCol = isHovered ? '#7df9ff' : '#38f2ff';
-      strokeCol = '#e0faff';
-      textCol = '#040a16';
-      lineW = isHovered ? 2.2 : 1.6;
-      ctx.shadowColor = '#38f2ff';
+    if (variant === 'solid_cyan' || variant === 'primary') {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered ? '#7df9ff' : '#38e8ff');
+        g.addColorStop(1, isHovered ? '#38bdf8' : '#0284c7');
+        fillCol = g;
+      } else {
+        fillCol = isHovered ? '#7df9ff' : '#38e8ff';
+      }
+      strokeCol = '#bae6fd';
+      textCol = '#04101f';
+      lineW = isHovered ? 1.9 : 1.4;
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
       ctx.shadowBlur = isHovered ? 16 : 9;
     } else if (variant === 'active' || variant === 'tab_active') {
-      fillCol = isHovered ? 'rgba(20, 96, 134, 0.96)' : 'rgba(12, 66, 96, 0.88)';
-      strokeCol = '#38f2ff';
-      textCol = '#e6fcff';
-      lineW = isHovered ? 2.2 : 1.8;
-      ctx.shadowColor = 'rgba(56, 242, 255, 0.65)';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, _hexToRgba(accent, isHovered ? 0.34 : 0.25));
+        g.addColorStop(1, _hexToRgba(accent, isHovered ? 0.18 : 0.11));
+        fillCol = g;
+      } else {
+        fillCol = _hexToRgba(accent, 0.22);
+      }
+      strokeCol = accent;
+      textCol = '#ffffff';
+      lineW = isHovered ? 1.9 : 1.5;
+      ctx.shadowColor = _hexToRgba(accent, 0.35);
       ctx.shadowBlur = isHovered ? 12 : 6;
-    } else if (variant === 'off' || variant === 'tab_inactive') {
-      fillCol = isHovered ? 'rgba(26, 36, 56, 0.9)' : 'rgba(12, 18, 34, 0.78)';
-      strokeCol = isHovered ? '#64748b' : '#334155';
-      textCol = isHovered ? '#cbd5e1' : '#94a3b8';
-      lineW = 1.4;
+    } else if (variant === 'off' || variant === 'tab_inactive' || variant === 'secondary') {
+      fillCol = isHovered ? 'rgba(26, 38, 62, 0.88)' : 'rgba(12, 20, 38, 0.78)';
+      strokeCol = isHovered ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.22)';
+      textCol = isHovered ? '#f1f5f9' : '#94a3b8';
+      lineW = 1.1;
     } else if (variant === 'gold') {
-      fillCol = isHovered ? 'rgba(68, 44, 12, 0.92)' : 'rgba(40, 26, 8, 0.84)';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered ? 'rgba(245, 158, 11, 0.34)' : 'rgba(245, 158, 11, 0.22)');
+        g.addColorStop(1, 'rgba(69, 39, 6, 0.86)');
+        fillCol = g;
+      } else {
+        fillCol = isHovered ? 'rgba(68, 44, 12, 0.92)' : 'rgba(40, 26, 8, 0.84)';
+      }
       strokeCol = '#fbbf24';
-      textCol = isHovered ? '#fef08a' : '#fbbf24';
-      lineW = isHovered ? 2.1 : 1.6;
+      textCol = isHovered ? '#fef08a' : '#fde68a';
+      lineW = isHovered ? 1.8 : 1.4;
     } else if (isHovered) {
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
+      ctx.shadowColor = _hexToRgba(accent, 0.35);
+      ctx.shadowBlur = 10;
     }
 
     ctx.fillStyle = fillCol;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = lineW;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, opts.radius ?? 8);
+    this._drawRoundedRect(ctx, x, y, w, h, radius);
     ctx.fill();
     ctx.stroke();
 
+    // Subtle inner top rim highlight for depth
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = (variant === 'solid_cyan' || variant === 'primary')
+      ? 'rgba(255, 255, 255, 0.48)'
+      : 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.min(8, radius), y + 1);
+    ctx.lineTo(x + w - Math.min(8, radius), y + 1);
+    ctx.stroke();
+
     // Animated diagonal specular sheen across primary / gold CTAs
-    if ((variant === 'solid_cyan' || variant === 'gold') && w > 40) {
+    if ((variant === 'solid_cyan' || variant === 'primary' || variant === 'gold') && w > 40) {
       const tMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const sweep = ((tMs * 0.00075) % 1.8) - 0.4;
       if (sweep >= 0 && sweep <= 1) {
         const sx = x + w * sweep;
         ctx.save();
         ctx.beginPath();
-        this._drawRoundedRect(ctx, x, y, w, h, opts.radius ?? 8);
+        this._drawRoundedRect(ctx, x, y, w, h, radius);
         ctx.clip();
-        ctx.fillStyle = variant === 'solid_cyan' ? 'rgba(255, 255, 255, 0.24)' : 'rgba(254, 240, 138, 0.16)';
+        ctx.fillStyle = variant === 'gold' ? 'rgba(254, 240, 138, 0.18)' : 'rgba(255, 255, 255, 0.24)';
         ctx.beginPath();
         ctx.moveTo(sx - 12, y);
         ctx.lineTo(sx + 8, y);
@@ -9021,9 +9237,10 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, w - 10, {
-      weight: 800,
+      weight: (variant === 'solid_cyan' || variant === 'primary') ? 800 : 700,
       maxSize: fontSize,
       minSize: 6.2,
+      fontType: opts.fontType || 'display',
     });
   }
 
