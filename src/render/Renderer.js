@@ -5881,9 +5881,8 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '800 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ff385c';
-      ctx.fillText(game.boss.name || 'DREADNOUGHT', this.width / 2, by + 6);
+      this._drawFittedText(ctx, game.boss.name || 'DREADNOUGHT', this.width / 2, by + 6, bw, { weight: 800, maxSize: 10.5 });
 
       const barBossY = by + 15;
       const barBossH = 10;
@@ -5932,19 +5931,23 @@ export class Renderer {
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `900 ${isMobile ? 11.5 : 13.5}px "JetBrains Mono", Consolas, monospace`;
         ctx.fillStyle = '#ffbe4d';
-        ctx.fillText(
+        this._drawFittedText(
+          ctx,
           `⚠ BOSS ENGAGED: ${game.boss.name || 'DREADNOUGHT'} ⚠`,
           this.width / 2,
-          abY + 15
+          abY + 15,
+          abW - 16,
+          { weight: 900, maxSize: isMobile ? 11.5 : 13.5 }
         );
-        ctx.font = `700 ${isMobile ? 8.5 : 9.5}px "JetBrains Mono", Consolas, monospace`;
         ctx.fillStyle = '#fda4af';
-        ctx.fillText(
+        this._drawFittedText(
+          ctx,
           `WAVE ${waveManager.wave} // BREAK SHIELDS & FOCUS FIRE`,
           this.width / 2,
-          abY + 32
+          abY + 32,
+          abW - 16,
+          { weight: 700, maxSize: isMobile ? 8.5 : 9.5 }
         );
         ctx.restore();
       }
@@ -6008,13 +6011,15 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.shadowColor = accentCol;
       ctx.shadowBlur = 12;
-      ctx.font = `900 ${isMobile ? 14.5 : 20}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = isBossW ? '#ffbe4d' : '#ffffff';
       const shortLbl = waveManager.getWaveShortLabel();
       const titleHeader = isBossW
         ? `⚠ BOSS WAVE ${waveManager.wave} — ${shortLbl} ⚠`
         : `STAGE ${stageNum} • WAVE ${waveManager.wave} — ${shortLbl}`;
-      ctx.fillText(titleHeader, cx, by + 20);
+      this._drawFittedText(ctx, titleHeader, cx, by + 20, Math.max(120, wingSpan * 1.85), {
+        weight: 900,
+        maxSize: isMobile ? 14.5 : 20,
+      });
       ctx.shadowBlur = 0;
 
       // Threat Title & Quota Callout
@@ -6023,17 +6028,21 @@ export class Renderer {
       const quotaTag = isBossW
         ? (waveManager.currentBossConfig?.name || 'BOSS TARGET')
         : `QUOTA ${waveManager.currentWaveQuota || 30}`;
-      ctx.font = `800 ${isMobile ? 9 : 11}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = subCol;
-      ctx.fillText(`${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45));
+      this._drawFittedText(ctx, `${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45), ribbonW - 24, {
+        weight: 800,
+        maxSize: isMobile ? 9 : 11,
+      });
 
       if (hasAnomaly) {
-        ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
-        ctx.fillText(
+        this._drawFittedText(
+          ctx,
           `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
           cx,
-          by + (isMobile ? 60 : 66)
+          by + (isMobile ? 60 : 66),
+          ribbonW - 24,
+          { weight: 700, maxSize: 9 }
         );
       }
       ctx.restore();
@@ -6119,15 +6128,19 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#42ff9e';
       const isHpFull = player.hp >= player.maxHp;
       const bonusText = isHpFull ? `+${d.healBonus} RESERVE LIFE` : `+${d.healBonus} HP REPAIR`;
-      ctx.fillText(`WAVE ${d.wave} CLEARED  //  ${bonusText}`, this.width / 2, by + 15);
+      this._drawFittedText(ctx, `WAVE ${d.wave} CLEARED  //  ${bonusText}`, this.width / 2, by + 15, bannerW - 18, {
+        weight: 900,
+        maxSize: 13,
+      });
 
-      ctx.font = '700 10.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#ffb838';
-      ctx.fillText(`NEXT: ${d.nextSubtitle}`, this.width / 2, by + 31);
+      this._drawFittedText(ctx, `NEXT: ${d.nextSubtitle}`, this.width / 2, by + 31, bannerW - 18, {
+        weight: 700,
+        maxSize: 10.5,
+      });
 
       // Compact Countdown timer line
       const prog = Math.max(0, d.timer / d.maxTimer);
@@ -6154,9 +6167,15 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${tutW < 360 ? 8.5 : 10.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = isBombTip ? '#ffbe4d' : '#ffffff';
-      ctx.fillText(isBombTip ? hudTipText : `💡 ${hudTipText}`, this.width / 2, tutY + 16);
+      this._drawFittedText(
+        ctx,
+        isBombTip ? hudTipText : `💡 ${hudTipText}`,
+        this.width / 2,
+        tutY + 16,
+        tutW - 16,
+        { weight: 700, maxSize: tutW < 360 ? 9 : 10.5 }
+      );
       ctx.restore();
     }
 
@@ -6301,9 +6320,11 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 ${plateW < 120 ? 8.8 : isMobile ? 10 : 11.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = isHovered ? '#ffffff' : weaponAccent;
-      ctx.fillText(plateLabel, this.width / 2, py + plateH / 2 + 0.5);
+      this._drawFittedText(ctx, plateLabel, this.width / 2, py + plateH / 2 + 0.5, plateW - 16, {
+        weight: 800,
+        maxSize: plateW < 120 ? 8.8 : isMobile ? 10 : 11.5,
+      });
 
       const heatRatio = Math.max(0, Math.min(1, (player.weaponHeat || 0) / 100));
       if (heatRatio > 0.03) {
@@ -6434,14 +6455,22 @@ export class Renderer {
       ctx.fillRect(sx + 4, sy + 6, 3, sh - 12);
 
       ctx.textAlign = 'left';
-      ctx.font = `800 ${compactCard ? 8 : 9}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = suggestion.color || '#ffbe4d';
-      ctx.fillText(`💡 ${suggestion.badge}: ${suggestion.headline}`, sx + 12, sy + (compactCard ? sh * 0.34 : 15));
+      this._drawFittedText(
+        ctx,
+        `💡 ${suggestion.badge}: ${suggestion.headline}`,
+        sx + 12,
+        sy + (compactCard ? sh * 0.34 : 15),
+        sw - (compactCard ? 22 : 84),
+        { weight: 800, maxSize: compactCard ? 8.2 : 9.2 }
+      );
 
-      ctx.font = `600 ${compactCard ? 7.5 : 8.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = '#cbd5e1';
       const detailY = compactCard ? sy + sh * 0.72 : sy + 35;
-      ctx.fillText(suggestion.detail, sx + 12, detailY);
+      this._drawFittedText(ctx, suggestion.detail, sx + 12, detailY, sw - 22, {
+        weight: 600,
+        maxSize: compactCard ? 7.6 : 8.6,
+      });
 
       if (!compactCard) {
         ctx.textAlign = 'right';
@@ -6682,9 +6711,15 @@ export class Renderer {
       const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
 
       ctx.textAlign = 'center';
-      ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#5ee6ae';
-      ctx.fillText(`${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`, cx, startY + 8);
+      this._drawFittedText(
+        ctx,
+        `${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`,
+        cx,
+        startY + 8,
+        colW - 6,
+        { weight: 700, maxSize: 9.5 }
+      );
 
       const titleSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.065)));
       this._renderAetherLogo(ctx, cx, startY + 20 + logoH * 0.5, titleSize, 'center', colW, logoH);
@@ -6692,12 +6727,14 @@ export class Renderer {
       const portMetaY = startY + 24 + logoH;
       const dailyMutator = curMode === 'daily' ? Storage.getDailyChallenge?.() : null;
       ctx.textAlign = 'center';
-      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = dailyMutator ? '#fbbf24' : '#91a1bd';
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         dailyMutator ? `⚡ DAILY: ${dailyMutator.name}` : 'DRIFT • ADAPT • ASCEND (50 LEVELS)',
         cx,
-        portMetaY + 8
+        portMetaY + 8,
+        colW - 8,
+        { weight: 700, maxSize: 9 }
       );
       if (game.pwaInstallAvailable) {
         this._drawButton(ctx, 'install_pwa', cx + colW / 2 - 84, startY + 18, 84, 18, '📲 INSTALL', '#42ff9e', {
@@ -7063,15 +7100,27 @@ export class Renderer {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = `800 ${isTinyH || panelW < 380 ? 9.5 : 11}px "JetBrains Mono", Consolas, monospace`;
     const bossTag = selObj.boss ? `  •  BOSS: ${String(selObj.boss).toUpperCase()}` : '';
-    ctx.fillText(`LV ${selObj.id}: ${selObj.name}${panelW >= 460 ? bossTag : ''}`, innerX + 10, detY + detH * (detH < 42 ? 0.5 : 0.34));
+    this._drawFittedText(
+      ctx,
+      `LV ${selObj.id}: ${selObj.name}${panelW >= 460 ? bossTag : ''}`,
+      innerX + 10,
+      detY + detH * (detH < 42 ? 0.5 : 0.34),
+      innerW - 20,
+      { weight: 800, maxSize: isTinyH || panelW < 380 ? 9.5 : 11 }
+    );
     if (detH >= 42) {
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#fbbf24';
       const rew = selObj.rewards || {};
       const milTag = rew.milestone ? `  •  UNLOCK: ${rew.milestone}` : '';
-      ctx.fillText(`REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`, innerX + 10, detY + detH * 0.72);
+      this._drawFittedText(
+        ctx,
+        `REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`,
+        innerX + 10,
+        detY + detH * 0.72,
+        innerW - 20,
+        { weight: 600, maxSize: 9.5 }
+      );
     }
 
     ctx.restore();
@@ -7354,12 +7403,20 @@ export class Renderer {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = isDone ? '#34d399' : '#e2e8f0';
-      ctx.font = `800 ${cardH < 36 ? 8.5 : 10}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillText(`${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 8, ay + cardH * (cardH < 36 ? 0.5 : 0.34));
+      this._drawFittedText(ctx, `${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 8, ay + cardH * (cardH < 36 ? 0.5 : 0.34), cw - 14, {
+        weight: 800,
+        maxSize: cardH < 36 ? 8.5 : 10,
+      });
       if (cardH >= 36) {
         ctx.fillStyle = isDone ? '#94a3b8' : '#fbbf24';
-        ctx.font = `600 ${panelW < 380 ? 7.8 : 8.8}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillText(`${panelW < 380 ? `+${ach.credits} CR` : `${ach.desc} (+${ach.credits} CR)`}`, ax + 8, ay + cardH * 0.72);
+        this._drawFittedText(
+          ctx,
+          `${panelW < 380 ? `+${ach.credits} CR` : `${ach.desc} (+${ach.credits} CR)`}`,
+          ax + 8,
+          ay + cardH * 0.72,
+          cw - 14,
+          { weight: 600, maxSize: panelW < 380 ? 7.8 : 8.8 }
+        );
       }
     }
 
@@ -7392,12 +7449,14 @@ export class Renderer {
       const bGap = isTinyH ? 6 : 10;
       const headerStripH = isTinyH ? 18 : 24;
       ctx.textAlign = 'center';
-      ctx.font = `700 ${isTinyH ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         `ROTATING DAILY BOUNTIES (${bountiesState.dateKey || 'TODAY'}) — EARN EXTRA SCRAP & XP`,
         cx,
-        contentTop + headerStripH * 0.5
+        contentTop + headerStripH * 0.5,
+        innerW - 12,
+        { weight: 700, maxSize: isTinyH ? 9 : 10.5 }
       );
 
       const listTop = contentTop + headerStripH + 4;
@@ -7425,12 +7484,16 @@ export class Renderer {
         const textMaxW = innerW - btnW - 26;
         ctx.textAlign = 'left';
         ctx.fillStyle = b.claimed ? '#94a3b8' : isReady ? '#42ff9e' : '#f8fafc';
-        ctx.font = `800 ${cardH < 52 ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillText(b.title, innerX + 12, by + cardH * 0.28);
+        this._drawFittedText(ctx, b.title, innerX + 12, by + cardH * 0.28, textMaxW - 6, {
+          weight: 800,
+          maxSize: cardH < 52 ? 10 : 12,
+        });
 
         ctx.fillStyle = '#cbd5e1';
-        ctx.font = `600 ${cardH < 52 ? 8.2 : 9.5}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillText(`${b.desc} (${b.progress}/${b.target})`, innerX + 12, by + cardH * 0.56);
+        this._drawFittedText(ctx, `${b.desc} (${b.progress}/${b.target})`, innerX + 12, by + cardH * 0.56, textMaxW - 6, {
+          weight: 600,
+          maxSize: cardH < 52 ? 8.2 : 9.5,
+        });
 
         // Progress bar inside card
         const progBarW = Math.max(80, textMaxW - 8);
@@ -7489,9 +7552,12 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const fontSize = isPrimary ? (w < 170 ? 12.5 : 14) : (w < 170 ? 10.5 : 12);
-    ctx.font = `${isPrimary ? 900 : 700} ${fontSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = isPrimary ? '#040a16' : (isHovered || isHighlighted ? '#ffffff' : color);
-    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 1, w - 16, {
+      weight: isPrimary ? 900 : 700,
+      maxSize: fontSize,
+      minSize: 6.2,
+    });
     ctx.restore();
   }
 
@@ -7933,16 +7999,31 @@ export class Renderer {
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = `800 ${cardH < 32 ? 7.5 : 8.5}px "JetBrains Mono", Consolas, monospace`;
         ctx.fillStyle = isEq ? '#42ff9e' : (isStoreTab ? (mod.accent || tabColor) : tabColor);
-        ctx.fillText(mod.name, mx + cardW / 2, my + Math.max(9, Math.round(cardH * 0.32)));
-        ctx.font = `700 ${cardH < 32 ? 7.2 : 8}px "JetBrains Mono", Consolas, monospace`;
+        this._drawFittedText(ctx, mod.name, mx + cardW / 2, my + Math.max(9, Math.round(cardH * 0.32)), cardW - 10, {
+          weight: 800,
+          maxSize: cardH < 32 ? 7.5 : 8.5,
+        });
         if (isStoreTab) {
           ctx.fillStyle = isEq ? '#42ff9e' : (mod.accent || '#fbbf24');
-          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - Math.max(8, Math.round(cardH * 0.28)));
+          this._drawFittedText(
+            ctx,
+            isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'),
+            mx + cardW / 2,
+            my + cardH - Math.max(8, Math.round(cardH * 0.28)),
+            cardW - 10,
+            { weight: 700, maxSize: cardH < 32 ? 7.2 : 8 }
+          );
         } else {
           ctx.fillStyle = isEq ? '#42ff9e' : isUnl ? '#38bdf8' : '#fbbf24';
-          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`, mx + cardW / 2, my + cardH - Math.max(8, Math.round(cardH * 0.28)));
+          this._drawFittedText(
+            ctx,
+            isEq ? '✓ EQUIPPED' : isUnl ? 'EQUIP' : `⬡ ${mod.cost}`,
+            mx + cardW / 2,
+            my + cardH - Math.max(8, Math.round(cardH * 0.28)),
+            cardW - 10,
+            { weight: 700, maxSize: cardH < 32 ? 7.2 : 8 }
+          );
         }
       }
 
@@ -7959,12 +8040,17 @@ export class Renderer {
           : unlocked.includes(selectedMod.id);
         const isEq = isEquippedMod(activeTab, selectedMod.id);
         ctx.textAlign = 'left';
-        ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = tabColor;
-        ctx.fillText(selectedMod.name, leftX + 18, detY + Math.min(16, detailH * 0.28));
-        ctx.font = '600 8px "JetBrains Mono", Consolas, monospace';
+        const detTextMaxW = Math.max(90, panelW - 152);
+        this._drawFittedText(ctx, selectedMod.name, leftX + 18, detY + Math.min(16, detailH * 0.28), detTextMaxW, {
+          weight: 800,
+          maxSize: 9.5,
+        });
         ctx.fillStyle = '#e2e8f0';
-        ctx.fillText(selectedMod.stats, leftX + 18, detY + Math.min(34, detailH * 0.62));
+        this._drawFittedText(ctx, selectedMod.stats, leftX + 18, detY + Math.min(34, detailH * 0.62), detTextMaxW, {
+          weight: 600,
+          maxSize: 8,
+        });
 
         if (isStoreTab) {
           this._drawButton(ctx, 'iap_restore', leftX + panelW - 86, detY + 4, 70, 18, 'RESTORE', '#94a3b8', { fontSize: 8 });
@@ -8001,9 +8087,11 @@ export class Renderer {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${panelW < 360 ? 17 : 22}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#a78bfa';
-    ctx.fillText('PILOT RECORDS & TELEMETRY', cx, topY + (isShort ? 22 : 28));
+    this._drawFittedText(ctx, 'PILOT RECORDS & TELEMETRY', cx, topY + (isShort ? 22 : 28), panelW - 24, {
+      weight: 900,
+      maxSize: panelW < 360 ? 17 : 22,
+    });
 
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 3000 };
@@ -8017,20 +8105,24 @@ export class Renderer {
     const avgSurv = tele.runs > 0 ? Math.round(tele.totalSurvivalSeconds / tele.runs) : 0;
     const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
 
-    ctx.font = '700 9.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#5ee6ae';
-    ctx.fillText(
+    this._drawFittedText(
+      ctx,
       `${rank.badge} ${rank.name}  •  BEST SURV: ${Math.round(tele.bestSurvivalSeconds || 0)}s  •  AVG: ${avgSurv}s`,
       cx,
-      topY + (isShort ? 42 : 52)
+      topY + (isShort ? 42 : 52),
+      panelW - 24,
+      { weight: 700, maxSize: 9.5 }
     );
 
-    ctx.font = `700 ${panelW < 360 ? 8.8 : 9.8}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#f1f6ff';
-    ctx.fillText(
+    this._drawFittedText(
+      ctx,
       `BOSS WIN: ${bossWinPct}%  •  DODGES: ${tele.totalPerfectDodges || 0}  •  W${career.highestWave}  •  KILLS: ${career.totalKills}`,
       cx,
-      topY + (isShort ? 58 : 71)
+      topY + (isShort ? 58 : 71),
+      panelW - 24,
+      { weight: 700, maxSize: panelW < 360 ? 8.8 : 9.8 }
     );
 
     // Difficulty & Global Leaderboard Filter Tabs
@@ -8166,12 +8258,14 @@ export class Renderer {
     );
 
     let curY = topY + (isLandscapeShort ? 29 : isShort ? 36 : 43);
-    ctx.font = `700 ${panelW < 350 ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(
+    this._drawFittedText(
+      ctx,
       `SCORE: ${game.score.toLocaleString('en-IN')}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
       cx,
-      curY
+      curY,
+      panelW - 24,
+      { weight: 700, maxSize: panelW < 350 ? 9 : 10.5 }
     );
 
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1 };
@@ -8181,17 +8275,21 @@ export class Renderer {
     if (!isLandscapeShort) {
       curY += 14;
       ctx.fillStyle = '#94a3b8';
-      ctx.font = `700 ${panelW < 350 ? 8.5 : 9.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         `PILOT: ${rank.badge} ${rank.name} (${rank.currentXp.toLocaleString('en-IN')} XP)  •  BEST W${career.highestWave || 1}`,
         cx,
-        curY
+        curY,
+        panelW - 24,
+        { weight: 700, maxSize: panelW < 350 ? 8.5 : 9.5 }
       );
       if (daily && panelH >= 380) {
         curY += 12;
         ctx.fillStyle = '#fbbf24';
-        ctx.font = `700 ${panelW < 350 ? 7.8 : 8.8}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillText(`★ DAILY: ${daily.name} — ${daily.desc}`, cx, curY);
+        this._drawFittedText(ctx, `★ DAILY: ${daily.name} — ${daily.desc}`, cx, curY, panelW - 24, {
+          weight: 700,
+          maxSize: panelW < 350 ? 7.8 : 8.8,
+        });
       }
     }
 
@@ -8319,23 +8417,29 @@ export class Renderer {
       const eq = game.player.skin || 'cyan';
       if (panelH >= 310) {
         ctx.fillStyle = '#38f2ff';
-        ctx.font = `700 ${panelW < 360 ? 7.6 : 8.5}px "JetBrains Mono", Consolas, monospace`;
-        ctx.fillText(passives[eq] || passives.cyan, cx, curY + 4);
+        this._drawFittedText(ctx, passives[eq] || passives.cyan, cx, curY + 4, contentW - 8, {
+          weight: 700,
+          maxSize: panelW < 360 ? 7.6 : 8.5,
+        });
         curY += 13;
       }
 
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = `700 ${panelW < 360 ? 7.8 : 8.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         `WEAPON: ${wMode}  •  ⚛ ATOM: ${atomCnt}${tsarCnt > 0 ? `  •  ☢ TSAR: ${tsarCnt}` : ''}`,
         cx,
-        curY + 3
+        curY + 3,
+        contentW - 8,
+        { weight: 700, maxSize: panelW < 360 ? 7.8 : 8.5 }
       );
       curY += 11;
 
       ctx.fillStyle = '#ffe638';
-      ctx.font = `700 ${panelW < 360 ? 7.8 : 8.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillText(`PWR: ${pwrPct}%  •  PERKS: ${perksList}`, cx, curY + 3);
+      this._drawFittedText(ctx, `PWR: ${pwrPct}%  •  PERKS: ${perksList}`, cx, curY + 3, contentW - 8, {
+        weight: 700,
+        maxSize: panelW < 360 ? 7.8 : 8.5,
+      });
       curY += 11;
 
       // Weapon & Auto-Fire Quick Controls strictly clamped above footerY
@@ -8523,9 +8627,11 @@ export class Renderer {
 
     // 2. Terminated by summary
     let curY = topY + (isShort ? 46 : 60);
-    ctx.font = '800 11.5px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ff6b81';
-    ctx.fillText(`TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY);
+    this._drawFittedText(ctx, `TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 24, {
+      weight: 800,
+      maxSize: 11.5,
+    });
 
     // 3. Score & Best Score Readout
     const topRecord = game.highScores?.[0]?.score || 0;
@@ -8533,21 +8639,31 @@ export class Renderer {
     const isNewBest = game.score > 0 && game.score >= bestScore;
     curY += isShort ? 20 : 26;
     if (panelW < 360) {
-      ctx.font = '800 15px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = isNewBest ? '#5ee6ae' : '#43eaff';
-      ctx.fillText(`SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}`, cx, curY);
+      this._drawFittedText(
+        ctx,
+        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}`,
+        cx,
+        curY,
+        panelW - 24,
+        { weight: 800, maxSize: 15 }
+      );
       curY += 18;
-      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#d8ebff';
-      ctx.fillText(`WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY);
+      this._drawFittedText(ctx, `WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY, panelW - 24, {
+        weight: 700,
+        maxSize: 11,
+      });
       curY += 20;
     } else {
-      ctx.font = '700 12.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = isNewBest ? '#5ee6ae' : '#f1f6ff';
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
         cx,
-        curY
+        curY,
+        panelW - 24,
+        { weight: 700, maxSize: 12.5 }
       );
       curY += isShort ? 18 : 22;
     }
@@ -8557,26 +8673,29 @@ export class Renderer {
         ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85)
         : 1;
       const shownScrap = Math.round(game.lastScrapEarned * scrapProg);
-      ctx.font = '800 11px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`+⬡ ${shownScrap.toLocaleString('en-IN')} SCRAP SALVAGED`, cx, curY);
+      this._drawFittedText(ctx, `+⬡ ${shownScrap.toLocaleString('en-IN')} SCRAP SALVAGED`, cx, curY, panelW - 24, {
+        weight: 800,
+        maxSize: 11,
+      });
       curY += isShort ? 15 : 18;
     }
 
-    ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(
+    this._drawFittedText(
+      ctx,
       `KILLS: ${game.enemiesKilledThisRun || 0}  •  NEAR MISS: ${game.nearMissCount || 0}  •  DMG: ${game.damageTakenThisRun || 0}`,
       cx,
-      curY
+      curY,
+      panelW - 24,
+      { weight: 700, maxSize: 10 }
     );
     curY += isShort ? 13 : 16;
 
     const highlightText = game.getRunHighlight?.();
     if (highlightText) {
-      ctx.font = '800 9.5px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(highlightText, cx, curY);
+      this._drawFittedText(ctx, highlightText, cx, curY, panelW - 24, { weight: 800, maxSize: 9.5 });
       curY += isShort ? 14 : 16;
     }
 
@@ -8711,25 +8830,52 @@ export class Renderer {
   }
 
   _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5, heading = 'TOP PILOTS') {
+    const safeMaxW = Math.max(200, Math.min(440, this.width - 40));
     ctx.textAlign = 'center';
-    ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffb838';
-    ctx.fillText(heading, cx, startY + 6);
+    this._drawFittedText(ctx, heading, cx, startY + 6, safeMaxW, { weight: 800, maxSize: 12 });
 
     const isCompact = maxRows < 5;
     const rowH = isCompact ? 18 : 22;
-    ctx.font = isCompact
-      ? '600 11px "JetBrains Mono", Consolas, monospace'
-      : '600 12px "JetBrains Mono", Consolas, monospace';
-
     for (let i = 0; i < maxRows; i++) {
       const entry = scores[i];
       if (!entry) continue;
       const y = startY + 24 + i * rowH;
       ctx.fillStyle = i === 0 ? '#38f2ff' : '#d8ebff';
       const line = `${i + 1}. ${entry.initials.padEnd(3, ' ')}   ${Number(entry.score || 0).toLocaleString('en-IN').padStart(9, ' ')}   W${entry.wave}`;
-      ctx.fillText(line, cx, y);
+      this._drawFittedText(ctx, line, cx, y, safeMaxW, { weight: 600, maxSize: isCompact ? 11 : 12 });
     }
+  }
+
+  /**
+   * Draw single-line text strictly fitted inside `maxWidth` by scaling font down
+   * to `minSize` cleanly before hard-clamping via Canvas `maxWidth`.
+   */
+  _drawFittedText(
+    ctx,
+    text,
+    x,
+    y,
+    maxWidth,
+    {
+      weight = 700,
+      maxSize = 12,
+      minSize = 6.2,
+      fontFamily = '"JetBrains Mono", Consolas, monospace',
+    } = {}
+  ) {
+    const str = String(text ?? '');
+    const safeMaxW = Math.max(16, Number(maxWidth) || 100);
+    let size = maxSize;
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
+    if (typeof ctx.measureText === 'function') {
+      const measured = ctx.measureText(str).width;
+      if (measured > safeMaxW && measured > 0) {
+        size = Math.max(minSize, Math.floor(size * (safeMaxW / measured) * 10) / 10);
+        ctx.font = `${weight} ${size}px ${fontFamily}`;
+      }
+    }
+    ctx.fillText(str, x, y, safeMaxW);
   }
 
   _drawRoundedRect(ctx, x, y, w, h, r = 0) {
@@ -8886,11 +9032,14 @@ export class Renderer {
     ctx.restore();
 
     const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
-    ctx.font = `800 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
     ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
+    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, w - 10, {
+      weight: 800,
+      maxSize: fontSize,
+      minSize: 6.2,
+    });
   }
 
   _drawKeyBadge(ctx, x, y, key, label, color, ratio = 1) {
@@ -8948,7 +9097,7 @@ export class Renderer {
 
     ctx.font = '800 13px "JetBrains Mono", Consolas, monospace';
     const textWidth = typeof ctx.measureText === 'function' ? ctx.measureText(toast.text).width : (toast.text.length * 8);
-    const bannerW = Math.min(this.width - 24, Math.max(260, textWidth + 44));
+    const bannerW = Math.min(this.width - 20, Math.max(240, textWidth + 38));
     const bannerH = 38;
     const bx = (this.width - bannerW) / 2;
     const by = this.height * 0.44;
@@ -8971,7 +9120,11 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = toast.color || '#ffd700';
-    ctx.fillText(toast.text, this.width / 2, by + bannerH / 2);
+    this._drawFittedText(ctx, toast.text, this.width / 2, by + bannerH / 2, bannerW - 18, {
+      weight: 800,
+      maxSize: 13,
+      minSize: 6.5,
+    });
 
     ctx.restore();
   }

@@ -802,6 +802,10 @@ body {
   color: #bae6fd;
   margin-top: 1px;
   line-height: 1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Auto-Fire Lock-On Satellite above-left of Joystick */
@@ -1127,12 +1131,16 @@ body {
 }
 
 .tutorial-badge {
-  font-size: 14px;
+  font-size: clamp(10px, 3.2vw, 14px);
   font-weight: 900;
-  letter-spacing: 0.14em;
+  letter-spacing: clamp(0.05em, 0.25vw, 0.14em);
   color: var(--neon-cyan);
   text-shadow: 0 0 14px rgba(56, 242, 255, 0.7);
   text-align: left;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tutorial-skip-btn {
@@ -1268,11 +1276,15 @@ body {
 }
 
 .tutorial-title {
-  font-size: 11.5px;
+  font-size: clamp(10px, 2.8vw, 11.5px);
   font-weight: 800;
   color: #fff;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   margin-bottom: 4px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tutorial-desc {

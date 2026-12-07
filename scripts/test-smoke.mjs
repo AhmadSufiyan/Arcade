@@ -3386,6 +3386,50 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.boss = null;
 }
 
+// Single-line text fitting across narrow Apple/iOS mobile viewports (320x568 & 375x667)
+{
+  let recordedMaxW = null;
+  let recordedFont = '';
+  const probeCtx = {
+    ...mockCtx,
+    fillText: (_txt, _x, _y, maxW) => {
+      recordedMaxW = maxW;
+      recordedFont = probeCtx.font;
+    },
+  };
+  game.renderer._drawFittedText(
+    probeCtx,
+    '⚠ BOSS ENGAGED: OBLIVION RAIL // APEX SIEGE PLATFORM ⚠',
+    160,
+    100,
+    240,
+    { weight: 800, maxSize: 13, minSize: 6.2 }
+  );
+  if (recordedMaxW !== 240 || !recordedFont.includes('6.2px') && parseFloat(recordedFont.match(/([\d.]+)px/)?.[1] || '99') >= 13) {
+    throw new Error(`Expected _drawFittedText to shrink font and clamp maxWidth=240, got font="${recordedFont}", maxW=${recordedMaxW}`);
+  }
+
+  // Render every major screen at ultra-narrow 320x568 (iPhone SE) cleanly
+  game.renderer.width = 320;
+  game.renderer.height = 568;
+  for (const sub of [null, 'campaign', 'hangar', 'scores', 'settings', 'badges']) {
+    game.state = 'TITLE';
+    game.titleSubscreen = sub;
+    if (sub === 'badges') game.badgesTab = 'bounties';
+    game._render(0, 60);
+  }
+  game.titleSubscreen = null;
+  game.state = 'PLAYING';
+  game.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.0);
+  game._render(0, 60);
+  game.state = 'GAME_OVER';
+  game._render(0, 60);
+  game.activeToast = null;
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.state = 'TITLE';
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 
