@@ -3356,6 +3356,36 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.pwaInstallAvailable = false;
 }
 
+// Look & Feel upgrades: Hyperdrive Warp Surge, Shield Ripple Dome, Banking Wingtip Contrails, CTA Sheen & Boss Embers
+{
+  game.startGame();
+  game.background.warpFactor = 0;
+  game.background.triggerWarpSurge(1.4);
+  game.background.update(0.25, 0, -200, false);
+  if (game.background.warpSurgeTimer <= 0 || game.background.warpFactor <= 0.4) {
+    throw new Error(`Expected triggerWarpSurge to drive warpFactor > 0.4, got ${game.background.warpFactor}`);
+  }
+
+  game.player.hp = 100;
+  game.player.invulnTimer = 0;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game._damagePlayer(15, 0, 1, 'LASER');
+  if (game.player.shieldRippleTimer <= 0) {
+    throw new Error('Expected _damagePlayer to trigger directional shieldRippleTimer');
+  }
+  game.player.isHyperOverdrive = true;
+  game.player.bankAngle = 0.25;
+  game.renderer._renderPlayer(mockCtx, game.player, false);
+
+  game.boss = new Boss(1280, 5, 'vesper');
+  game.boss.hp = Math.round(game.boss.maxHp * 0.25);
+  game._bossEmberTimer = 0;
+  game._fixedUpdate(0.05);
+  game._render(0, 60);
+  game.boss = null;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

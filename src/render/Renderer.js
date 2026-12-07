@@ -909,14 +909,21 @@ export class Renderer {
         }
       }
 
-      // High-tech stealth wingtip ion contrails
-      if (plumeIntensity > 0.5) {
-        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.62)' : 'rgba(56, 242, 255, 0.52)';
-        ctx.lineWidth = 1.5;
+      // Dynamic banking stealth wingtip ion contrails
+      if (plumeIntensity > 0.45 || isDash) {
+        const bankCurl = (player.bankAngle || 0) * 16;
+        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.72)' : 'rgba(56, 242, 255, 0.58)';
+        ctx.lineWidth = isDash ? 2.0 : 1.5;
         for (const side of [-1, 1]) {
+          const tipY = side * 31.35;
           ctx.beginPath();
-          ctx.moveTo(-10, side * 31.35);
-          ctx.lineTo(-10 - outerLen * 1.5, side * 32.1);
+          ctx.moveTo(-10, tipY);
+          ctx.quadraticCurveTo(
+            -10 - outerLen * 0.75,
+            tipY + bankCurl * 0.45,
+            -10 - outerLen * 1.6,
+            tipY + side * 0.9 + bankCurl
+          );
           ctx.stroke();
         }
       }
@@ -1026,14 +1033,34 @@ export class Renderer {
     const pitch3D = Math.max(-0.35, Math.min(0.35, ((player.vy || 0) * -0.00055) + 0.16));
     this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1, isBayOpen, { roll: roll3D, pitch: pitch3D });
 
-    // Hyper Overdrive dynamic energy aura
+    // Hyper Overdrive dynamic dual-ring energy aura
     if (player.isHyperOverdrive && !isDemo) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(255, 215, 0, 0.78)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.82)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, 29 + Math.sin(Date.now() * 0.015) * 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 29 + Math.sin(nowSec * 15) * 2.5, nowSec * 4.5, nowSec * 4.5 + Math.PI * 1.35);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 33 + Math.cos(nowSec * 12) * 2.0, -nowSec * 3.2, -nowSec * 3.2 + Math.PI * 1.25);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Directional Shield Impact Ripple Dome on hull/shield hit
+    if ((player.shieldRippleTimer || 0) > 0 && !isDemo) {
+      const rProg = Math.min(1, player.shieldRippleTimer / 0.28);
+      const localImpactAngle = (player.shieldRippleAngle ?? -Math.PI / 2) - player.angle;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(56, 242, 255, ${(0.88 * rProg).toFixed(2)})`;
+      ctx.lineWidth = 3.2 * rProg + 1.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28 + (1 - rProg) * 8, localImpactAngle - 0.85, localImpactAngle + 0.85);
       ctx.stroke();
       ctx.restore();
     }
@@ -8834,6 +8861,28 @@ export class Renderer {
     this._drawRoundedRect(ctx, x, y, w, h, opts.radius ?? 8);
     ctx.fill();
     ctx.stroke();
+
+    // Animated diagonal specular sheen across primary / gold CTAs
+    if ((variant === 'solid_cyan' || variant === 'gold') && w > 40) {
+      const tMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const sweep = ((tMs * 0.00075) % 1.8) - 0.4;
+      if (sweep >= 0 && sweep <= 1) {
+        const sx = x + w * sweep;
+        ctx.save();
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, x, y, w, h, opts.radius ?? 8);
+        ctx.clip();
+        ctx.fillStyle = variant === 'solid_cyan' ? 'rgba(255, 255, 255, 0.24)' : 'rgba(254, 240, 138, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(sx - 12, y);
+        ctx.lineTo(sx + 8, y);
+        ctx.lineTo(sx - 6, y + h);
+        ctx.lineTo(sx - 26, y + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     ctx.restore();
 
     const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
@@ -8910,6 +8959,13 @@ export class Renderer {
     ctx.beginPath();
     this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 8);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx + 12, by + 2);
+    ctx.lineTo(bx + bannerW - 12, by + 2);
     ctx.stroke();
 
     ctx.textAlign = 'center';

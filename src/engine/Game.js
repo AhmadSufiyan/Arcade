@@ -1295,6 +1295,7 @@ export class Game {
     this._waveCompletionTriggeredForWave = wNum;
 
     this.triggerWaveCompletionFlash(wNum);
+    this.background?.triggerWarpSurge?.(1.4);
     this.renderer.addShake(0, 1, 12);
     Storage.recordDailyBountyProgress?.('waves', 1);
     this.camera?.addShake?.(0.45);
@@ -3133,6 +3134,16 @@ export class Game {
         },
         (evt) => this._handleBossEvent(evt)
       );
+      if (this.boss && (this.boss.hp / Math.max(1, this.boss.maxHp)) < 0.35) {
+        this._bossEmberTimer = (this._bossEmberTimer || 0) - worldDt;
+        if (this._bossEmberTimer <= 0) {
+          this._bossEmberTimer = 0.16;
+          const r = (this.boss.radius || 40) * 0.65;
+          const ex = this.boss.x + (Math.random() - 0.5) * r * 1.4;
+          const ey = this.boss.y + (Math.random() - 0.5) * r;
+          this.particles.spawnSparks(ex, ey, Math.random() < 0.5 ? '#ff7722' : '#ff385c', 3, 90, 2.0);
+        }
+      }
     }
 
     // Update Projectiles (passes targets for homing missiles & delayed homing enemy bolts)
@@ -5245,11 +5256,15 @@ export class Game {
     this.renderer.addShake(dirX, dirY, shakeMag);
     this.flashScreen('#ff2d4a', 0.08, 0.34);
     if ((dirX || 0) !== 0 || (dirY || 0) !== 0) {
+      this.player.shieldRippleTimer = 0.28;
+      this.player.shieldRippleAngle = Math.atan2(dirY, dirX);
       this.damageDirectionIndicator = {
         angle: Math.atan2(dirY, dirX),
         timer: 0.4,
         maxTimer: 0.4,
       };
+    } else {
+      this.player.shieldRippleTimer = 0.28;
     }
     this.loop.triggerHitStop(3);
 

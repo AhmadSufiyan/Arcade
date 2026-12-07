@@ -55,6 +55,7 @@ export class SpaceBackground {
     this.velX = 0;
     this.velY = 120;
     this.warpFactor = 0;
+    this.warpSurgeTimer = 0;
     this.flightSpeed = 1.0;
     this.targetFlightSpeed = 1.0;
     this.sectorIndex = 0;
@@ -122,6 +123,10 @@ export class SpaceBackground {
     this.effects.triggerDash(duration);
   }
 
+  triggerWarpSurge(duration = 1.4) {
+    this.warpSurgeTimer = Math.max(this.warpSurgeTimer || 0, Number(duration) || 1.4);
+  }
+
   spawnSpeedLine() {
     this.effects.spawnSpeedLine(this.flightSpeed >= 1.3);
   }
@@ -138,7 +143,10 @@ export class SpaceBackground {
   }
 
   update(dt, shipVx = 0, shipVy = 0, isBoosting = false) {
-    const targetWarp = isBoosting ? 1 : 0;
+    if ((this.warpSurgeTimer || 0) > 0) {
+      this.warpSurgeTimer = Math.max(0, this.warpSurgeTimer - dt);
+    }
+    const targetWarp = (isBoosting || this.warpSurgeTimer > 0) ? 1 : 0;
     this.warpFactor += (targetWarp - this.warpFactor) * Math.min(1, dt * 6);
     this.flightSpeed += (this.targetFlightSpeed - this.flightSpeed) * Math.min(1, 3.6 * dt);
     const fs = this.flightSpeed;

@@ -97,6 +97,7 @@ body {
   background-color: var(--bg-void);
   color: var(--text-primary);
   font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-variant-numeric: tabular-nums;
   touch-action: none;
 }
 

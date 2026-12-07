@@ -62,6 +62,8 @@ export class Player {
     this.overchargeTimer = 0;
     this.magnetBoostTimer = 0;
     this.speedBoostTimer = 0;
+    this.shieldRippleTimer = 0;
+    this.shieldRippleAngle = -Math.PI / 2;
     this.empTriggered = false;
 
     // Dash Charges & Cooldown Scaling
@@ -401,6 +403,9 @@ export class Player {
     }
     if ((this.speedBoostTimer || 0) > 0) {
       this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+    }
+    if ((this.shieldRippleTimer || 0) > 0) {
+      this.shieldRippleTimer = Math.max(0, this.shieldRippleTimer - dt);
     }
     const curWave = Math.max(1, input.wave || 1);
     this.currentWave = curWave;
