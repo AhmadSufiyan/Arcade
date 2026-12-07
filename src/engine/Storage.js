@@ -737,6 +737,8 @@ export class Storage {
   static HANGAR_LOADOUT_KEY = 'aether_drift_hangar_loadout_v1';
   static ADS_REMOVED_KEY = 'aether_drift_ads_removed_v1';
   static IAP_OWNED_KEY = 'aether_drift_iap_owned_v1';
+  static DAILY_STREAK_KEY = 'aether_drift_daily_streak_v1';
+  static DAILY_STREAK_REWARDS = [200, 250, 300, 350, 400, 500, 600];
 
   static STORE_CATALOG = [
     {
@@ -1293,6 +1295,7 @@ export class Storage {
       Storage.HANGAR_LOADOUT_KEY,
       Storage.ADS_REMOVED_KEY,
       Storage.IAP_OWNED_KEY,
+      Storage.DAILY_STREAK_KEY,
       Storage.SKIN_KEY,
       Storage.HANDEDNESS_KEY,
       Storage.PERF_KEY,
@@ -1439,5 +1442,53 @@ export class Storage {
       return { ok: true, sku, scrapAdded: 12000 };
     }
     return { ok: false, reason: 'unknown_sku' };
+  }
+
+  static _formatLocalDateKey(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  static getDailyStreak(now = new Date()) {
+    const todayKey = Storage._formatLocalDateKey(now);
+    const yest = new Date(now.getTime());
+    yest.setDate(yest.getDate() - 1);
+    const yesterdayKey = Storage._formatLocalDateKey(yest);
+    let data = { lastDate: '', streak: 0 };
+    try {
+      const raw = localStorage.getItem(Storage.DAILY_STREAK_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') {
+        data = {
+          lastDate: String(parsed.lastDate || ''),
+          streak: Math.max(0, Math.floor(Number(parsed.streak) || 0)),
+        };
+      }
+    } catch (_) {}
+    const claimedToday = data.lastDate === todayKey;
+    const effectiveStreak = claimedToday
+      ? Math.max(1, data.streak)
+      : (data.lastDate === yesterdayKey ? data.streak + 1 : 1);
+    const rewards = Storage.DAILY_STREAK_REWARDS;
+    const nextReward = rewards[Math.min(rewards.length - 1, Math.max(0, effectiveStreak - 1))];
+    return { lastDate: data.lastDate, streak: claimedToday ? data.streak : effectiveStreak, claimedToday, nextReward };
+  }
+
+  static claimDailyStreak(now = new Date()) {
+    const todayKey = Storage._formatLocalDateKey(now);
+    const state = Storage.getDailyStreak(now);
+    if (state.claimedToday) {
+      return { claimed: false, alreadyClaimed: true, streak: state.streak, bonusScrap: 0 };
+    }
+    const rewards = Storage.DAILY_STREAK_REWARDS;
+    const streak = Math.max(1, state.streak || 1);
+    const bonusScrap = rewards[Math.min(rewards.length - 1, streak - 1)];
+    try {
+      localStorage.setItem(Storage.DAILY_STREAK_KEY, JSON.stringify({ lastDate: todayKey, streak }));
+    } catch (_) {}
+    Storage.addScrap?.(bonusScrap);
+    return { claimed: true, alreadyClaimed: false, streak, bonusScrap };
   }
 }

@@ -296,6 +296,10 @@ export class Game {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
     this.monetization?.init?.();
+    const dailyBonus = Storage.claimDailyStreak?.();
+    if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
+      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+    }
 
     const saved = Storage.getActiveSession?.();
     const hasResumableRun = Boolean(
@@ -363,6 +367,10 @@ export class Game {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
     this.monetization?.init?.();
+    const dailyBonus = Storage.claimDailyStreak?.();
+    if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
+      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+    }
     this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
@@ -4010,6 +4018,13 @@ export class Game {
       const vx = Math.max(-110, Math.min(110, (aimX - startX) / flightTime));
       const vy = -90;
       if (!this.bossBombs) this.bossBombs = [];
+      const curWave = this.waveManager?.wave || 1;
+      const isSecondThrow = evt.remainingBombs === 0;
+      const variant = (this.boss?.bossType === 'oblivion_rail' || curWave >= 15) && !isSecondThrow
+        ? 'vortex'
+        : (curWave >= 7 || isSecondThrow)
+          ? 'seeker'
+          : 'standard';
       this.bossBombs.push({
         x: startX,
         y: startY,
@@ -4020,13 +4035,20 @@ export class Game {
         angle: 0,
         spin: (vx >= 0 ? 1 : -1) * 3.0,
         age: 0,
+        variant,
         sparkTimer: 0,
         deflectToastCooldown: 0,
       });
       this.sound.playDash?.();
       this.sound.playTelegraphWarning?.('charger');
       this.particles.spawnExplosion(startX, startY, '#ff6a00', 1.2);
-      this.particles.spawnPopup(startX, startY - 26, '💣 INCOMING BOMB — DODGE OR USE ATOM!', '#ff385c', 1.45);
+      const bombPopup = variant === 'seeker'
+        ? '💣 SEEKER BOMB — DODGE OR ATOM!'
+        : variant === 'vortex'
+          ? '💣 VORTEX BOMB — DODGE OR ATOM!'
+          : '💣 INCOMING BOMB — DODGE OR USE ATOM!';
+      this.particles.spawnPopup(startX, startY - 26, bombPopup, '#ff385c', 1.45);
+      this.onHudSync?.();
     }
   }
 
@@ -4082,6 +4104,7 @@ export class Game {
       this.sound.playExplosion?.(1.5);
       this.score += 500 * Math.max(1, this.combo || 1);
     }
+    if (cleared > 0) this.onHudSync?.();
     return cleared;
   }
 
@@ -4105,6 +4128,12 @@ export class Game {
     for (let i = this.bossBombs.length - 1; i >= 0; i--) {
       const bomb = this.bossBombs[i];
       bomb.age = (bomb.age || 0) + dt;
+      if (bomb.variant === 'seeker' && pl) {
+        const pull = Math.max(-44, Math.min(44, (pl.x - bomb.x) * 0.42));
+        bomb.vx = Math.max(-135, Math.min(135, bomb.vx + pull * dt));
+      } else if (bomb.variant === 'vortex') {
+        bomb.vx = Math.max(-145, Math.min(145, bomb.vx + Math.cos(bomb.age * 3.6) * 110 * dt));
+      }
       bomb.vy += (bomb.gravity || 210) * dt;
       bomb.x += bomb.vx * dt;
       bomb.y += bomb.vy * dt;
@@ -4157,6 +4186,7 @@ export class Game {
             this.particles.spawnPopup(bomb.x, bomb.y - 26, '⚛ SAVED BY ATOM SHIELD! ⚛', '#00ffff', 1.5);
             this.sound.playShieldDeflect?.();
             this.score += 500 * Math.max(1, this.combo || 1);
+            this.onHudSync?.();
             continue;
           }
 
@@ -4189,6 +4219,7 @@ export class Game {
           1.25
         );
         this.sound.playComboChime?.(3);
+        this.onHudSync?.();
       }
     }
   }
@@ -4745,7 +4776,7 @@ export class Game {
       }
     }
 
-    // Obliterate Boss when shockwave front reaches it — all villains wiped out by Atom
+    // Deal massive 48% Max-HP shockwave damage + shatter shields/stagger Boss (Tsar Bomba stays 1-shot wipeout)
     if (this.boss && !b.bossHit) {
       if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
         b.bossHit = true;
@@ -4755,18 +4786,27 @@ export class Game {
         }
         this.boss.isPhased = false;
         this.bossArrivalTimer = 0;
-        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 320, 5);
-        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 3.2);
-        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ APEX BOSS WIPED OUT ⚛', '#ffd700', 2.0);
-        this._handleBossKilled();
+        this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 1.5);
+        const atomBossDmg = Math.max(1, Math.round((this.boss.maxHp || 1000) * 0.48));
+        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
+        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 2.6);
+        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ ATOM STRIKE (-48% HP) ⚛', '#ffd700', 1.85);
+        this._damageBossCore(atomBossDmg);
       }
     }
 
-    // Full blast wave extent sweep (b.age >= 3.0s) guaranteeing 100% elimination of all villains
+    // Full blast wave extent sweep (b.age >= 3.0s) clearing all remaining regular enemies & portals
     if (b.age >= 3.0) {
-      if (this.boss) {
-        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 320, 5);
-        this._handleBossKilled();
+      if (this.boss && !b.bossHit) {
+        b.bossHit = true;
+        for (const node of this.boss.shieldNodes) {
+          node.alive = false;
+          node.hp = 0;
+        }
+        this.boss.isPhased = false;
+        const atomBossDmg = Math.max(1, Math.round((this.boss.maxHp || 1000) * 0.48));
+        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
+        this._damageBossCore(atomBossDmg);
       }
       while (this.enemies.length > 0) {
         this._handleEnemyKilled(this.enemies.length - 1, false);

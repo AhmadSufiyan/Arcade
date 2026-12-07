@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v75';
+const CACHE_NAME = 'aether-drift-v77';
 const ASSETS = [
   './',
   './index.html',
@@ -50,7 +50,6 @@ const ASSETS = [
   './src/render/ParticleSystem.js',
   './src/render/Renderer.js',
   './src/audio/SoundEngine.js',
-  './assets/audio/nuclear_blast.wav',
 ];
 
 self.addEventListener('install', (event) => {

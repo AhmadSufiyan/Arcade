@@ -203,9 +203,10 @@ if (game.player.hp !== initialHp) {
   throw new Error('Expected player to be completely protected from damage under Atom Shield');
 }
 
-// Verify all types of villains wiped out on using Atom (Apex Boss, Splitter without child swarmers, Carrier, Artillery, Portals)
+// Verify regular Atom Bomb deals heavy multi-phase Boss damage (~48% HP) + shatters shields & wipes all regular villains/portals
 game.boss = new Boss(1280, 10, 'dreadnought');
 game.boss.entering = false;
+const atomStartBossHp = game.boss.hp;
 game.enemies = [
   new Enemy('splitter', 640, 200, 3),
   new Enemy('carrier', 600, 220, 4),
@@ -218,8 +219,16 @@ for (let i = 0; i < 200; i++) {
   game._fixedUpdate(1 / 60);
 }
 
+if (!game.boss || game.boss.hp >= atomStartBossHp * 0.60 || game.boss.activeShieldCount !== 0) {
+  throw new Error(`Expected Atom Bomb to shatter Boss shields and deal >=45% HP damage, hp=${game.boss?.hp}/${atomStartBossHp}`);
+}
+// Second Atom hit finishes remaining Boss HP cleanly
+game._triggerAtomicBomb(game.boss.x, game.boss.y);
+for (let i = 0; i < 200; i++) {
+  game._fixedUpdate(1 / 60);
+}
 if (game.boss !== null) {
-  throw new Error('Expected Boss to be completely wiped out by Atom');
+  throw new Error('Expected second Atom Bomb blast to finish off the Boss cleanly');
 }
 if (game.enemies.length !== 0) {
   throw new Error(`Expected all villains (including splitter and carrier) to be wiped out by Atom, got ${game.enemies.length}`);
@@ -3145,6 +3154,28 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.player.hp !== 0 || game.state !== 'GAME_OVER' || game.lastDamageSource !== 'BOSS DOOMSDAY BOMB') {
     throw new Error(`Expected Boss Bomb direct hit to trigger instant GAME_OVER, got state=${game.state}, hp=${game.player.hp}`);
   }
+}
+
+// Daily Login Streak Scrap Bonus smoke tests
+{
+  const { Storage: StreakStorage } = (await loadMod('src/engine/Storage.js')).namespace;
+  globalThis.localStorage.removeItem(StreakStorage.DAILY_STREAK_KEY);
+  const sBefore = StreakStorage.getScrap();
+  const d1 = new Date(2026, 11, 7, 12, 0, 0);
+  const c1 = StreakStorage.claimDailyStreak(d1);
+  if (!c1.claimed || c1.streak !== 1 || c1.bonusScrap !== 200 || StreakStorage.getScrap() !== sBefore + 200) {
+    throw new Error(`Expected Day 1 login bonus +200 Scrap, got ${JSON.stringify(c1)}`);
+  }
+  const c1Repeat = StreakStorage.claimDailyStreak(d1);
+  if (c1Repeat.claimed || !c1Repeat.alreadyClaimed || StreakStorage.getScrap() !== sBefore + 200) {
+    throw new Error('Expected repeat same-day claim to be idempotent');
+  }
+  const d2 = new Date(2026, 11, 8, 12, 0, 0);
+  const c2 = StreakStorage.claimDailyStreak(d2);
+  if (!c2.claimed || c2.streak !== 2 || c2.bonusScrap !== 250 || StreakStorage.getScrap() !== sBefore + 450) {
+    throw new Error(`Expected Day 2 consecutive streak bonus +250 Scrap, got ${JSON.stringify(c2)}`);
+  }
+  globalThis.localStorage.removeItem(StreakStorage.DAILY_STREAK_KEY);
 }
 
 game.analytics?.dispose?.();

@@ -972,6 +972,24 @@ body {
   box-shadow: 0 0 26px rgba(255, 255, 255, 0.92), 0 0 18px rgba(251, 191, 36, 0.95);
 }
 
+.mobile-atom-btn.boss-bomb-alert,
+.mobile-tsar-btn.boss-bomb-alert,
+.hud-btn.boss-bomb-alert {
+  border-color: #ffbe4d !important;
+  animation: bossBombCounterPulse 0.42s infinite alternate ease-in-out !important;
+}
+
+@keyframes bossBombCounterPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 14px rgba(255, 45, 74, 0.88), 0 0 0 2px rgba(251, 191, 36, 0.55);
+  }
+  100% {
+    transform: scale(1.13);
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.98), 0 0 0 7px rgba(255, 45, 74, 0.25);
+  }
+}
+
 @keyframes atomReadyGlow {
   0% {
     transform: scale(1);

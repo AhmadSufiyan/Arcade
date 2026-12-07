@@ -2459,12 +2459,22 @@ export class Renderer {
 
       ctx.restore();
 
-      // 3. Unrotated Crisp Warning Callout Label
+      // Unrotated Crisp Warning Callout Label tailored by Bomb variant
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = pulse > 0.5 ? '#ffbe4d' : '#ff5277';
-      ctx.fillText('💣 DODGE OR ATOM!', 0, r + 20);
+      const variantLabel = bomb.variant === 'seeker'
+        ? '💣 SEEKER · DODGE OR ATOM!'
+        : bomb.variant === 'vortex'
+          ? '💣 VORTEX · DODGE OR ATOM!'
+          : '💣 DODGE OR ATOM!';
+      const variantColor = bomb.variant === 'seeker'
+        ? (pulse > 0.5 ? '#c084fc' : '#ff5277')
+        : bomb.variant === 'vortex'
+          ? (pulse > 0.5 ? '#fbbf24' : '#f97316')
+          : (pulse > 0.5 ? '#ffbe4d' : '#ff5277');
+      ctx.fillStyle = variantColor;
+      ctx.fillText(variantLabel, 0, r + 20);
 
       ctx.restore();
     }
@@ -5686,13 +5696,15 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse)
+    // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
+    const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
     if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
       const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
+      const bombFlash = hasActiveBossBomb && atomReady ? (Math.sin(nowMs * 0.026) + 1) * 0.5 : 0;
       const readyFlash = (game.atomReadyFlashTimer || 0) > 0;
       const atomCol = atomReady
-        ? (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c')
+        ? (hasActiveBossBomb ? (bombFlash > 0.45 ? '#ff385c' : '#ffd700') : (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c'))
         : '#94a3b8';
       const cycle = player.getAtomCooldown?.(waveManager.wave || 1) || 18;
       const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
@@ -5700,12 +5712,14 @@ export class Renderer {
       const cdProgress = player.nukeCount > 0
         ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, (player.atomCooldown || 0) / cdMax)))
         : Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)));
-      const atomText = atomReady ? `⚛ x${player.nukeCount}` : `⚛ ${Math.max(1, Math.ceil(waitSec))}s`;
+      const atomText = atomReady
+        ? (hasActiveBossBomb ? `⚛ COUNTER (${player.nukeCount})` : `⚛ x${player.nukeCount}`)
+        : `⚛ ${Math.max(1, Math.ceil(waitSec))}s`;
 
       ctx.save();
       if (atomReady) {
-        ctx.shadowColor = readyFlash ? '#ffffff' : '#fbbf24';
-        ctx.shadowBlur = readyFlash ? 16 : 6 + 7 * nukePulse;
+        ctx.shadowColor = hasActiveBossBomb ? '#ff385c' : (readyFlash ? '#ffffff' : '#fbbf24');
+        ctx.shadowBlur = hasActiveBossBomb ? 14 + 10 * bombFlash : (readyFlash ? 16 : 6 + 7 * nukePulse);
       }
       const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, cdProgress < 1 ? cdProgress : null, atomReady ? 0.96 : 0.72);
       ctx.restore();
@@ -5742,16 +5756,16 @@ export class Renderer {
     }
 
     if ((player.tsarBombaCount || 0) > 0 && !isMobile) {
-      const tsarPulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
-      const tsarW = 104;
+      const tsarPulse = (Math.sin(nowMs * (hasActiveBossBomb ? 0.026 : 0.011)) + 1) * 0.5;
+      const tsarW = hasActiveBossBomb ? 114 : 104;
       const tsarH = 22;
       const tsarX = clusterRightX - tsarW;
       ctx.save();
-      ctx.shadowColor = '#ef4444';
-      ctx.shadowBlur = 7 + 8 * tsarPulse;
-      ctx.fillStyle = 'rgba(69, 10, 10, 0.9)';
-      ctx.strokeStyle = tsarPulse > 0.5 ? '#ef4444' : '#dc2626';
-      ctx.lineWidth = 1.6;
+      ctx.shadowColor = hasActiveBossBomb ? '#ffbe4d' : '#ef4444';
+      ctx.shadowBlur = hasActiveBossBomb ? 12 + 10 * tsarPulse : (7 + 8 * tsarPulse);
+      ctx.fillStyle = hasActiveBossBomb ? 'rgba(110, 14, 18, 0.95)' : 'rgba(69, 10, 10, 0.9)';
+      ctx.strokeStyle = hasActiveBossBomb ? (tsarPulse > 0.5 ? '#ffbe4d' : '#ff385c') : (tsarPulse > 0.5 ? '#ef4444' : '#dc2626');
+      ctx.lineWidth = hasActiveBossBomb ? 2.1 : 1.6;
       ctx.beginPath();
       this._drawRoundedRect(ctx, tsarX, row2Y - tsarH / 2, tsarW, tsarH, 6);
       ctx.fill();
@@ -5766,8 +5780,8 @@ export class Renderer {
       ctx.font = '900 10px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fecaca';
-      ctx.fillText(`TSAR x${player.tsarBombaCount} [T]`, tsarX + 25, row2Y + 0.5);
+      ctx.fillStyle = hasActiveBossBomb ? '#fef08a' : '#fecaca';
+      ctx.fillText(hasActiveBossBomb ? 'COUNTER [T]!' : `TSAR x${player.tsarBombaCount} [T]`, tsarX + 25, row2Y + 0.5);
       ctx.restore();
 
       this.buttons.push({

@@ -43,9 +43,6 @@ export class SoundEngine {
     this._jetExhaustFilter = null;
     this._jetExhaustGain = null;
     this._jetStarted = false;
-
-    // Authentic recorded nuclear blast audio buffer
-    this.nukeAudioBuffer = null;
   }
 
   /**
@@ -86,7 +83,6 @@ export class SoundEngine {
       this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
       this._startBassScheduler();
-      this._loadNuclearAudio();
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -858,40 +854,9 @@ export class SoundEngine {
   }
 
   /**
-   * Pre-loads the authentic recorded nuclear blast WAV audio file.
+   * Pre-loads optional nuclear buffer (unused — procedural 4-layer nuke synth handles all blasts cleanly).
    */
-  _loadNuclearAudio() {
-    if (!this.ctx || this.nukeAudioBuffer || typeof fetch === 'undefined') return;
-    try {
-      fetch('./assets/audio/nuclear_blast.wav')
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.arrayBuffer();
-        })
-        .then((arrayBuf) => {
-          return new Promise((resolve, reject) => {
-            try {
-              const res = this.ctx.decodeAudioData(
-                arrayBuf,
-                (buf) => resolve(buf),
-                (err) => reject(err)
-              );
-              if (res && typeof res.then === 'function') {
-                res.then(resolve).catch(reject);
-              }
-            } catch (e) {
-              reject(e);
-            }
-          });
-        })
-        .then((audioBuf) => {
-          this.nukeAudioBuffer = audioBuf;
-        })
-        .catch(() => {
-          // Graceful fallback to procedural 4-layer synthesizer
-        });
-    } catch (_) {}
-  }
+  _loadNuclearAudio() {}
 
   /**
    * Sound of nuclear missile rocket ignition and slow-motion launch from spaceship.
@@ -1014,30 +979,8 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
     const tShock = t + Math.max(0, delaySec);
 
-    // Layer the massive room-shaking subterranean sub-bass regardless of audio engine source!
+    // Layer the massive room-shaking subterranean sub-bass & 100% procedural 4-layer atmospheric airburst synth!
     this._playNuclearSubBass(tShock);
-
-    // 1. If the authentic recorded nuclear blast audio is loaded, play it through a bass-boosted low-shelf filter!
-    if (this.nukeAudioBuffer) {
-      try {
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.nukeAudioBuffer;
-
-        const bassBoost = this.ctx.createBiquadFilter();
-        bassBoost.type = 'lowshelf';
-        bassBoost.frequency.setValueAtTime(80, tShock);
-        bassBoost.gain.setValueAtTime(12, tShock); // +12 dB massive bass boost
-
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(1.15, tShock);
-
-        src.connect(bassBoost);
-        bassBoost.connect(gain);
-        gain.connect(this.masterGain);
-        src.start(tShock);
-        return;
-      } catch (_) {}
-    }
 
     // 2. Procedural 4-layer acoustic synthesizer fallback
     const tSeismic = t + Math.max(0, delaySec - 1.0);

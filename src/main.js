@@ -394,13 +394,16 @@ function syncHudUI() {
   }
 
   const nukeCount = game.player ? (game.player.nukeCount || 0) : 0;
+  const hasActiveBossBomb = Boolean(game?.bossBombs && game.bossBombs.length > 0);
   if (btnTouchNuke) {
     btnTouchNuke.style.display = nukeCount > 0 ? 'flex' : 'none';
+    btnTouchNuke.classList.toggle('boss-bomb-alert', nukeCount > 0 && hasActiveBossBomb);
     if (nukeBadge) nukeBadge.textContent = String(nukeCount);
   }
   if (btnToolbarNuke) {
     btnToolbarNuke.style.display = nukeCount > 0 ? 'inline-flex' : 'none';
-    btnToolbarNuke.textContent = `⚛ ATOM (${nukeCount})`;
+    btnToolbarNuke.classList.toggle('boss-bomb-alert', nukeCount > 0 && hasActiveBossBomb);
+    btnToolbarNuke.textContent = hasActiveBossBomb ? `⚛ COUNTER BOMB! (${nukeCount})` : `⚛ ATOM (${nukeCount})`;
   }
   if (btnWeaponToggle && game.player) {
     const isLaser = game.player.weaponMode === 'laser' || game.player.laserTimer > 0;
@@ -430,6 +433,7 @@ function syncHudUI() {
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
     btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0);
+    btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
       const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 18;
       const ratio = count > 0
@@ -444,6 +448,7 @@ function syncHudUI() {
     mobileTsarBadge.textContent = String(tsarCount);
     btnMobileTsar.style.display = tsarCount > 0 ? 'flex' : 'none';
     btnMobileTsar.classList.toggle('empty', tsarCount === 0);
+    btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
   }
 
   if (mobileWeaponText && game.player) {
