@@ -62,7 +62,7 @@ export function getSpawnSettings(wave) {
  * @param {number} [scoreThisWave]
  * @param {number|null} [overrideDifficulty]
  */
-export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDifficulty = null) {
+export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDifficulty = null, isBossRush = false) {
   const w = Math.max(1, Number(wave) || 1);
   const effW = w <= 16 ? w : 16 + Math.sqrt(w - 16) * 1.8;
   const d = 1 + 0.12 * Math.pow(effW - 1, 1.15);
@@ -91,8 +91,14 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const repairAmount = Math.floor(baseRepair * (1.1 - 0.04 * Math.min(w, 12)));
 
   const isMiniBossWave = w % 3 === 0 && w >= 3 && w % 10 !== 0;
-  const bossHP = Math.round(945 * Math.pow(D, 1.18) * (isMiniBossWave ? 0.65 : 1.0));
-  const bossDamageMult = Math.min(4.88, (1.12 + 0.04 * effW) * 2.25);
+  // Boss / Mini-Boss TTK Scaling: first encounter takes >= 20s of sustained bullet fire, +5s per new Boss level
+  const bossTierStep = isBossRush
+    ? Math.max(0, w - 1)
+    : Math.max(0, Math.floor(Math.max(0, w - 3) / 2));
+  const targetBossTtkSec = 20 + bossTierStep * 5;
+  const estPlayerDps = (165 + Math.max(0, effW - 1) * 32) * (1 + Math.max(0, w - 1) * 0.05);
+  const bossHP = Math.round(estPlayerDps * targetBossTtkSec * (isMiniBossWave ? 0.9 : 1.0));
+  const bossDamageMult = Math.min(6.5, (1.35 + 0.06 * effW) * 2.5);
   const bossPhases = Math.min(4, 1 + Math.floor((w - 1) / 4));
 
   return {
@@ -282,7 +288,9 @@ export class WaveManager {
     const baseTuning = getWaveTuning(
       waveNumber,
       perfStats.comboPeak ?? perfStats.combo ?? 0,
-      perfStats.scoreThisWave ?? 0
+      perfStats.scoreThisWave ?? 0,
+      null,
+      isBossRush
     );
     this.tuning = {
       ...baseTuning,

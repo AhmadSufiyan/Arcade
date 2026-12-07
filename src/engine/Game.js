@@ -665,6 +665,7 @@ export class Game {
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
+        isBossRush: this.gameMode === 'boss_rush',
       });
       b.entering = false;
       b.y = saved.boss.y ?? b.targetY;
@@ -3315,6 +3316,7 @@ export class Game {
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
+        isBossRush: this.gameMode === 'boss_rush',
       });
       this._clearNonBossEnemiesForBoss();
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire

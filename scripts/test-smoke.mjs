@@ -2995,27 +2995,33 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
 }
 
-// Boss buffs (+50% HP & Power, 2x Firing & Bombing, Solo Boss Arena clarity) + Doomsday Bomb tests
+// Boss buffs (>=20s TTK + 5s per Boss level, aggressive firing & bombing, Solo Boss Arena clarity) + Doomsday Bomb tests
 {
+  const t3 = getWaveTuning(3);
   const t5 = getWaveTuning(5);
-  if (t5.bossHP < 1500 || t5.bossDamageMult < 2.8) {
-    throw new Error(`Expected +50% Boss HP (>=1500) & Power (>=2.8) on Wave 5, got hp=${t5.bossHP}, dmg=${t5.bossDamageMult}`);
+  const t7 = getWaveTuning(7);
+  if (t3.bossHP < 4000 || t5.bossHP < 8000 || t7.bossHP <= t5.bossHP || t5.bossDamageMult < 3.8) {
+    throw new Error(`Expected >=20s TTK Boss HP & Power scaling (W3>=4000, W5>=8000, W7>W5, dmg>=3.8), got W3=${t3.bossHP}, W5=${t5.bossHP}, W7=${t7.bossHP}, dmg=${t5.bossDamageMult}`);
   }
 
   const boss = new Boss(1280, 5, 'vesper');
-  if (boss.bossBombCount !== 2 || boss._bossBombThrown !== false) {
-    throw new Error(`Expected Boss to carry 2 throwable bombs (2x bombing), got ${boss.bossBombCount}`);
+  if (boss.bossBombCount !== 3 || boss._bossBombThrown !== false) {
+    throw new Error(`Expected Boss to carry 3 throwable bombs on Wave 5, got ${boss.bossBombCount}`);
+  }
+  const lateBoss = new Boss(1280, 10, 'oblivion_rail');
+  if (lateBoss.bossBombCount !== 4) {
+    throw new Error(`Expected late Boss (W10) to carry 4 throwable bombs, got ${lateBoss.bossBombCount}`);
   }
   boss.entering = false;
   boss.age = 6.0;
   let throwEvents = 0;
-  for (let s = 0; s < 26; s++) {
+  for (let s = 0; s < 30; s++) {
     boss.update(0.5, 640, 520, 1280, 720, noop, noop, (evt) => {
       if (evt?.type === 'boss_bomb_throw') throwEvents += 1;
     });
   }
-  if (throwEvents !== 2 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
-    throw new Error(`Expected Boss to throw strictly 2 bombs (2x bombing), threw ${throwEvents}`);
+  if (throwEvents !== 3 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
+    throw new Error(`Expected Boss to throw strictly 3 bombs on Wave 5, threw ${throwEvents}`);
   }
 
   // Verify Solo Boss Arena: spawning Boss clears active enemies/portals and blocks subsequent spawns while Boss is alive

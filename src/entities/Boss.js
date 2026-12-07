@@ -15,7 +15,7 @@ export class Boss {
     const tier = Math.max(1, Math.floor(wave / 5));
     this.tier = tier;
 
-    const tuning = getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null);
+    const tuning = getWaveTuning(wave, opts.comboPeak || 0, opts.scoreThisWave || 0, opts.difficulty ?? null, opts.isBossRush || false);
     this.tuning = tuning;
     this.isMiniBoss = tuning.isMiniBossWave;
     this.damageMult = tuning.bossDamageMult; // 1.15 + 0.08 * w
@@ -76,10 +76,10 @@ export class Boss {
     this._bossSignatureTimer = 4.8;
     this.hoverPhase = 0;
 
-    // Signature Fruit-Ninja Doomsday Bombs: 2x bombing (2 lethal bombs per Boss fight)
-    this.bossBombCount = 2;
+    // Signature Fruit-Ninja Doomsday Bombs: aggressive bombing (3 bombs W1-W7, 4 bombs W8+)
+    this.bossBombCount = wave >= 8 ? 4 : 3;
     this._bossBombThrown = false;
-    this._bossBombTimer = 2.5;
+    this._bossBombTimer = 1.6;
     this._bossBombTelegraph = 0;
 
     // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
@@ -103,7 +103,7 @@ export class Boss {
   }
 
   _initArchetype(width, decaMult) {
-    const formulaHp = this.tuning?.bossHP || Math.round(945 * Math.pow(1.25, 1.18) * (this.isMiniBoss ? 0.65 : 1.0));
+    const formulaHp = this.tuning?.bossHP || Math.round(4500 * (1 + Math.max(0, this.wave - 3) * 0.25) * (this.isMiniBoss ? 0.9 : 1.0));
     const lateDecaBoost = this.decaTier > 1 ? 1 + (this.decaTier - 1) * 0.18 : 1;
 
     if (this.bossType === 'fractal_warden') {
@@ -252,7 +252,7 @@ export class Boss {
       this.shieldOrbitAngle = 0;
 
       const nodeCount = Math.min(8, 3 + this.tier + this.decaTier);
-      const nodeHp = Math.round((158 + (this.tier - 1) * 78) * this.decaScale);
+      const nodeHp = Math.round(Math.max(220, formulaHp * 0.14) * this.decaScale);
       for (let i = 0; i < nodeCount; i++) {
         this.shieldNodes.push({
           index: i,
@@ -441,7 +441,7 @@ export class Boss {
       return;
     }
 
-    // Signature Fruit-Ninja Doomsday Bombs (2x bombing: 2 bombs thrown per boss fight)
+    // Signature Fruit-Ninja Doomsday Bombs (aggressive multi-bomb throws per boss fight)
     if (!this._bossBombThrown && this.bossBombCount > 0) {
       if (this._bossBombTelegraph > 0) {
         this._bossBombTelegraph -= dt;
@@ -451,7 +451,7 @@ export class Boss {
           this.bossBombCount = Math.max(0, (this.bossBombCount || 1) - 1);
           this._bossBombThrown = this.bossBombCount <= 0;
           if (!this._bossBombThrown) {
-            this._bossBombTimer = 3.2;
+            this._bossBombTimer = 2.0;
           }
           onEvent?.({
             type: 'boss_bomb_throw',
@@ -469,7 +469,7 @@ export class Boss {
       } else {
         this._bossBombTimer -= dt;
         if (this._bossBombTimer <= 0) {
-          this._bossBombTelegraph = 2.0;
+          this._bossBombTelegraph = 1.5;
           this.activeBeams.length = 0;
           onEvent?.({
             type: 'boss_bomb_telegraph',
@@ -539,7 +539,7 @@ export class Boss {
         }
       }
     }
-    const phaseDt = dt * 2.0 * (this.phase >= 4 ? 1.55 : this.phase === 3 ? 1.34 : 1.18);
+    const phaseDt = dt * 2.75 * (this.phase >= 4 ? 1.6 : this.phase === 3 ? 1.38 : 1.2);
 
     // Dispatch to specific boss archetype update routine
     if (this.bossType === 'fractal_warden') {
