@@ -7,6 +7,7 @@ const SCORES_KEY_BY_DIFF = {
 const TELEMETRY_KEY = 'aether_drift_telemetry_v1';
 const AUDIO_KEY = 'aether_drift_audio_v1';
 const TILT_KEY = 'aether_drift_tilt_prefs_v2';
+const BOMB_TIP_KEY = 'sog_bomb_tip_seen_v1';
 
 const DEFAULT_SCORES = [
   { initials: 'ACE', score: 6500, wave: 6 },
@@ -563,6 +564,20 @@ export class Storage {
   static setTutorialCompleted(val = true) {
     try {
       localStorage.setItem(Storage.TUTORIAL_KEY, String(val));
+    } catch (_) { }
+  }
+
+  static isBombTipSeen() {
+    try {
+      return localStorage.getItem(BOMB_TIP_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setBombTipSeen(val = true) {
+    try {
+      localStorage.setItem(BOMB_TIP_KEY, String(Boolean(val)));
     } catch (_) { }
   }
 
@@ -1490,5 +1505,125 @@ export class Storage {
     } catch (_) {}
     Storage.addScrap?.(bonusScrap);
     return { claimed: true, alreadyClaimed: false, streak, bonusScrap };
+  }
+
+  static DAILY_BOUNTIES_KEY = 'sog_daily_bounties_v1';
+
+  static _bountyCatalog() {
+    return [
+      { id: 'bounty_kills', metric: 'kills', title: 'VOID SWEEPER', desc: 'Destroy 60 hostile craft today', target: 60, rewardScrap: 450, rewardXp: 350 },
+      { id: 'bounty_waves', metric: 'waves', title: 'SECTOR VANGUARD', desc: 'Clear 6 combat waves today', target: 6, rewardScrap: 500, rewardXp: 400 },
+      { id: 'bounty_bosses', metric: 'bosses', title: 'TITAN SLAYER', desc: 'Defeat 2 Bosses or Mini-Bosses', target: 2, rewardScrap: 800, rewardXp: 650 },
+      { id: 'bounty_bombs', metric: 'bombs', title: 'BOMB SQUAD', desc: 'Defuse 2 Boss Doomsday Bombs', target: 2, rewardScrap: 650, rewardXp: 500 },
+      { id: 'bounty_combo', metric: 'combo', title: 'OVERDRIVE ACE', desc: 'Reach a 10x combat combo chain', target: 10, rewardScrap: 550, rewardXp: 420 },
+      { id: 'bounty_scrap', metric: 'scrap', title: 'SALVAGE TYCOON', desc: 'Collect 900 Salvage Scrap in runs', target: 900, rewardScrap: 600, rewardXp: 450 },
+    ];
+  }
+
+  static getDailyBounties(now = new Date()) {
+    const dateKey = Storage._formatLocalDateKey(now);
+    const catalog = Storage._bountyCatalog();
+    // Deterministic date hash picks 3 distinct daily bounties cleanly
+    let hash = 0;
+    for (let i = 0; i < dateKey.length; i++) {
+      hash = (hash * 31 + dateKey.charCodeAt(i)) >>> 0;
+    }
+    const chosen = [];
+    const used = new Set();
+    let idx = hash % catalog.length;
+    while (chosen.length < 3 && used.size < catalog.length) {
+      const def = catalog[idx % catalog.length];
+      if (!used.has(def.id)) {
+        used.add(def.id);
+        chosen.push(def);
+      }
+      idx += 2;
+    }
+
+    let saved = null;
+    try {
+      const raw = localStorage.getItem(Storage.DAILY_BOUNTIES_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.dateKey === dateKey && parsed.progress && parsed.claimed) {
+        saved = parsed;
+      }
+    } catch (_) {}
+
+    const progressMap = saved?.progress || {};
+    const claimedMap = saved?.claimed || {};
+    return {
+      dateKey,
+      items: chosen.map((b) => ({
+        ...b,
+        progress: Math.min(b.target, Math.max(0, Math.floor(Number(progressMap[b.id]) || 0))),
+        claimed: Boolean(claimedMap[b.id]),
+      })),
+    };
+  }
+
+  static _saveDailyBountiesState(dateKey, progressMap, claimedMap) {
+    try {
+      localStorage.setItem(
+        Storage.DAILY_BOUNTIES_KEY,
+        JSON.stringify({ dateKey, progress: progressMap, claimed: claimedMap })
+      );
+    } catch (_) {}
+  }
+
+  static recordDailyBountyProgress(metric, value = 1, { mode = 'add' } = {}, now = new Date()) {
+    const state = Storage.getDailyBounties(now);
+    const amount = Math.max(0, Math.floor(Number(value) || 0));
+    if (amount <= 0) return [];
+    const progressMap = {};
+    const claimedMap = {};
+    let changed = false;
+    const newlyReady = [];
+
+    for (const item of state.items) {
+      progressMap[item.id] = item.progress;
+      claimedMap[item.id] = item.claimed;
+      if (item.metric === metric && !item.claimed) {
+        const nextVal = mode === 'max' ? Math.max(item.progress, amount) : item.progress + amount;
+        const clamped = Math.min(item.target, nextVal);
+        if (clamped !== item.progress) {
+          progressMap[item.id] = clamped;
+          changed = true;
+          if (item.progress < item.target && clamped >= item.target) {
+            newlyReady.push({ ...item, progress: clamped });
+          }
+        }
+      }
+    }
+    if (changed) {
+      Storage._saveDailyBountiesState(state.dateKey, progressMap, claimedMap);
+    }
+    return newlyReady;
+  }
+
+  static claimDailyBounty(bountyId, now = new Date()) {
+    const state = Storage.getDailyBounties(now);
+    const progressMap = {};
+    const claimedMap = {};
+    let targetItem = null;
+    for (const item of state.items) {
+      progressMap[item.id] = item.progress;
+      claimedMap[item.id] = item.claimed;
+      if (item.id === bountyId) targetItem = item;
+    }
+    if (!targetItem) return { ok: false, reason: 'not_found' };
+    if (targetItem.claimed) return { ok: false, reason: 'already_claimed' };
+    if (targetItem.progress < targetItem.target) return { ok: false, reason: 'incomplete' };
+
+    claimedMap[targetItem.id] = true;
+    Storage._saveDailyBountiesState(state.dateKey, progressMap, claimedMap);
+    Storage.addScrap?.(targetItem.rewardScrap);
+    Storage.addPilotXp?.(targetItem.rewardXp);
+    return {
+      ok: true,
+      id: targetItem.id,
+      title: targetItem.title,
+      rewardScrap: targetItem.rewardScrap,
+      rewardXp: targetItem.rewardXp,
+    };
   }
 }

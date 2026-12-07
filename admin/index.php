@@ -20,7 +20,7 @@ $csrfToken = ad_get_csrf_token();
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>AETHER DRIFT // Command Center & Analytics</title>
+  <title>SOLDIER OF GALAXY // Command Center & Analytics</title>
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <style>
     :root {
@@ -455,7 +455,7 @@ $csrfToken = ad_get_csrf_token();
     <div class="brand">
       <div class="brand-icon">⚛</div>
       <div>
-        <div class="brand-title">AETHER DRIFT</div>
+        <div class="brand-title">SOLDIER OF GALAXY</div>
         <div class="brand-subtitle">COMMAND CENTER // ANALYTICS & TELEMETRY</div>
       </div>
     </div>
@@ -664,7 +664,7 @@ $csrfToken = ad_get_csrf_token();
   </main>
 
   <footer>
-    <div>AETHER DRIFT ARCADE // SECURE DATABASE TELEMETRY SYSTEM</div>
+    <div>SOLDIER OF GALAXY (SOG) // SECURE DATABASE TELEMETRY SYSTEM</div>
     <div>APACHE 2.4 • PHP 8.2 • MYSQL / MARIADB</div>
   </footer>
 

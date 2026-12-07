@@ -263,6 +263,8 @@ export class Game {
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
+    this.bossBombHintTimer = 0;
+    this.activeCombatTip = null;
     this.enemiesKilledThisRun = 0;
     this.bossKillsThisRun = 0;
     this.bossAttemptsThisRun = 0;
@@ -273,6 +275,8 @@ export class Game {
     this.difficultyMode = 'normal';
     this.gameMode = 'standard';
     this.scoresDifficultyTab = 'normal';
+    this.globalLeaderboard = null;
+    this.globalLeaderboardStatus = 'idle'; // 'idle' | 'loading' | 'live' | 'offline'
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
 
@@ -490,6 +494,8 @@ export class Game {
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
+    this.bossBombHintTimer = 0;
+    this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : 8.0;
 
@@ -1174,6 +1180,9 @@ export class Game {
       this._alreadySettledScrap = (this._alreadySettledScrap || 0) + scrapEarned;
     }
     this.lastScrapEarned = scrapEarned;
+    if (scrapEarned > 0) {
+      Storage.recordDailyBountyProgress?.('scrap', scrapEarned);
+    }
     this.bonusScrapEarned = 0;
     return scrapEarned;
   }
@@ -1255,6 +1264,7 @@ export class Game {
 
     this.triggerWaveCompletionFlash(wNum);
     this.renderer.addShake(0, 1, 12);
+    Storage.recordDailyBountyProgress?.('waves', 1);
     this.camera?.addShake?.(0.45);
     this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 480, 3.8);
     this.particles.spawnGeometricExplosion?.(this.player.x, this.player.y, '#00f0ff', 22);
@@ -1555,8 +1565,25 @@ export class Game {
         this.badgesTab = this.badgesTab || 'roster';
         return;
       }
-      if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster') {
-        this.badgesTab = hitId === 'badges_tab_roster' ? 'roster' : 'ach';
+      if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster' || hitId === 'badges_tab_bounties') {
+        this.badgesTab =
+          hitId === 'badges_tab_roster'
+            ? 'roster'
+            : hitId === 'badges_tab_bounties'
+              ? 'bounties'
+              : 'ach';
+        return;
+      }
+      if (hitId && hitId.startsWith('claim_bounty_')) {
+        const bId = hitId.replace('claim_bounty_', '');
+        const res = Storage.claimDailyBounty?.(bId);
+        if (res?.ok) {
+          this.sound.playPowerUp?.();
+          this.showToast(`★ ${res.title}: +⬡ ${res.rewardScrap} CR • +${res.rewardXp} XP!`, '#42ff9e', 2.4);
+          this.onHudSync?.();
+        } else {
+          this.showToast('COMPLETE BOUNTY OBJECTIVE TO CLAIM!', '#ffbe4d', 1.4);
+        }
         return;
       }
       if (hitId === 'cycle_trail' || (hitId && hitId.startsWith('badges_trail_'))) {
@@ -1655,8 +1682,13 @@ export class Game {
         return;
       }
       if (hitId && hitId.startsWith('scores_tab_')) {
-        this.scoresDifficultyTab = hitId.replace('scores_tab_', '');
-        this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
+        const nextTab = hitId.replace('scores_tab_', '');
+        this.scoresDifficultyTab = nextTab;
+        if (nextTab === 'global') {
+          this.refreshGlobalLeaderboard();
+        } else {
+          this.highScores = Storage.getHighScores(nextTab);
+        }
         return;
       }
       if (hitId === 'close_settings') {
@@ -2346,6 +2378,16 @@ export class Game {
         this.wave1MoveTime = (this.wave1MoveTime || 0) + playerDt;
       }
     }
+    if ((this.bossBombHintTimer || 0) > 0) {
+      this.bossBombHintTimer = Math.max(0, this.bossBombHintTimer - playerDt);
+      this.activeCombatTip =
+        this.bossBombHintTimer > 0 && (this.bossBombs?.length > 0 || (this.boss?._bossBombTelegraph || 0) > 0)
+          ? '💣 DOOMSDAY BOMB: ATOM/SHOOT TO DEFUSE OR DASH OUT OF BLAST!'
+          : null;
+    } else {
+      this.activeCombatTip = null;
+    }
+
     if (!this.tutorialCompleted && this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 16) {
       if (this.tutorialStep === 0) {
         this.activeTutorialHint = 'TOUCH / DRAG OR ARROWS TO PILOT SHIP';
@@ -4008,6 +4050,10 @@ export class Game {
       this.sound.playTelegraphWarning?.('sniper');
       this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 130, 3.6);
       this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.8);
+      if (!Storage.isBombTipSeen?.()) {
+        this.bossBombHintTimer = 6.0;
+        Storage.setBombTipSeen?.(true);
+      }
     } else if (evt.type === 'boss_bomb_throw') {
       this._clearArenaForBossBomb();
       const rw = Math.max(320, this.renderer.width || 640);
@@ -4105,6 +4151,7 @@ export class Game {
       this.particles.spawnPopup(bomb.x, bomb.y - 26, label, '#42ff9e', 1.45);
       this.sound.playExplosion?.(1.5);
       this.score += 500 * Math.max(1, this.combo || 1);
+      Storage.recordDailyBountyProgress?.('bombs', 1);
     }
     if (cleared > 0) this.onHudSync?.();
     return cleared;
@@ -4228,10 +4275,25 @@ export class Game {
 
   _damageBossCore(amount) {
     if (!this.boss) return;
+    const isCritHit =
+      this.boss.staggerTimer > 0 ||
+      this.boss.coreExposedTimer > 0 ||
+      (this.boss.bossType === 'oblivion_rail' && this.boss.emergencyProtocol);
     const res = this.boss.damageCore(amount);
     if (res.deflected) {
       this.particles.spawnSparks(this.boss.x, this.boss.y, '#c084fc', 3, 120, 1.2);
       return;
+    }
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (isCritHit && (!this._lastBossCritAt || now - this._lastBossCritAt > 360)) {
+      this._lastBossCritAt = now;
+      this.particles.spawnPopup(
+        this.boss.x + (Math.random() - 0.5) * 34,
+        this.boss.y - (this.boss.radius || 38) * 0.7,
+        'CRIT!',
+        '#ffd700',
+        1.15
+      );
     }
     if (res.phaseChanged) {
       const title = this.boss.getPhaseTitle
@@ -4912,6 +4974,8 @@ export class Game {
 
     this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
     this.killProgressPulse = 1.0;
+    Storage.recordDailyBountyProgress?.('kills', 1);
+    Storage.recordDailyBountyProgress?.('combo', this.combo || 1, { mode: 'max' });
     const quotaRes = this.waveManager.registerKill?.(1);
     if (
       quotaRes?.reachedQuota &&
@@ -4939,6 +5003,7 @@ export class Game {
     this.boss = null;
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     this.killProgressPulse = 1.0;
+    Storage.recordDailyBountyProgress?.('bosses', 1);
     this.waveManager.registerBossKill?.();
     this.onWaveComplete(bossWave);
     this._syncAudioState();
@@ -5218,6 +5283,9 @@ export class Game {
     });
 
     this.lastScrapEarned = scrapEarned;
+    if (scrapEarned > 0) {
+      Storage.recordDailyBountyProgress?.('scrap', scrapEarned);
+    }
     this.deathSeqTimer = this.maxCombo >= 5 ? 1.55 : 1.15;
     this.deathSeqMax = this.deathSeqTimer;
     this.scrapCountAnimTimer = 0;
@@ -5248,6 +5316,43 @@ export class Game {
     this.playerInitials = '';
     this._syncAudioState();
     this.onHudSync?.();
+  }
+
+  /**
+   * Fetch global top-50 records from Analytics API with clean local merged fallback when offline.
+   */
+  refreshGlobalLeaderboard() {
+    this.globalLeaderboardStatus = 'loading';
+    const localMerged = [
+      ...(Storage.getHighScores?.('normal') || []),
+      ...(Storage.getHighScores?.('hard') || []),
+      ...(Storage.getHighScores?.('nightmare') || []),
+    ]
+      .sort((a, b) => (b.score || 0) - (a.score || 0))
+      .slice(0, 10);
+
+    const req = this.analytics?.fetchLeaderboard?.(50);
+    if (!req || typeof req.then !== 'function') {
+      this.globalLeaderboard = localMerged;
+      this.globalLeaderboardStatus = 'offline';
+      return Promise.resolve(localMerged);
+    }
+    return req
+      .then((rows) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          this.globalLeaderboard = rows;
+          this.globalLeaderboardStatus = 'live';
+        } else {
+          this.globalLeaderboard = localMerged;
+          this.globalLeaderboardStatus = 'offline';
+        }
+        return this.globalLeaderboard;
+      })
+      .catch(() => {
+        this.globalLeaderboard = localMerged;
+        this.globalLeaderboardStatus = 'offline';
+        return localMerged;
+      });
   }
 
   _render(_alpha, fps) {

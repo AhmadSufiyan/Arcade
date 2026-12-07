@@ -20,16 +20,59 @@ if ($envAllowed) {
         if ($trimmedOrigin !== '') $allowedOrigins[] = $trimmedOrigin;
     }
 }
-$isRenderOrigin = (bool) preg_match('/^https:\/\/aether-drift(?:-[a-z0-9-]+)?\.onrender\.com$/i', $origin);
+$isRenderOrigin = (bool) preg_match('/^https:\/\/(?:aether-drift|soldier-of-galaxy)(?:-[a-z0-9-]+)?\.onrender\.com$/i', $origin);
 if ($origin !== '' && ($isRenderOrigin || in_array($origin, $allowedOrigins, true))) {
     header("Access-Control-Allow-Origin: {$origin}");
     header('Vary: Origin');
-    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && trim(strval($_GET['action'] ?? '')) === 'leaderboard') {
+    $ip = ad_client_ip();
+    $rateRetry = ad_ip_rate_limit_check('leaderboard', $ip, 60, 60, 20, true);
+    if ($rateRetry !== null) {
+        http_response_code(429);
+        echo json_encode(['success' => false, 'error' => "Rate limit exceeded. Retry in {$rateRetry}s"]);
+        exit;
+    }
+    try {
+        $limit = max(1, min(50, intval($_GET['limit'] ?? 20)));
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare("
+            SELECT visitor_id, platform, MAX(score) AS score, MAX(highest_wave) AS wave, MAX(max_combo) AS max_combo
+            FROM game_scores
+            WHERE score > 0
+            GROUP BY visitor_id, platform
+            ORDER BY score DESC
+            LIMIT ?
+        ");
+        $stmt->bindValue(1, $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $cleanId = preg_replace('/[^A-Za-z0-9]/', '', strval($row['visitor_id'] ?? ''));
+            $tag = strtoupper(substr($cleanId !== '' ? $cleanId : 'SOG', -3));
+            $tag = str_pad($tag, 3, '0', STR_PAD_LEFT);
+            $rows[] = [
+                'initials' => $tag,
+                'score'    => max(0, intval($row['score'] ?? 0)),
+                'wave'     => max(1, intval($row['wave'] ?? 1)),
+                'combo'    => max(1, intval($row['max_combo'] ?? 1)),
+                'platform' => ad_sanitize_platform(strval($row['platform'] ?? 'web')),
+            ];
+        }
+        echo json_encode(['success' => true, 'leaderboard' => $rows]);
+    } catch (Exception $e) {
+        error_log('[SOG_LEADERBOARD_ERROR] ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['success' => false, 'error' => 'Leaderboard unavailable']);
+    }
     exit;
 }
 

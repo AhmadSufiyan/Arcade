@@ -2223,6 +2223,38 @@ export class Renderer {
       this._renderBossDreadnought(ctx, boss);
     }
 
+    // 3b. Progressive Hull Damage Cracks & Plasma Fissures (<68% and <35% HP)
+    {
+      const hpRatio = boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
+      if (hpRatio < 0.68) {
+        const severe = hpRatio < 0.35;
+        const crackCount = severe ? 6 : 3;
+        const r = Math.max(22, (boss.radius || 40) * 0.72);
+        const flicker = 0.55 + 0.45 * Math.sin(boss.age * (severe ? 18 : 10));
+        ctx.save();
+        ctx.translate(boss.x, boss.y);
+        ctx.strokeStyle = severe
+          ? `rgba(255, 72, 66, ${(0.72 * flicker).toFixed(2)})`
+          : `rgba(255, 190, 77, ${(0.55 * flicker).toFixed(2)})`;
+        ctx.lineWidth = severe ? 2.1 : 1.5;
+        for (let c = 0; c < crackCount; c++) {
+          const ang = (c * Math.PI * 2) / crackCount + 0.4;
+          const x1 = Math.cos(ang) * (r * 0.24);
+          const y1 = Math.sin(ang) * (r * 0.24);
+          const midX = Math.cos(ang + 0.22) * (r * 0.62);
+          const midY = Math.sin(ang + 0.22) * (r * 0.62);
+          const x2 = Math.cos(ang - 0.14) * r;
+          const y2 = Math.sin(ang - 0.14) * r;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(midX, midY);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
     // 4. Phase Transition Flash Ring
     if (boss.phaseTransitionTimer > 0) {
       const pProg = Math.max(0, 1 - boss.phaseTransitionTimer / 0.9);
@@ -5798,12 +5830,16 @@ export class Renderer {
     const row2Height = rightRowUsed ? 24 : 0;
     const killBarBottomOffset = !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush' ? 24 : 0;
 
-    // 6. Boss Health Bar (below top HUD, only during Boss encounter)
+    // 6. Boss Health Bar (segmented by phase thresholds, with phase & bomb pips)
     if (game.boss) {
       const bw = Math.min(360, this.width - 36);
       const bx = (this.width - bw) / 2;
       const by = Math.max(row2Y + row2Height + 4, pillY + pillH + 14 + killBarBottomOffset);
-      const ratio = Math.max(0, game.boss.hp / game.boss.maxHp);
+      const ratio = Math.max(0, Math.min(1, game.boss.hp / Math.max(1, game.boss.maxHp)));
+      const bPhase = game.boss.phase || 1;
+      const bMaxPhases = game.boss.maxPhases || 1;
+      const bombsLeft = Math.max(0, game.boss.bossBombCount || 0);
+      const armingBomb = !game.boss._bossBombThrown && (game.boss._bossBombTelegraph || 0) > 0;
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -5812,12 +5848,33 @@ export class Renderer {
       ctx.fillText(game.boss.name || 'DREADNOUGHT', this.width / 2, by + 6);
 
       const barBossY = by + 15;
-      ctx.fillStyle = 'rgba(25, 10, 24, 0.85)';
-      ctx.fillRect(bx, barBossY, bw, 9);
-      ctx.fillStyle = game.boss.phase === 2 ? '#ff385c' : '#ff3df2';
-      ctx.fillRect(bx, barBossY, bw * ratio, 9);
-      ctx.strokeStyle = 'rgba(255, 61, 242, 0.6)';
-      ctx.strokeRect(bx, barBossY, bw, 9);
+      const barBossH = 10;
+      ctx.fillStyle = 'rgba(25, 10, 24, 0.88)';
+      ctx.fillRect(bx, barBossY, bw, barBossH);
+      ctx.fillStyle = bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#fb7185' : '#ff3df2';
+      ctx.fillRect(bx, barBossY, bw * ratio, barBossH);
+      ctx.strokeStyle = 'rgba(255, 61, 242, 0.65)';
+      ctx.strokeRect(bx, barBossY, bw, barBossH);
+
+      // Phase threshold notch ticks (25% / 50% / 75%)
+      ctx.fillStyle = 'rgba(5, 8, 20, 0.82)';
+      for (const mark of [0.25, 0.5, 0.75]) {
+        ctx.fillRect(bx + Math.round(bw * mark) - 1, barBossY, 2, barBossH);
+      }
+
+      // Compact Phase + HP + Doomsday Bomb telemetry row under the bar
+      ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = bPhase >= 3 ? '#fda4af' : '#e2e8f0';
+      ctx.fillText(`PHASE ${bPhase}/${bMaxPhases} • ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()} HP`, bx, barBossY + 17);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = armingBomb ? '#ff385c' : bombsLeft > 0 ? '#ffbe4d' : '#64748b';
+      ctx.fillText(
+        armingBomb ? `💣 CHARGING!` : `💣 BOMBS: ${bombsLeft}`,
+        bx + bw,
+        barBossY + 17
+      );
 
       if (game.bossArrivalTimer > 0) {
         const bAlpha = Math.min(1, game.bossArrivalTimer / 1.1);
@@ -5826,7 +5883,7 @@ export class Renderer {
         const abW = Math.min(this.width - 28, isMobile ? 330 : 420);
         const abH = 44;
         const abX = (this.width - abW) / 2;
-        const abY = barBossY + 18;
+        const abY = barBossY + 26;
         ctx.fillStyle = 'rgba(30, 8, 20, 0.88)';
         ctx.strokeStyle = '#ff385c';
         ctx.lineWidth = 1.6;
@@ -6041,14 +6098,16 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Contextual Interactive Tutorial Pill on Wave 1 (positioned safely above mobile touch decks)
-    if (!game.tutorialCompleted && game.activeTutorialHint) {
+    // Contextual Interactive Tutorial / First-Time Bomb Callout Pill (positioned safely above mobile touch decks)
+    const hudTipText = game.activeCombatTip || (!game.tutorialCompleted ? game.activeTutorialHint : null);
+    if (hudTipText) {
+      const isBombTip = Boolean(game.activeCombatTip);
       ctx.save();
-      const tutW = Math.min(this.width - 24, 480);
+      const tutW = Math.min(this.width - 24, 500);
       const tutX = (this.width - tutW) / 2;
       const tutY = Math.min(this.height * 0.64, Math.max(120, this.height - (isMobile ? 215 : 112)));
-      ctx.fillStyle = 'rgba(8, 16, 36, 0.92)';
-      ctx.strokeStyle = '#38f2ff';
+      ctx.fillStyle = isBombTip ? 'rgba(34, 8, 22, 0.94)' : 'rgba(8, 16, 36, 0.92)';
+      ctx.strokeStyle = isBombTip ? '#ffbe4d' : '#38f2ff';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       this._drawRoundedRect(ctx, tutX, tutY, tutW, 32, 8);
@@ -6058,8 +6117,8 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `700 ${tutW < 360 ? 8.5 : 10.5}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(`💡 ${game.activeTutorialHint}`, this.width / 2, tutY + 16);
+      ctx.fillStyle = isBombTip ? '#ffbe4d' : '#ffffff';
+      ctx.fillText(isBombTip ? hudTipText : `💡 ${hudTipText}`, this.width / 2, tutY + 16);
       ctx.restore();
     }
 
@@ -6929,21 +6988,40 @@ export class Renderer {
     ctx.lineTo(leftX + panelW - 10, topY + headerH);
     ctx.stroke();
 
-    // 2. Sub-tabs: [ENEMIES & BOSSES] vs [BADGES & TRAILS]
+    // 2. Sub-tabs: [ENEMIES & BOSSES] | [BADGES & TRAILS] | [DAILY BOUNTIES]
     const subTabY = topY + headerH + 6;
     const subTabH = isTinyH ? 22 : 26;
     const activeBadgesTab = game.badgesTab || 'roster';
-    const halfTabW = Math.floor((innerW - 8) / 2);
-    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, halfTabW, subTabH, 'ENEMIES & BOSSES', '#38f2ff', {
+    const bountiesState = Storage.getDailyBounties?.() || { items: [] };
+    const claimableCount = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
+    const tabGap = 6;
+    const thirdTabW = Math.floor((innerW - tabGap * 2) / 3);
+    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, thirdTabW, subTabH, panelW < 420 ? 'ENEMIES' : 'ENEMIES & BOSSES', '#38f2ff', {
       variant: activeBadgesTab === 'roster' ? 'active' : 'secondary',
-      fontSize: panelW < 380 ? 8.5 : 10,
+      fontSize: panelW < 420 ? 8.0 : 9.5,
       radius: 6,
     });
-    this._drawButton(ctx, 'badges_tab_ach', innerX + halfTabW + 8, subTabY, innerW - halfTabW - 8, subTabH, 'BADGES & TRAILS', '#c084fc', {
+    this._drawButton(ctx, 'badges_tab_ach', innerX + thirdTabW + tabGap, subTabY, thirdTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', '#c084fc', {
       variant: activeBadgesTab === 'ach' ? 'active' : 'secondary',
-      fontSize: panelW < 380 ? 8.5 : 10,
+      fontSize: panelW < 420 ? 8.0 : 9.5,
       radius: 6,
     });
+    const bountyLbl = claimableCount > 0 ? `BOUNTIES (${claimableCount}★)` : 'DAILY BOUNTIES';
+    this._drawButton(
+      ctx,
+      'badges_tab_bounties',
+      innerX + (thirdTabW + tabGap) * 2,
+      subTabY,
+      innerW - (thirdTabW + tabGap) * 2,
+      subTabH,
+      bountyLbl,
+      claimableCount > 0 ? '#42ff9e' : '#fbbf24',
+      {
+        variant: activeBadgesTab === 'bounties' ? 'active' : 'secondary',
+        fontSize: panelW < 420 ? 8.0 : 9.5,
+        radius: 6,
+      }
+    );
 
     // 3. Footer Navigation
     const footBtnH = isTinyH ? 26 : 32;
@@ -7172,6 +7250,69 @@ export class Renderer {
         ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
         ctx.fillStyle = '#94a3b8';
         ctx.fillText(`CAMPAIGN BLUEPRINTS & CODEX UNLOCKED: ${tokenSet.size}  •  EQUIP WEAPONS IN SHIP HANGAR`, cx, footY - 12);
+      }
+    } else if (activeBadgesTab === 'bounties') {
+      const items = bountiesState.items || [];
+      const bGap = isTinyH ? 6 : 10;
+      const headerStripH = isTinyH ? 18 : 24;
+      ctx.textAlign = 'center';
+      ctx.font = `700 ${isTinyH ? 9 : 10.5}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(
+        `ROTATING DAILY BOUNTIES (${bountiesState.dateKey || 'TODAY'}) — EARN EXTRA SCRAP & XP`,
+        cx,
+        contentTop + headerStripH * 0.5
+      );
+
+      const listTop = contentTop + headerStripH + 4;
+      const listH = Math.max(90, footY - listTop - 8);
+      const cardH = Math.max(38, Math.floor((listH - bGap * 2) / 3));
+
+      for (let i = 0; i < items.length && i < 3; i++) {
+        const b = items[i];
+        const by = listTop + i * (cardH + bGap);
+        const isReady = !b.claimed && b.progress >= b.target;
+
+        ctx.fillStyle = b.claimed
+          ? 'rgba(15, 23, 42, 0.72)'
+          : isReady
+            ? 'rgba(12, 46, 36, 0.9)'
+            : 'rgba(11, 18, 38, 0.88)';
+        ctx.strokeStyle = b.claimed ? '#334155' : isReady ? '#42ff9e' : 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = isReady ? 1.8 : 1.2;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, innerX, by, innerW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const btnW = Math.min(118, Math.max(82, innerW * 0.25));
+        const textMaxW = innerW - btnW - 26;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = b.claimed ? '#94a3b8' : isReady ? '#42ff9e' : '#f8fafc';
+        ctx.font = `800 ${cardH < 52 ? 10 : 12}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(b.title, innerX + 12, by + cardH * 0.28);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = `600 ${cardH < 52 ? 8.2 : 9.5}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillText(`${b.desc} (${b.progress}/${b.target})`, innerX + 12, by + cardH * 0.56);
+
+        // Progress bar inside card
+        const progBarW = Math.max(80, textMaxW - 8);
+        const progBarY = by + cardH * 0.78;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fillRect(innerX + 12, progBarY, progBarW, 4);
+        ctx.fillStyle = b.claimed ? '#64748b' : isReady ? '#42ff9e' : '#fbbf24';
+        ctx.fillRect(innerX + 12, progBarY, progBarW * Math.min(1, b.progress / Math.max(1, b.target)), 4);
+
+        const cBtnX = innerX + innerW - btnW - 10;
+        const cBtnH = Math.min(34, cardH - 12);
+        const cBtnY = by + (cardH - cBtnH) / 2;
+        const cLabel = b.claimed ? 'CLAIMED ✓' : isReady ? `CLAIM +⬡${b.rewardScrap}` : `+⬡${b.rewardScrap} CR`;
+        this._drawButton(ctx, `claim_bounty_${b.id}`, cBtnX, cBtnY, btnW, cBtnH, cLabel, b.claimed ? '#64748b' : isReady ? '#42ff9e' : '#fbbf24', {
+          variant: isReady ? 'active' : 'secondary',
+          fontSize: panelW < 380 ? 8.0 : 9.2,
+          radius: 6,
+        });
       }
     }
 
@@ -7732,7 +7873,10 @@ export class Renderer {
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 3000 };
     const tele = Storage.getBalanceTelemetry?.() || {};
     const activeDiff = game.scoresDifficultyTab || game.difficultyMode || 'normal';
-    const diffScores = Storage.getHighScores?.(activeDiff) || game.highScores || [];
+    const isGlobalTab = activeDiff === 'global';
+    const diffScores = isGlobalTab
+      ? game.globalLeaderboard || Storage.getHighScores?.('normal') || []
+      : Storage.getHighScores?.(activeDiff) || game.highScores || [];
 
     const avgSurv = tele.runs > 0 ? Math.round(tele.totalSurvivalSeconds / tele.runs) : 0;
     const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
@@ -7753,28 +7897,37 @@ export class Renderer {
       topY + (isShort ? 58 : 71)
     );
 
-    // Difficulty Leaderboard Filter Tabs
-    const tabW = Math.floor((panelW - 48) / 3);
+    // Difficulty & Global Leaderboard Filter Tabs
+    const tabGap = 6;
+    const tabW = Math.floor((panelW - 32 - tabGap * 3) / 4);
     const tabY = topY + (isShort ? 70 : 84);
     const tabH = isShort ? 20 : 24;
     const diffTabs = [
       { id: 'scores_tab_normal', key: 'normal', label: 'NORMAL', col: '#43eaff' },
       { id: 'scores_tab_hard', key: 'hard', label: 'HARD', col: '#ffbe4d' },
       { id: 'scores_tab_nightmare', key: 'nightmare', label: 'NIGHTMARE', col: '#ff385c' },
+      { id: 'scores_tab_global', key: 'global', label: 'GLOBAL', col: '#a78bfa' },
     ];
     for (let i = 0; i < diffTabs.length; i++) {
       const dt = diffTabs[i];
-      const tx = cx - panelW / 2 + 16 + i * (tabW + 8);
+      const tx = cx - panelW / 2 + 16 + i * (tabW + tabGap);
       const isAct = activeDiff === dt.key;
       this._drawButton(ctx, dt.id, tx, tabY, tabW, tabH, dt.label, isAct ? dt.col : '#64748b', {
         variant: isAct ? 'tab_active' : 'tab_inactive',
-        fontSize: panelW < 360 ? 8.5 : 9.5,
+        fontSize: panelW < 360 ? 8.0 : 9.0,
         radius: 6,
       });
     }
 
     const maxRows = panelH < 250 ? 2 : panelH < 320 ? 3 : 5;
-    this._renderLeaderboard(ctx, cx, tabY + tabH + (isShort ? 10 : 14), diffScores, maxRows);
+    const listTitle = isGlobalTab
+      ? game.globalLeaderboardStatus === 'loading'
+        ? 'GLOBAL TOP PILOTS (SYNCING...)'
+        : game.globalLeaderboardStatus === 'live'
+          ? 'GLOBAL TOP PILOTS (LIVE)'
+          : 'GLOBAL TOP PILOTS (LOCAL FALLBACK)'
+      : 'TOP PILOTS';
+    this._renderLeaderboard(ctx, cx, tabY + tabH + (isShort ? 10 : 14), diffScores, maxRows, listTitle);
     const backW = Math.min(240, panelW - 36);
     this._drawButton(ctx, 'close_settings', cx - backW / 2, topY + panelH - (isShort ? 36 : 42), backW, isShort ? 26 : 30, 'BACK TO MAIN MENU', '#43eaff');
     ctx.restore();
@@ -8387,11 +8540,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5) {
+  _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5, heading = 'TOP PILOTS') {
     ctx.textAlign = 'center';
     ctx.font = '800 12px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#ffb838';
-    ctx.fillText('TOP PILOTS', cx, startY + 6);
+    ctx.fillText(heading, cx, startY + 6);
 
     const isCompact = maxRows < 5;
     const rowH = isCompact ? 18 : 22;

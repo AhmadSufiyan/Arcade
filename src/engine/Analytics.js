@@ -285,19 +285,59 @@ export class Analytics {
     this._sendData(payload);
   }
 
-  _sendData(payload) {
-    if (typeof fetch === 'undefined') return Promise.resolve(null);
-    const endpoint = String(this.apiEndpoint || '').trim();
+  /**
+   * Verify whether the configured API endpoint can be safely reached from the current runtime.
+   * @param {string} endpoint
+   */
+  _canCallEndpoint(endpoint) {
+    if (typeof fetch === 'undefined' || !endpoint) return false;
     const isRelative = !/^https?:\/\//i.test(endpoint);
     const isNativeApp =
       typeof window !== 'undefined' &&
       (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location?.protocol === 'capacitor:');
-    if (isNativeApp && isRelative) return Promise.resolve(null);
+    if (isNativeApp && isRelative) return false;
     // Never downgrade remote telemetry from HTTPS / native app to cleartext HTTP (allow localhost dev only)
     const isRemoteHttp = /^http:\/\//i.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(endpoint);
     if (isRemoteHttp && (isNativeApp || (typeof window !== 'undefined' && window.location?.protocol === 'https:'))) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Fetch Top global leaderboard rows from backend API (returns null if offline/unavailable).
+   * @param {number} [limit=50]
+   */
+  fetchLeaderboard(limit = 50) {
+    const endpoint = String(this.apiEndpoint || '').trim();
+    if (!this._canCallEndpoint(endpoint)) return Promise.resolve(null);
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 20)));
+    const sep = endpoint.includes('?') ? '&' : '?';
+    try {
+      return fetch(`${endpoint}${sep}action=leaderboard&limit=${safeLimit}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      })
+        .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
+        .then((json) => {
+          if (!json || !json.success || !Array.isArray(json.leaderboard)) return null;
+          return json.leaderboard.map((row) => ({
+            initials: String(row.initials || 'SOG').slice(0, 3).toUpperCase(),
+            score: Math.max(0, Number(row.score) || 0),
+            wave: Math.max(1, Number(row.wave) || 1),
+            combo: Math.max(1, Number(row.combo) || 1),
+            platform: String(row.platform || 'web'),
+          }));
+        })
+        .catch(() => null);
+    } catch (_) {
       return Promise.resolve(null);
     }
+  }
+
+  _sendData(payload) {
+    const endpoint = String(this.apiEndpoint || '').trim();
+    if (!this._canCallEndpoint(endpoint)) return Promise.resolve(null);
     try {
       return fetch(endpoint, {
         method: 'POST',

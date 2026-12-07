@@ -3184,6 +3184,63 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   globalThis.localStorage.removeItem(StreakStorage.DAILY_STREAK_KEY);
 }
 
+// Daily Bounties rotation, progress tracking & reward claim tests
+{
+  const bountyDate = new Date(2026, 11, 8, 10, 0, 0);
+  globalThis.localStorage.removeItem(Storage.DAILY_BOUNTIES_KEY);
+  const bState = Storage.getDailyBounties(bountyDate);
+  if (!Array.isArray(bState.items) || bState.items.length !== 3) {
+    throw new Error(`Expected 3 rotating daily bounties, got ${bState.items?.length}`);
+  }
+  const firstB = bState.items[0];
+  const scrapBefore = Storage.getScrap();
+  const xpBefore = Storage.getPilotXp();
+  const readyList = Storage.recordDailyBountyProgress(firstB.metric, firstB.target, { mode: 'add' }, bountyDate);
+  if (!readyList.some((x) => x.id === firstB.id)) {
+    throw new Error(`Expected daily bounty ${firstB.id} to become ready after reaching target`);
+  }
+  const claimRes = Storage.claimDailyBounty(firstB.id, bountyDate);
+  if (!claimRes.ok || Storage.getScrap() !== scrapBefore + firstB.rewardScrap || Storage.getPilotXp() !== xpBefore + firstB.rewardXp) {
+    throw new Error(`Expected daily bounty claim to grant scrap & XP, got ${JSON.stringify(claimRes)}`);
+  }
+  const dupClaim = Storage.claimDailyBounty(firstB.id, bountyDate);
+  if (dupClaim.ok || dupClaim.reason !== 'already_claimed') {
+    throw new Error('Expected claiming the same daily bounty twice to fail');
+  }
+  globalThis.localStorage.removeItem(Storage.DAILY_BOUNTIES_KEY);
+}
+
+// Global Leaderboard fallback + First-Time Bomb Tip + Boss HUD & Crit Hit render checks
+{
+  const lb = await game.refreshGlobalLeaderboard();
+  if (!Array.isArray(lb) || lb.length === 0 || game.globalLeaderboardStatus !== 'offline') {
+    throw new Error(`Expected offline global leaderboard fallback rows, got status=${game.globalLeaderboardStatus}`);
+  }
+
+  game.startGame();
+  Storage.setBombTipSeen(false);
+  game._handleBossEvent({ type: 'boss_bomb_telegraph', x: 640, y: 145 });
+  if (game.bossBombHintTimer <= 0 || !Storage.isBombTipSeen()) {
+    throw new Error('Expected first Boss bomb telegraph to activate bossBombHintTimer and mark bomb tip seen');
+  }
+
+  game.boss = new Boss(1280, 5, 'vesper');
+  game.boss.hp = Math.round(game.boss.maxHp * 0.28); // Trigger <35% severe cracks & segmented HUD
+  game.boss.staggerTimer = 1.5;
+  game.boss.bossBombCount = 2;
+  game._damageBossCore(100);
+  game._render(0, 60);
+  game.titleSubscreen = 'badges';
+  game.badgesTab = 'bounties';
+  game.state = 'TITLE';
+  game._render(0, 60);
+  game.titleSubscreen = 'scores';
+  game.scoresDifficultyTab = 'global';
+  game._render(0, 60);
+  game.titleSubscreen = null;
+  game.boss = null;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

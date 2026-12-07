@@ -1,6 +1,7 @@
 services:
   - type: web
-    name: aether-drift
+    name: soldier-of-galaxy
+    # Note: staticPublishPath serves the Web/PWA frontend. Host api/ & admin/ on a PHP host and set meta[name="aether-api-url"] when enabling remote telemetry/global leaderboards.
     runtime: static
     buildCommand: "node scripts/sync-www.mjs"
     staticPublishPath: www
@@ -53,4 +54,4 @@ services:
         value: application/vnd.android.package-archive
       - path: /downloads/*.apk
         name: Content-Disposition
-        value: attachment; filename="aether-drift.apk"
+        value: attachment; filename="soldier-of-galaxy.apk"
