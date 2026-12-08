@@ -611,6 +611,27 @@ export class SoundEngine {
   }
 
   /**
+   * Plasma Seeker twin-harmonic locking chirp.
+   */
+  playSeekerShot(overdriveTier = 0) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980 + overdriveTier * 90, t);
+      osc.frequency.exponentialRampToValueAtTime(520, t + 0.1);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    } catch (_) {}
+  }
+
+  /**
    * Smart Micro-Missile launch dart.
    */
   playMicroMissile() {

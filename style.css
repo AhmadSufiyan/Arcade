@@ -553,6 +553,16 @@ body {
   left: max(6px, env(safe-area-inset-left, 6px));
 }
 
+.touch-overlay[data-touch-offset="high"] .left-control-deck,
+.touch-overlay[data-touch-offset="high"] .mobile-action-cluster {
+  bottom: max(42px, calc(env(safe-area-inset-bottom, 0px) + 32px));
+}
+
+.touch-overlay[data-touch-offset="low"] .left-control-deck,
+.touch-overlay[data-touch-offset="low"] .mobile-action-cluster {
+  bottom: max(6px, env(safe-area-inset-bottom, 4px));
+}
+
 .touch-overlay.hidden {
   display: none !important;
 }

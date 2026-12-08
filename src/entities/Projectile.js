@@ -41,14 +41,14 @@ export function initProjectile(p, opts) {
 }
 
 export function updateProjectile(p, dt, width, height, enemies = null, boss = null, player = null) {
-  if (p.kind === 'missile' && p.isPlayer) {
+  if ((p.kind === 'missile' || p.kind === 'seeker') && p.isPlayer) {
     const target = findNearestTarget(p.x, p.y, enemies, boss);
     if (target) {
       const desired = Math.atan2(target.y - p.y, target.x - p.x);
       let diff = desired - p.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const maxTurn = 7.4 * dt;
+      const maxTurn = (p.kind === 'seeker' ? 4.4 : 7.4) * dt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
       p.vy = Math.sin(p.angle) * p.speed;

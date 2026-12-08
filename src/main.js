@@ -118,6 +118,9 @@ if (touchOverlay) {
   const btnSize = Storage.getTouchButtonSize?.() || 'M';
   if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
   touchOverlay.setAttribute?.('data-btn-size', btnSize);
+  const touchOff = Storage.getTouchOffset?.() || 'std';
+  if (touchOverlay.dataset) touchOverlay.dataset.touchOffset = touchOff;
+  touchOverlay.setAttribute?.('data-touch-offset', touchOff);
   const stickMode = Storage.getJoystickMode?.() || 'fixed';
   touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
   touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
@@ -493,6 +496,9 @@ function syncHudUI() {
     const btnSize = Storage.getTouchButtonSize?.() || 'M';
     if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
     touchOverlay.setAttribute?.('data-btn-size', btnSize);
+    const touchOff = Storage.getTouchOffset?.() || 'std';
+    if (touchOverlay.dataset) touchOverlay.dataset.touchOffset = touchOff;
+    touchOverlay.setAttribute?.('data-touch-offset', touchOff);
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
     touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));

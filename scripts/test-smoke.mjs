@@ -3450,6 +3450,107 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.state = 'TITLE';
 }
 
+// 6-Feature Gameplay Upgrade Tests (Seeker homing, Graze cooldown/heat, Dash-Parry Bomb, Duelist Boss Bonus, Hangar Class/Preview, Sector Clear Modal, Touch Offset)
+{
+  const { updateProjectile } = (await loadMod('src/entities/Projectile.js')).namespace;
+  const seekerProj = {
+    x: 640, y: 400, vx: 0, vy: -700, angle: -Math.PI / 2, speed: 700,
+    isPlayer: true, kind: 'seeker', life: 2.0, maxLife: 2.0, damage: 20, radius: 5,
+  };
+  const tgtEnemy = { x: 820, y: 200, radius: 20 };
+  updateProjectile(seekerProj, 0.1, 1280, 720, [tgtEnemy], null, null);
+  if (seekerProj.vx <= 0) {
+    throw new Error(`Expected Plasma Seeker projectile to curve toward right-hand enemy (vx > 0), got vx=${seekerProj.vx}`);
+  }
+
+  // Graze cooldown/heat reduction
+  game.startGame();
+  game.player.atomCooldown = 5.0;
+  game.player.weaponHeat = 50;
+  game.player.x = 640;
+  game.player.y = 480;
+  const gp = game.projectiles.acquire();
+  gp.x = 660; gp.y = 480; gp.vx = 0; gp.vy = 200; gp.radius = 5; gp.isPlayer = false; gp.life = 2.0; gp.damage = 10; gp.grazed = false;
+  game._resolveCollisions();
+  if (game.player.atomCooldown >= 5.0 || game.player.weaponHeat >= 50) {
+    throw new Error(`Expected Graze near-miss to shave Atom cooldown & Weapon Heat, got cd=${game.player.atomCooldown}, heat=${game.player.weaponHeat}`);
+  }
+
+  // Phase Dash Parry on Doomsday Bomb + Duelist Boss Bonus
+  game.startGame();
+  game.boss = new Boss(1280, 5, 'vesper');
+  game.boss.entering = false;
+  const startBossHp = game.boss.hp;
+  game.player.dashTimer = 0.15;
+  game.bossBombs.push({
+    x: game.player.x, y: game.player.y, vx: 0, vy: 80, gravity: 40, radius: 22,
+    angle: 0, spin: 3, age: 0.2, crackHp: 180, maxCrackHp: 180, parried: false, sparkTimer: 0, deflectToastCooldown: 0,
+  });
+  game._updateBossBombs(1 / 60, 1280, 720);
+  if (game.state !== 'PLAYING' || !game.bossBombs[0]?.parried) {
+    throw new Error('Expected active Phase Dash through Doomsday Bomb to parry it toward Boss');
+  }
+  for (let i = 0; i < 90 && game.bossBombs.length > 0; i++) {
+    game._updateBossBombs(1 / 60, 1280, 720);
+  }
+  if (!game.boss || game.boss.hp >= startBossHp) {
+    throw new Error('Expected parried Doomsday Bomb to damage Boss');
+  }
+
+  // Duelist Boss clear (non-Atom) grants bonusScrapEarned
+  game.bonusScrapEarned = 0;
+  game._bossKilledByAtom = false;
+  game._handleBossKilled();
+  if ((game.bonusScrapEarned || 0) <= 0) {
+    throw new Error('Expected non-Atom Duelist Boss kill to award bonusScrapEarned');
+  }
+
+  // Hangar Class switcher & live weapon test fire + Sector Clear modal + Touch Offset
+  game.state = 'TITLE';
+  game.titleSubscreen = 'hangar';
+  const prevShip = game.shipIdentityId;
+  game._render(0, 60);
+  const clsBtn = game.renderer.buttons.find((b) => b.id === 'hangar_cycle_class');
+  const tstBtn = game.renderer.buttons.find((b) => b.id === 'hangar_preview_fire');
+  if (!clsBtn || !tstBtn) {
+    throw new Error('Expected Hangar to expose hangar_cycle_class and hangar_preview_fire buttons');
+  }
+  const clickBtn = (btn) => {
+    game.input.mouseX = btn.x + 4;
+    game.input.mouseY = btn.y + 4;
+    game.input.pointerJustClicked = true;
+    game._handleGlobalInputs();
+    game.input.pointerJustClicked = false;
+  };
+  clickBtn(clsBtn);
+  clickBtn(tstBtn);
+  if (game.shipIdentityId === prevShip || (game.hangarPreviewBolts?.length || 0) === 0) {
+    throw new Error('Expected hangar_cycle_class to switch Ship Class and hangar_preview_fire to emit preview bolts');
+  }
+
+  game.sectorClearModal = {
+    sector: 1, level: 10, bossName: 'RIFT HUNTER', score: 15000, nearMisses: 12, rewardCredits: 200, unlockText: 'SECTOR 2 UNLOCKED',
+  };
+  game.state = 'PLAYING';
+  game.player.weaponHeat = 88;
+  game._render(0, 60);
+  const secBtn = game.renderer.buttons.find((b) => b.id === 'sector_next');
+  if (!secBtn) {
+    throw new Error('Expected Sector Clear modal to render sector_next button');
+  }
+  clickBtn(secBtn);
+  if (game.sectorClearModal !== null) {
+    throw new Error('Expected clicking sector_next to close sectorClearModal cleanly');
+  }
+
+  Storage.setTouchOffset('std');
+  if (Storage.cycleTouchOffset() !== 'high' || Storage.cycleTouchOffset() !== 'low' || Storage.cycleTouchOffset() !== 'std') {
+    throw new Error('Expected Storage.cycleTouchOffset to cycle std -> high -> low -> std');
+  }
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

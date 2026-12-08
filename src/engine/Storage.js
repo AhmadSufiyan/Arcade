@@ -683,6 +683,31 @@ export class Storage {
 
   static JOYSTICK_MODE_KEY = 'sog_joystick_mode_v1';
   static TOUCH_OPACITY_KEY = 'sog_touch_opacity_v1';
+  static TOUCH_OFFSET_KEY = 'sog_touch_offset_v1';
+
+  static getTouchOffset() {
+    try {
+      const val = localStorage.getItem(Storage.TOUCH_OFFSET_KEY);
+      return val === 'high' || val === 'low' ? val : 'std';
+    } catch {
+      return 'std';
+    }
+  }
+
+  static setTouchOffset(val) {
+    try {
+      const clean = val === 'high' || val === 'low' ? val : 'std';
+      localStorage.setItem(Storage.TOUCH_OFFSET_KEY, clean);
+    } catch (_) {}
+  }
+
+  static cycleTouchOffset() {
+    const order = ['std', 'high', 'low'];
+    const cur = Storage.getTouchOffset();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    Storage.setTouchOffset(next);
+    return next;
+  }
 
   static getJoystickMode() {
     try {

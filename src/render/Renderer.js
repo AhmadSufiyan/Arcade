@@ -1107,6 +1107,38 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Diegetic Weapon Heat Warning Arc near nose (>= 65% heat)
+    if (!isDemo && (player.weaponHeat || 0) >= 65) {
+      const heatPct = Math.min(1, player.weaponHeat / 100);
+      const isCritHeat = player.weaponHeat >= 85 || player.isOverheated;
+      const pulseA = isCritHeat ? (0.55 + 0.4 * Math.sin(nowSec * 18)) : 0.72;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -0.58, 0.58);
+      ctx.stroke();
+      ctx.strokeStyle = isCritHeat ? `rgba(251, 113, 133, ${pulseA.toFixed(2)})` : `rgba(251, 191, 36, ${pulseA.toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -0.58, -0.58 + 1.16 * heatPct);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Hyper Overdrive Combo-Expiry Urgent Pulse (< 1.15s left at combo >= 8)
+    if (!isDemo && player._comboDanger) {
+      const warnAlpha = 0.45 + 0.45 * Math.sin(nowSec * 16);
+      ctx.save();
+      ctx.strokeStyle = `rgba(251, 191, 36, ${warnAlpha.toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // Diegetic Horizontal Green Hull Life Micro-Bar just below hero ship (matching tactical reference)
@@ -2527,8 +2559,8 @@ export class Renderer {
       } else {
         ctx.fillStyle = '#141923';
       }
-      ctx.strokeStyle = pulse > 0.5 ? '#ff5277' : '#ef4444';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = bomb.parried ? '#38bdf8' : (pulse > 0.5 ? '#ff5277' : '#ef4444');
+      ctx.lineWidth = bomb.parried ? 2.8 : 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
@@ -2564,18 +2596,30 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 9.5px "JetBrains Mono", Consolas, monospace';
-      const variantLabel = bomb.variant === 'seeker'
-        ? '💣 SEEKER · DODGE OR ATOM!'
-        : bomb.variant === 'vortex'
-          ? '💣 VORTEX · DODGE OR ATOM!'
-          : '💣 DODGE OR ATOM!';
-      const variantColor = bomb.variant === 'seeker'
-        ? (pulse > 0.5 ? '#c084fc' : '#ff5277')
-        : bomb.variant === 'vortex'
-          ? (pulse > 0.5 ? '#fbbf24' : '#f97316')
-          : (pulse > 0.5 ? '#ffbe4d' : '#ff5277');
+      const variantLabel = bomb.parried
+        ? '⚡ PARRIED COUNTER!'
+        : bomb.variant === 'seeker'
+          ? '💣 SEEKER · DASH OR ATOM!'
+          : bomb.variant === 'vortex'
+            ? '💣 VORTEX · DASH OR ATOM!'
+            : '💣 DASH PARRY OR ATOM!';
+      const variantColor = bomb.parried
+        ? '#38bdf8'
+        : bomb.variant === 'seeker'
+          ? (pulse > 0.5 ? '#c084fc' : '#ff5277')
+          : bomb.variant === 'vortex'
+            ? (pulse > 0.5 ? '#fbbf24' : '#f97316')
+            : (pulse > 0.5 ? '#ffbe4d' : '#ff5277');
       ctx.fillStyle = variantColor;
       ctx.fillText(variantLabel, 0, r + 20);
+
+      if (!bomb.parried && typeof bomb.crackHp === 'number' && bomb.maxCrackHp > 0 && bomb.crackHp < bomb.maxCrackHp) {
+        const crackPct = Math.max(0, Math.min(1, bomb.crackHp / bomb.maxCrackHp));
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(-16, -r - 10, 32, 4);
+        ctx.fillStyle = '#42ff9e';
+        ctx.fillRect(-16, -r - 10, 32 * crackPct, 4);
+      }
 
       ctx.restore();
     }
@@ -5725,7 +5769,8 @@ export class Renderer {
     let rightRowUsed = false;
 
     if (game.combo > 1) {
-      const comboCol = game.combo >= 10 ? '#ff2d95' : game.combo >= 5 ? '#ff3df2' : '#00f0ff';
+      const comboDanger = game.combo >= 8 && game.comboTimer > 0 && game.comboTimer <= 1.15;
+      const comboCol = comboDanger && isWarning ? '#fbbf24' : game.combo >= 10 ? '#ff2d95' : game.combo >= 5 ? '#ff3df2' : '#00f0ff';
       const comboText = game.combo >= 5 ? `🔥 x${game.combo}` : (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
       ctx.save();
       if (game.combo >= 5) {
@@ -6429,6 +6474,72 @@ export class Renderer {
         ctx.fillStyle = player.isOverheated ? '#ff385c' : heatRatio > 0.7 ? '#f59e0b' : '#38bdf8';
         ctx.fillRect(px + 11, py + plateH - 2.5, hw, 1.5);
       }
+      ctx.restore();
+    }
+
+    // Campaign Major Boss Milestone Victory Screen (Levels 10, 20, 30, 40, 50)
+    if (game.sectorClearModal && game.state === 'PLAYING') {
+      const m = game.sectorClearModal;
+      const panelW = Math.min(440, this.width - 28);
+      const panelH = Math.min(286, this.height - 80);
+      const px = Math.floor(this.width / 2 - panelW / 2);
+      const py = Math.floor(this.height / 2 - panelH / 2);
+      const cxM = this.width / 2;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      this._drawGlassPanel(ctx, px, py, panelW, panelH, UI_PALETTE.amber);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawFittedText(ctx, `🏆 SECTOR ${m.sector} CLEARED`, cxM, py + 32, panelW - 28, {
+        weight: 900,
+        maxSize: isMobile ? 20 : 25,
+        fontType: 'display',
+      });
+
+      ctx.fillStyle = UI_PALETTE.textSub;
+      this._drawFittedText(ctx, `${m.bossName} DEFEATED  •  LEVEL ${m.level}`, cxM, py + 58, panelW - 28, {
+        weight: 700,
+        maxSize: 11,
+        fontType: 'display',
+      });
+
+      const statW = Math.floor((panelW - 44) / 3);
+      const statY = py + 82;
+      const stats = [
+        { label: 'SCORE', val: Number(m.score || 0).toLocaleString('en-IN'), col: UI_PALETTE.cyanBright },
+        { label: 'GRAZES', val: String(m.nearMisses || 0), col: UI_PALETTE.emerald },
+        { label: 'REWARD', val: `+⬡${m.rewardCredits || 0}`, col: UI_PALETTE.amber },
+      ];
+      for (let i = 0; i < stats.length; i++) {
+        const sx = px + 14 + i * (statW + 8);
+        ctx.fillStyle = UI_PALETTE.cardBg;
+        ctx.strokeStyle = UI_PALETTE.hairline;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, sx, statY, statW, 46, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = UI_PALETTE.textMuted;
+        this._drawFittedText(ctx, stats[i].label, sx + statW / 2, statY + 14, statW - 8, { weight: 700, maxSize: 8.5, fontType: 'display' });
+        ctx.fillStyle = stats[i].col;
+        this._drawFittedText(ctx, stats[i].val, sx + statW / 2, statY + 32, statW - 8, { weight: 800, maxSize: 12, fontType: 'mono' });
+      }
+
+      ctx.fillStyle = UI_PALETTE.emerald;
+      this._drawFittedText(ctx, `★ UNLOCKED: ${m.unlockText}`, cxM, py + 154, panelW - 28, {
+        weight: 800,
+        maxSize: 11,
+        fontType: 'display',
+      });
+
+      const btnW = Math.floor((panelW - 40) / 2);
+      const btnY = py + panelH - 52;
+      this._drawButton(ctx, 'sector_next', px + 14, btnY, btnW, 36, 'NEXT SECTOR ▶', UI_PALETTE.cyan, { variant: 'primary', fontSize: 11.5, radius: 9 });
+      this._drawButton(ctx, 'sector_hangar', px + 24 + btnW, btnY, btnW, 36, 'VISIT HANGAR', UI_PALETTE.amber, { variant: 'active', fontSize: 11.5, radius: 9 });
       ctx.restore();
     }
 
@@ -7887,23 +7998,38 @@ export class Renderer {
       );
       ctx.restore();
 
+      // Render animated live weapon preview bolts inside CAD Viewport
+      if (Array.isArray(game.hangarPreviewBolts) && game.hangarPreviewBolts.length > 0) {
+        ctx.save();
+        for (const pb of game.hangarPreviewBolts) {
+          const bx = shipCx + pb.ox;
+          const by = shipCy + pb.oy;
+          ctx.fillStyle = pb.color || skCol;
+          ctx.shadowColor = pb.color || skCol;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, pb.w || 6, pb.h || 2.5, pb.angle || 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Technical aerospace engineering callouts
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.48)';
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '700 7.5px "JetBrains Mono", Consolas, monospace';
+      const shipClassCfg = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = `700 8px ${UI_FONTS.mono}`;
       ctx.textAlign = 'left';
-      ctx.beginPath();
-      ctx.moveTo(shipCx + 24, shipCy - 8);
-      ctx.lineTo(centerX + centerW - 14, bodyTop + 42);
-      ctx.moveTo(shipCx - 16, shipCy + 10);
-      ctx.lineTo(centerX + 12, bodyTop + prevH - 42);
-      ctx.stroke();
-      ctx.fillText('STARBOARD X-RAY // GE F118-GE-100 x2', centerX + 10, bodyTop + 14);
-      ctx.fillText('ITO GOLD CANOPY • CSRL BAY • OLEO GEAR', centerX + 10, bodyTop + prevH - 36);
+      ctx.fillText(`DMG ${Math.round(shipClassCfg.dmgMult * 100)}% • HP ${Math.round(shipClassCfg.hpMult * 100)}% • SPD ${Math.round(shipClassCfg.speedMult * 100)}%`, centerX + 10, bodyTop + prevH - 36);
       ctx.restore();
 
-      // Chassis cycle pill at top-right of preview
-      this._drawButton(ctx, 'hangar_cycle_skin', centerX + centerW - 116, bodyTop + 6, 110, 22, `CHASSIS:${(game.player.skin || 'cyan').toUpperCase()}`, skCol);
+      // Ship Class, Test Fire & Chassis Skin pills inside top of CAD Preview
+      const topBtnGap = 6;
+      const clsBtnW = Math.min(118, Math.floor((centerW - 24) * 0.36));
+      const fireBtnW = Math.min(82, Math.floor((centerW - 24) * 0.25));
+      const skinBtnW = Math.min(112, Math.floor((centerW - 24) * 0.34));
+      this._drawButton(ctx, 'hangar_cycle_class', centerX + 8, bodyTop + 6, clsBtnW, 22, `CLASS:${shipClassCfg.name.slice(0, 6)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.5, radius: 9 });
+      this._drawButton(ctx, 'hangar_preview_fire', centerX + 8 + clsBtnW + topBtnGap, bodyTop + 6, fireBtnW, 22, '⚡ TEST', UI_PALETTE.amber, { variant: 'gold', fontSize: 8.5, radius: 9 });
+      this._drawButton(ctx, 'hangar_cycle_skin', centerX + centerW - skinBtnW - 8, bodyTop + 6, skinBtnW, 22, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.5, radius: 9 });
 
       // Loadout strip directly under ship inside preview box
       const wName = (catalog.weapons.find((m) => m.id === loadout.weapon) || catalog.weapons[0])?.name || 'STANDARD';
@@ -8104,12 +8230,32 @@ export class Renderer {
 
       const skinCols = { cyan: '#38bdf8', gold: '#fbbf24', crimson: '#fb7185', void: '#a78bfa' };
       const skCol = skinCols[game.player.skin] || '#38bdf8';
+      const shipClassCfg = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
       ctx.save();
-      ctx.translate(leftX + 36, prevY + prevH / 2);
+      ctx.translate(leftX + 34, prevY + prevH / 2);
       ctx.rotate(-Math.PI / 2);
-      this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, prevH < 40 ? 0.65 : 0.85);
+      this._drawArmoredFighter(ctx, skCol, { armor: '#4e3729', plate: '#8c6449' }, prevH < 40 ? 0.62 : 0.8);
       ctx.restore();
-      this._drawButton(ctx, 'hangar_cycle_skin', leftX + panelW - 114, prevY + (prevH - 22) / 2, 98, 22, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', radius: 11 });
+      if (Array.isArray(game.hangarPreviewBolts) && game.hangarPreviewBolts.length > 0) {
+        ctx.save();
+        for (const pb of game.hangarPreviewBolts) {
+          ctx.fillStyle = pb.color || skCol;
+          ctx.beginPath();
+          ctx.arc(leftX + 34 + Math.max(0, pb.ox * 0.45), prevY + prevH / 2 + pb.oy * 0.25, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      const mobGap = 4;
+      const mobRightW = Math.min(panelW - 86, 228);
+      const clsW = Math.floor((mobRightW - mobGap * 2) * 0.42);
+      const tstW = Math.floor((mobRightW - mobGap * 2) * 0.22);
+      const sknW = mobRightW - clsW - tstW - mobGap * 2;
+      const mobBtnX = leftX + panelW - mobRightW - 14;
+      const mobBtnY = prevY + (prevH - 22) / 2;
+      this._drawButton(ctx, 'hangar_cycle_class', mobBtnX, mobBtnY, clsW, 22, `${shipClassCfg.name.slice(0, 7)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.2, radius: 10 });
+      this._drawButton(ctx, 'hangar_preview_fire', mobBtnX + clsW + mobGap, mobBtnY, tstW, 22, '⚡', UI_PALETTE.amber, { variant: 'gold', fontSize: 9, radius: 10 });
+      this._drawButton(ctx, 'hangar_cycle_skin', mobBtnX + clsW + tstW + mobGap * 2, mobBtnY, sknW, 22, `${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.2, radius: 10 });
 
       // Compact 2-Column Module Grid strictly bounded above Detail Sheet
       const gridTop = prevY + prevH + 5;
@@ -8634,6 +8780,8 @@ export class Renderer {
       const stickText = `STICK: ${stickMode.toUpperCase()}`;
       const touchOp = Math.round((Storage.getTouchOpacity?.() ?? 1.0) * 100);
       const touchOpText = `CTRL OPACITY: ${touchOp}%`;
+      const touchOff = Storage.getTouchOffset?.() || 'std';
+      const touchOffText = `TOUCH POS: ${touchOff.toUpperCase()}`;
       const hapticsOn = Storage.getHapticsEnabled?.() !== false;
       const hapticsText = hapticsOn ? 'HAPTICS: ON' : 'HAPTICS: OFF';
       const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
@@ -8654,6 +8802,7 @@ export class Renderer {
         { id: 'cycle_joy_sens', label: joySensText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_stick_mode', label: stickText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'cycle_touch_opacity', label: touchOpText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
       ];
