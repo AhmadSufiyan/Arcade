@@ -76,10 +76,10 @@ export class Boss {
     this._bossSignatureTimer = 4.8;
     this.hoverPhase = 0;
 
-    // Doomsday Bombs disabled so no instant-kill bomb spawns appear on screen
-    this.bossBombCount = 0;
-    this._bossBombThrown = true;
-    this._bossBombTimer = 0;
+    // Signature Fruit-Ninja Doomsday Bombs: aggressive bombing (3 bombs W1-W7, 4 bombs W8+)
+    this.bossBombCount = wave >= 8 ? 4 : 3;
+    this._bossBombThrown = false;
+    this._bossBombTimer = 1.6;
     this._bossBombTelegraph = 0;
 
     // Shared Boss Hazards (checked in Game.js, drawn in Renderer.js)
@@ -373,6 +373,9 @@ export class Boss {
     if (this.phase !== oldPhase) {
       phaseChanged = true;
       this.phaseTransitionTimer = 0.9;
+      if (this.phase >= 2 && this.bossBombCount > 0 && !this._bossBombThrown && this._bossBombTelegraph <= 0) {
+        this._bossBombTimer = Math.min(this._bossBombTimer ?? 2.5, 0.5);
+      }
     }
 
     // Trigger archetype-specific phase events

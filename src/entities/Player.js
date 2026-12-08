@@ -13,8 +13,6 @@ export class Player {
   static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
   static ATOM_BASE_COOLDOWN = 18;
   static ATOM_MAX_CHARGES = 2;
-  static POWER_MAX_CAP = 3.75;
-  static POWER_DECAY_FLOOR = 2.5;
 
   constructor(x, y, skin = 'cyan') {
     this.skin = skin;
@@ -42,9 +40,10 @@ export class Player {
     this.atomShieldTimer = 0;
 
     this.fireTimer = 0;
-    this.spreadTier = 0; // 0..4 (2 to 7 laser/bullet streams)
+    this.spreadTier = 0; // 0..4 (1 to 5 laser streams)
     this.overdriveTier = 0; // 0..4 (fire rate & velocity stacks)
-    this.powerMultiplier = 1.25; // Enhanced ship firepower (+25% per bonus up to 3.75x)
+    this.powerMultiplier = 1.0; // +25% fire power on every bonus
+    this.bossKillPowerStacks = 0; // +2% hero bullets & ship firepower per Boss eliminated
     this.currentWave = 1; // Tracks active wave for relative firepower & armor scaling
     this.doubleFireTimer = 0; // Timed 2x bullets bonus
     this.missileTimer = 0; // Timed homing missiles bonus
@@ -482,9 +481,9 @@ export class Player {
       this.laserTimer = Math.max(0, this.laserTimer - dt);
     }
 
-    // Power balancing: permanent power floor 2.5x; temporary overdrive spikes decay slowly (0.04/s)
-    if (this.powerMultiplier > Player.POWER_DECAY_FLOOR) {
-      this.powerMultiplier = Math.max(Player.POWER_DECAY_FLOOR, this.powerMultiplier - 0.04 * dt);
+    // Power balancing: permanent power capped at 2.0x; temporary overdrive spikes decay slowly (0.04/s)
+    if (this.powerMultiplier > 2.0) {
+      this.powerMultiplier = Math.max(2.0, this.powerMultiplier - 0.04 * dt);
     }
 
     // Precision Focus Mode (40% speed reduction for bullet hell micro-weaving) + Speed Boost & Ship Identity
@@ -706,7 +705,7 @@ export class Player {
 
     // Primary weapon firing with weapon-specific recoil kick + Weapon Heat buildup
     if (input.fireHeld && this.fireTimer <= 0) {
-      let fireInterval = (0.155 / (this.fireRateMult || 1.0)) * Math.pow(0.82, this.overdriveTier);
+      let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.82, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       if (this.isOverheated) fireInterval *= 1.75; // Venting throttle when overheated
@@ -760,13 +759,23 @@ export class Player {
   }
 
   getWavePowerScale() {
-    // Scales firepower relatively with wave escalation (+8% per wave) to match Boss HP
-    return 1 + Math.max(0, (this.currentWave || 1) - 1) * 0.08;
+    // Scales firepower relatively with wave escalation so wave 25+ enemies stay killable
+    return 1 + Math.max(0, (this.currentWave || 1) - 1) * 0.05;
+  }
+
+  getBossPowerScale() {
+    // +2% Hero Bullets & Ship Firepower per Boss eliminated by user
+    return 1 + (this.bossKillPowerStacks || 0) * 0.02;
+  }
+
+  applyBossKillFirepowerBoost() {
+    this.bossKillPowerStacks = (this.bossKillPowerStacks || 0) + 1;
+    return this.getBossPowerScale();
   }
 
   _buildMicroMissiles() {
     const missileSpeed = Math.round(480 * 1.2);
-    const damage = Math.round(36 * this.powerMultiplier * this.getWavePowerScale());
+    const damage = Math.round(22 * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale());
     const missiles = [];
     for (const side of [-1, 1]) {
       const launchAngle = this.angle + side * 0.52;
@@ -797,36 +806,36 @@ export class Player {
     const isSeeker = mode === 'seeker';
     const kind = isRail ? 'laser' : isFlak ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
 
-    let baseCount = 2 + this.spreadTier; // 2..6 baseline streams
-    if (combo >= 16) {
+    let baseCount = 1 + this.spreadTier; // 1..5
+    if (combo >= 20) {
       baseCount += 2;
-    } else if (combo >= 8) {
+    } else if (combo >= 10) {
       baseCount += 1;
     }
 
     const isDouble = this.doubleFireTimer > 0;
-    const bulletCount = Math.min(7, isDouble ? baseCount * 2 : baseCount);
+    const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 
-    // Enhanced bolt velocities and base weapon damage vs armored Bosses
-    let boltSpeed = Math.round((840 + this.overdriveTier * 70) * 1.08);
-    let baseDamage = 16 + Math.floor(this.overdriveTier * 3.2);
-    let spreadStep = 0.11;
+    // Bullet speeds increased by +20% (from 0.9x baseline -> 1.08x) for crisp arcade responsiveness
+    let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 1.08);
+    let baseDamage = 11 + Math.floor(this.overdriveTier * 2.2);
+    let spreadStep = 0.115;
 
     if (isRail) {
-      boltSpeed = Math.round((910 + this.overdriveTier * 80) * 1.08);
-      baseDamage = 22 + Math.floor(this.overdriveTier * 3.6);
-      spreadStep = 0.082;
+      boltSpeed = Math.round((890 + this.overdriveTier * 80) * 1.08);
+      baseDamage = 15 + Math.floor(this.overdriveTier * 2.5);
+      spreadStep = 0.085;
     } else if (isFlak) {
-      boltSpeed = Math.round((760 + this.overdriveTier * 60) * 1.08);
-      baseDamage = 25 + Math.floor(this.overdriveTier * 4.0);
-      spreadStep = 0.175; // Wide conical scatter
+      boltSpeed = Math.round((740 + this.overdriveTier * 60) * 1.08);
+      baseDamage = 17 + Math.floor(this.overdriveTier * 2.8);
+      spreadStep = 0.19; // Wide conical scatter
     } else if (isSeeker) {
-      boltSpeed = Math.round((700 + this.overdriveTier * 60) * 1.08);
-      baseDamage = 19 + Math.floor(this.overdriveTier * 3.4);
-      spreadStep = 0.135;
+      boltSpeed = Math.round((680 + this.overdriveTier * 60) * 1.08);
+      baseDamage = 13 + Math.floor(this.overdriveTier * 2.4);
+      spreadStep = 0.14;
     }
 
-    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale());
+    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale());
     const noseOffset = 18;
     const shots = [];
 
@@ -902,7 +911,7 @@ export class Player {
 
   _buildMissileSalvo() {
     const missileSpeed = Math.round(520 * 1.2);
-    const damage = Math.round(54 * this.powerMultiplier * this.getWavePowerScale());
+    const damage = Math.round(34 * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale());
     const missiles = [];
     for (const side of [-1, 1]) {
       const launchAngle = this.angle + side * 0.42;
@@ -973,7 +982,7 @@ export class Player {
    * @returns {{label: string, bonusScore: number, triggerBomb?: boolean}}
    */
   applyPowerUp(type) {
-    this.powerMultiplier = Math.min(Player.POWER_MAX_CAP, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
+    this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
     const pwrTag = `+25% PWR`;
 
     if (type === 'spread') {
@@ -1078,7 +1087,7 @@ export class Player {
       };
     }
     if (type === 'bait_core') {
-      this.powerMultiplier = Math.min(Player.POWER_MAX_CAP, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
+      this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
       if (this.overdriveTier < 4) this.overdriveTier += 1;
       return {
         label: `⚠ RISK CORE (+50% PWR // AMBUSH!)`,

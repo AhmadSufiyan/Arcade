@@ -8569,7 +8569,7 @@ export class Renderer {
         ? game.player.perks.map((p) => perkLabels[p] || p.toUpperCase()).join(' ')
         : 'NONE';
       const wMode = (game.player.weaponMode || 'bullet').toUpperCase();
-      const pwrPct = Math.round((game.player.powerMultiplier || 1) * 100);
+      const pwrPct = Math.round((game.player.powerMultiplier || 1) * (game.player.getBossPowerScale?.() || 1) * 100);
       const atomCnt = game.player.nukeCount || 0;
       const tsarCnt = game.player.tsarBombaCount || 0;
       const passives = {
