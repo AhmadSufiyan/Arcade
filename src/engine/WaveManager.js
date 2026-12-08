@@ -580,15 +580,17 @@ export class WaveManager {
       this._spawnQueue.length = 0;
       if (activeEnemyCount === 0 && !activeBossAlive) {
         const healBonus = 0;
-        this.intermissionTimer = 1.1;
+        const interDur = this.isBossWave ? 1.4 : 1.1;
+        this.intermissionTimer = interDur;
         const nextWave = this.wave + 1;
         this.waveClearedData = {
           wave: this.wave,
           nextWave,
           nextSubtitle: this.getWaveSubtitle(nextWave),
           healBonus,
-          timer: 1.1,
-          maxTimer: 1.1,
+          bossEliminated: Boolean(this.isBossWave),
+          timer: interDur,
+          maxTimer: interDur,
         };
       }
       return;
@@ -706,15 +708,17 @@ export class WaveManager {
     // Fallback: queue empty & arena cleared
     if (activeEnemyCount === 0 && !activeBossAlive) {
       const healBonus = 0;
-      this.intermissionTimer = 1.1;
+      const interDur = this.isBossWave ? 1.4 : 1.1;
+      this.intermissionTimer = interDur;
       const nextWave = this.wave + 1;
       this.waveClearedData = {
         wave: this.wave,
         nextWave,
         nextSubtitle: this.getWaveSubtitle(nextWave),
         healBonus,
-        timer: 1.1,
-        maxTimer: 1.1,
+        bossEliminated: Boolean(this.isBossWave),
+        timer: interDur,
+        maxTimer: interDur,
       };
     }
   }

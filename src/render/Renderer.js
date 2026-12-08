@@ -6145,7 +6145,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Full Polished Centered Wave Clear Sequence Banner (WAVE X CLEARED + delayed +HP REPAIRED)
+    // Full Polished Centered Wave Clear / Boss Eliminated Sequence Banner
     if (game.waveCompleteBanner) {
       const b = game.waveCompleteBanner;
       const rem = Math.max(0, (b.duration || 2.1) - (b.elapsed || 0));
@@ -6157,37 +6157,48 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const mainSize = isMobile ? 26 : 38;
-      ctx.font = `900 ${mainSize}px "JetBrains Mono", Consolas, monospace`;
-      ctx.shadowColor = '#00f0ff';
+      const headline = b.bossEliminated ? 'BOSS ENEMY ELIMINATED' : `WAVE ${b.wave} CLEARED`;
+      const headlineCol = b.bossEliminated ? UI_PALETTE.amber : '#00f0ff';
+      ctx.shadowColor = headlineCol;
       ctx.shadowBlur = 18;
-      ctx.fillStyle = '#00f0ff';
-      ctx.fillText(`WAVE ${b.wave} CLEARED`, this.width / 2, this.height * 0.44);
+      ctx.fillStyle = headlineCol;
+      this._drawFittedText(ctx, headline, this.width / 2, this.height * 0.43, this.width - 28, {
+        weight: 900,
+        maxSize: mainSize,
+        fontType: 'display',
+      });
 
-      if ((b.elapsed || 0) >= 0.4) {
-        const subFade = Math.min(1, ((b.elapsed || 0) - 0.4) * 5);
+      if ((b.elapsed || 0) >= 0.35) {
+        const subFade = Math.min(1, ((b.elapsed || 0) - 0.35) * 5);
         ctx.globalAlpha = bannerAlpha * subFade;
-        const subSize = isMobile ? 16 : 22;
-        ctx.font = `900 ${subSize}px "JetBrains Mono", Consolas, monospace`;
+        const subSize = isMobile ? 15 : 21;
         ctx.shadowColor = '#00ff9d';
         ctx.shadowBlur = 14;
         ctx.fillStyle = '#00ff9d';
         const slideUp = (1 - subFade) * 10;
-        ctx.fillText(`+${b.repairAmount} HP REPAIRED`, this.width / 2, this.height * 0.44 + 44 + slideUp);
+        const subText = b.bossEliminated
+          ? `LEVEL ${b.wave} CLEARED  •  +${b.repairAmount} HP REPAIRED`
+          : `+${b.repairAmount} HP REPAIRED`;
+        this._drawFittedText(ctx, subText, this.width / 2, this.height * 0.43 + 42 + slideUp, this.width - 32, {
+          weight: 800,
+          maxSize: subSize,
+          fontType: 'display',
+        });
       }
       ctx.restore();
     }
 
-    // Sleek Non-Blocking Wave Cleared Center-Arena Banner (fallback if no full banner active)
+    // Sleek Non-Blocking Wave Cleared / Boss Eliminated Center-Arena Banner (fallback)
     if (waveManager.waveClearedData && !game.waveCompleteBanner) {
       ctx.save();
       const d = waveManager.waveClearedData;
-      const bannerW = Math.min(this.width - 32, 420);
+      const bannerW = Math.min(this.width - 32, 430);
       const bannerH = 44;
       const bx = (this.width - bannerW) / 2;
       const by = Math.floor(this.height * 0.36);
 
       ctx.fillStyle = 'rgba(8, 20, 38, 0.94)';
-      ctx.strokeStyle = '#42ff9e';
+      ctx.strokeStyle = d.bossEliminated ? UI_PALETTE.amber : '#42ff9e';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       this._drawRoundedRect(ctx, bx, by, bannerW, bannerH, 8);
@@ -6196,23 +6207,28 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#42ff9e';
+      ctx.fillStyle = d.bossEliminated ? UI_PALETTE.amber : '#42ff9e';
       const isHpFull = player.hp >= player.maxHp;
       const bonusText = isHpFull ? `+${d.healBonus} RESERVE LIFE` : `+${d.healBonus} HP REPAIR`;
-      this._drawFittedText(ctx, `WAVE ${d.wave} CLEARED  //  ${bonusText}`, this.width / 2, by + 15, bannerW - 18, {
+      const topLine = d.bossEliminated
+        ? `BOSS ENEMY ELIMINATED  //  LEVEL ${d.wave} CLEARED`
+        : `WAVE ${d.wave} CLEARED  //  ${bonusText}`;
+      this._drawFittedText(ctx, topLine, this.width / 2, by + 15, bannerW - 18, {
         weight: 900,
         maxSize: 13,
+        fontType: 'display',
       });
 
-      ctx.fillStyle = '#ffb838';
-      this._drawFittedText(ctx, `NEXT: ${d.nextSubtitle}`, this.width / 2, by + 31, bannerW - 18, {
+      ctx.fillStyle = '#38bdf8';
+      this._drawFittedText(ctx, `NEXT LEVEL ${d.nextWave}: ${d.nextSubtitle}`, this.width / 2, by + 31, bannerW - 18, {
         weight: 700,
         maxSize: 10.5,
+        fontType: 'display',
       });
 
       // Compact Countdown timer line
       const prog = Math.max(0, d.timer / d.maxTimer);
-      ctx.fillStyle = '#42ff9e';
+      ctx.fillStyle = d.bossEliminated ? UI_PALETTE.amber : '#42ff9e';
       ctx.fillRect(bx + 12, by + bannerH - 2.5, (bannerW - 24) * prog, 2.5);
       ctx.restore();
     }

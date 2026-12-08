@@ -510,7 +510,7 @@ export class Game {
     if (shipId && !dailyChallengeMode) {
       this.player.maxHp = Math.max(25, Math.round(this.player.maxHp * shipId.hpMult));
       this.player.hp = this.player.maxHp;
-      this.player.powerMultiplier = Math.min(2.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
+      this.player.powerMultiplier = Math.min(3.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
       this.player.speedMultiplier = Math.round((this.player.speedMultiplier || 1.0) * shipId.speedMult * 100) / 100;
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
     }
@@ -531,9 +531,9 @@ export class Game {
         this.player.atomRadiusMult = Math.round(((this.player.atomRadiusMult || 1.0) + 0.08) * 100) / 100;
       }
       if (rewardTokens.has('weapon:chain_lightning_plus')) {
-        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.07) * 100) / 100);
+        this.player.powerMultiplier = Math.min(3.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.07) * 100) / 100);
       } else if (rewardTokens.has('weapon:chain_lightning')) {
-        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.04) * 100) / 100);
+        this.player.powerMultiplier = Math.min(3.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.04) * 100) / 100);
       }
       if (rewardTokens.has('ability:time_surge_plus')) {
         this.player.dashCooldownFactor = Math.max(0.55, Math.round((this.player.dashCooldownFactor || 1.0) * 0.90 * 100) / 100);
@@ -541,7 +541,7 @@ export class Game {
         this.player.dashCooldownFactor = Math.max(0.55, Math.round((this.player.dashCooldownFactor || 1.0) * 0.94 * 100) / 100);
       }
       if (rewardTokens.has('weapon:repair_breaker') || rewardTokens.has('weapon:aether_plus')) {
-        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.05) * 100) / 100);
+        this.player.powerMultiplier = Math.min(3.75, Math.round(((this.player.powerMultiplier || 1.0) + 0.05) * 100) / 100);
       }
     }
 
@@ -889,9 +889,9 @@ export class Game {
       if (!silent) this.showToast(`EMERGENCY PATCH: +${h || 15} HP & +1 DASH`, picked.color, 1.8);
     } else if (picked.id === 'weapon_overclock') {
       pl.weaponOverclockWaves = 2;
-      pl.weaponOverclockBonus = 0.18;
-      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.18) * 100) / 100);
-      if (!silent) this.showToast('OFFENSE: +18% WEAPON DMG (2 WAVES)', picked.color, 1.8);
+      pl.weaponOverclockBonus = 0.25;
+      pl.powerMultiplier = Math.min(3.75, Math.round((pl.powerMultiplier + 0.25) * 100) / 100);
+      if (!silent) this.showToast('OFFENSE: +25% WEAPON DMG (2 WAVES)', picked.color, 1.8);
     } else if (picked.id === 'rapid_fire') {
       pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.25;
       pl.heatBuildupMult = (pl.heatBuildupMult || 1.0) * 1.15;
@@ -928,7 +928,7 @@ export class Game {
       pl.scannerBoost = true;
       if (!silent) this.showToast('SCANNER BOOST: ELITE TARGET LOCKS', picked.color, 1.8);
     } else if (picked.id === 'glass_protocol') {
-      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.35) * 100) / 100);
+      pl.powerMultiplier = Math.min(3.75, Math.round((pl.powerMultiplier + 0.35) * 100) / 100);
       pl.maxHp = Math.max(25, Math.round(pl.maxHp * 0.75));
       pl.hp = Math.min(pl.hp, pl.maxHp);
       if (!silent) this.showToast('RISK: +35% DMG / -25% MAX HP', picked.color, 2.0);
@@ -1289,7 +1289,7 @@ export class Game {
    * Execute polished wave-clear feedback: flash, slow-mo, shockwave, geometric burst,
    * centered WAVE CLEARED + delayed HP repair banner, and cleanup of stray drones.
    */
-  onWaveComplete(waveNumber) {
+  onWaveComplete(waveNumber, opts = {}) {
     const wNum = Math.max(1, Number(waveNumber) || this.waveManager.wave || 1);
     if (this._waveCompletionTriggeredForWave === wNum) return;
     this._waveCompletionTriggeredForWave = wNum;
@@ -1301,15 +1301,17 @@ export class Game {
     this.camera?.addShake?.(0.45);
     this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 480, 3.8);
     this.particles.spawnGeometricExplosion?.(this.player.x, this.player.y, '#00f0ff', 22);
-    this.waveCompleteSlowMoTimer = 0.72;
+    this.waveCompleteSlowMoTimer = opts.bossEliminated ? 0.45 : 0.72;
 
     const repairAmount = Math.max(12, 22 - wNum);
     this.waveCompleteBanner = {
       wave: wNum,
       repairAmount,
       elapsed: 0,
-      duration: 2.1,
+      duration: opts.bossEliminated ? 2.2 : 2.1,
       healed: false,
+      bossEliminated: Boolean(opts.bossEliminated),
+      bossName: opts.bossName || '',
     };
 
     // Vaporize remaining stray normal enemies & portals without re-entering kill triggers
@@ -2678,7 +2680,7 @@ export class Game {
               vy: Math.sin(targetAngle) * droneSpeed,
               angle: targetAngle,
               speed: droneSpeed,
-              damage: Math.round(9 * (this.player.powerMultiplier || 1) * waveScale),
+              damage: Math.round(15 * (this.player.powerMultiplier || 1) * waveScale),
               radius: 3.8,
               maxLife: 1.6,
               isPlayer: true,
@@ -4143,58 +4145,16 @@ export class Game {
       this.renderer.addShake(0, 1, 16);
       this.showToast('☠ AETHER PRIME // FINAL OVERDRIVE UNLEASHED ☠', '#ff385c', 2.6);
       this.sound.playBossSting?.(false);
-    } else if (evt.type === 'boss_bomb_telegraph') {
-      this._clearArenaForBossBomb();
-      this.sound.playTelegraphWarning?.('sniper');
-      this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 130, 3.6);
-      this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.8);
-      if (!Storage.isBombTipSeen?.()) {
-        this.bossBombHintTimer = 6.0;
-        Storage.setBombTipSeen?.(true);
+    } else if (evt.type === 'boss_bomb_telegraph' || evt.type === 'boss_bomb_throw') {
+      // Doomsday Bombs disabled: never spawn or show Doomsday bombs on screen
+      if (this.bossBombs) this.bossBombs.length = 0;
+      this.bossBombHintTimer = 0;
+      if (this.boss) {
+        this.boss._bossBombTelegraph = 0;
+        this.boss._bossBombThrown = true;
+        this.boss.bossBombCount = 0;
       }
-    } else if (evt.type === 'boss_bomb_throw') {
-      this._clearArenaForBossBomb();
-      const rw = Math.max(320, this.renderer.width || 640);
-      const rh = Math.max(240, this.renderer.height || 480);
-      const startX = Math.max(40, Math.min(rw - 40, evt.x ?? rw * 0.5));
-      const startY = Math.max(48, Math.min(rh * 0.55, evt.y ?? 140));
-      const aimX = Math.max(36, Math.min(rw - 36, evt.targetX ?? this.player?.x ?? rw * 0.5));
-      const flightTime = 5.4;
-      const gravity = Math.max(36, Math.min(58, rh * 0.082));
-      const vx = Math.max(-110, Math.min(110, (aimX - startX) / flightTime));
-      const vy = -90;
-      if (!this.bossBombs) this.bossBombs = [];
-      const curWave = this.waveManager?.wave || 1;
-      const isSecondThrow = evt.remainingBombs === 0;
-      const variant = (this.boss?.bossType === 'oblivion_rail' || curWave >= 15) && !isSecondThrow
-        ? 'vortex'
-        : (curWave >= 7 || isSecondThrow)
-          ? 'seeker'
-          : 'standard';
-      this.bossBombs.push({
-        x: startX,
-        y: startY,
-        vx,
-        vy,
-        gravity,
-        radius: 22,
-        angle: 0,
-        spin: (vx >= 0 ? 1 : -1) * 3.0,
-        age: 0,
-        variant,
-        sparkTimer: 0,
-        deflectToastCooldown: 0,
-      });
-      this.sound.playDash?.();
-      this.sound.playTelegraphWarning?.('charger');
-      this.particles.spawnExplosion(startX, startY, '#ff6a00', 1.2);
-      const bombPopup = variant === 'seeker'
-        ? '💣 SEEKER BOMB — DODGE OR ATOM!'
-        : variant === 'vortex'
-          ? '💣 VORTEX BOMB — DODGE OR ATOM!'
-          : '💣 INCOMING BOMB — DODGE OR USE ATOM!';
-      this.particles.spawnPopup(startX, startY - 26, bombPopup, '#ff385c', 1.45);
-      this.onHudSync?.();
+      return;
     }
   }
 
@@ -4447,7 +4407,7 @@ export class Game {
     const endX = startX + Math.cos(pl.angle) * beamLen;
     const endY = startY + Math.sin(pl.angle) * beamLen;
     const beamRadius = 15;
-    const dps = 125 * pl.powerMultiplier * (pl.getWavePowerScale?.() || 1);
+    const dps = 210 * pl.powerMultiplier * (pl.getWavePowerScale?.() || 1);
     const dmg = dps * dt;
 
     this._laserSparkTimer -= dt;
@@ -4533,6 +4493,13 @@ export class Game {
     this.sound.playAtomShieldActivate?.();
     this.sound.playNukeLaunch();
     this.atomSlowMoTimer = 0.42;
+    if (this.bossBombs) this.bossBombs.length = 0;
+    this.bossBombHintTimer = 0;
+    if (this.boss) {
+      this.boss._bossBombTelegraph = 0;
+      this.boss._bossBombThrown = true;
+      this.boss.bossBombCount = 0;
+    }
     this.particles.spawnPopup(startX, startY - 44, '⚛ ATOM SHIELD // PROTECTED ⚛', '#00ffff', 1.8);
     this.particles.spawnShockwave(startX, startY, '#00ffff', 90, 2.5);
     this.particles.spawnPopup(startX, startY - 26, '☢ NUCLEAR LAUNCH ☢', '#ffd700', 1.3);
@@ -4938,37 +4905,40 @@ export class Game {
       }
     }
 
-    // Deal massive 48% Max-HP shockwave damage + shatter shields/stagger Boss (Tsar Bomba stays 1-shot wipeout)
+    // Immediately eliminate the Boss & shatter shields when struck by Atom Bomb blast wave (and ensure no Doomsday bombs)
     if (this.boss && !b.bossHit) {
       if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
         b.bossHit = true;
-        for (const node of this.boss.shieldNodes) {
+        if (this.bossBombs) this.bossBombs.length = 0;
+        for (const node of this.boss.shieldNodes || []) {
           node.alive = false;
           node.hp = 0;
         }
         this.boss.isPhased = false;
         this.bossArrivalTimer = 0;
-        this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 1.5);
-        const atomBossDmg = Math.max(1, Math.round((this.boss.maxHp || 1000) * 0.48));
         this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
-        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 2.6);
-        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ ATOM STRIKE (-48% HP) ⚛', '#ffd700', 1.85);
-        this._damageBossCore(atomBossDmg);
+        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 2.8);
+        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
+        this.boss.hp = 0;
+        this._handleBossKilled();
       }
     }
 
-    // Full blast wave extent sweep (b.age >= 3.0s) clearing all remaining regular enemies & portals
+    // Full blast wave extent sweep (b.age >= 3.0s) clearing any remaining Boss, regular enemies & portals
     if (b.age >= 3.0) {
+      if (this.bossBombs) this.bossBombs.length = 0;
       if (this.boss && !b.bossHit) {
         b.bossHit = true;
-        for (const node of this.boss.shieldNodes) {
+        for (const node of this.boss.shieldNodes || []) {
           node.alive = false;
           node.hp = 0;
         }
         this.boss.isPhased = false;
-        const atomBossDmg = Math.max(1, Math.round((this.boss.maxHp || 1000) * 0.48));
+        this.bossArrivalTimer = 0;
         this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
-        this._damageBossCore(atomBossDmg);
+        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
+        this.boss.hp = 0;
+        this._handleBossKilled();
       }
       while (this.enemies.length > 0) {
         this._handleEnemyKilled(this.enemies.length - 1, false);
@@ -5099,16 +5069,24 @@ export class Game {
     const b = this.boss;
     const bossWave = b?.wave || this.waveManager.wave || 1;
     this.boss = null;
+    if (this.bossBombs) this.bossBombs.length = 0;
+    this.bossBombHintTimer = 0;
+    if (this.dangerZones) this.dangerZones.length = 0;
+    if (this.envHazards) this.envHazards.length = 0;
+    for (const p of this.projectiles.active) {
+      if (!p.isPlayer) p.life = 0;
+    }
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     this.killProgressPulse = 1.0;
     Storage.recordDailyBountyProgress?.('bosses', 1);
     this.waveManager.registerBossKill?.();
-    this.onWaveComplete(bossWave);
+    this.onWaveComplete(bossWave, { bossEliminated: true, bossName: b?.name || 'BOSS' });
+    this.showToast(`☠ BOSS ENEMY ELIMINATED — NEXT LEVEL INCOMING!`, '#ffd700', 2.4);
     this._syncAudioState();
 
     // Mirror hero-ship multi-stage catastrophic explosion + slow-mo camera zoom onto killed Boss
-    this.bossKillSeqTimer = 1.05;
-    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.72);
+    this.bossKillSeqTimer = 0.85;
+    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.52);
     this.camera?.setCinematicFocus?.(b.x, b.y, 1.38);
     this.particles.spawnExplosion(b.x, b.y, '#38f2ff', 2.8);
     this.particles.spawnExplosion(b.x + 16, b.y - 12, '#ff385c', 2.2);

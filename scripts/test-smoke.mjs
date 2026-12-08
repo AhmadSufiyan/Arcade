@@ -105,8 +105,8 @@ if (pl._buildShotPattern()[0].damage <= baseDmg) {
 
 for (let tier = 0; tier <= 4; tier++) {
   pl.spreadTier = tier;
-  if (pl._buildShotPattern().length > 5) {
-    throw new Error('Bullet count exceeded max cap of 5');
+  if (pl._buildShotPattern().length > 7 || pl._buildShotPattern().length < 2) {
+    throw new Error(`Expected hero bullet count between 2 and 7, got ${pl._buildShotPattern().length}`);
   }
 }
 
@@ -203,10 +203,9 @@ if (game.player.hp !== initialHp) {
   throw new Error('Expected player to be completely protected from damage under Atom Shield');
 }
 
-// Verify regular Atom Bomb deals heavy multi-phase Boss damage (~48% HP) + shatters shields & wipes all regular villains/portals
+// Verify regular Atom Bomb eliminates Boss immediately + shatters shields, clears Doomsday bombs & wipes all regular villains/portals
 game.boss = new Boss(1280, 10, 'dreadnought');
 game.boss.entering = false;
-const atomStartBossHp = game.boss.hp;
 game.enemies = [
   new Enemy('splitter', 640, 200, 3),
   new Enemy('carrier', 600, 220, 4),
@@ -215,20 +214,19 @@ game.enemies = [
 game.spawnPortals = [{ x: 640, y: 150, timer: 0.8 }];
 
 // Advance frames to let the blast shockwave expand across the entire arena
+let sawBossEliminatedBanner = false;
 for (let i = 0; i < 200; i++) {
   game._fixedUpdate(1 / 60);
+  if (game.waveCompleteBanner?.bossEliminated) {
+    sawBossEliminatedBanner = true;
+  }
 }
 
-if (!game.boss || game.boss.hp >= atomStartBossHp * 0.60 || game.boss.activeShieldCount !== 0) {
-  throw new Error(`Expected Atom Bomb to shatter Boss shields and deal >=45% HP damage, hp=${game.boss?.hp}/${atomStartBossHp}`);
-}
-// Second Atom hit finishes remaining Boss HP cleanly
-game._triggerAtomicBomb(game.boss.x, game.boss.y);
-for (let i = 0; i < 200; i++) {
-  game._fixedUpdate(1 / 60);
-}
 if (game.boss !== null) {
-  throw new Error('Expected second Atom Bomb blast to finish off the Boss cleanly');
+  throw new Error('Expected single Atom Bomb blast to eliminate the Boss immediately');
+}
+if (!sawBossEliminatedBanner) {
+  throw new Error('Expected waveCompleteBanner.bossEliminated to be shown after Boss elimination');
 }
 if (game.enemies.length !== 0) {
   throw new Error(`Expected all villains (including splitter and carrier) to be wiped out by Atom, got ${game.enemies.length}`);
@@ -908,13 +906,13 @@ if (game.waveManager.pressureSpikeAlert <= 0) {
 // Verify Player power multiplier cap and decay
 pl.reset(640, 480);
 for (let i = 0; i < 15; i++) pl.applyPowerUp('spread');
-if (pl.powerMultiplier > 2.75) {
-  throw new Error(`Expected powerMultiplier to be capped at 2.75x, got ${pl.powerMultiplier}`);
+if (pl.powerMultiplier > 3.75) {
+  throw new Error(`Expected powerMultiplier to be capped at 3.75x, got ${pl.powerMultiplier}`);
 }
 const preDecay = pl.powerMultiplier;
 pl.update(5.0, { moveX: 0, moveY: 0, hasMove: false, fireHeld: false, dashPressed: false }, 1280, 720, { onShoot: noop, onDash: noop, onAfterimage: noop });
 if (pl.powerMultiplier >= preDecay) {
-  throw new Error('Expected excess power multiplier (>2.0x) to decay over time');
+  throw new Error('Expected excess power multiplier (>2.5x) to decay over time');
 }
 
 // Verify Desperation Dash recovery boost when HP <= 30
@@ -1098,8 +1096,8 @@ pl.reset(640, 360);
 pl.weaponMode = 'bullet';
 const boostedShot = pl._buildShotPattern(0)[0];
 const shotSpd = Math.round(Math.hypot(boostedShot.vx, boostedShot.vy));
-if (shotSpd !== 886 || boostedShot.damage !== 11) {
-  throw new Error(`Expected +20% faster vulcan bullet speed (886) and starter dmg (11), got ${shotSpd} / ${boostedShot.damage}`);
+if (shotSpd < 900 || boostedShot.damage < 20) {
+  throw new Error(`Expected boosted vulcan bullet speed (>=900) and starter dmg (>=20), got ${shotSpd} / ${boostedShot.damage}`);
 }
 
 // Verify Dash & Atom Resource Formulas + Weapon Heat + Weighted Choices + Hangar Scrap/Unlocks
@@ -2995,7 +2993,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   globalThis.localStorage.removeItem(MonStorage.IAP_OWNED_KEY);
 }
 
-// Boss buffs (>=20s TTK + 5s per Boss level, aggressive firing & bombing, Solo Boss Arena clarity) + Doomsday Bomb tests
+// Boss buffs (>=20s TTK + 5s per Boss level, Solo Boss Arena clarity, ZERO Doomsday Bombs, & Bomb -> Boss Eliminated -> Next Level)
 {
   const t3 = getWaveTuning(3);
   const t5 = getWaveTuning(5);
@@ -3005,23 +3003,23 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
 
   const boss = new Boss(1280, 5, 'vesper');
-  if (boss.bossBombCount !== 3 || boss._bossBombThrown !== false) {
-    throw new Error(`Expected Boss to carry 3 throwable bombs on Wave 5, got ${boss.bossBombCount}`);
+  if (boss.bossBombCount !== 0 || boss._bossBombThrown !== true) {
+    throw new Error(`Expected Boss to carry 0 Doomsday bombs on Wave 5, got ${boss.bossBombCount}`);
   }
   const lateBoss = new Boss(1280, 10, 'oblivion_rail');
-  if (lateBoss.bossBombCount !== 4) {
-    throw new Error(`Expected late Boss (W10) to carry 4 throwable bombs, got ${lateBoss.bossBombCount}`);
+  if (lateBoss.bossBombCount !== 0) {
+    throw new Error(`Expected late Boss (W10) to carry 0 Doomsday bombs, got ${lateBoss.bossBombCount}`);
   }
   boss.entering = false;
   boss.age = 6.0;
   let throwEvents = 0;
   for (let s = 0; s < 30; s++) {
     boss.update(0.5, 640, 520, 1280, 720, noop, noop, (evt) => {
-      if (evt?.type === 'boss_bomb_throw') throwEvents += 1;
+      if (evt?.type === 'boss_bomb_throw' || evt?.type === 'boss_bomb_telegraph') throwEvents += 1;
     });
   }
-  if (throwEvents !== 3 || boss.bossBombCount !== 0 || !boss._bossBombThrown) {
-    throw new Error(`Expected Boss to throw strictly 3 bombs on Wave 5, threw ${throwEvents}`);
+  if (throwEvents !== 0 || boss.bossBombCount !== 0) {
+    throw new Error(`Expected 0 Doomsday bomb events during Boss fight, got ${throwEvents}`);
   }
 
   // Verify Solo Boss Arena: spawning Boss clears active enemies/portals and blocks subsequent spawns while Boss is alive
@@ -3038,127 +3036,27 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.boss = null;
 
-  // Test arena clarity & spawn suppression + slow flight time on Boss Bomb telegraph/throw
+  // Verify Doomsday bomb events are ignored so no Doomsday bomb ever appears on screen
   game.startGame();
-  game.enemies.push(new Enemy('scout', 220, 200, 3));
-  game.spawnPortals.push({ x: 300, y: 180, timer: 1, maxTimer: 1, type: 'scout', color: '#42ff9e', radius: 18 });
   game._handleBossEvent({ type: 'boss_bomb_telegraph', x: 640, y: 145 });
-  if (game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
-    throw new Error('Expected boss_bomb_telegraph to clear all other enemies and spawn portals for clarity');
-  }
   game._handleBossEvent({ type: 'boss_bomb_throw', x: 640, y: 145, targetX: 640, targetY: 540 });
-  if (!game.isBossBombActive() || game.bossBombs.length !== 1) {
-    throw new Error('Expected boss_bomb_throw to spawn 1 airborne Boss Bomb and mark sequence active');
-  }
-  game._spawnWaveEntry({ type: 'scout', count: 3 }, 1280, 720);
-  if (game.enemies.length !== 0 || game.spawnPortals.length !== 0) {
-    throw new Error('Expected no other enemies or portals to spawn while Boss Bomb is active');
-  }
-  // Step 2.0s of flight: bomb should still be comfortably in upper/mid arena so player has ample time for Atom
-  for (let i = 0; i < 120; i++) {
-    game._updateBossBombs(1 / 60, 1280, 720);
-  }
-  if (game.bossBombs.length !== 1 || game.bossBombs[0].y >= 420) {
-    throw new Error(`Expected slow Boss Bomb flight after 2.0s (y < 420), got count=${game.bossBombs.length}, y=${game.bossBombs[0]?.y}`);
+  if (game.bossBombs.length !== 0 || game.isBossBombActive()) {
+    throw new Error(`Expected no Doomsday bomb to appear on screen, got bossBombs=${game.bossBombs.length}`);
   }
 
-  // Test render + Atom Bomb interception
+  // Verify Bomb eliminates Boss immediately, shows BOSS ENEMY ELIMINATED, and advances to next level
   game.startGame();
-  game.boss = null;
-  game.bossBombs.push({
-    x: 640,
-    y: 220,
-    vx: 0,
-    vy: 20,
-    gravity: 200,
-    radius: 22,
-    angle: 0,
-    spin: 4,
-    age: 0.2,
-    sparkTimer: 0,
-    deflectToastCooldown: 0,
-  });
-  game._render(0, 60);
-  game._triggerAtomicBomb(640, 220);
-  for (let i = 0; i < 6; i++) {
-    game._updateMushroomBlastWave();
-    if (game.mushroomBlast) {
-      game.mushroomBlast.waveRadius += 60;
-    }
+  game.waveManager.startWave(3);
+  game.waveManager._bossSpawned = true;
+  game._spawnWaveEntry({ type: 'boss' }, 1280, 720);
+  game.boss.entering = false;
+  game.detonateAtomicBomb();
+  for (let i = 0; i < 360; i++) {
+    game._fixedUpdate(1 / 60);
+    if (game.waveManager.wave >= 4) break;
   }
-  if (game.bossBombs.length !== 0 || game.state !== 'PLAYING') {
-    throw new Error('Expected Atomic Bomb blast wave to destroy Boss Bomb safely');
-  }
-
-  // Test Tsar Bomba interception
-  game.startGame();
-  game.bossBombs.push({
-    x: 640,
-    y: 260,
-    vx: 0,
-    vy: 20,
-    gravity: 200,
-    radius: 22,
-    angle: 0,
-    spin: 4,
-    age: 0.2,
-    sparkTimer: 0,
-    deflectToastCooldown: 0,
-  });
-  game.player.tsarBombaCount = 1;
-  game.detonateTsarBomba();
-  if (!game.tsarBomba) {
-    throw new Error('Expected Tsar Bomba launch to succeed');
-  }
-  game.tsarBomba.stage = 'blast';
-  game.tsarBomba.waveRadius = 900;
-  game._applyTsarDestructionWave();
-  if (game.bossBombs.length !== 0) {
-    throw new Error('Expected Tsar Bomba shockwave to wipe out Boss Bomb');
-  }
-
-  // Test Dodge off bottom saves player
-  game.startGame();
-  game.bossBombs.push({
-    x: 200,
-    y: 780,
-    vx: 0,
-    vy: 120,
-    gravity: 200,
-    radius: 22,
-    angle: 0,
-    spin: 4,
-    age: 1.5,
-    sparkTimer: 0,
-    deflectToastCooldown: 0,
-  });
-  game._updateBossBombs(0.05, 1280, 720);
-  if (game.bossBombs.length !== 0 || game.state !== 'PLAYING' || game.player.hp <= 0) {
-    throw new Error('Expected dodging Boss Bomb past bottom to save player cleanly');
-  }
-
-  // Test direct hit without Atom/Tsar shield kills player instantly -> GAME_OVER
-  game.startGame();
-  game.player.hp = 100;
-  game.player.invulnTimer = 2.0;
-  game.player.atomShieldActive = false;
-  game.player.atomShieldTimer = 0;
-  game.bossBombs.push({
-    x: game.player.x,
-    y: game.player.y,
-    vx: 0,
-    vy: 80,
-    gravity: 200,
-    radius: 22,
-    angle: 0,
-    spin: 4,
-    age: 0.5,
-    sparkTimer: 0,
-    deflectToastCooldown: 0,
-  });
-  game._updateBossBombs(1 / 60, 1280, 720);
-  if (game.player.hp !== 0 || game.state !== 'GAME_OVER' || game.lastDamageSource !== 'BOSS DOOMSDAY BOMB') {
-    throw new Error(`Expected Boss Bomb direct hit to trigger instant GAME_OVER, got state=${game.state}, hp=${game.player.hp}`);
+  if (game.boss !== null || game.waveManager.wave !== 4 || game.bossBombs.length !== 0) {
+    throw new Error(`Expected Atom Bomb to eliminate W3 Boss, show eliminated state, and advance to wave 4, got wave=${game.waveManager.wave}, boss=${Boolean(game.boss)}, bombs=${game.bossBombs.length}`);
   }
 }
 
@@ -3218,16 +3116,9 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
 
   game.startGame();
-  Storage.setBombTipSeen(false);
-  game._handleBossEvent({ type: 'boss_bomb_telegraph', x: 640, y: 145 });
-  if (game.bossBombHintTimer <= 0 || !Storage.isBombTipSeen()) {
-    throw new Error('Expected first Boss bomb telegraph to activate bossBombHintTimer and mark bomb tip seen');
-  }
-
   game.boss = new Boss(1280, 5, 'vesper');
   game.boss.hp = Math.round(game.boss.maxHp * 0.28); // Trigger <35% severe cracks & segmented HUD
   game.boss.staggerTimer = 1.5;
-  game.boss.bossBombCount = 2;
   game._damageBossCore(100);
   game._render(0, 60);
   game.titleSubscreen = 'badges';
