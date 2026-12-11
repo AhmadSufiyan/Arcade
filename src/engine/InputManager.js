@@ -276,7 +276,6 @@ export class InputManager {
    *   joystickKnob?: HTMLElement,
    *   btnMobileDash?: HTMLElement,
    *   btnMobileAtom?: HTMLElement,
-   *   btnMobileWeapon?: HTMLElement,
    *   stickZone?: HTMLElement,
    *   stickKnob?: HTMLElement,
    *   moveZone?: HTMLElement,
@@ -298,7 +297,6 @@ export class InputManager {
     const dashBtn = options.btnMobileDash || options.dashBtn;
     const atomBtn = options.btnMobileAtom;
     const tsarBtn = options.btnMobileTsar;
-    const weaponBtn = options.btnMobileWeapon;
 
     const triggerPressPulse = (el) => {
       if (!el?.classList) return;
@@ -564,25 +562,6 @@ export class InputManager {
       };
       tsarBtn.addEventListener('pointerup', endTsar);
       tsarBtn.addEventListener('pointercancel', endTsar);
-    }
-
-    // 6. Weapon Toggle Button
-    if (weaponBtn) {
-      weaponBtn.addEventListener('pointerdown', (e) => {
-        this._notifyGesture();
-        wakeOverlay();
-        e.preventDefault();
-        e.stopPropagation();
-        this.weaponSwitchJustTriggered = true;
-        weaponBtn.classList.add('active');
-        triggerPressPulse(weaponBtn);
-      });
-      const endWeapon = (e) => {
-        if (e) e.stopPropagation();
-        weaponBtn.classList.remove('active');
-      };
-      weaponBtn.addEventListener('pointerup', endWeapon);
-      weaponBtn.addEventListener('pointercancel', endWeapon);
     }
   }
 

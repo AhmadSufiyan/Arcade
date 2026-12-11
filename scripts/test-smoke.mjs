@@ -1530,8 +1530,11 @@ if (htmlSrc.includes('user-scalable=no')) {
 if (!htmlSrc.includes('btnMobileFire') || !htmlSrc.includes('aria-pressed="false"') || !htmlSrc.includes('btnFullscreen')) {
   throw new Error('Expected btnMobileFire (with aria-pressed) and btnFullscreen in index.html');
 }
-if (!htmlSrc.includes('btnMobileAutoFire') || !htmlSrc.includes('btnMobileAimMode') || !htmlSrc.includes('leftControlDeck') || !htmlSrc.includes('btnPause') || !htmlSrc.includes('btnSkipTouchTutorial') || !htmlSrc.includes('joystick-deadzone')) {
+if (!htmlSrc.includes('btnMobileAutoFire') || !htmlSrc.includes('btnMobileAtom') || !htmlSrc.includes('btnMobileTsar') || !htmlSrc.includes('leftControlDeck') || !htmlSrc.includes('btnPause') || !htmlSrc.includes('btnSkipTouchTutorial') || !htmlSrc.includes('joystick-deadzone')) {
   throw new Error('Expected tactical flight deck controls, joystick deadzone indicator, and tutorial Skip button in index.html');
+}
+if (htmlSrc.includes('btnMobileAimMode') || htmlSrc.includes('btnMobileWeapon')) {
+  throw new Error('Expected redundant btnMobileAimMode (360°) and btnMobileWeapon (BULLET) to be removed from index.html');
 }
 if (!cssSrc.includes('top-pause-btn') || !cssSrc.includes('joystick-arrows') || !cssSrc.includes('mobile-fire-btn') || !cssSrc.includes('controls-compact') || !cssSrc.includes('criticalDashPulse')) {
   throw new Error('Expected tactical controls, compact mode, deadzone, and critical-HP dash pulse styling in style.css');

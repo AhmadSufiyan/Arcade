@@ -555,16 +555,6 @@ body {
   left: 8px;
 }
 
-.touch-overlay.controls-mirrored .mobile-weapon-btn {
-  right: auto;
-  left: 16px;
-}
-
-.touch-overlay.controls-mirrored .mobile-aim-btn {
-  right: auto;
-  left: 78px;
-}
-
 .touch-overlay.controls-mirrored .mobile-atom-btn {
   right: auto;
   left: 98px;
@@ -572,7 +562,7 @@ body {
 
 .touch-overlay.controls-mirrored .mobile-tsar-btn {
   right: auto;
-  left: 134px;
+  left: 84px;
 }
 
 .touch-overlay.controls-compact {
@@ -785,53 +775,28 @@ body {
   transform: scale(0.7);
 }
 
-.mobile-action-cluster.autofire-hidden .mobile-weapon-btn {
-  right: 8px;
-  bottom: 10px;
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
-}
-
-.mobile-action-cluster.autofire-hidden .mobile-aim-btn {
-  right: 8px;
-  bottom: 68px;
-  width: 48px;
-  height: 48px;
-}
-
 .mobile-action-cluster.autofire-hidden .mobile-atom-btn {
-  right: 70px;
+  right: 12px;
   bottom: 10px;
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
 }
 
 .mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
-  right: 70px;
-  bottom: 72px;
-  width: 54px;
-  height: 54px;
-}
-
-.touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-weapon-btn {
-  right: auto;
-  left: 8px;
-}
-
-.touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-aim-btn {
-  right: auto;
-  left: 8px;
+  right: 12px;
+  bottom: 76px;
+  width: 56px;
+  height: 56px;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-atom-btn {
   right: auto;
-  left: 68px;
+  left: 12px;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
   right: auto;
-  left: 68px;
+  left: 12px;
 }
 
 .mobile-btn,
@@ -877,8 +842,7 @@ body {
 }
 
 .touch-overlay.one-thumb-mode .virtual-joystick,
-.touch-overlay.one-thumb-mode .mobile-fire-btn,
-.touch-overlay.one-thumb-mode .mobile-aim-btn {
+.touch-overlay.one-thumb-mode .mobile-fire-btn {
   display: none !important;
 }
 
@@ -1084,76 +1048,13 @@ body {
     0 0 26px rgba(125, 211, 252, 0.85);
 }
 
-/* Top Arc Satellite: Switch Weapon */
-.mobile-weapon-btn {
-  position: absolute;
-  right: 16px;
-  bottom: 98px;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-}
-
-.mobile-weapon-btn .weapon-ico {
-  display: none;
-}
-
-.mobile-weapon-btn[data-weapon="bullet"] .weapon-ico-bullet,
-.mobile-weapon-btn:not([data-weapon]) .weapon-ico-bullet {
-  display: block;
-}
-
-.mobile-weapon-btn[data-weapon="laser"] {
-  border-color: #22d3ee;
-  color: #67e8f9;
-}
-.mobile-weapon-btn[data-weapon="laser"] .weapon-ico-laser {
-  display: block;
-}
-
-.mobile-weapon-btn[data-weapon="shotgun"] {
-  border-color: #fbbf24;
-  color: #fde68a;
-}
-.mobile-weapon-btn[data-weapon="shotgun"] .weapon-ico-shotgun {
-  display: block;
-}
-
-.mobile-weapon-btn[data-weapon="seeker"] {
-  border-color: #c084fc;
-  color: #e9d5ff;
-}
-.mobile-weapon-btn[data-weapon="seeker"] .weapon-ico-seeker {
-  display: block;
-}
-
-/* Upper-Left Arc Satellite: Aim Mode / Evasive Roll */
-.mobile-aim-btn {
-  position: absolute;
-  right: 78px;
-  bottom: 78px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-}
-
-.mobile-aim-btn.active {
-  border-color: #7dd3fc;
-  color: #ffffff;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
-}
-
-.mobile-aim-btn.active .mobile-btn-sub {
-  color: #7df9ff;
-}
-
 /* Lower-Left Arc Satellite: Atom Missile */
 .mobile-atom-btn {
   position: absolute;
   right: 98px;
   bottom: 16px;
-  width: 50px;
-  height: 50px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border-color: rgba(125, 211, 252, 0.72);
   z-index: 6;
@@ -1240,8 +1141,8 @@ body {
 /* Blood-Red Nuclear Tsar Bomba Trigger Satellite + Vertical Charge Bar */
 .mobile-tsar-btn {
   position: absolute;
-  right: 128px;
-  bottom: 94px;
+  right: 84px;
+  bottom: 82px;
   width: 54px;
   height: 54px;
   border-radius: 50%;
@@ -1772,42 +1673,26 @@ body {
 
   .mobile-action-cluster {
     bottom: calc(8px + var(--ad-safe-bottom));
-    width: 204px;
+    width: 152px;
     height: 112px;
   }
 
-  .mobile-action-cluster:not(.autofire-hidden) .mobile-weapon-btn {
-    right: 92px;
-    bottom: 8px;
-  }
-  .mobile-action-cluster:not(.autofire-hidden) .mobile-aim-btn {
-    right: 92px;
-    bottom: 62px;
-  }
   .mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
-    right: 146px;
+    right: 92px;
     bottom: 8px;
   }
   .mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
-    right: 146px;
-    bottom: 62px;
+    right: 92px;
+    bottom: 64px;
   }
 
-  .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-weapon-btn {
-    right: auto;
-    left: 92px;
-  }
-  .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-aim-btn {
-    right: auto;
-    left: 92px;
-  }
   .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
     right: auto;
-    left: 146px;
+    left: 92px;
   }
   .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
     right: auto;
-    left: 146px;
+    left: 92px;
   }
 }
 

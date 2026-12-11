@@ -124,12 +124,8 @@ const mobileTsarBadge = document.getElementById('mobileTsarBadge');
 const tsarChargeRailFill = document.getElementById('tsarChargeRailFill');
 const btnMobileFire = document.getElementById('btnMobileFire');
 const mobileActionCluster = document.getElementById('mobileActionCluster');
-const btnMobileWeapon = document.getElementById('btnMobileWeapon');
-const mobileWeaponText = document.getElementById('mobileWeaponText');
 const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
 const mobileAutoFireText = document.getElementById('mobileAutoFireText');
-const btnMobileAimMode = document.getElementById('btnMobileAimMode');
-const mobileAimModeText = document.getElementById('mobileAimModeText');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
 const btnSkipTouchTutorial = document.getElementById('btnSkipTouchTutorial');
@@ -186,7 +182,6 @@ input.bindTouchControls({
   btnMobileAtom,
   btnMobileTsar,
   btnMobileFire,
-  btnMobileWeapon,
   dashBtn: document.getElementById('btnTouchDash'),
 });
 
@@ -507,19 +502,6 @@ function syncHudUI() {
 
   if (game.player) {
     const mode = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
-    const shortLabels = {
-      bullet: 'BULLET',
-      laser: 'LASER',
-      shotgun: 'SHOT',
-      seeker: 'SEEKER',
-    };
-    if (mobileWeaponText) {
-      mobileWeaponText.textContent = shortLabels[mode] || 'BULLET';
-    }
-    if (btnMobileWeapon) {
-      if (btnMobileWeapon.dataset) btnMobileWeapon.dataset.weapon = mode;
-      btnMobileWeapon.setAttribute?.('data-weapon', mode);
-    }
     if (btnMobileFire) {
       if (btnMobileFire.dataset) btnMobileFire.dataset.weapon = mode;
       btnMobileFire.setAttribute?.('data-weapon', mode);
@@ -542,15 +524,6 @@ function syncHudUI() {
   }
   if (mobileAutoFireText) {
     mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
-  }
-
-  if (btnMobileAimMode) {
-    const isOmni = (input.aimMode || '360') === '360';
-    btnMobileAimMode.classList.toggle('active', isOmni);
-    btnMobileAimMode.title = isOmni ? 'Aim: 360° (Tap for Classic)' : 'Aim: Classic (Tap for 360°)';
-    if (mobileAimModeText) {
-      mobileAimModeText.textContent = isOmni ? '360°' : 'UP';
-    }
   }
 
   const effectiveTouchVisible = touchVisible && !input.gamepadConnected;
@@ -845,18 +818,6 @@ if (btnMobileAutoFire) {
     sound.unlock();
     game.toggleAutoFire();
     btnMobileAutoFire.blur();
-  });
-}
-
-if (btnMobileAimMode) {
-  btnMobileAimMode.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    sound.unlock();
-    const nextMode = input.toggleAimMode?.() || '360';
-    game.showToast(nextMode === 'classic' ? 'AIM: CLASSIC (VERTICAL)' : 'AIM: 360° (OMNI-AIM)', '#38f2ff');
-    syncHudUI();
-    btnMobileAimMode.blur();
   });
 }
 
