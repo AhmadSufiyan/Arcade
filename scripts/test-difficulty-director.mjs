@@ -5,6 +5,8 @@ const loadMod = createVmLoader();
 
 const { DifficultyDirector } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
 const { ThreatBudget } = (await loadMod('src/engine/ThreatBudget.js')).namespace;
+const { WaveManager } = (await loadMod('src/engine/WaveManager.js')).namespace;
+const { SpawnDirector } = (await loadMod('src/systems/SpawnDirector.js')).namespace;
 
 // 1. Adaptive bounds for low, average, and strong performance profiles
 const lowPerf = DifficultyDirector.computeAdaptiveBounds({ recentDeaths: 2, hpRatio: 0.2, comboPeak: 2 }, 'campaign');
@@ -46,6 +48,75 @@ const trimmed = ThreatBudget.trimQueueToBudget(
 );
 if (trimmed.length !== 1) {
   throw new Error(`Expected ThreatBudget to trim queue within budget, kept ${trimmed.length}`);
+}
+
+// 4. Wave 1-20 Spawn Table, Difficulty Hooks & Sawtooth Breather Pacing
+const wm = new WaveManager();
+wm.setRunConfig('normal', 'campaign');
+wm.startWave(1);
+const p1 = wm.getLiveSpawnPacing(1, 2.0, 1.0);
+wm.startWave(5);
+const p5 = wm.getLiveSpawnPacing(5, 2.0, 1.0);
+wm.startWave(6);
+const p6 = wm.getLiveSpawnPacing(6, 2.0, 1.0);
+wm.startWave(18);
+const p18 = wm.getLiveSpawnPacing(18, 2.0, 1.0);
+wm.startWave(46);
+const p46 = wm.getLiveSpawnPacing(46, 2.0, 1.0);
+const p46Breather = wm.getLiveSpawnPacing(46, 12.0, 1.0);
+if (p1.maxConcurrent !== 4 || p1.spawnInterval !== 1.65) {
+  throw new Error(`Expected Wave 1 table maxConcurrent=4 & interval=1.65s, got ${JSON.stringify(p1)}`);
+}
+if (p5.maxConcurrent !== 6 || p5.spawnInterval !== 1.35) {
+  throw new Error(`Expected Wave 5 table maxConcurrent=6 & interval=1.35s, got ${JSON.stringify(p5)}`);
+}
+if (p6.maxConcurrent !== 5 || !p6.isBreatherWave || p6.spawnInterval !== 1.5) {
+  throw new Error(`Expected Wave 6 breather maxConcurrent=5 & interval=1.5s, got ${JSON.stringify(p6)}`);
+}
+if (p18.maxConcurrent !== 7 || p18.spawnInterval !== 0.95) {
+  throw new Error(`Expected Wave 18 table maxConcurrent=7 & interval=0.95s, got ${JSON.stringify(p18)}`);
+}
+if (p46.maxConcurrent > 8 || p46.isBreatherWave !== true) {
+  throw new Error(`Expected Endgame Lv46 breather wave capped <=8, got ${JSON.stringify(p46)}`);
+}
+if (p46Breather.inBreatherWindow !== true || p46Breather.maxConcurrent >= p46.maxConcurrent) {
+  throw new Error(`Expected Sawtooth breather window at 12s to lower maxConcurrent cleanly: ${JSON.stringify(p46Breather)}`);
+}
+wm.setRunConfig('hard', 'campaign');
+wm.startWave(10);
+const p10Hard = wm.getLiveSpawnPacing(10, 2.0, 1.0);
+wm.setRunConfig('easy', 'campaign');
+wm.startWave(10);
+const p10Easy = wm.getLiveSpawnPacing(10, 2.0, 1.0);
+if (p10Hard.maxConcurrent !== 7 || p10Hard.spawnInterval !== 1.05 || p10Easy.maxConcurrent !== 5 || p10Easy.spawnInterval !== 1.3) {
+  throw new Error(`Expected Hard (+1 / -0.1s) and Easy (-1 / +0.15s) hooks on W10, got hard=${JSON.stringify(p10Hard)}, easy=${JSON.stringify(p10Easy)}`);
+}
+const eval50 = DifficultyDirector.evaluateWave(50, 'nightmare', 'campaign');
+if (eval50.maxEnemies > 10 || eval50.enemySpeed > 1.55) {
+  throw new Error(`Expected Nightmare Lv50 hard cap maxEnemies<=10 & controlled speed<=1.55, got ${JSON.stringify(eval50)}`);
+}
+
+// 5. Complete Wave 1-50 Sawtooth Breather + Endless+ Extrapolation + Upper-Lane Spawn Safety Check
+wm.setRunConfig('normal', 'campaign');
+for (const bWave of [6, 11, 16, 21, 26, 31, 36, 41, 46]) {
+  wm.startWave(bWave);
+  const pb = wm.getLiveSpawnPacing(bWave, 2.0, 1.0);
+  if (!pb.isBreatherWave) {
+    throw new Error(`Expected Wave ${bWave} to be flagged as a Sawtooth breather wave`);
+  }
+}
+wm.startWave(50);
+const p50 = wm.getLiveSpawnPacing(50, 2.0, 1.0);
+wm.startWave(65);
+const p65 = wm.getLiveSpawnPacing(65, 2.0, 1.0);
+if (p50.maxConcurrent !== 8 || p50.spawnInterval !== 0.78 || p65.maxConcurrent > 8 || p65.spawnInterval < 0.7) {
+  throw new Error(`Expected Wave 50 & Endless 65 clean relay caps, got p50=${JSON.stringify(p50)}, p65=${JSON.stringify(p65)}`);
+}
+for (let s = 0; s < 30; s++) {
+  const pos = SpawnDirector.pickSafeEdgePos(800, 600, 400, 440, false, 165);
+  if (pos.y > 600 * 0.48) {
+    throw new Error(`Expected SpawnDirector to only pick upper front/side lanes (no bottom spawns), got y=${pos.y}`);
+  }
 }
 
 console.log('TEST PASSED: difficulty-director');

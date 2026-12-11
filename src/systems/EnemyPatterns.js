@@ -1,3 +1,5 @@
+import { getWaveSpawnSpec } from '../data/waveConfigs.js';
+
 /**
  * Enemy wave patterns & strategic composition builders mapped to the 5 stages,
  * Boss Rush gauntlets, and Survival escalations.
@@ -114,6 +116,7 @@ export function buildDirectorWaveQueue(waveNumber, directorEval) {
 
   const themeIndex = Math.abs((waveNumber - 1) + (stageNum - 1)) % DIRECTOR_WAVE_THEMES.length;
   const pool = DIRECTOR_WAVE_THEMES[themeIndex](waveNumber);
+  const spec = getWaveSpawnSpec(waveNumber);
   let usedBudget = 0;
   let guard = 0;
 
@@ -122,13 +125,36 @@ export function buildDirectorWaveQueue(waveNumber, directorEval) {
     queue.push({ type: 'asteroid', count: 1, delay: 0.55 });
   }
 
+  // Intro opener batch aligned with table pattern & scout/fast ratio
+  const introCount = spec.isBreather ? 3 : 4;
+  queue.push({
+    type: waveNumber <= 15 ? 'swarmer' : 'scout',
+    count: introCount,
+    formation: spec.pattern?.includes('v-') ? 'v-shape' : 'wall',
+    delay: 0.28,
+  });
+  usedBudget += introCount * (ENEMY_THREAT_COSTS.swarmer || 1.2);
+
   while (usedBudget < budgetTotal && guard < 18) {
     const template = pool[guard % pool.length];
-    const count = template.count || 1;
+    const baseCount = template.count || 1;
+    const count = spec.isBreather ? Math.min(3, baseCount) : Math.min(5, baseCount);
+    const delay = Math.max(0.25, Math.min(1.2, (template.delay || 0.85) + (spec.isBreather ? 0.25 : 0)));
     const cost = (ENEMY_THREAT_COSTS[template.type] || 2.0) * count;
-    queue.push({ ...template });
+    queue.push({ ...template, count, delay });
     usedBudget += cost;
     guard += 1;
+  }
+
+  // Climax finish batch tuned to table elite/special share
+  if (!spec.isBreather && (spec.mix?.special || 0) >= 15) {
+    queue.push({
+      type: waveNumber % 2 === 0 ? 'shielded' : 'commander',
+      count: 1,
+      isElite: true,
+      eliteTitle: 'SECTOR VANGUARD',
+      delay: 0.35,
+    });
   }
 
   return queue;

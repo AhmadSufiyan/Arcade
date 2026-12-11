@@ -7,6 +7,7 @@ import { ObjectPool } from '../engine/ObjectPool.js';
 export class ParticleSystem {
   constructor() {
     this.performanceMode = false;
+    this._glowStamps = new Map();
     this.particles = new ObjectPool(
       () => ({
         x: 0,
@@ -476,13 +477,39 @@ export class ParticleSystem {
     });
   }
 
+  _getGlowStamp(color) {
+    if (this._glowStamps.has(color)) return this._glowStamps.get(color);
+    if (typeof document === 'undefined' || this._glowStamps.size >= 14) return null;
+    try {
+      const stamp = document.createElement('canvas');
+      stamp.width = 32;
+      stamp.height = 32;
+      const sctx = stamp.getContext?.('2d');
+      if (!sctx || typeof sctx.createRadialGradient !== 'function') return null;
+      const g = sctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.45, color || '#38f2ff');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, 32, 32);
+      this._glowStamps.set(color, stamp);
+      return stamp;
+    } catch {
+      return null;
+    }
+  }
+
   render(ctx, viewBounds = null) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const crowdDamp = this.particles.active.length > 75 ? 0.62 : 1.0;
+    const vwCull = viewBounds?.width || 0;
+    const vhCull = viewBounds?.height || 0;
+    const hasBounds = vwCull > 0 && vhCull > 0;
 
     // Dash afterimages
     for (const a of this.afterimages.active) {
+      if (hasBounds && (a.x < -40 || a.x > vwCull + 40 || a.y < -40 || a.y > vhCull + 40)) continue;
       const alpha = (a.life / a.maxLife) * 0.52;
       ctx.save();
       ctx.translate(a.x, a.y);
@@ -502,6 +529,7 @@ export class ParticleSystem {
 
     // Shockwave rings (crisp core ring + soft outer glow halo)
     for (const sw of this.shockwaves.active) {
+      if (hasBounds && (sw.x + sw.radius < -40 || sw.x - sw.radius > vwCull + 40 || sw.y + sw.radius < -40 || sw.y - sw.radius > vhCull + 40)) continue;
       const alpha = sw.life / sw.maxLife;
       ctx.save();
       ctx.globalAlpha = alpha * 0.78 * crowdDamp;
@@ -519,23 +547,21 @@ export class ParticleSystem {
 
     // Sparks, starburst rays, flash cores & debris shards
     for (const p of this.particles.active) {
+      if (hasBounds && (p.x < -40 || p.x > vwCull + 40 || p.y < -40 || p.y > vhCull + 40)) continue;
       const ratio = p.life / p.maxLife;
       const alpha = ratio * crowdDamp;
       ctx.globalAlpha = alpha;
       if (p.kind === 'core') {
         const radius = p.size * (0.45 + (1 - ratio) * 0.95);
-        if (typeof ctx.createRadialGradient === 'function') {
-          const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-          cg.addColorStop(0, '#ffffff');
-          cg.addColorStop(0.45, p.color);
-          cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = cg;
+        const stamp = this._getGlowStamp(p.color);
+        if (stamp && typeof ctx.drawImage === 'function') {
+          ctx.drawImage(stamp, p.x - radius, p.y - radius, radius * 2, radius * 2);
         } else {
           ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.fill();
       } else if (p.kind === 'ray') {
         const len = p.size * (0.4 + ratio * 0.9);
         ctx.strokeStyle = p.color;

@@ -15,19 +15,17 @@ export class SpawnDirector {
         x = 45 + Math.random() * Math.max(40, w - 90);
         y = -28;
       } else {
-        const edge = Math.floor(Math.random() * 4);
-        if (edge === 0) {
-          x = 40 + Math.random() * Math.max(40, w - 80);
-          y = -26;
-        } else if (edge === 1) {
-          x = w + 26;
-          y = 50 + Math.random() * Math.max(60, h * 0.65);
-        } else if (edge === 2) {
+        // Upper Front & Upper-Flank Lanes only (70% Top Edge, 15% Upper-Left, 15% Upper-Right; no bottom-edge sneak spawns)
+        const roll = Math.random();
+        if (roll < 0.70) {
+          x = 45 + Math.random() * Math.max(40, w - 90);
+          y = -28;
+        } else if (roll < 0.85) {
           x = -26;
-          y = 50 + Math.random() * Math.max(60, h * 0.65);
+          y = 48 + Math.random() * Math.max(48, h * 0.34);
         } else {
-          x = 40 + Math.random() * Math.max(40, w - 80);
-          y = h + 26;
+          x = w + 26;
+          y = 48 + Math.random() * Math.max(48, h * 0.34);
         }
       }
 

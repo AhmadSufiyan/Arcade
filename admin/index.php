@@ -566,6 +566,7 @@ $csrfToken = ad_get_csrf_token();
         <button class="tab-btn active" data-tab="visitors">👥 VISITORS LIST</button>
         <button class="tab-btn" data-tab="scores">🏆 GAME RUNS & SCORES</button>
         <button class="tab-btn" data-tab="sessions">⏱️ ACTIVE SESSIONS</button>
+        <button class="tab-btn" data-tab="funnel">📊 DIFFICULTY FUNNEL</button>
       </div>
 
       <div class="filter-group">
@@ -649,6 +650,24 @@ $csrfToken = ad_get_csrf_token();
         </thead>
         <tbody id="sessionsTbody">
           <tr><td colspan="8" style="text-align: center; color: var(--text-muted);">Loading session telemetry...</td></tr>
+        </tbody>
+      </table>
+
+      <!-- 4. Wave & Difficulty Drop-off Funnel Table -->
+      <table id="tableFunnel" style="display: none;">
+        <thead>
+          <tr>
+            <th>Wave Reached</th>
+            <th>Total Runs Ended</th>
+            <th>Share of Runs</th>
+            <th>Avg Score</th>
+            <th>Avg Survival</th>
+            <th>Avg Boss Kills</th>
+            <th>Boss / Doomsday Deaths</th>
+          </tr>
+        </thead>
+        <tbody id="funnelTbody">
+          <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Loading difficulty funnel...</td></tr>
         </tbody>
       </table>
 
@@ -896,6 +915,31 @@ $csrfToken = ad_get_csrf_token();
           tbody.replaceChildren(...rows);
         }
         updatePagination(res.total || 0);
+
+      } else if (activeTab === 'funnel') {
+        const res = await apiRequest('wave_funnel', { action: 'wave_funnel' });
+        const tbody = document.getElementById('funnelTbody');
+        if (!res.data || res.data.length === 0) {
+          tbody.replaceChildren(makeEmptyRow(7, 'No wave funnel runs recorded yet.'));
+          updatePagination(0);
+        } else {
+          const totalRuns = res.data.reduce((acc, r) => acc + (Number(r.runs) || 0), 0) || 1;
+          const rows = res.data.map(w => {
+            const runs = Number(w.runs) || 0;
+            const sharePct = Math.round((runs / totalRuns) * 1000) / 10;
+            const tr = document.createElement('tr');
+            tr.appendChild(makeBadgeCell(`WAVE ${Number(w.wave) || 1}`, 'badge-cyan'));
+            tr.appendChild(makeCell(runs.toLocaleString('en-IN'), 'font-weight:700;color:#fff;'));
+            tr.appendChild(makeCell(`${sharePct}%`, 'color:var(--gold);font-family:monospace;'));
+            tr.appendChild(makeCell((Number(w.avg_score) || 0).toLocaleString('en-IN'), 'color:var(--emerald);font-family:monospace;'));
+            tr.appendChild(makeCell(formatDuration(w.avg_duration)));
+            tr.appendChild(makeCell(String(Number(w.avg_boss_kills || 0).toFixed(2))));
+            tr.appendChild(makeCell(String(Number(w.boss_deaths) || 0), 'color:var(--red);font-weight:700;'));
+            return tr;
+          });
+          tbody.replaceChildren(...rows);
+          updatePagination(res.data.length);
+        }
       }
     }
 
@@ -914,6 +958,7 @@ $csrfToken = ad_get_csrf_token();
       document.getElementById('tableVisitors').style.display = tab === 'visitors' ? '' : 'none';
       document.getElementById('tableScores').style.display = tab === 'scores' ? '' : 'none';
       document.getElementById('tableSessions').style.display = tab === 'sessions' ? '' : 'none';
+      document.getElementById('tableFunnel').style.display = tab === 'funnel' ? '' : 'none';
       loadTableData();
     }
 

@@ -184,12 +184,15 @@ if (!detonated || pl.nukeCount !== 1 || !game.nuclearMissile) {
 if (game.nuclearMissile.vy >= 0 || game.nuclearMissile.age !== 0) {
   throw new Error('Expected nuclear missile to have upward velocity and initial zero age');
 }
-// Advance frames to simulate slow-motion flight until detonation
-for (let i = 0; i < 120; i++) {
+// Advance frames to simulate 0.22s charge until detonation
+for (let i = 0; i < 16; i++) {
   game._fixedUpdate(1 / 60);
 }
 if (game.nuclearMissile !== null || !game.mushroomBlast) {
-  throw new Error('Expected nuclear missile to detonate into mushroom blast after flight reaches apex');
+  throw new Error('Expected nuclear missile to detonate into mushroom blast after 0.22s charge');
+}
+if ((game._atomParticlesUsed || 0) > 30) {
+  throw new Error(`Expected Atom particle budget <= 30, got ${game._atomParticlesUsed}`);
 }
 
 if (!game.player.atomShieldActive || !game.player.isInvulnerable) {
@@ -213,9 +216,9 @@ game.enemies = [
 ];
 game.spawnPortals = [{ x: 640, y: 150, timer: 0.8 }];
 
-// Advance frames to let the blast shockwave expand across the entire arena
+// Advance frames to let the blast shockwave expand across the entire arena (0.28 - 0.85s)
 let sawBossEliminatedBanner = false;
-for (let i = 0; i < 200; i++) {
+for (let i = 0; i < 55; i++) {
   game._fixedUpdate(1 / 60);
   if (game.waveCompleteBanner?.bossEliminated) {
     sawBossEliminatedBanner = true;
@@ -764,6 +767,7 @@ testBoss.damageCore(testBoss.maxHp * 0.45);
 if (testBoss.phase !== 2) {
   throw new Error(`Expected boss to transition to Phase 2, got Phase ${testBoss.phase}`);
 }
+testBoss.phaseTransitionTimer = 0; // Advance past 1.25s phase transition recovery breather
 testBoss.update(0.1, 640, 600, 1280, 720, noop, noop);
 if (testBoss.activeBeams.length !== 4) {
   throw new Error(`Expected Phase 2 to generate 4 cross laser beams, got ${testBoss.activeBeams.length}`);
@@ -791,6 +795,7 @@ warden.damageCore(warden.maxHp * 0.8);
 if (!warden.isSelfDestructing) throw new Error('Expected Fractal Warden to initiate Nova Core charge when HP < 25%');
 warden.entering = false;
 warden.age = 6.0;
+warden.phaseTransitionTimer = 0;
 warden.selfDestructTimer = 0.05;
 const novaBullets = [];
 warden.update(0.1, 640, 600, 1280, 720, (b) => novaBullets.push(b), noop, noop);
@@ -827,6 +832,7 @@ if (!helix.shieldSegments || helix.shieldSegments.length !== 3) {
 helix.entering = false;
 helix.age = 6.0;
 helix.damageCore(helix.maxHp * 0.4); // enters Phase 2 (< 70%)
+helix.phaseTransitionTimer = 0;
 let helixSummons = 0;
 helix.update(0.1, 640, 600, 1280, 720, noop, () => { helixSummons++; }, noop);
 if (helixSummons < 6) {
@@ -840,6 +846,7 @@ oblivion.damageCore(oblivion.maxHp * 0.65);
 if (!oblivion.emergencyProtocol) throw new Error('Expected Oblivion Rail to activate Emergency Protocol when HP < 40%');
 oblivion.entering = false;
 oblivion.age = 6.0;
+oblivion.phaseTransitionTimer = 0;
 oblivion.mortarTargets.push({ x: 640, y: 500, timer: 0.01, maxTimer: 1.6, radius: 44 });
 oblivion.update(0.05, 640, 500, 1280, 720, noop, noop, noop);
 if (oblivion.plasmaPools.length !== 1) {
@@ -849,6 +856,7 @@ if (oblivion.plasmaPools.length !== 1) {
 // Verify Aegis Dreadnought Overload completes into a stagger window
 testBoss.entering = false;
 testBoss.age = 6.0;
+testBoss.phaseTransitionTimer = 0;
 testBoss.overloadTimer = 0.05;
 testBoss.update(0.1, 640, 600, 1280, 720, noop, noop, noop);
 if (testBoss.isOverloading || testBoss.staggerTimer <= 0) {
@@ -1280,7 +1288,7 @@ if (!drawnTexts.some((t) => t.includes('WAVE 3') && t.includes('MINI-BOSS'))) {
 
 drawnTexts.length = 0;
 game.renderer._renderPausedOverlay(mockCtx, game);
-if (!drawnTexts.some((t) => t.includes('PWR:') && t.includes('PERKS:'))) {
+if (!drawnTexts.some((t) => t.includes('PWR:') && (t.includes('PERKS:') || t.includes('SYNERGY:')))) {
   throw new Error('Expected Pause overlay to display PWR and PERKS loadout');
 }
 
@@ -1620,61 +1628,50 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected clickable blood-red tsar_bomba_btn in Desktop HUD when Tsar Bomba is ready');
   }
 
-  // Add surviving enemies to verify full enemy wipeout & wave + 2 jump after 3-shot cruise + Tsar Bomba blackout wake-up
+  // Add surviving enemies to verify full enemy wipeout & wave + 2 jump across the 2.10s mobile TSAR BOMBA pipeline
   game.enemies.push(new Enemy('scout', 220, 180, 10), new Enemy('heavy', 820, 220, 10));
   const firedTsar = game.detonateTsarBomba();
   if (!firedTsar || !game.tsarBomba || game.tsarBomba.stage !== 'release' || !game.player._bombBayOpen) {
-    throw new Error('Expected detonateTsarBomba() Shot 1 to open B-2 rotary bay in slow-motion close-up release stage');
+    throw new Error('Expected detonateTsarBomba() Charge (0.00-0.35s) to open B-2 bay in release stage');
   }
   if ((game.camera.cinematicZoom || 1) <= 1.2) {
     throw new Error(`Expected close-up movie camera zoom (> 1.2), got ${game.camera.cinematicZoom}`);
   }
   game.renderer.render(game, 60);
 
-  // Advance past Shot 1 (1.8s release) into Shot 2 (high-speed close-up flight)
-  for (let i = 0; i < 38; i++) game._fixedUpdate(0.05);
-  if (!game.tsarBomba || game.tsarBomba.stage !== 'flight' || game.player._bombBayOpen) {
-    throw new Error(`Expected Shot 2 stage === "flight" with B-2 bay closed, got ${game.tsarBomba?.stage}`);
+  // Advance past 0.35s Charge into Ignition & Shockwave stage (0.35 - 1.25s)
+  for (let i = 0; i < 8; i++) game._fixedUpdate(0.05);
+  if (!game.tsarBomba || game.tsarBomba.stage !== 'blast' || game.player._bombBayOpen) {
+    throw new Error(`Expected TSAR stage === "blast" after 0.35s charge, got ${game.tsarBomba?.stage}`);
+  }
+  if (game.tsarShakeTimer <= 0 || game.tsarBomba.coreSphereRadius <= 0) {
+    throw new Error('Expected 0.40s TSAR shake timer & ignition core sphere during blast stage');
   }
   game.renderer.render(game, 60);
 
-  // Advance past Shot 2 (1.7s flight) into Shot 3 (bunker kinetic impact fireball)
-  for (let i = 0; i < 36; i++) game._fixedUpdate(0.05);
-  if (!game.tsarBomba || game.tsarBomba.stage !== 'impact') {
-    throw new Error(`Expected Shot 3 stage === "impact", got ${game.tsarBomba?.stage}`);
+  // Advance into Residual Tint + Embers window (1.00 - 2.00s) and verify particle budget
+  for (let i = 0; i < 16; i++) game._fixedUpdate(0.05);
+  if (!game.tsarBomba || game.tsarBomba.stage !== 'blast' || game.tsarBomba.waveRadius <= 20) {
+    throw new Error('Expected active TSAR blast & expanded shockwave during 1.00-2.00s window');
+  }
+  if ((game._tsarParticlesUsed || 0) > 50) {
+    throw new Error(`Expected TSAR particle budget <= 50, got ${game._tsarParticlesUsed}`);
   }
   game.renderer.render(game, 60);
 
-  // Advance past Shot 3 (1.2s impact) into Shot 4 Tsar Bomba 4D Mushroom Blast (5x yield + 10s vibration)
-  for (let i = 0; i < 26; i++) game._fixedUpdate(0.05);
-  if (!game.tsarBomba || game.tsarBomba.stage !== 'blast') {
-    throw new Error(`Expected Shot 4 Tsar Bomba stage === "blast", got ${game.tsarBomba?.stage}`);
-  }
-  if (game.tsarVibrationTimer <= 8.0 || game.tsarBomba.coreSphereRadius <= 0) {
-    throw new Error('Expected ~10s vibration timer & expanding ice-white core sphere during Tsar blast');
-  }
-  game.renderer.render(game, 60);
-
-  // Advance past 4.6s Tsar blast into 2.0s sudden blackout
-  for (let i = 0; i < 96; i++) game._fixedUpdate(0.05);
-  if (!game.tsarBomba || game.tsarBomba.stage !== 'blackout') {
-    throw new Error(`Expected Tsar Bomba stage === "blackout", got ${game.tsarBomba?.stage}`);
-  }
-  game.renderer.render(game, 60);
-
-  // Advance past 2.0s blackout to wake up screen, wipe out enemies, and land on Wave 12 (10 + 2)
-  for (let i = 0; i < 45; i++) game._fixedUpdate(0.05);
+  // Advance past 2.10s total duration to wake-up (no blackout delay), wipe out enemies, and land on Wave 12 (10 + 2)
+  for (let i = 0; i < 20; i++) game._fixedUpdate(0.05);
   if (game.tsarBomba !== null) {
-    throw new Error('Expected Tsar Bomba sequence to complete after 2s blackout wake-up');
+    throw new Error('Expected Tsar Bomba sequence to complete cleanly at 2.10s without blackout delay');
   }
   if (game.enemies.length !== 0 || game.boss !== null) {
-    throw new Error('Expected ALL enemies and boss to be wiped out on Tsar Bomba wake-up');
+    throw new Error('Expected ALL enemies and boss to be wiped out on Tsar Bomba completion');
   }
   if (game.waveManager.wave !== 12) {
     throw new Error(`Expected Tsar Bomba wake-up to land on wave + 2 (12), got ${game.waveManager.wave}`);
   }
-  if (game.tsarVibrationTimer <= 0 || game.tsarWakeFlash <= 0) {
-    throw new Error('Expected 10s vibration to remain active at wake-up and trigger wake flash');
+  if ((game.tsarImpactBannerTimer || 0) <= 0 && (game.tsarWakeFlash || 0) <= 0) {
+    throw new Error('Expected TSAR impact banner / wake state on completion');
   }
   game.renderer._drawArmoredFighter(mockCtx, '#38f2ff', { armor: '#14171e', plate: '#242832' }, 1.2, true, { roll: 0.3, pitch: 0.25, gearDown: true });
   game.renderer._render4DTesseract(mockCtx, 640, 360, 80, 1.5, '#ffffff', '#dc2626');
@@ -2218,11 +2215,11 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   // 9. Verify Kill Quota, Group Spawn Timing, Animated Progress Bar & Wave Complete Flash Sequence
   const { getWaveKillQuota, getSpawnSettings } = (await loadMod('src/engine/WaveManager.js')).namespace;
   if (
-    getWaveKillQuota(1) !== 30 ||
-    getWaveKillQuota(2) !== 42 ||
-    getWaveKillQuota(5) !== 80 ||
-    getWaveKillQuota(10) !== 140 ||
-    getWaveKillQuota(12) !== 164
+    getWaveKillQuota(1) !== 22 ||
+    getWaveKillQuota(2) !== 24 ||
+    getWaveKillQuota(5) !== 30 ||
+    getWaveKillQuota(10) !== 38 ||
+    getWaveKillQuota(12) !== 35
   ) {
     throw new Error('Unexpected wave kill quota curve values');
   }
@@ -2237,10 +2234,10 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.player.hp = 65;
   game.waveManager.startWave(5);
   game._waveCompletionTriggeredForWave = 0;
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 30; i++) {
     const r = game.waveManager.registerKill(1);
-    if (i === 79 && !r.reachedQuota) {
-      throw new Error('Expected 80th kill on Wave 5 to satisfy quota');
+    if (i === 29 && !r.reachedQuota) {
+      throw new Error('Expected 30th kill credit on Wave 5 to satisfy quota');
     }
   }
   game.onWaveComplete(5);
@@ -3549,6 +3546,879 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.state = 'TITLE';
   game.titleSubscreen = null;
+}
+
+// Verify Step 1: Destructible Boss Flank Pods (subParts) & Telegraphed Weak-Point (2x Crit)
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  const testBoss = new Boss(1280, 5, 'vesper');
+  testBoss.entering = false;
+  testBoss.age = 6.0;
+  testBoss.y = 140;
+  testBoss.x = 640;
+  game.boss = testBoss;
+  if (!Array.isArray(testBoss.subParts) || testBoss.subParts.length !== 2) {
+    throw new Error('Expected non-Oblivion Boss to initialize 2 destructible flank pods (subParts)');
+  }
+  const pod0 = testBoss.subParts[0];
+  const pod1 = testBoss.subParts[1];
+  game._damageBossSubPart(pod0, pod0.hp + 10);
+  if (pod0.alive || testBoss.weakPoint.active) {
+    throw new Error('Expected first flank pod to shatter without triggering full armor-break weak-point early');
+  }
+  game._damageBossSubPart(pod1, pod1.hp + 10);
+  if (pod1.alive || testBoss.staggerTimer <= 0 || !testBoss.weakPoint.active) {
+    throw new Error('Expected shattering all flank pods to stagger boss and expose Weak-Point (2X)');
+  }
+  const wp = testBoss.getWeakPointWorldPos();
+  const hpBeforeWp = testBoss.hp;
+  const wpProj = game.projectiles.acquire();
+  wpProj.x = wp.x; wpProj.y = wp.y; wpProj.vx = 0; wpProj.vy = -500;
+  wpProj.radius = 6; wpProj.damage = 100; wpProj.isPlayer = true; wpProj.life = 1.0; wpProj.kind = 'bullet';
+  game._resolveCollisions();
+  const dmgDealt = hpBeforeWp - testBoss.hp;
+  if (dmgDealt < 250) {
+    throw new Error(`Expected staggered 2x weak-point hit to deal amplified >= 250 dmg, got ${dmgDealt}`);
+  }
+  game._render(0, 60);
+  game.boss = null;
+}
+
+// Verify Step 2: Run Synergies & Visual Graze Arcs
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game._applyWaveUpgrade({ id: 'wingman_drone', title: 'ESCORT DRONE', color: '#38bdf8' }, true);
+  game._applyWaveUpgrade({ id: 'piercing_rounds', title: 'PIERCING ROUNDS', color: '#ffbe4d' }, true);
+  if (!game.activeSynergies?.has('TESLA_ESCORT')) {
+    throw new Error('Expected TESLA_ESCORT synergy to unlock when Escort Drone + Piercing Rounds combine');
+  }
+  game._applyWaveUpgrade({ id: 'orb_magnet', title: 'ORB MAGNET', color: '#a78bfa' }, true);
+  game._applyWaveUpgrade({ id: 'combo_keeper', title: 'COMBO KEEPER', color: '#a78bfa' }, true);
+  if (!game.activeSynergies?.has('MAGNETIC_HARVEST')) {
+    throw new Error('Expected MAGNETIC_HARVEST synergy to unlock cleanly');
+  }
+  game.player.x = 640;
+  game.player.y = 480;
+  const gp2 = game.projectiles.acquire();
+  gp2.x = 660; gp2.y = 480; gp2.vx = 0; gp2.vy = 200; gp2.radius = 5; gp2.isPlayer = false; gp2.life = 2.0; gp2.damage = 10; gp2.grazed = false;
+  game._resolveCollisions();
+  if (!game.grazeArcs || game.grazeArcs.length === 0) {
+    throw new Error('Expected near-miss bullet graze to spawn visible electric grazeArc');
+  }
+  game._render(0, 60);
+}
+
+// Verify Step 3: World-Adaptive Synth Music States & Pause Filtering
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.waveManager.wave = 25; // World 3
+  game._syncAudioState();
+  if (game.sound._worldMode !== 3) {
+    throw new Error(`Expected sound._worldMode === 3 for wave 25, got ${game.sound._worldMode}`);
+  }
+  game.state = 'PAUSED';
+  game._syncAudioState();
+  if (!game.sound._pausedMode) {
+    throw new Error('Expected sound._pausedMode === true when PAUSED');
+  }
+}
+
+// Verify Step 4: Tactical Codex & Lifetime Kill Telemetry + Bounties
+{
+  Storage.recordCodexKill('vesper', true);
+  Storage.recordCodexKill('viper', false);
+  const cStats = Storage.getCodexStats();
+  if ((cStats.bossKills.vesper || 0) < 1 || (cStats.enemyKills.viper || 0) < 1) {
+    throw new Error('Expected Storage.recordCodexKill to persist enemy and boss kill telemetry');
+  }
+  game.state = 'TITLE';
+  game.titleSubscreen = 'badges';
+  game.badgesTab = 'roster';
+  game._render(0, 60);
+  const bossBtn = game.renderer.buttons.find((b) => b.id === 'codex_select_chrono_warden');
+  if (!bossBtn) {
+    throw new Error('Expected Tactical Codex to expose selectable codex_select_* entry buttons');
+  }
+  game.input.mouseX = bossBtn.x + 4;
+  game.input.mouseY = bossBtn.y + 4;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (game.selectedCodexId !== 'chrono_warden') {
+    throw new Error(`Expected clicking codex_select_chrono_warden to select it, got ${game.selectedCodexId}`);
+  }
+  game.titleSubscreen = null;
+}
+
+// Verify Step 5: Animated 2.5s Death Replay + Touch HUD Reset Defaults
+{
+  Storage.setTouchButtonSize('L');
+  Storage.setTouchOffset('high');
+  Storage.setTouchOpacity(0.5);
+  Storage.resetTouchControls();
+  if (Storage.getTouchButtonSize() !== 'M' || Storage.getTouchOffset() !== 'std' || Storage.getTouchOpacity() !== 1.0) {
+    throw new Error('Expected Storage.resetTouchControls() to restore M / std / 100% defaults');
+  }
+  game.startGame(false);
+  game.state = 'PLAYING';
+  const rp = game.projectiles.acquire();
+  rp.x = game.player.x + 25; rp.y = game.player.y - 30; rp.vx = 0; rp.vy = 180; rp.isPlayer = false; rp.life = 2.0;
+  game._replaySampleTimer = 0;
+  game._fixedUpdate(0.05);
+  const lastFrame = game.deathReplayFrames?.[game.deathReplayFrames.length - 1];
+  if (!lastFrame || !Array.isArray(lastFrame.bullets) || lastFrame.bullets.length === 0) {
+    throw new Error('Expected deathReplayFrames to sample nearby hostile bullets cleanly');
+  }
+  game.deathReplayFrames.push({ ...lastFrame, px: lastFrame.px + 10 });
+  game.state = 'GAME_OVER';
+  game._render(0, 60);
+  game.state = 'TITLE';
+}
+
+// Verify Atom/TSAR Enhancements: Empty-tap Guard, TSAR Override, Salvage Vacuum, Residual Field & Chain Bonus
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.enemies = [];
+  game.boss = null;
+  game.bossBombs = [];
+  game.spawnPortals = [];
+  game.dangerZones = [];
+  game.player.nukeCount = 2;
+  game.player.atomCooldown = 0;
+  game.player.tsarBombaCount = 1;
+  game._lastEmptyBombTapAt = 0;
+
+  // 1. Empty-tap guard blocks accidental single HUD tap, allows quick second confirmation tap
+  if (game.detonateAtomicBomb({ confirmIfEmpty: true })) {
+    throw new Error('Expected first HUD tap on empty arena to guard accidental Atom trigger');
+  }
+  if (!game.detonateAtomicBomb({ confirmIfEmpty: true })) {
+    throw new Error('Expected second confirmation tap within 1.6s to fire Atom cleanly');
+  }
+
+  // 2. Emergency TSAR Priority Override interrupts active nuclearMissile / mushroomBlast immediately
+  if (!game.detonateTsarBomba()) {
+    throw new Error('Expected TSAR BOMBA priority override to interrupt active Atom and launch immediately');
+  }
+  if (game.nuclearMissile !== null || game.mushroomBlast !== null || !game.tsarBomba) {
+    throw new Error('Expected TSAR override to clear Atom state cleanly');
+  }
+  game.tsarBomba = null;
+  game.player._bombBayOpen = false;
+  game.camera?.clearCinematicFocus?.();
+
+  // 3. Weapon-tinted core, atomResidualField, Salvage Vacuum & Nuclear Chain Bonus (5+ kills -> Heat Reset)
+  game.player.weaponMode = 'seeker';
+  game.player.weaponHeat = 92;
+  game.player.isOverheated = true;
+  game._currentAtomKills = 5;
+  game._triggerAtomicBomb(640, 320);
+  if (!game.atomResidualField || game.mushroomBlast?.weaponColor !== '#c084fc') {
+    throw new Error('Expected atomResidualField and seeker weapon-tinted core (#c084fc) on Atom detonation');
+  }
+  game.mushroomBlast.age = game.mushroomBlast.duration;
+  game._fixedUpdate(1 / 60);
+  if (game.salvageVacuumTimer <= 0 || game.player.weaponHeat !== 0 || game.player.isOverheated) {
+    throw new Error('Expected Atom Chain (5+ kills) to reset weaponHeat and activate salvageVacuumTimer');
+  }
+  game.sound.playBombDefusalChime?.();
+  game.state = 'TITLE';
+}
+
+// Verify Hero Ship Look & Feel: universal banking, emerald Tank palette, recoil muzzle flash, Dash Mach cone & vents
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  const hero = game.player;
+  hero.setSkin('emerald');
+  game.shipIdentityId = 'tank';
+  hero.bankAngle = 0;
+  hero.fireTimer = 0;
+  hero.weaponMode = 'laser';
+  hero.update(
+    0.05,
+    { moveX: 1, moveY: 0, fireHeld: true, isFocused: false, isTiltActive: false, dashJustTriggered: false, useMouseAim: false },
+    1280,
+    720,
+    { onShoot: () => {}, onDash: () => {}, onAfterimage: () => {}, onMissile: () => {} }
+  );
+  if (hero.bankAngle <= 0.01) {
+    throw new Error(`Expected universal keyboard/touch strafing to bank ship right (bankAngle > 0.01), got ${hero.bankAngle}`);
+  }
+  if ((hero.recoilFlashTimer || 0) <= 0 || hero.recoilWeaponColor !== '#00ffe5') {
+    throw new Error(`Expected gun firing to trigger laser recoil flash (#00ffe5), got ${hero.recoilFlashTimer} / ${hero.recoilWeaponColor}`);
+  }
+  hero.dashTimer = 0.15;
+  hero.weaponHeat = 88;
+  game._render(0, 60);
+  hero.dashTimer = 0;
+  hero.weaponHeat = 0;
+  game.state = 'TITLE';
+}
+
+// Verify UI Enhancements: Shared emerald Tank showcase, Draft Synergy Preview, HUD Strip & Pause Loadout Synergies
+{
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.setSkin('emerald');
+  game.shipIdentityId = 'tank';
+  game._applyWaveUpgrade({ id: 'wingman_drone', title: 'ESCORT DRONE', color: '#38bdf8' }, true);
+  const synOffer = game.wouldUnlockSynergy('piercing_rounds');
+  if (!synOffer || synOffer.id !== 'TESLA_ESCORT') {
+    throw new Error(`Expected wouldUnlockSynergy('piercing_rounds') to preview TESLA_ESCORT, got ${synOffer?.id}`);
+  }
+  game.waveChoiceOffer = {
+    choices: [
+      { id: 'piercing_rounds', title: 'PIERCING ROUNDS', desc: '+1 Bullet Penetration', color: '#ffbe4d' },
+      { id: 'minor_repair', title: 'MINOR REPAIR', desc: '+22 HP Hull Patch', color: '#42ff9e' },
+      { id: 'shield_capacitor', title: 'SHIELD CAPACITOR', desc: '+15 Max Shield Layer', color: '#38bdf8' },
+    ],
+    timer: 8.0,
+    maxTimer: 8.5,
+  };
+  game._render(0, 60);
+  game.selectWaveChoice(0, true);
+  game._render(0, 60);
+  game.state = 'PAUSED';
+  game.pauseTab = 'loadout';
+  game._render(0, 60);
+  game.state = 'TITLE';
+  game.titleSubscreen = 'hangar';
+  game._render(0, 60);
+  game.titleSubscreen = null;
+  game._render(0, 60);
+}
+
+// Verify Performance Optimizations: Batched Storage Flush, Gated shadowBlur, Particle Culling & Auto-Perf Governor
+{
+  storageMap.clear();
+  Storage._codexStatsPending = null;
+  Storage._bountiesPending = null;
+  Storage.recordCodexKill('drone', false, { deferWrite: true });
+  if (localStorage.getItem(Storage.CODEX_STATS_KEY) !== null || (Storage.getCodexStats().enemyKills.drone || 0) !== 1) {
+    throw new Error('Expected deferred Codex write to stay in memory until flushCombatStats()');
+  }
+  Storage.flushCombatStats();
+  if (!localStorage.getItem(Storage.CODEX_STATS_KEY)) {
+    throw new Error('Expected Storage.flushCombatStats() to persist pending combat telemetry');
+  }
+  game.renderer.setVfxTier('HIGH');
+  game.renderer.width = 390;
+  if (game.renderer._isGlowEnabled()) {
+    throw new Error('Expected shadowBlur to stay disabled on mobile viewport (width <= 860)');
+  }
+  game.renderer.width = 1280;
+  game.renderer.autoPerfReduced = true;
+  if (game.renderer._isGlowEnabled()) {
+    throw new Error('Expected autoPerfReduced=true to disable expensive shadowBlur cleanly');
+  }
+  game.renderer.autoPerfReduced = false;
+  game.loop.onAutoPerfChange?.(true);
+  if (!game.renderer.autoPerfReduced || !game.particles.performanceMode) {
+    throw new Error('Expected GameLoop adaptive quality governor to toggle performanceMode on low FPS');
+  }
+  game.loop.onAutoPerfChange?.(false);
+}
+
+// Verify Thrill & Gameplay Features (Last Stand, Style Rank, Golden Courier, Crystal Meteor, Split Portals)
+{
+  game.state = 'PLAYING';
+  // 1. Last Stand Chronos Slow-Mo
+  game.lastStandUsed = false;
+  game.lastStandTimer = 0;
+  game.player.maxHp = 100;
+  game.player.hp = 25;
+  game.player.shield = 0;
+  game.player.invulnTimer = 0;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game.player.dashCharges = 0;
+  const hostileBullet = game.projectiles.acquire();
+  Object.assign(hostileBullet, {
+    x: game.player.x + 55,
+    y: game.player.y,
+    vx: 0,
+    vy: 100,
+    isPlayer: false,
+    damage: 10,
+    radius: 6,
+    life: 2.0,
+    maxLife: 2.0,
+  });
+  game._damagePlayer(10, 0, -1, 'SMOKE TEST');
+  const nearbyHostiles = game.projectiles.active.filter(
+    (p) => !p.isPlayer && p.life > 0 && Math.hypot(p.x - game.player.x, p.y - game.player.y) < 185
+  );
+  if (!game.lastStandUsed || game.lastStandTimer <= 0 || game.player.dashCharges < 1 || nearbyHostiles.length > 0) {
+    throw new Error('Expected Last Stand Chronos slow-mo to trigger at <=20% HP, clear close bullets & grant Dash');
+  }
+
+  // 2. Combat Style Rank Meter (D -> SSS + penalty on hit)
+  game.styleScore = 0;
+  if (game.getStyleRankInfo().rank !== 'D' || game.getStyleRankInfo().scoreMult !== 1.0) {
+    throw new Error('Expected baseline styleScore=0 to report rank D with 1.0x scoreMult');
+  }
+  game.addStylePoints(95);
+  const sssInfo = game.getStyleRankInfo();
+  if (sssInfo.rank !== 'SSS' || sssInfo.scoreMult !== 1.35) {
+    throw new Error(`Expected SSS style rank with 1.35x multiplier, got ${sssInfo.rank} (${sssInfo.scoreMult})`);
+  }
+  game.player.invulnTimer = 0;
+  game.player.hp = 100;
+  game._damagePlayer(5, 0, -1, 'STYLE CHECK');
+  if (game.styleScore >= 95) {
+    throw new Error('Expected taking damage to penalize Combat Style score');
+  }
+
+  // 3. Timed Golden Courier Intercept
+  const scrapBeforeCourier = Storage.getScrap();
+  const powerUpsBeforeCourier = game.powerUps.length;
+  const courier = game.spawnGoldenCourier(480, 800);
+  if (!courier || !game.goldenCourier) {
+    throw new Error('Expected spawnGoldenCourier to spawn active loot target');
+  }
+  game.renderer._renderGoldenCourier(game.renderer.ctx, courier);
+  const killedCourier = game._damageGoldenCourier(9999);
+  if (!killedCourier || game.goldenCourier !== null || Storage.getScrap() < scrapBeforeCourier + 120 || game.powerUps.length < powerUpsBeforeCourier + 2) {
+    throw new Error('Expected Golden Courier intercept to grant +120 Scrap and drop power-ups');
+  }
+
+  // 4. Volatile Crystal Meteor Lanes
+  game.enemies = [];
+  const shardTarget = new Enemy('scout', 290, 260, 2);
+  const targetHpBefore = shardTarget.hp;
+  game.enemies.push(shardTarget);
+  game.envHazards = [
+    { kind: 'crystal_meteor', x: 240, y: 260, vx: 180, vy: 0, radius: 25, hp: 30, maxHp: 30, warnTimer: 0, maxWarn: 1.35, life: 4, damage: 16, angle: 0, color: '#38f2ff' },
+  ];
+  game.renderer._renderEnvHazards(game.renderer.ctx, game.envHazards);
+  const shattered = game._damageCrystalMeteor(0, 50);
+  const damagedOrKilled = game.enemies.length === 0 || shardTarget.hp < targetHpBefore;
+  if (!shattered || game.envHazards.length !== 0 || !damagedOrKilled) {
+    throw new Error('Expected Volatile Crystal Meteor shatter to clear meteor and damage nearby enemies');
+  }
+
+  // 5. Split Risk/Reward Warp Portals
+  game.spawnSplitWarpPortals(480, 800);
+  if (!game.levelExtractPortal || !game.overchargePortal) {
+    throw new Error('Expected spawnSplitWarpPortals to offer both Safe Warp and Crimson Overcharge Rift');
+  }
+  const nukesBeforeRift = game.player.nukeCount || 0;
+  game.player.x = game.overchargePortal.x;
+  game.player.y = game.overchargePortal.y;
+  game._fixedUpdate(0.016);
+  if (game.overchargePortal !== null || game.levelExtractPortal !== null || !game.overchargeNextWave || (game.player.nukeCount || 0) < nukesBeforeRift + 1) {
+    throw new Error('Expected entering Crimson Overcharge Rift to grant +1 Atom charge, close both portals & overcharge wave');
+  }
+  game.overchargeNextWave = false;
+  game.waveEnemySpeedMult = 1.0;
+
+  // 6. Verify Cinematic & Mobile Responsive UI (Menu Retina DPR, Letterbox, SafeTop & Viewport Fit)
+  const prevDpr = globalThis.devicePixelRatio;
+  globalThis.devicePixelRatio = 2;
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer.vfxTier = 'HIGH';
+  game.renderer.autoPerfReduced = false;
+  game.renderer.syncRenderDpr(false, true);
+  if (game.renderer.dpr !== 1.5) {
+    throw new Error(`Expected crisp 1.5x Menu Retina DPR on mobile menu, got ${game.renderer.dpr}`);
+  }
+  game.renderer.syncRenderDpr(true, true);
+  if (game.renderer.dpr !== 1.0) {
+    throw new Error(`Expected 1.0x Combat DPR on mobile during active play, got ${game.renderer.dpr}`);
+  }
+  globalThis.devicePixelRatio = prevDpr;
+
+  game.renderer._letterboxFrac = 0;
+  game.bossArrivalTimer = 1.0;
+  game.renderer._renderCinematicLetterbox(game.renderer.ctx, game);
+  if (game.renderer._letterboxFrac <= 0) {
+    throw new Error('Expected cinematic letterbox bars to slide in during Boss Arrival');
+  }
+  game.bossArrivalTimer = 0;
+  game.renderer._letterboxFrac = 0;
+
+  if (game.renderer._getSafeTopInset(12) < 46) {
+    throw new Error('Expected mobile _getSafeTopInset() to clear top HUD controls safely');
+  }
+  for (const [vw, vh] of [[320, 568], [390, 844], [844, 390], [1280, 720]]) {
+    game.renderer.width = vw;
+    game.renderer.height = vh;
+    game.titleSubscreen = null;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(game.renderer.ctx, game);
+    for (const b of game.renderer.buttons) {
+      if (b.x < 0 || b.y < 0 || b.x + b.w > vw || b.y + b.h > vh) {
+        throw new Error(`Cinematic Title button "${b.id}" overflowed ${vw}x${vh}: ${JSON.stringify(b)}`);
+      }
+    }
+  }
+
+  // 7. Verify 6 Player-Experience Upgrades
+  // 7a. Per-Level 1-3 Star Mastery + World Star Summary
+  const { RewardSystem } = (await loadMod('src/systems/RewardSystem.js')).namespace;
+  const { CAMPAIGN_LEVELS } = (await loadMod('src/data/campaignLevels.js')).namespace;
+  const starRes = RewardSystem.claimLevelRewards(CAMPAIGN_LEVELS[0], { noDamage: true, maxCombo: 8 });
+  if (starRes.starsEarned !== 3 || (Storage.getCampaignProgress().levelStars?.['1'] || 0) !== 3 || Storage.getWorldStarSummary(1).earned < 3) {
+    throw new Error('Expected 3-star campaign mastery to persist levelStars and World star tally');
+  }
+
+  // 7b. Hangar Test Flight Sandbox
+  game.startTestFlight();
+  if (!game.isTestFlight || game.enemies.length < 3) {
+    throw new Error('Expected startTestFlight() to enter Test Flight mode with training drones');
+  }
+  game.returnToTitle();
+  if (game.isTestFlight || game.titleSubscreen !== 'hangar') {
+    throw new Error('Expected returning from Test Flight to reopen Hangar cleanly');
+  }
+
+  // 7c. Gamepad Auto-Hide Touch UI Callback
+  let gpNotified = null;
+  const prevGpCb = game.input.onGamepadConnectionChange;
+  game.input.onGamepadConnectionChange = (c) => { gpNotified = c; prevGpCb?.(c); };
+  game.input.gamepadConnected = true;
+  globalThis.navigator.getGamepads = () => [{ connected: true, axes: [0, 0, 0, 0], buttons: [] }];
+  game.input.pollGamepad();
+  globalThis.navigator.getGamepads = () => [];
+  game.input.pollGamepad();
+  if (gpNotified !== false) {
+    throw new Error('Expected pollGamepad() to emit onGamepadConnectionChange when controller state toggles');
+  }
+  game.input.onGamepadConnectionChange = prevGpCb;
+  delete globalThis.navigator.getGamepads;
+
+  // 7d. Next-Unlock Goal on Signal Lost
+  const unlockGoal = Storage.getNextUnlockGoal();
+  if (!unlockGoal || typeof unlockGoal.title !== 'string' || typeof unlockGoal.pct !== 'number') {
+    throw new Error('Expected Storage.getNextUnlockGoal() to return progress goal summary');
+  }
+  game.state = 'GAME_OVER';
+  game.renderer._renderGameOverOverlay(game.renderer.ctx, game);
+
+  // 7e. Haptics Toggle & High-Contrast Portal/Hazard Rendering
+  const prevHap = Storage.getHapticsEnabled();
+  const nextHap = Storage.toggleHaptics();
+  game.sound.setHapticsEnabled(nextHap);
+  if (game.sound.hapticsEnabled !== nextHap) {
+    throw new Error('Expected SoundEngine.hapticsEnabled to follow Storage.toggleHaptics()');
+  }
+  Storage.setHapticsEnabled(prevHap);
+  game.sound.setHapticsEnabled(prevHap);
+  const prevHc = Storage.getHighContrastShots();
+  Storage.setHighContrastShots(true);
+  game.renderer._renderEnvHazards(game.renderer.ctx, [{ kind: 'meteor', x: 100, y: 120, vx: 100, vy: 0, radius: 22, warnTimer: 0, angle: 0 }]);
+  game.renderer._renderExtractPortal(game.renderer.ctx, { x: 220, y: 180, radius: 40, timer: 3.0, kind: 'overcharge' });
+  Storage.setHighContrastShots(prevHc);
+
+  // 7f. Wingman Radio Comms Callouts
+  game.state = 'PLAYING';
+  const comms = game.triggerWingmanComms('TEST COMMS LOCKED', '#38f2ff', true, 1.5);
+  if (!comms || !game.wingmanComms) {
+    throw new Error('Expected triggerWingmanComms to populate game.wingmanComms');
+  }
+  game.renderer._renderHUD(game.renderer.ctx, game, 60);
+  game._fixedUpdate(0.5);
+  if (!game.wingmanComms || game.wingmanComms.timer >= 1.5) {
+    throw new Error('Expected game.wingmanComms timer to count down in _fixedUpdate');
+  }
+
+  // 8. Verify 5 UI Craft Upgrades (Overlay Cross-Fade, Tap Ripple, Overheat Pill, Animated Choice Cards, Safe Toast)
+  game.state = 'TITLE';
+  game.titleSubscreen = 'hangar';
+  game.renderer._overlayKey = '';
+  game.renderer.render(game, 60);
+  if (game.renderer._overlayFade >= 1.0) {
+    throw new Error('Expected overlay cross-fade to start below 1.0 on state/subscreen switch');
+  }
+  game.renderer.render(game, 60);
+  if (game.renderer._overlayFade <= 0.22) {
+    throw new Error('Expected overlay cross-fade alpha to ramp up across subsequent frames');
+  }
+
+  game.renderer._tapRipples = [];
+  game.renderer.spawnTapRipple(180, 240, '#38f2ff');
+  if (game.renderer._tapRipples.length !== 1) {
+    throw new Error('Expected spawnTapRipple to queue expanding canvas ripple');
+  }
+  game.renderer._renderTapRipples(game.renderer.ctx);
+
+  game.state = 'PLAYING';
+  game.player.weaponHeat = 95;
+  game.player.isOverheated = true;
+  game.openWaveChoices();
+  game.showToast('UI SAFETY TOAST CHECK', '#fbbf24', 1.6);
+  game.renderer._renderHUD(game.renderer.ctx, game, 60);
+  game.renderer._renderToast(game.renderer.ctx, game);
+  game.waveChoiceOffer = null;
+  game.player.weaponHeat = 0;
+  game.player.isOverheated = false;
+
+  // 9. Verify "Update SOG" In-App & PWA Update Prompt Flow
+  globalThis.__AETHER_UPDATE_EVENT__?.('available', '4');
+  if (!game.appUpdateAvailable) {
+    throw new Error('Expected __AETHER_UPDATE_EVENT__("available") to set game.appUpdateAvailable = true');
+  }
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+  for (const [vw, vh] of [[390, 844], [844, 390], [1280, 720]]) {
+    game.renderer.width = vw;
+    game.renderer.height = vh;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(game.renderer.ctx, game);
+    const upBtn = game.renderer.buttons.find((b) => b.id === 'update_sog');
+    if (!upBtn || upBtn.x < 0 || upBtn.y < 0 || upBtn.x + upBtn.w > vw || upBtn.y + upBtn.h > vh) {
+      throw new Error(`Expected update_sog button inside ${vw}x${vh} Title layout, got ${JSON.stringify(upBtn)}`);
+    }
+  }
+  game.renderer.buttons = [];
+  game.renderer._renderPausedOverlay(game.renderer.ctx, game);
+  if (!game.renderer.buttons.some((b) => b.id === 'update_sog')) {
+    throw new Error('Expected Pause overlay to include update_sog button when an update is pending');
+  }
+  let updateTriggered = false;
+  const prevUpCb = game.onTriggerAppUpdate;
+  game.onTriggerAppUpdate = () => { updateTriggered = true; };
+  game.input.mouseX = game.renderer.buttons.find((b) => b.id === 'update_sog').x + 10;
+  game.input.mouseY = game.renderer.buttons.find((b) => b.id === 'update_sog').y + 10;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  game.onTriggerAppUpdate = prevUpCb;
+  if (!updateTriggered) {
+    throw new Error('Expected clicking update_sog to invoke onTriggerAppUpdate callback');
+  }
+  globalThis.__AETHER_UPDATE_EVENT__?.('installed', 'done');
+  if (game.appUpdateAvailable) {
+    throw new Error('Expected __AETHER_UPDATE_EVENT__("installed") to clear game.appUpdateAvailable');
+  }
+
+  // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
+  game.startGame();
+  let hudSyncCount = 0;
+  const origHudSync = game.onHudSync;
+  game.onHudSync = () => { hudSyncCount++; origHudSync?.(); };
+  game.detonateAtomicBomb();
+  game.nuclearMissile = null;
+  game.mushroomBlast = null;
+  if (hudSyncCount < 1 || game.player.nukeCount !== 1) {
+    throw new Error(`Expected detonateAtomicBomb to sync HUD immediately with remaining nukeCount=1, got nuke=${game.player.nukeCount}, syncs=${hudSyncCount}`);
+  }
+  game.onHudSync = origHudSync;
+
+  const atomHudTexts = [];
+  const savedFt = mockCtx.fillText;
+  mockCtx.fillText = (txt) => atomHudTexts.push(String(txt));
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  if (!atomHudTexts.some((t) => t.startsWith('⚛ x1 ('))) {
+    throw new Error(`Expected Atom cooldown pill to still display remaining count "⚛ x1 (...s)", got: ${atomHudTexts.join(', ')}`);
+  }
+  mockCtx.fillText = savedFt;
+
+  game.player.nukeCount = 0;
+  game.player.resetWaveOrdnance(12);
+  if (game.player.nukeCount !== 2 || game.player.atomWaveUsed !== 0) {
+    throw new Error(`Expected Wave 12 resetWaveOrdnance to top up baseline 2 Atoms, got ${game.player.nukeCount}`);
+  }
+  const snap = game._buildSessionSnapshot();
+  if (typeof snap?.player?.atomWaveUsed !== 'number' || typeof snap?.player?.atomRegenTimer !== 'number') {
+    throw new Error('Expected session snapshot to persist atomWaveUsed and atomRegenTimer');
+  }
+
+  // Render all enhanced menu subscreens cleanly
+  game.state = 'TITLE';
+  for (const sub of ['campaign', 'badges', 'hangar', 'scores']) {
+    game.titleSubscreen = sub;
+    game.renderer._renderTitleOverlay(game.renderer.ctx, game);
+  }
+  game.titleSubscreen = null;
+
+  // 11. Verify 100-Kill TSAR Bomba Charge Bar & Grant
+  game.startGame();
+  game.state = 'PLAYING';
+  game.player.tsarBombaCount = 0;
+  game.tsarChargeKills = 0;
+  for (let k = 0; k < 42; k++) {
+    game.enemies.push(new Enemy('scout', 200, 150, 1));
+    game._handleEnemyKilled(game.enemies.length - 1, false);
+  }
+  if (game.tsarChargeKills !== 42 || game.player.tsarBombaCount !== 0) {
+    throw new Error(`Expected 42 kills to charge TSAR 42/100 without granting early, got ${game.tsarChargeKills} / count=${game.player.tsarBombaCount}`);
+  }
+  const tsarChargeTexts = [];
+  const origFt2 = mockCtx.fillText;
+  mockCtx.fillText = (txt) => tsarChargeTexts.push(String(txt));
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  mockCtx.fillText = origFt2;
+  if (!tsarChargeTexts.some((t) => t === 'TSAR 42/100')) {
+    throw new Error(`Expected TSAR 42/100 charge bar in Desktop HUD, got: ${tsarChargeTexts.join(', ')}`);
+  }
+  game.addTsarChargeProgress(58);
+  if (game.player.tsarBombaCount !== 1 || game.tsarChargeKills !== 0) {
+    throw new Error(`Expected reaching 100 kills to grant +1 TSAR Bomba and wrap remainder to 0, got count=${game.player.tsarBombaCount}, kills=${game.tsarChargeKills}`);
+  }
+  const snapTsar = game._buildSessionSnapshot();
+  if (snapTsar?.tsarChargeKills !== 0) {
+    throw new Error('Expected session snapshot to record tsarChargeKills cleanly');
+  }
+
+  // 12. Verify Remaining Playtest-Gap Upgrades: Deadzone, Compact HUD, Large Text & Mono Audio, Instant Retry, Portrait Tip & Prestige
+  // 12a. Joystick Deadzone cycling & InputManager sync + reset
+  if (Storage.getJoystickDeadzone() !== 7) {
+    throw new Error(`Expected default joystick deadzone 7, got ${Storage.getJoystickDeadzone()}`);
+  }
+  const dzNext = Storage.cycleJoystickDeadzone();
+  if (dzNext !== 11 || Storage.cycleJoystickDeadzone() !== 5 || Storage.cycleJoystickDeadzone() !== 7) {
+    throw new Error('Joystick deadzone cycle failed expected 7 -> 11 -> 5 -> 7 order');
+  }
+  game.input.setJoystickDeadzone(11);
+  if (game.input.joystickDeadzone !== 11) {
+    throw new Error('Expected InputManager.setJoystickDeadzone(11) to update joystickDeadzone');
+  }
+  Storage.resetTouchControls();
+  if (Storage.getJoystickDeadzone() !== 7) {
+    throw new Error('Expected resetTouchControls() to restore joystick deadzone to 7');
+  }
+
+  // 12b. Compact HUD, Large Text Scale & Mono Audio toggles + Pause viewport fit on 320x568
+  if (Storage.toggleCompactHud() !== true || Storage.getCompactHud() !== true) {
+    throw new Error('Compact HUD toggle did not persist');
+  }
+  if (Storage.toggleLargeText() !== true || Storage.getLargeText() !== true) {
+    throw new Error('Large Text toggle did not persist');
+  }
+  if (Storage.toggleMonoAudio() !== true || Storage.getMonoAudio() !== true) {
+    throw new Error('Mono Audio toggle did not persist');
+  }
+  game._syncAudioState();
+  if (game.sound.monoAudio !== true) {
+    throw new Error('Expected _syncAudioState() to propagate monoAudio=true to SoundEngine');
+  }
+  game.state = 'PAUSED';
+  game.renderer.width = 320;
+  game.renderer.height = 568;
+  for (const pTab of ['controls', 'audio']) {
+    game.pauseTab = pTab;
+    game.renderer.buttons = [];
+    game.renderer._renderPausedOverlay(mockCtx, game);
+    for (const btn of game.renderer.buttons) {
+      if (btn.x < 0 || btn.y < 0 || btn.x + btn.w > 320 || btn.y + btn.h > 568) {
+        throw new Error(`Pause tab "${pTab}" button "${btn.id}" clipped at 320x568: ${JSON.stringify(btn)}`);
+      }
+    }
+    const needId = pTab === 'controls' ? 'cycle_deadzone' : 'toggle_mono_audio';
+    if (!game.renderer.buttons.some((b) => b.id === needId)) {
+      throw new Error(`Expected button "${needId}" in Pause tab "${pTab}"`);
+    }
+  }
+  Storage.setCompactHud(false);
+  Storage.setLargeText(false);
+  Storage.setMonoAudio(false);
+
+  // 12c. Instant Quick-Restart (KeyR + instant_retry during death sequence)
+  game.state = 'GAME_OVER';
+  game.enteringInitials = false;
+  game.deathSeqTimer = 1.2;
+  game.deathSeqMax = 1.2;
+  game.renderer.buttons = [];
+  game.renderer._renderGameOverOverlay(mockCtx, game);
+  if (!game.renderer.buttons.some((b) => b.id === 'instant_retry')) {
+    throw new Error('Expected instant_retry button during active death sequence');
+  }
+  game.input.keysJustPressed.add('KeyR');
+  game._handleGlobalInputs();
+  if (game.state !== 'PLAYING' || game.deathSeqTimer !== 0) {
+    throw new Error('Expected KeyR during GAME_OVER to trigger instant restart into PLAYING');
+  }
+  game.input.keysJustPressed.clear();
+
+  // 12d. Portrait Rotate Tip (one-time non-blocking) & Post-Campaign Prestige (★ P1+)
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  storageMap.delete(Storage.ROTATE_HINT_KEY);
+  game.startGame(false);
+  if (!Storage.hasSeenRotateHint()) {
+    throw new Error('Expected portrait startGame on 390x844 to display & mark one-time rotate tip');
+  }
+
+  for (let lv = 1; lv <= 50; lv++) {
+    Storage.markLevelCompleted(lv, Math.ceil(lv / 5), 3);
+  }
+  if (!Storage.canPrestige()) {
+    throw new Error('Expected canPrestige()=true after clearing Level 50');
+  }
+  game.state = 'TITLE';
+  game.titleSubscreen = 'campaign';
+  game.renderer.buttons = [];
+  game.renderer._renderCampaignSubscreen(mockCtx, game);
+  if (!game.renderer.buttons.some((b) => b.id === 'campaign_prestige')) {
+    throw new Error('Expected campaign_prestige button on Campaign Map after Level 50 clear');
+  }
+  const scrapBeforePres = Storage.getScrap();
+  const presRes = Storage.triggerPrestige();
+  if (!presRes.ok || presRes.prestigeCount !== 1 || Storage.getScrap() !== scrapBeforePres + 1000) {
+    throw new Error(`Unexpected triggerPrestige() result: ${JSON.stringify(presRes)}`);
+  }
+  if (Storage.getCampaignProgress().highestUnlockedLevel !== 1 || Storage.getPrestigeCount() !== 1) {
+    throw new Error('Expected triggerPrestige() to reset campaign loop to Level 1 while preserving P1 count');
+  }
+  game.titleSubscreen = null;
+
+  // 13. Deep-Dive Pack: Controls (Expanded Hitbox, Hold-Dash, One-Thumb), Hangar Slots/Presets/StatDiffs/Synergy, Quick Drawer, Colorblind & Weekly Streak
+  // 13a. Expanded Hitbox, Hold-vs-Tap Dash & One-Thumb Mode
+  if (Storage.toggleExpandedHitbox() !== true || Storage.getExpandedHitbox() !== true) {
+    throw new Error('Expected toggleExpandedHitbox() to enable expanded hitbox');
+  }
+  if (Storage.toggleDashInputMode() !== 'hold') {
+    throw new Error('Expected toggleDashInputMode() to switch tap -> hold');
+  }
+  game.input.setDashInputMode('hold');
+  game.input.dashJustTriggered = false;
+  game.input.dashBufferTimer = 0;
+  game.input.touchDashHeld = true;
+  if (!game.input.wasDashPressed()) {
+    throw new Error('Expected wasDashPressed()=true while holding dash in hold mode');
+  }
+  game.input.setDashInputMode('tap');
+  if (game.input.wasDashPressed()) {
+    throw new Error('Expected wasDashPressed()=false for held touch without edge in tap mode');
+  }
+  game.input.touchDashHeld = false;
+  game.input.setOneThumbMode(true);
+  if (game.input.oneThumbMode !== true || game.input.autoFire !== true) {
+    throw new Error('Expected One-Thumb mode to enable autoFire cleanly');
+  }
+  Storage.resetTouchControls();
+  game.input.setOneThumbMode(false);
+  game.input.setDashInputMode('tap');
+  if (Storage.getExpandedHitbox() || Storage.getOneThumbMode() || Storage.getDashInputMode() !== 'tap') {
+    throw new Error('Expected resetTouchControls() to restore hitbox/one-thumb/dash mode');
+  }
+
+  // 13b. Saved Loadout Slots & Archetype Presets + Comparison Diffs
+  Storage.addScrap(20000);
+  Storage.unlockHangarModule('rail_lance', 17500);
+  const presApply = Storage.applyArchetypePreset('glass_cannon');
+  if (!presApply.ok || presApply.shipId !== 'striker' || presApply.loadout.weapon !== 'rail_lance') {
+    throw new Error(`Expected glass_cannon preset with unlocked rail_lance: ${JSON.stringify(presApply)}`);
+  }
+  const slot1Switch = Storage.selectLoadoutSlot(1);
+  if (slot1Switch.slotIdx !== 1 || Storage.getActiveLoadoutSlot() !== 1) {
+    throw new Error('Expected switching to Loadout Slot 1');
+  }
+  Storage.equipHangarModule('weapons', 'standard');
+  const slot0Back = Storage.selectLoadoutSlot(0);
+  if (slot0Back.loadout.weapon !== 'rail_lance' || slot0Back.shipId !== 'striker') {
+    throw new Error('Expected Loadout Slot 0 to preserve glass_cannon rail_lance loadout');
+  }
+  const cmpRail = Storage.getModuleComparison('weapons', 'rail_lance', { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' });
+  if (!cmpRail.diffText.includes('+55% DMG') || !cmpRail.synergyTip) {
+    throw new Error(`Expected rail_lance vs standard diff & synergy tooltip, got: ${JSON.stringify(cmpRail)}`);
+  }
+
+  // 13c. Quick-Loadout Drawer on Title (320x568 & 1280x720 zero-clip check)
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+  game.titleQuickLoadoutOpen = true;
+  for (const vp of [{ w: 320, h: 568 }, { w: 1280, h: 720 }]) {
+    game.renderer.width = vp.w;
+    game.renderer.height = vp.h;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(mockCtx, game);
+    if (!game.renderer.buttons.some((b) => b.id === 'close_quick_loadout')) {
+      throw new Error(`Expected Quick-Loadout Drawer button on ${vp.w}x${vp.h}`);
+    }
+    for (const btn of game.renderer.buttons) {
+      if (btn.x < 0 || btn.y < 0 || btn.x + btn.w > vp.w || btn.y + btn.h > vp.h) {
+        throw new Error(`Quick-Loadout Drawer button "${btn.id}" clipped at ${vp.w}x${vp.h}`);
+      }
+    }
+  }
+  game.titleQuickLoadoutOpen = false;
+
+  // 13d. Colorblind Vision Presets + Weekly Challenge & Run Streak
+  const cb1 = Storage.cycleColorblindMode();
+  if (cb1 !== 'deuteranopia' || Storage.remapColorForVision('#ff385c') !== '#ffbe4d') {
+    throw new Error('Expected deuteranopia cycle & danger color remap');
+  }
+  Storage.setColorblindMode('off');
+  const weekly = Storage.getWeeklyChallenge(new Date('2026-12-10T00:00:00Z'));
+  if (!weekly?.name || !weekly?.weekKey) {
+    throw new Error('Expected valid Weekly Challenge metadata');
+  }
+  storageMap.delete(Storage.RUN_STREAK_KEY);
+  const tNow = Date.now();
+  const s1 = Storage.recordRunStreak(tNow);
+  const s2 = Storage.recordRunStreak(tNow + 60000);
+  if (s1.count !== 1 || s2.count !== 2 || s2.bonusPct !== 5) {
+    throw new Error(`Expected streak progression x1 (0%) -> x2 (+5%), got ${JSON.stringify([s1, s2])}`);
+  }
+  const sExpired = Storage.recordRunStreak(tNow + 5 * 3600 * 1000);
+  if (sExpired.count !== 1 || sExpired.bonusPct !== 0) {
+    throw new Error(`Expected >4h streak gap to reset to x1 (0%), got ${JSON.stringify(sExpired)}`);
+  }
+
+  // 13e. Start-of-Run Hand-Drag & Joystick Onboarding Gesture
+  game.input.touchDragging = true;
+  game.input.mouseDown = true;
+  game.startGame(false);
+  if (game.input.touchDragging || game.input.mouseDown) {
+    throw new Error('Expected startGame(false) to clear leftover menu tap/drag input state');
+  }
+  if ((game.moveGestureHintTimer || 0) <= 5.5) {
+    throw new Error(`Expected fresh run to start moveGestureHintTimer > 5.5s, got ${game.moveGestureHintTimer}`);
+  }
+  for (const vp of [{ w: 390, h: 844 }, { w: 844, h: 390 }]) {
+    const drawnGestureTexts = [];
+    const origFillText = mockCtx.fillText;
+    mockCtx.fillText = (txt, ...rest) => {
+      drawnGestureTexts.push(String(txt));
+      return origFillText(txt, ...rest);
+    };
+    try {
+      game.renderer.width = vp.w;
+      game.renderer.height = vp.h;
+      game.player.reset(vp.w / 2, vp.h * 0.72);
+      game.boss = null;
+      game.waveChoiceOffer = null;
+      game.renderer._renderHUD(mockCtx, game);
+    } finally {
+      mockCtx.fillText = origFillText;
+    }
+    if (!drawnGestureTexts.some((t) => t.includes('DRAG BY HAND')) || !drawnGestureTexts.some((t) => t.includes('JOYSTICK'))) {
+      throw new Error(`Expected onboarding gesture HUD text on ${vp.w}x${vp.h}, got: ${JSON.stringify(drawnGestureTexts)}`);
+    }
+  }
+  // Grace window check (<1.8s elapsed) + accelerated decay after 1.8s when dragging
+  game.input.touchDragging = true;
+  game.input._touchNeedsAnchor = true;
+  game.input.touchStartClientX = 100;
+  game.input.touchCurrentClientX = 220;
+  game.input.touchStartClientY = 300;
+  game.input.touchCurrentClientY = 300;
+  const tStart = game.moveGestureHintTimer;
+  game._updatePlaying(0.5);
+  const earlyDelta = tStart - game.moveGestureHintTimer;
+  if (earlyDelta > 0.6) {
+    throw new Error(`Expected 1.8s grace window to keep gesture steady on early touch (delta <= 0.6), got ${earlyDelta}`);
+  }
+  game.moveGestureHintTimer = game.moveGestureMaxTimer - 2.0;
+  const tAfterGrace = game.moveGestureHintTimer;
+  game._updatePlaying(0.5);
+  const movedDelta = tAfterGrace - game.moveGestureHintTimer;
+  game.input.touchDragging = false;
+  if (movedDelta <= 1.4) {
+    throw new Error(`Expected active hand/touch movement after grace window to accelerate fade-out (>1.4s in 0.5s dt), got ${movedDelta}`);
+  }
 }
 
 game.analytics?.dispose?.();

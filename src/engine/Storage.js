@@ -238,7 +238,7 @@ export class Storage {
     try {
       const raw = localStorage.getItem('aether_drift_skin_unlocks_v1');
       if (raw) extraSkins = JSON.parse(raw);
-    } catch (_) {}
+    } catch (_) { }
     const bonusSet = new Set(Array.isArray(extraSkins) ? extraSkins : []);
     return [
       { id: 'cyan', name: 'CYAN', color: '#38f2ff', unlocked: true, desc: 'STANDARD FLEET INTERCEPTOR' },
@@ -282,7 +282,7 @@ export class Storage {
   static setShipTrail(trailId) {
     try {
       localStorage.setItem('aether_drift_trail_v1', trailId || 'ion_cyan');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getTrailUnlocks() {
@@ -303,7 +303,7 @@ export class Storage {
     unlocked.push(trailId);
     try {
       localStorage.setItem('aether_drift_trail_unlocks_v1', JSON.stringify(unlocked));
-    } catch (_) {}
+    } catch (_) { }
     return { ok: true, alreadyUnlocked: false, scrap: spend.scrap };
   }
 
@@ -682,8 +682,117 @@ export class Storage {
   }
 
   static JOYSTICK_MODE_KEY = 'sog_joystick_mode_v1';
+  static JOYSTICK_DEADZONE_KEY = 'sog_joy_deadzone_v1';
+  static COMPACT_HUD_KEY = 'sog_compact_hud_v1';
+  static EXPANDED_HITBOX_KEY = 'sog_expanded_hitbox_v1';
+  static DASH_INPUT_MODE_KEY = 'sog_dash_mode_v1';
+  static ONE_THUMB_KEY = 'sog_one_thumb_v1';
   static TOUCH_OPACITY_KEY = 'sog_touch_opacity_v1';
   static TOUCH_OFFSET_KEY = 'sog_touch_offset_v1';
+
+  static getExpandedHitbox() {
+    try {
+      return localStorage.getItem(Storage.EXPANDED_HITBOX_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setExpandedHitbox(enabled) {
+    try {
+      localStorage.setItem(Storage.EXPANDED_HITBOX_KEY, enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleExpandedHitbox() {
+    const next = !Storage.getExpandedHitbox();
+    Storage.setExpandedHitbox(next);
+    return next;
+  }
+
+  static getDashInputMode() {
+    try {
+      return localStorage.getItem(Storage.DASH_INPUT_MODE_KEY) === 'hold' ? 'hold' : 'tap';
+    } catch {
+      return 'tap';
+    }
+  }
+
+  static setDashInputMode(mode) {
+    try {
+      localStorage.setItem(Storage.DASH_INPUT_MODE_KEY, mode === 'hold' ? 'hold' : 'tap');
+    } catch (_) {}
+  }
+
+  static toggleDashInputMode() {
+    const next = Storage.getDashInputMode() === 'hold' ? 'tap' : 'hold';
+    Storage.setDashInputMode(next);
+    return next;
+  }
+
+  static getOneThumbMode() {
+    try {
+      return localStorage.getItem(Storage.ONE_THUMB_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setOneThumbMode(enabled) {
+    try {
+      localStorage.setItem(Storage.ONE_THUMB_KEY, enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleOneThumbMode() {
+    const next = !Storage.getOneThumbMode();
+    Storage.setOneThumbMode(next);
+    return next;
+  }
+
+  static getCompactHud() {
+    try {
+      return localStorage.getItem(Storage.COMPACT_HUD_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setCompactHud(enabled) {
+    try {
+      localStorage.setItem(Storage.COMPACT_HUD_KEY, enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleCompactHud() {
+    const next = !Storage.getCompactHud();
+    Storage.setCompactHud(next);
+    return next;
+  }
+
+  static getJoystickDeadzone() {
+    try {
+      const val = parseInt(localStorage.getItem(Storage.JOYSTICK_DEADZONE_KEY), 10);
+      return val === 5 || val === 11 ? val : 7;
+    } catch {
+      return 7;
+    }
+  }
+
+  static setJoystickDeadzone(px) {
+    try {
+      const clean = px === 5 || px === 11 ? px : 7;
+      localStorage.setItem(Storage.JOYSTICK_DEADZONE_KEY, String(clean));
+    } catch (_) { }
+  }
+
+  static cycleJoystickDeadzone() {
+    const order = [7, 11, 5];
+    const cur = Storage.getJoystickDeadzone();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    Storage.setJoystickDeadzone(next);
+    return next;
+  }
 
   static getTouchOffset() {
     try {
@@ -698,7 +807,7 @@ export class Storage {
     try {
       const clean = val === 'high' || val === 'low' ? val : 'std';
       localStorage.setItem(Storage.TOUCH_OFFSET_KEY, clean);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleTouchOffset() {
@@ -707,6 +816,22 @@ export class Storage {
     const next = order[(order.indexOf(cur) + 1) % order.length];
     Storage.setTouchOffset(next);
     return next;
+  }
+
+  static resetTouchControls() {
+    Storage.setHandedness('normal');
+    Storage.setTouchButtonSize('M');
+    Storage.setCompactControls(false);
+    Storage.setCompactHud(false);
+    Storage.setExpandedHitbox(false);
+    Storage.setDashInputMode('tap');
+    Storage.setOneThumbMode(false);
+    Storage.setJoystickSensitivity(1.0);
+    Storage.setJoystickDeadzone(7);
+    Storage.setTouchOffset('std');
+    Storage.setJoystickMode('fixed');
+    Storage.setTouchOpacity(1.0);
+    Storage.setHapticsEnabled(true);
   }
 
   static getJoystickMode() {
@@ -720,7 +845,7 @@ export class Storage {
   static setJoystickMode(mode) {
     try {
       localStorage.setItem(Storage.JOYSTICK_MODE_KEY, mode === 'floating' ? 'floating' : 'fixed');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleJoystickMode() {
@@ -743,7 +868,7 @@ export class Storage {
     try {
       const clamped = Math.max(0.55, Math.min(1.0, Number(val) || 1.0));
       localStorage.setItem(Storage.TOUCH_OPACITY_KEY, String(clamped));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static cycleTouchOpacity() {
@@ -767,7 +892,7 @@ export class Storage {
   static setHighContrastShots(val) {
     try {
       localStorage.setItem(Storage.HIGH_CONTRAST_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleHighContrastShots() {
@@ -788,7 +913,7 @@ export class Storage {
   static setHapticsEnabled(val) {
     try {
       localStorage.setItem(Storage.HAPTICS_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleHapticsEnabled() {
@@ -823,6 +948,144 @@ export class Storage {
   }
 
   static BATTERY_SAVER_KEY = 'aether_drift_battery_saver_v1';
+  static TEXT_SCALE_KEY = 'sog_large_text_v1';
+  static MONO_AUDIO_KEY = 'sog_mono_audio_v1';
+  static ROTATE_HINT_KEY = 'sog_rotate_hint_seen_v1';
+  static COLORBLIND_MODE_KEY = 'sog_colorblind_mode_v1';
+  static RUN_STREAK_KEY = 'sog_run_streak_v1';
+
+  static getColorblindMode() {
+    try {
+      const m = localStorage.getItem(Storage.COLORBLIND_MODE_KEY);
+      return m === 'deuteranopia' || m === 'protanopia' || m === 'tritanopia' ? m : 'off';
+    } catch {
+      return 'off';
+    }
+  }
+
+  static setColorblindMode(mode) {
+    try {
+      const clean = mode === 'deuteranopia' || mode === 'protanopia' || mode === 'tritanopia' ? mode : 'off';
+      localStorage.setItem(Storage.COLORBLIND_MODE_KEY, clean);
+    } catch (_) {}
+  }
+
+  static cycleColorblindMode() {
+    const order = ['off', 'deuteranopia', 'protanopia', 'tritanopia'];
+    const cur = Storage.getColorblindMode();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    Storage.setColorblindMode(next);
+    return next;
+  }
+
+  static remapColorForVision(hex, mode = null) {
+    const active = mode || Storage.getColorblindMode();
+    if (active === 'off' || typeof hex !== 'string') return hex;
+    const h = hex.toLowerCase();
+    const isDanger = h === '#ff385c' || h === '#ff5277' || h === '#ef4444' || h === '#fb7185';
+    const isSafe = h === '#42ff9e' || h === '#34d399' || h === '#10b981';
+    if (active === 'tritanopia') {
+      if (isDanger) return '#fb7185';
+      if (isSafe) return '#38bdf8';
+      return hex;
+    }
+    if (isDanger) return '#ffbe4d';
+    if (isSafe) return '#38f2ff';
+    return hex;
+  }
+
+  static getRunStreak(nowMs = Date.now()) {
+    try {
+      const raw = localStorage.getItem(Storage.RUN_STREAK_KEY);
+      if (!raw) return { count: 0, bonusPct: 0, lastPlayedAt: 0 };
+      const p = JSON.parse(raw);
+      const elapsed = nowMs - (Number(p?.lastPlayedAt) || 0);
+      const count = elapsed <= 4 * 3600 * 1000 ? Math.max(0, Math.min(5, Number(p?.count) || 0)) : 0;
+      const bonusPct = Math.max(0, (count - 1) * 5);
+      return { count, bonusPct, lastPlayedAt: Number(p?.lastPlayedAt) || 0 };
+    } catch {
+      return { count: 0, bonusPct: 0, lastPlayedAt: 0 };
+    }
+  }
+
+  static recordRunStreak(nowMs = Date.now()) {
+    const prev = Storage.getRunStreak(nowMs);
+    const nextCount = Math.min(5, (prev.count || 0) + 1);
+    const bonusPct = Math.max(0, (nextCount - 1) * 5);
+    const payload = { count: nextCount, bonusPct, lastPlayedAt: nowMs };
+    try {
+      localStorage.setItem(Storage.RUN_STREAK_KEY, JSON.stringify(payload));
+    } catch (_) {}
+    return payload;
+  }
+
+  static getWeeklyChallenge(dateObj = new Date()) {
+    const startOfYear = new Date(dateObj.getUTCFullYear(), 0, 1);
+    const dayOfYear = Math.floor((dateObj - startOfYear) / 86400000);
+    const weekNum = Math.max(1, Math.ceil((dayOfYear + startOfYear.getDay() + 1) / 7));
+    const list = [
+      { id: 'titan_protocol', name: 'TITAN PROTOCOL', desc: '+35% Weekly Score & Heavy Elite Scrap', scoreMult: 1.35 },
+      { id: 'warp_corridor', name: 'WARP CORRIDOR', desc: '+20% Ship Agility & +30% Weekly Score', scoreMult: 1.3 },
+      { id: 'reactor_surge', name: 'REACTOR SURGE', desc: '+25% Atom Charge & +35% Weekly Score', scoreMult: 1.35 },
+      { id: 'iron_maneuver', name: 'IRON MANEUVER', desc: '+40% Score & +15% Scrap Salvage', scoreMult: 1.4 },
+    ];
+    const picked = list[weekNum % list.length];
+    return { ...picked, weekKey: `${dateObj.getUTCFullYear()}-W${String(weekNum).padStart(2, '0')}` };
+  }
+
+  static hasSeenRotateHint() {
+    try {
+      return localStorage.getItem(Storage.ROTATE_HINT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static markRotateHintSeen() {
+    try {
+      localStorage.setItem(Storage.ROTATE_HINT_KEY, 'true');
+    } catch (_) { }
+  }
+
+  static getLargeText() {
+    try {
+      return localStorage.getItem(Storage.TEXT_SCALE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setLargeText(enabled) {
+    try {
+      localStorage.setItem(Storage.TEXT_SCALE_KEY, enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleLargeText() {
+    const next = !Storage.getLargeText();
+    Storage.setLargeText(next);
+    return next;
+  }
+
+  static getMonoAudio() {
+    try {
+      return localStorage.getItem(Storage.MONO_AUDIO_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setMonoAudio(enabled) {
+    try {
+      localStorage.setItem(Storage.MONO_AUDIO_KEY, enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleMonoAudio() {
+    const next = !Storage.getMonoAudio();
+    Storage.setMonoAudio(next);
+    return next;
+  }
 
   static getBatterySaver() {
     try {
@@ -835,12 +1098,34 @@ export class Storage {
   static setBatterySaver(val) {
     try {
       localStorage.setItem(Storage.BATTERY_SAVER_KEY, val ? 'true' : 'false');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static toggleBatterySaver() {
     const next = !Storage.getBatterySaver();
     Storage.setBatterySaver(next);
+    return next;
+  }
+
+  static HAPTICS_KEY = 'aether_drift_haptics_v1';
+
+  static getHapticsEnabled() {
+    try {
+      return localStorage.getItem(Storage.HAPTICS_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  static setHapticsEnabled(val) {
+    try {
+      localStorage.setItem(Storage.HAPTICS_KEY, val ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleHaptics() {
+    const next = !Storage.getHapticsEnabled();
+    Storage.setHapticsEnabled(next);
     return next;
   }
 
@@ -884,6 +1169,63 @@ export class Storage {
   static TOTAL_POINTS_EARNED_KEY = 'aether_drift_total_points_v1';
   static HANGAR_UNLOCKS_KEY = 'aether_drift_hangar_unlocks_v1';
   static HANGAR_LOADOUT_KEY = 'aether_drift_hangar_loadout_v1';
+  static LOADOUT_SLOTS_KEY = 'sog_loadout_slots_v1';
+  static ACTIVE_LOADOUT_SLOT_KEY = 'sog_active_loadout_slot_v1';
+
+  static BUILD_ARCHETYPES = [
+    {
+      id: 'tank',
+      name: 'TANK',
+      short: 'TANK',
+      shipId: 'tank',
+      skin: 'emerald',
+      weapon: 'heavy_cannon',
+      dash: 'capacitor_dash',
+      passives: ['emergency_repair', 'orb_attractor'],
+      atomCore: 'wide_burst',
+      accent: '#34d399',
+      desc: 'Heavy Armor + Repair + Extra Dash',
+    },
+    {
+      id: 'glass_cannon',
+      name: 'GLASS CANNON',
+      short: 'CANNON',
+      shipId: 'striker',
+      skin: 'crimson',
+      weapon: 'rail_lance',
+      dash: 'afterimage',
+      passives: ['heat_sink', 'threat_scanner'],
+      atomCore: 'focused_singularity',
+      accent: '#ff385c',
+      desc: 'Max Pierce DPS + Focused Atom',
+    },
+    {
+      id: 'dash_pro',
+      name: 'DASH PRO',
+      short: 'DASH PRO',
+      shipId: 'phantom',
+      skin: 'void',
+      weapon: 'twin_linked',
+      dash: 'blink',
+      passives: ['combo_stabilizer', 'orb_attractor'],
+      atomCore: 'chain_reaction',
+      accent: '#bf5fff',
+      desc: 'Blink Warp + Combo Hold',
+    },
+    {
+      id: 'atom_focus',
+      name: 'ATOM FOCUS',
+      short: 'ATOM',
+      shipId: 'interceptor',
+      skin: 'gold',
+      weapon: 'spread_shot',
+      dash: 'afterimage',
+      passives: ['combo_stabilizer', 'threat_scanner'],
+      atomCore: 'chain_reaction',
+      accent: '#ffbe4d',
+      desc: 'Chain Nukes + Wide Swarm Clear',
+    },
+  ];
   static ADS_REMOVED_KEY = 'aether_drift_ads_removed_v1';
   static IAP_OWNED_KEY = 'aether_drift_iap_owned_v1';
   static DAILY_STREAK_KEY = 'aether_drift_daily_streak_v1';
@@ -1100,6 +1442,43 @@ export class Storage {
     };
   }
 
+  static getNextUnlockGoal() {
+    const scrap = Storage.getScrap();
+    const unlocked = Storage.getHangarUnlocks();
+    const catalog = Storage.HANGAR_CATALOG || {};
+    const locked = [];
+    for (const cat of ['weapons', 'dash', 'passives', 'atomCore']) {
+      for (const m of catalog[cat] || []) {
+        if (m.cost > 0 && !unlocked.includes(m.id)) {
+          locked.push({ ...m, cat });
+        }
+      }
+    }
+    locked.sort((a, b) => a.cost - b.cost);
+    if (locked.length > 0) {
+      const next = locked[0];
+      const pct = Math.max(0.04, Math.min(1, scrap / Math.max(1, next.cost)));
+      const ready = scrap >= next.cost;
+      return {
+        kind: 'hangar',
+        title: ready ? `READY TO UNLOCK: ${next.name}` : `NEXT UNLOCK: ${next.name}`,
+        sub: ready ? `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡` : `${Math.max(0, next.cost - scrap).toLocaleString('en-IN')} ⬡ LEFT`,
+        pct,
+        ready,
+        color: ready ? '#42ff9e' : '#ffbe4d',
+      };
+    }
+    const rank = Storage.getPilotRank?.() || { name: 'LEGEND', currentXp: 0, nextXp: 1000, progressPct: 1 };
+    return {
+      kind: 'rank',
+      title: `PILOT RANK: ${rank.name}`,
+      sub: `${Math.round((rank.progressPct || 0) * 100)}% TO NEXT`,
+      pct: Math.max(0.05, Math.min(1, rank.progressPct || 0)),
+      ready: false,
+      color: '#38f2ff',
+    };
+  }
+
   static getPendingScrapSync() {
     try {
       const val = parseInt(localStorage.getItem(Storage.PENDING_SCRAP_KEY), 10);
@@ -1183,6 +1562,84 @@ export class Storage {
     return Math.max(15, base + bonus);
   }
 
+  static HANGAR_SYNERGIES = {
+    standard: 'Pair w/ Orb Attractor for steady all-round sweeps',
+    heavy_cannon: 'Pair w/ Heat Sink + Tank Hull for heavy armor shred',
+    twin_linked: 'Pair w/ Combo Stabilizer to sustain lane suppression',
+    spread_shot: 'Pair w/ Chain Reaction Core to pop whole swarms',
+    rail_lance: 'Pair w/ Blink Dash + Threat Scanner for boss piercing',
+    standard_phase: 'Balanced escape; matches any weapon setup',
+    afterimage: 'Pair w/ Capacitor Dash for twin wake detonations',
+    blink: 'Pair w/ Rail Lance to kite long-range threat lines',
+    capacitor_dash: 'Pair w/ Afterimage or Aggressive Close-Range Cannons',
+    orb_attractor: 'Pair w/ Gold Chassis for maximum Scrap & XP magnet',
+    combo_stabilizer: 'Pair w/ Chain Reaction or Spread Shot builds',
+    emergency_repair: 'Pair w/ Tank Hull or Nightmare endless survival',
+    threat_scanner: 'Pair w/ Rail Lance for +20% priority elite bounties',
+    heat_sink: 'Pair w/ Heavy Cannon or Twin Linked sustained fire',
+    standard_atom: 'All-purpose tactical screen clear & boss shield break',
+    wide_burst: 'Pair w/ Spread Shot when crowded by fast swarms',
+    focused_singularity: 'Pair w/ Rail Lance to stack pulled elites in 1 line',
+    chain_reaction: 'Pair w/ Combo Stabilizer for cascading nuke chains',
+  };
+
+  static MODULE_STAT_VECTORS = {
+    standard: { dmg: 100, rate: 100, util: 100, note: '0 PIERCE' },
+    heavy_cannon: { dmg: 140, rate: 80, util: 105, note: 'HIGH IMPACT' },
+    twin_linked: { dmg: 88, rate: 120, util: 115, note: '2 STREAMS' },
+    spread_shot: { dmg: 85, rate: 110, util: 135, note: '3-WAY FAN' },
+    rail_lance: { dmg: 155, rate: 85, util: 140, note: '+2 PIERCE' },
+    standard_phase: { dmg: 100, rate: 100, util: 100 },
+    afterimage: { dmg: 130, rate: 100, util: 115 },
+    blink: { dmg: 100, rate: 84, util: 135 },
+    capacitor_dash: { dmg: 105, rate: 92, util: 145 },
+    standard_atom: { dmg: 100, rate: 100, util: 100 },
+    wide_burst: { dmg: 90, rate: 100, util: 130 },
+    focused_singularity: { dmg: 155, rate: 100, util: 115 },
+    chain_reaction: { dmg: 125, rate: 105, util: 140 },
+  };
+
+  static getModuleComparison(cat, modId, loadout = null) {
+    const activeL = loadout || Storage.getHangarLoadout();
+    const synergyTip = Storage.HANGAR_SYNERGIES[modId] || 'Complements custom Hangar loadouts';
+    if (cat === 'store') {
+      return { isEquipped: false, diffText: '', diffColor: '#38f2ff', synergyTip, curVec: null, nextVec: null };
+    }
+    const eqId =
+      cat === 'weapons'
+        ? activeL.weapon || 'standard'
+        : cat === 'dash'
+          ? activeL.dash || 'standard_phase'
+          : cat === 'atomCore'
+            ? activeL.atomCore || 'standard_atom'
+            : null;
+    const isEquipped = cat === 'passives'
+      ? Array.isArray(activeL.passives) && activeL.passives.includes(modId)
+      : eqId === modId;
+    if (isEquipped) {
+      return { isEquipped: true, diffText: '✓ CURRENTLY EQUIPPED', diffColor: '#42ff9e', synergyTip, curVec: null, nextVec: null };
+    }
+    const curVec = eqId ? (Storage.MODULE_STAT_VECTORS[eqId] || { dmg: 100, rate: 100, util: 100 }) : null;
+    const nextVec = Storage.MODULE_STAT_VECTORS[modId] || null;
+    if (!curVec || !nextVec) {
+      return { isEquipped: false, diffText: 'PASSIVE MODULE BONUS', diffColor: '#60a5fa', synergyTip, curVec: null, nextVec: null };
+    }
+    const dDmg = nextVec.dmg - curVec.dmg;
+    const dRate = nextVec.rate - curVec.rate;
+    const dUtil = nextVec.util - curVec.util;
+    const fmt = (n, lbl) => (n === 0 ? null : `${n > 0 ? '+' : ''}${n}% ${lbl}`);
+    const parts = [fmt(dDmg, 'DMG'), fmt(dRate, 'RATE'), fmt(dUtil, 'UTIL')].filter(Boolean);
+    const diffText = parts.length > 0 ? `VS EQUIPPED: ${parts.join(' · ')}` : 'MATCHES CURRENT TIER';
+    return {
+      isEquipped: false,
+      diffText,
+      diffColor: dDmg >= 0 || dUtil >= 20 ? '#38f2ff' : '#ffbe4d',
+      synergyTip,
+      curVec,
+      nextVec,
+    };
+  }
+
   static getHangarUnlocks() {
     const defaults = ['standard', 'standard_phase', 'standard_atom'];
     try {
@@ -1244,7 +1701,119 @@ export class Storage {
     try {
       localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(loadout));
     } catch (_) { }
+    Storage.saveCurrentToSlot?.(null, { loadout });
     return loadout;
+  }
+
+  static getActiveLoadoutSlot() {
+    try {
+      const idx = parseInt(localStorage.getItem(Storage.ACTIVE_LOADOUT_SLOT_KEY), 10);
+      return idx === 1 || idx === 2 ? idx : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  static getSavedLoadoutSlots() {
+    const fallbackLoadout = Storage.getHangarLoadout();
+    const fallbackShip = Storage.getCampaignProgress?.().shipIdentity || 'interceptor';
+    const fallbackSkin = Storage.getShipSkin?.() || 'cyan';
+    const makeDefault = () => ({
+      loadout: {
+        weapon: fallbackLoadout.weapon || 'standard',
+        dash: fallbackLoadout.dash || 'standard_phase',
+        passives: [...(fallbackLoadout.passives || [])],
+        atomCore: fallbackLoadout.atomCore || 'standard_atom',
+      },
+      shipId: fallbackShip,
+      skin: fallbackSkin,
+    });
+    try {
+      const raw = localStorage.getItem(Storage.LOADOUT_SLOTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed) && parsed.length === 3) {
+        return parsed.map((sl) => ({
+          loadout: {
+            weapon: sl?.loadout?.weapon || 'standard',
+            dash: sl?.loadout?.dash || 'standard_phase',
+            passives: Array.isArray(sl?.loadout?.passives) ? sl.loadout.passives.slice(0, 2) : [],
+            atomCore: sl?.loadout?.atomCore || 'standard_atom',
+          },
+          shipId: sl?.shipId || 'interceptor',
+          skin: sl?.skin || 'cyan',
+        }));
+      }
+    } catch (_) {}
+    return [makeDefault(), makeDefault(), makeDefault()];
+  }
+
+  static saveCurrentToSlot(slotIdx = null, { loadout = null, shipId = null, skin = null } = {}) {
+    const idx = slotIdx === 0 || slotIdx === 1 || slotIdx === 2 ? slotIdx : Storage.getActiveLoadoutSlot();
+    const slots = Storage.getSavedLoadoutSlots();
+    const curL = loadout || Storage.getHangarLoadout();
+    slots[idx] = {
+      loadout: {
+        weapon: curL.weapon || 'standard',
+        dash: curL.dash || 'standard_phase',
+        passives: Array.isArray(curL.passives) ? curL.passives.slice(0, 2) : [],
+        atomCore: curL.atomCore || 'standard_atom',
+      },
+      shipId: shipId || Storage.getCampaignProgress?.().shipIdentity || 'interceptor',
+      skin: skin || Storage.getShipSkin?.() || 'cyan',
+    };
+    try {
+      localStorage.setItem(Storage.LOADOUT_SLOTS_KEY, JSON.stringify(slots));
+    } catch (_) {}
+    return slots[idx];
+  }
+
+  static selectLoadoutSlot(slotIdx) {
+    const nextIdx = slotIdx === 1 || slotIdx === 2 ? slotIdx : 0;
+    const prevIdx = Storage.getActiveLoadoutSlot();
+    if (prevIdx !== nextIdx) {
+      Storage.saveCurrentToSlot(prevIdx);
+    }
+    const slots = Storage.getSavedLoadoutSlots();
+    const target = slots[nextIdx];
+    try {
+      localStorage.setItem(Storage.ACTIVE_LOADOUT_SLOT_KEY, String(nextIdx));
+      localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(target.loadout));
+    } catch (_) {}
+    Storage.setShipIdentity?.(target.shipId);
+    Storage.setShipSkin?.(target.skin);
+    return { slotIdx: nextIdx, ...target };
+  }
+
+  static applyArchetypePreset(presetId) {
+    const preset = Storage.BUILD_ARCHETYPES.find((p) => p.id === presetId);
+    if (!preset) return { ok: false };
+    const unlockedSet = new Set(Storage.getHangarUnlocks());
+    const missing = [];
+    const pickMod = (desired, fallback) => {
+      if (unlockedSet.has(desired)) return desired;
+      missing.push(desired);
+      return fallback;
+    };
+    const nextLoadout = {
+      weapon: pickMod(preset.weapon, 'standard'),
+      dash: pickMod(preset.dash, 'standard_phase'),
+      passives: (preset.passives || []).filter((id) => {
+        if (unlockedSet.has(id)) return true;
+        missing.push(id);
+        return false;
+      }),
+      atomCore: pickMod(preset.atomCore, 'standard_atom'),
+    };
+    const skins = Storage.getUnlockedSkins?.() || [];
+    const skinEntry = skins.find((s) => s.id === preset.skin);
+    const chosenSkin = skinEntry?.unlocked ? preset.skin : (Storage.getShipSkin?.() || 'cyan');
+    try {
+      localStorage.setItem(Storage.HANGAR_LOADOUT_KEY, JSON.stringify(nextLoadout));
+    } catch (_) {}
+    Storage.setShipIdentity?.(preset.shipId);
+    Storage.setShipSkin?.(chosenSkin);
+    Storage.saveCurrentToSlot(null, { loadout: nextLoadout, shipId: preset.shipId, skin: chosenSkin });
+    return { ok: true, preset, loadout: nextLoadout, shipId: preset.shipId, skin: chosenSkin, missingCount: missing.length };
   }
 
   static getBalanceTelemetry() {
@@ -1290,7 +1859,7 @@ export class Storage {
     }
     try {
       localStorage.setItem(TELEMETRY_KEY, JSON.stringify(cur));
-    } catch (_) {}
+    } catch (_) { }
     return cur;
   }
 
@@ -1303,10 +1872,12 @@ export class Storage {
       selectedLevel: 1,
       completedLevels: [],
       completedSectors: [],
+      levelStars: {},
       rewardUnlocks: [],
       achievements: [],
       shipIdentity: 'interceptor',
       bestEndlessScore: 0,
+      prestigeCount: 0,
     };
     try {
       const raw = localStorage.getItem(Storage.CAMPAIGN_SAVE_KEY);
@@ -1319,8 +1890,10 @@ export class Storage {
         selectedLevel: Math.max(1, Math.min(50, Number(p?.selectedLevel) || 1)),
         completedLevels: Array.isArray(p?.completedLevels) ? p.completedLevels : [],
         completedSectors: Array.isArray(p?.completedSectors) ? p.completedSectors : [],
+        levelStars: p?.levelStars && typeof p.levelStars === 'object' ? { ...p.levelStars } : {},
         rewardUnlocks: Array.isArray(p?.rewardUnlocks) ? p.rewardUnlocks : [],
         achievements: Array.isArray(p?.achievements) ? p.achievements : [],
+        prestigeCount: Math.max(0, Math.min(99, Number(p?.prestigeCount) || 0)),
       };
     } catch {
       return defaults;
@@ -1330,7 +1903,7 @@ export class Storage {
   static saveCampaignProgress(next) {
     try {
       localStorage.setItem(Storage.CAMPAIGN_SAVE_KEY, JSON.stringify(next));
-    } catch (_) {}
+    } catch (_) { }
     return next;
   }
 
@@ -1368,13 +1941,43 @@ export class Storage {
     return Storage.saveCampaignProgress(cur);
   }
 
-  static markLevelCompleted(levelId, sectorId = null) {
+  static getPrestigeCount() {
+    return Storage.getCampaignProgress().prestigeCount || 0;
+  }
+
+  static canPrestige() {
+    const prog = Storage.getCampaignProgress();
+    return Array.isArray(prog.completedLevels) && (prog.completedLevels.includes(50) || prog.completedLevels.length >= 50);
+  }
+
+  static triggerPrestige() {
+    if (!Storage.canPrestige()) return { ok: false, prestigeCount: Storage.getPrestigeCount(), bonusScrap: 0 };
+    const cur = Storage.getCampaignProgress();
+    cur.prestigeCount = Math.min(99, (cur.prestigeCount || 0) + 1);
+    cur.highestUnlockedLevel = 1;
+    cur.selectedLevel = 1;
+    cur.completedLevels = [];
+    cur.completedSectors = [];
+    cur.levelStars = {};
+    if (!cur.rewardUnlocks.includes(`prestige:p${cur.prestigeCount}`)) {
+      cur.rewardUnlocks.push(`prestige:p${cur.prestigeCount}`);
+    }
+    Storage.saveCampaignProgress(cur);
+    const bonusScrap = 1000;
+    Storage.addScrap?.(bonusScrap);
+    return { ok: true, prestigeCount: cur.prestigeCount, bonusScrap };
+  }
+
+  static markLevelCompleted(levelId, sectorId = null, starsEarned = 1) {
     const cur = Storage.getCampaignProgress();
     const id = Math.max(1, Math.min(50, Math.floor(Number(levelId) || 1)));
     if (!cur.completedLevels.includes(id)) {
       cur.completedLevels.push(id);
       cur.completedLevels.sort((a, b) => a - b);
     }
+    const clampedStars = Math.max(1, Math.min(3, Math.floor(Number(starsEarned) || 1)));
+    if (!cur.levelStars || typeof cur.levelStars !== 'object') cur.levelStars = {};
+    cur.levelStars[String(id)] = Math.max(Number(cur.levelStars[String(id)] || 0), clampedStars);
     if (id >= cur.highestUnlockedLevel && id < 50) {
       cur.highestUnlockedLevel = id + 1;
     }
@@ -1386,6 +1989,20 @@ export class Storage {
     }
     Storage.saveCampaignProgress(cur);
     return { ...cur, newlyCompletedSector };
+  }
+
+  static getWorldStarSummary(worldNum = 1) {
+    const w = Math.max(1, Math.min(5, Math.floor(Number(worldNum) || 1)));
+    const startLvl = (w - 1) * 10 + 1;
+    const prog = Storage.getCampaignProgress();
+    const starsMap = prog.levelStars || {};
+    const completedSet = new Set(prog.completedLevels || []);
+    let earned = 0;
+    for (let id = startLvl; id < startLvl + 10; id++) {
+      const s = Number(starsMap[String(id)] || (completedSet.has(id) ? 1 : 0));
+      earned += Math.max(0, Math.min(3, s));
+    }
+    return { world: w, earned, total: 30 };
   }
 
   static unlockRewardToken(token) {
@@ -1474,7 +2091,7 @@ export class Storage {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     const payload = JSON.stringify({
       app: 'aether-drift',
       version: 2,
@@ -1488,7 +2105,7 @@ export class Storage {
       if (typeof Buffer !== 'undefined') {
         return Buffer.from(payload, 'utf8').toString('base64');
       }
-    } catch (_) {}
+    } catch (_) { }
     return payload;
   }
 
@@ -1551,7 +2168,7 @@ export class Storage {
   static setAdsRemoved(removed) {
     try {
       localStorage.setItem(Storage.ADS_REMOVED_KEY, removed ? '1' : '0');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   static getOwnedIaps() {
@@ -1574,7 +2191,7 @@ export class Storage {
         owned.push('remove_ads_vip');
         try {
           localStorage.setItem(Storage.IAP_OWNED_KEY, JSON.stringify(owned));
-        } catch (_) {}
+        } catch (_) { }
       }
       if (firstGrant) {
         Storage.addScrap?.(2500);
@@ -1615,7 +2232,7 @@ export class Storage {
           streak: Math.max(0, Math.floor(Number(parsed.streak) || 0)),
         };
       }
-    } catch (_) {}
+    } catch (_) { }
     const claimedToday = data.lastDate === todayKey;
     const effectiveStreak = claimedToday
       ? Math.max(1, data.streak)
@@ -1636,12 +2253,71 @@ export class Storage {
     const bonusScrap = rewards[Math.min(rewards.length - 1, streak - 1)];
     try {
       localStorage.setItem(Storage.DAILY_STREAK_KEY, JSON.stringify({ lastDate: todayKey, streak }));
-    } catch (_) {}
+    } catch (_) { }
     Storage.addScrap?.(bonusScrap);
     return { claimed: true, alreadyClaimed: false, streak, bonusScrap };
   }
 
   static DAILY_BOUNTIES_KEY = 'sog_daily_bounties_v1';
+  static CODEX_STATS_KEY = 'sog_codex_stats_v1';
+  static _codexStatsPending = null;
+  static _bountiesPending = null;
+
+  static flushCombatStats() {
+    if (Storage._codexStatsPending) {
+      try {
+        localStorage.setItem(Storage.CODEX_STATS_KEY, JSON.stringify(Storage._codexStatsPending));
+      } catch (_) { }
+      Storage._codexStatsPending = null;
+    }
+    if (Storage._bountiesPending) {
+      Storage._saveDailyBountiesState(
+        Storage._bountiesPending.dateKey,
+        Storage._bountiesPending.progress,
+        Storage._bountiesPending.claimed
+      );
+      Storage._bountiesPending = null;
+    }
+  }
+
+  static getCodexStats() {
+    if (Storage._codexStatsPending) return Storage._codexStatsPending;
+    try {
+      const raw = localStorage.getItem(Storage.CODEX_STATS_KEY);
+      if (!raw) return { enemyKills: {}, bossKills: {}, totalKills: 0, totalBossKills: 0 };
+      const parsed = JSON.parse(raw);
+      return {
+        enemyKills: parsed?.enemyKills && typeof parsed.enemyKills === 'object' ? parsed.enemyKills : {},
+        bossKills: parsed?.bossKills && typeof parsed.bossKills === 'object' ? parsed.bossKills : {},
+        totalKills: Number(parsed?.totalKills) || 0,
+        totalBossKills: Number(parsed?.totalBossKills) || 0,
+      };
+    } catch {
+      return { enemyKills: {}, bossKills: {}, totalKills: 0, totalBossKills: 0 };
+    }
+  }
+
+  static recordCodexKill(type, isBoss = false, { deferWrite = false } = {}) {
+    if (!type) return null;
+    const key = String(type).toLowerCase();
+    const stats = Storage.getCodexStats();
+    if (isBoss) {
+      stats.bossKills[key] = (Number(stats.bossKills[key]) || 0) + 1;
+      stats.totalBossKills += 1;
+    } else {
+      stats.enemyKills[key] = (Number(stats.enemyKills[key]) || 0) + 1;
+      stats.totalKills += 1;
+    }
+    if (deferWrite) {
+      Storage._codexStatsPending = stats;
+    } else {
+      Storage._codexStatsPending = null;
+      try {
+        localStorage.setItem(Storage.CODEX_STATS_KEY, JSON.stringify(stats));
+      } catch (_) { }
+    }
+    return stats;
+  }
 
   static _bountyCatalog() {
     return [
@@ -1651,6 +2327,8 @@ export class Storage {
       { id: 'bounty_bombs', metric: 'bombs', title: 'BOMB SQUAD', desc: 'Defuse 2 Boss Doomsday Bombs', target: 2, rewardScrap: 650, rewardXp: 500 },
       { id: 'bounty_combo', metric: 'combo', title: 'OVERDRIVE ACE', desc: 'Reach a 10x combat combo chain', target: 10, rewardScrap: 550, rewardXp: 420 },
       { id: 'bounty_scrap', metric: 'scrap', title: 'SALVAGE TYCOON', desc: 'Collect 900 Salvage Scrap in runs', target: 900, rewardScrap: 600, rewardXp: 450 },
+      { id: 'bounty_pods', metric: 'pods', title: 'SUB-SYSTEM BREAKER', desc: 'Shatter 4 Boss Flank Pods / Turrets', target: 4, rewardScrap: 650, rewardXp: 520 },
+      { id: 'bounty_weak', metric: 'weak_points', title: 'WEAK POINT HUNTER', desc: 'Land 8 Boss Weak-Point 2X Crits', target: 8, rewardScrap: 580, rewardXp: 460 },
     ];
   }
 
@@ -1675,13 +2353,17 @@ export class Storage {
     }
 
     let saved = null;
-    try {
-      const raw = localStorage.getItem(Storage.DAILY_BOUNTIES_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && parsed.dateKey === dateKey && parsed.progress && parsed.claimed) {
-        saved = parsed;
-      }
-    } catch (_) {}
+    if (Storage._bountiesPending && Storage._bountiesPending.dateKey === dateKey) {
+      saved = Storage._bountiesPending;
+    } else {
+      try {
+        const raw = localStorage.getItem(Storage.DAILY_BOUNTIES_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && parsed.dateKey === dateKey && parsed.progress && parsed.claimed) {
+          saved = parsed;
+        }
+      } catch (_) { }
+    }
 
     const progressMap = saved?.progress || {};
     const claimedMap = saved?.claimed || {};
@@ -1701,10 +2383,10 @@ export class Storage {
         Storage.DAILY_BOUNTIES_KEY,
         JSON.stringify({ dateKey, progress: progressMap, claimed: claimedMap })
       );
-    } catch (_) {}
+    } catch (_) { }
   }
 
-  static recordDailyBountyProgress(metric, value = 1, { mode = 'add' } = {}, now = new Date()) {
+  static recordDailyBountyProgress(metric, value = 1, { mode = 'add', deferWrite = false } = {}, now = new Date()) {
     const state = Storage.getDailyBounties(now);
     const amount = Math.max(0, Math.floor(Number(value) || 0));
     if (amount <= 0) return [];
@@ -1729,7 +2411,12 @@ export class Storage {
       }
     }
     if (changed) {
-      Storage._saveDailyBountiesState(state.dateKey, progressMap, claimedMap);
+      if (deferWrite) {
+        Storage._bountiesPending = { dateKey: state.dateKey, progress: progressMap, claimed: claimedMap };
+      } else {
+        Storage._bountiesPending = null;
+        Storage._saveDailyBountiesState(state.dateKey, progressMap, claimedMap);
+      }
     }
     return newlyReady;
   }

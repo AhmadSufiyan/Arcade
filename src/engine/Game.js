@@ -107,6 +107,7 @@ export class Game {
     onOpenSavePrivacy,
     onRequestExitConfirm,
     onInstallPwa,
+    onTriggerAppUpdate,
     isDomModalOpen,
     onCloseDomModals,
   }) {
@@ -118,7 +119,10 @@ export class Game {
     this.onOpenSavePrivacy = onOpenSavePrivacy;
     this.onRequestExitConfirm = onRequestExitConfirm;
     this.onInstallPwa = onInstallPwa;
+    this.onTriggerAppUpdate = onTriggerAppUpdate;
     this.pwaInstallAvailable = false;
+    this.appUpdateAvailable = false;
+    this.appUpdateVersion = '';
     this.isDomModalOpen = isDomModalOpen;
     this.onCloseDomModals = onCloseDomModals;
     this._sessionSaveTimer = 1.5;
@@ -181,6 +185,13 @@ export class Game {
     this.levelEnemiesKilled = 0;
     this.levelOrbsCollected = 0;
     this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
+    this.isTestFlight = false;
+    this.grazeArcs = [];
+    this.plasmaWakes = [];
+    this.activeSynergies = new Set();
+    this.pickedWaveUpgradeIds = new Set();
 
     this.activeToast = null;
     this.activePerkChoices = null;
@@ -211,6 +222,22 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.tsarAftermathTimer = 0;
+    this.tsarImpactBannerTimer = 0;
+    this.tsarChargeKills = 0;
+    this.atomChargeTimer = 0;
+    this.atomChargeColor = '#38f2ff';
+    this.atomFiredFlashTimer = 0;
+    this.atomResidualField = null;
+    this.chromaticTimer = 0;
+    this.weaponSwitchFlashTimer = 0;
+    this.weaponSwitchColor = '#38f2ff';
+    this.biggestBombKills = 0;
+    this.mostValuableKillScore = 0;
+    this.mostValuableKillName = '';
+    this.deathReplayFrames = [];
+    this._replaySampleTimer = 0;
+    this.lastDamagePos = null;
     this.bossArrivalTimer = 0;
     this.dashReadyFlashTimer = 0;
     this.atomReadyFlashTimer = 0;
@@ -228,9 +255,26 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this.salvageVacuumTimer = 0;
+    this.lastStandUsed = false;
+    this.lastStandTimer = 0;
+    this.styleScore = 0;
+    this.tsarChargeKills = 0;
+    this.wingmanComms = null;
+    this._commsCooldownUntil = 0;
+    this.goldenCourier = null;
+    this._courierCooldown = 26;
+    this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
+    this.isTestFlight = false;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
     this.bonusScrapEarned = 0;
+    this.grazeArcs = [];
+    this.plasmaWakes = [];
+    this.activeSynergies = new Set();
+    this.pickedWaveUpgradeIds = new Set();
     this.envHazards = [];
     this.envHazardCooldown = 14.0;
     this.deathSeqTimer = 0;
@@ -264,6 +308,8 @@ export class Game {
 
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = 8.0;
+    this.moveGestureHintTimer = 0;
+    this.moveGestureMaxTimer = 5.5;
 
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
@@ -277,6 +323,18 @@ export class Game {
     this.dashUsesThisRun = 0;
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
+    this.salvageVacuumTimer = 0;
+    this.lastStandUsed = false;
+    this.lastStandTimer = 0;
+    this.styleScore = 0;
+    this.tsarChargeKills = 0;
+    this.wingmanComms = null;
+    this._commsCooldownUntil = 0;
+    this.goldenCourier = null;
+    this._courierCooldown = 26;
+    this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
     this.difficultyMode = 'normal';
     this.gameMode = 'standard';
     this.scoresDifficultyTab = 'normal';
@@ -297,6 +355,12 @@ export class Game {
       (alpha, fps) => this._render(alpha, fps)
     );
     this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
+    this.loop.onAutoPerfChange = (reduced) => {
+      const userLow = (Storage.getVfxTier?.() || 'HIGH') === 'LOW';
+      this.renderer.autoPerfReduced = Boolean(reduced);
+      this.background?.setPerformanceMode?.(Boolean(reduced || userLow));
+      this.particles?.setPerformanceMode?.(Boolean(reduced || userLow));
+    };
   }
 
   start() {
@@ -427,6 +491,14 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.tsarAftermathTimer = 0;
+    this.tsarImpactBannerTimer = 0;
+    this.tsarChargeKills = 0;
+    this.atomChargeTimer = 0;
+    this.atomFiredFlashTimer = 0;
+    this.atomResidualField = null;
+    this.chromaticTimer = 0;
+    this.weaponSwitchFlashTimer = 0;
     this.dashReadyFlashTimer = 0;
     this.atomReadyFlashTimer = 0;
     this.lowHpPulseTimer = 0;
@@ -443,6 +515,17 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this.salvageVacuumTimer = 0;
+    this.lastStandUsed = false;
+    this.lastStandTimer = 0;
+    this.styleScore = 0;
+    this.wingmanComms = null;
+    this._commsCooldownUntil = 0;
+    this.goldenCourier = null;
+    this._courierCooldown = 26;
+    this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
     this.damageTakenThisRun = isValid && typeof saved.damageTakenThisRun === 'number' ? saved.damageTakenThisRun : 0;
     this.bonusScrapEarned = isValid && typeof saved.bonusScrapEarned === 'number' ? saved.bonusScrapEarned : 0;
@@ -483,16 +566,38 @@ export class Game {
 
     this.enemiesKilledThisRun = isValid && typeof saved.enemiesKilledThisRun === 'number' ? saved.enemiesKilledThisRun : 0;
     this.bossKillsThisRun = isValid && typeof saved.bossKillsThisRun === 'number' ? saved.bossKillsThisRun : 0;
+    this.biggestBombKills = 0;
+    this.mostValuableKillScore = 0;
+    this.mostValuableKillName = '';
+    this.deathReplayFrames = [];
+    this._replaySampleTimer = 0;
+    this.lastDamagePos = null;
     this.bossAttemptsThisRun = 0;
     this.runSurvivalSeconds = 0;
     this.dashUsesThisRun = 0;
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
+    this.salvageVacuumTimer = 0;
+    this.lastStandUsed = false;
+    this.lastStandTimer = 0;
+    this.styleScore = 0;
+    this.tsarChargeKills = isValid && typeof saved.tsarChargeKills === 'number' ? Math.max(0, Math.min(99, saved.tsarChargeKills)) : 0;
+    this.wingmanComms = null;
+    this._commsCooldownUntil = 0;
+    this.goldenCourier = null;
+    this._courierCooldown = 26;
+    this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
+    this.isTestFlight = false;
     this.coinsEarnedThisRun = 0;
     this.levelEnemiesTotal = 0;
     this.levelEnemiesKilled = 0;
     this.levelOrbsCollected = 0;
-    this.levelExtractPortal = null;
+    this.grazeArcs = [];
+    this.plasmaWakes = [];
+    this.activeSynergies = new Set();
+    this.pickedWaveUpgradeIds = new Set();
     this.shipTrailId = Storage.getShipTrail?.() || 'ion_cyan';
     this.lastDamageSource = 'HOSTILE COMBAT';
     this.terminatedBy = 'HOSTILE COMBAT';
@@ -503,8 +608,21 @@ export class Game {
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : 8.0;
+    this.moveGestureHintTimer = (isValid && (saved?.wave || 1) > 1) ? 0 : 6.5;
+    this.moveGestureMaxTimer = 6.5;
 
+    this.input?.resetRunStartInput?.();
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
+    if (
+      !isValid &&
+      this.renderer?.width > 0 &&
+      this.renderer?.height > this.renderer.width &&
+      this.renderer.width < 640 &&
+      !Storage.hasSeenRotateHint?.()
+    ) {
+      Storage.markRotateHintSeen?.();
+      this.showToast('↻ TIP: LANDSCAPE MODE OFFERS WIDER ARENA', '#38f2ff', 3.4);
+    }
     this.player.setSkin((isValid && saved.player?.skin) || Storage.getShipSkin?.() || 'cyan');
     this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
 
@@ -557,9 +675,6 @@ export class Game {
         this.player.hp = 50;
         this.player.powerMultiplier = 1.5;
       }
-      if (this.dailyChallenge.extraAtoms) {
-        this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
-      }
       if (this.dailyChallenge.atomRadiusMult) {
         this.player.atomRadiusMult = Math.round(((this.player.atomRadiusMult || 1.0) * this.dailyChallenge.atomRadiusMult) * 100) / 100;
       }
@@ -600,6 +715,8 @@ export class Game {
       if (typeof sp.tsarBombaCount === 'number') this.player.tsarBombaCount = sp.tsarBombaCount;
       if (typeof sp.dashCharges === 'number') this.player.dashCharges = sp.dashCharges;
       if (typeof sp.atomCooldown === 'number') this.player.atomCooldown = sp.atomCooldown;
+      if (typeof sp.atomWaveUsed === 'number') this.player.atomWaveUsed = sp.atomWaveUsed;
+      if (typeof sp.atomRegenTimer === 'number') this.player.atomRegenTimer = sp.atomRegenTimer;
       if (typeof sp.extraPierce === 'number') this.player.extraPierce = sp.extraPierce;
       if (typeof sp.fireRateMult === 'number') this.player.fireRateMult = sp.fireRateMult;
       if (typeof sp.heatBuildupMult === 'number') this.player.heatBuildupMult = sp.heatBuildupMult;
@@ -640,6 +757,9 @@ export class Game {
     this.player.currentWave = startWave;
     if (!isValid) {
       this.player.resetWaveOrdnance?.(startWave);
+      if (dailyChallengeMode && this.dailyChallenge?.extraAtoms) {
+        this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
+      }
     }
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
@@ -724,6 +844,16 @@ export class Game {
 
   showToast(text, color = '#ffd700', duration = 1.6) {
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
+  }
+
+  setAppUpdateAvailable(available, detail = '') {
+    const next = Boolean(available);
+    const wasAvailable = Boolean(this.appUpdateAvailable);
+    this.appUpdateAvailable = next;
+    this.appUpdateVersion = String(detail || '');
+    if (next && !wasAvailable) {
+      this.showToast('⬆ NEW UPDATE READY — TAP "UPDATE SOG"', '#42ff9e', 3.2);
+    }
   }
 
   grantRandomPerk() {
@@ -877,6 +1007,8 @@ export class Game {
 
   _applyWaveUpgrade(picked, silent = false) {
     if (!picked) return null;
+    if (!this.pickedWaveUpgradeIds) this.pickedWaveUpgradeIds = new Set();
+    this.pickedWaveUpgradeIds.add(picked.id);
 
     const pl = this.player;
     if (picked.id === 'minor_repair') {
@@ -955,8 +1087,79 @@ export class Game {
       this.particles.spawnPopup(pl.x, pl.y - 30, picked.title, picked.color, 1.2);
       this.sound.playPowerUp?.(this.combo);
     }
+    this._evaluateSynergies(silent);
     this.onHudSync?.();
     return picked;
+  }
+
+  _computeSynergyStates(extraPickId = null) {
+    const picks = new Set(this.pickedWaveUpgradeIds || []);
+    if (extraPickId) picks.add(extraPickId);
+    const pl = this.player;
+    if (!pl) return [];
+    const perks = new Set(Array.isArray(pl.perks) ? pl.perks : []);
+    const droneCount = (pl.wingmanDrones || 0) + (extraPickId === 'wingman_drone' ? 1 : 0);
+
+    return [
+      {
+        id: 'TESLA_ESCORT',
+        short: '⚡TESLA',
+        label: '⚡ SYNERGY: TESLA ESCORT (PIERCING DRONE ARCS)',
+        color: '#a855f7',
+        met:
+          droneCount > 0 &&
+          (picks.has('piercing_rounds') ||
+            picks.has('weapon_overclock') ||
+            pl.hangarWeapon === 'rail' ||
+            perks.has('split_shot') ||
+            perks.has('piercing_core')),
+      },
+      {
+        id: 'PHASE_WAKE',
+        short: '🌀WAKE',
+        label: '🌀 SYNERGY: PHASE WAKE (DASH PLASMA MINES)',
+        color: '#38f2ff',
+        met:
+          (picks.has('phase_stabilizer') || picks.has('emergency_patch') || pl.hangarDash === 'afterimage') &&
+          (picks.has('rapid_fire') || picks.has('weapon_overclock') || perks.has('overcharge') || perks.has('dash_emp')),
+      },
+      {
+        id: 'MAGNETIC_HARVEST',
+        short: '🧲HARVEST',
+        label: '🧲 SYNERGY: MAGNETIC HARVEST (GRAZE PULL + CD)',
+        color: '#42ff9e',
+        met:
+          picks.has('orb_magnet') &&
+          (picks.has('combo_keeper') || picks.has('scanner_boost') || picks.has('rapid_fire')),
+      },
+    ];
+  }
+
+  wouldUnlockSynergy(upgradeId) {
+    if (!upgradeId) return null;
+    const states = this._computeSynergyStates(upgradeId);
+    for (const syn of states) {
+      if (syn.met && !this.activeSynergies?.has(syn.id)) {
+        return syn;
+      }
+    }
+    return null;
+  }
+
+  _evaluateSynergies(silent = false) {
+    if (!this.activeSynergies) this.activeSynergies = new Set();
+    const pl = this.player;
+    if (!pl) return;
+    for (const syn of this._computeSynergyStates(null)) {
+      if (syn.met && !this.activeSynergies.has(syn.id)) {
+        this.activeSynergies.add(syn.id);
+        if (!silent) {
+          this.showToast(syn.label, syn.color, 2.6);
+          this.sound.playComboChime?.(4);
+          this.particles.spawnShockwave(pl.x, pl.y, syn.color, 85, 2.6);
+        }
+      }
+    }
   }
 
   _buildSessionSnapshot() {
@@ -985,6 +1188,7 @@ export class Game {
       nearMissCount: this.nearMissCount || 0,
       damageTakenThisRun: this.damageTakenThisRun || 0,
       bonusScrapEarned: this.bonusScrapEarned || 0,
+      tsarChargeKills: this.tsarChargeKills || 0,
       dailyChallengeId: this.dailyChallenge?.id || null,
       upgrades: {
         spreadTier: pl.spreadTier,
@@ -1009,6 +1213,8 @@ export class Game {
         tsarBombaCount: pl.tsarBombaCount || 0,
         dashCharges: pl.dashCharges || 0,
         atomCooldown: pl.atomCooldown || 0,
+        atomWaveUsed: pl.atomWaveUsed || 0,
+        atomRegenTimer: pl.atomRegenTimer || 0,
         perks: Array.isArray(pl.perks) ? [...pl.perks] : [],
         extraPierce: pl.extraPierce || 0,
         fireRateMult: pl.fireRateMult || 1.0,
@@ -1061,6 +1267,7 @@ export class Game {
   }
 
   _saveSession() {
+    if (this.isTestFlight) return;
     const snapshot = this._buildSessionSnapshot();
     if (snapshot) {
       Storage.saveActiveSession(snapshot);
@@ -1101,6 +1308,7 @@ export class Game {
   togglePause() {
     if (this.state === 'PLAYING') {
       this.state = 'PAUSED';
+      Storage.flushCombatStats?.();
       this._saveSession();
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
@@ -1158,7 +1366,9 @@ export class Game {
   }
 
   returnToTitle() {
-    if ((this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
+    const fromTestFlight = Boolean(this.isTestFlight);
+    this.isTestFlight = false;
+    if (!fromTestFlight && (this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
       const snapshot = this._buildSessionSnapshot();
       const banked = this._settleRunPoints?.() || 0;
       if (banked > 0) {
@@ -1172,7 +1382,7 @@ export class Game {
         snapshot.bankedScrap = this._alreadySettledScrap || banked || 0;
         this.suspendedRun = snapshot;
       }
-    } else {
+    } else if (!fromTestFlight) {
       if (this.state === 'PLAYING' || this.state === 'PAUSED') {
         const banked = this._settleRunPoints?.() || 0;
         if (banked > 0) {
@@ -1186,9 +1396,9 @@ export class Game {
       this.suspendedRun = null;
     }
     this.state = 'TITLE';
-    this.titleSubscreen = null;
+    this.titleSubscreen = fromTestFlight ? 'hangar' : null;
     this.menuSelectedIndex = 0;
-    Storage.clearActiveSession();
+    if (!fromTestFlight) Storage.clearActiveSession();
     this._setupTitleDemo();
     this._syncAudioState();
     this.onHudSync?.();
@@ -1209,7 +1419,12 @@ export class Game {
       this.perfectWavesThisRun || 0,
       this.maxCombo || 1
     ) || 0;
-    const totalEarned = Math.max(0, baseScrap + (this.bonusScrapEarned || 0));
+    const prestigeMult = 1 + Math.min(1.0, (Storage.getPrestigeCount?.() || 0) * 0.05);
+    const streakInfo = (this._alreadySettledScrap || 0) === 0
+      ? (Storage.recordRunStreak?.() || { bonusPct: 0 })
+      : (Storage.getRunStreak?.() || { bonusPct: 0 });
+    const totalMult = prestigeMult + (streakInfo.bonusPct || 0) / 100;
+    const totalEarned = Math.max(0, Math.round((baseScrap + (this.bonusScrapEarned || 0)) * totalMult));
     const scrapEarned = Math.max(0, totalEarned - (this._alreadySettledScrap || 0));
     if (scrapEarned > 0) {
       Storage.addScrap?.(scrapEarned);
@@ -1238,6 +1453,14 @@ export class Game {
     this.tsarBomba = null;
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
+    this.tsarAftermathTimer = 0;
+    this.tsarImpactBannerTimer = 0;
+    this.tsarChargeKills = 0;
+    this.atomChargeTimer = 0;
+    this.atomFiredFlashTimer = 0;
+    this.atomResidualField = null;
+    this.chromaticTimer = 0;
+    this.weaponSwitchFlashTimer = 0;
     this.dashReadyFlashTimer = 0;
     this.atomReadyFlashTimer = 0;
     this.lowHpPulseTimer = 0;
@@ -1254,9 +1477,26 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this.salvageVacuumTimer = 0;
+    this.lastStandUsed = false;
+    this.lastStandTimer = 0;
+    this.styleScore = 0;
+    this.tsarChargeKills = 0;
+    this.wingmanComms = null;
+    this._commsCooldownUntil = 0;
+    this.goldenCourier = null;
+    this._courierCooldown = 26;
+    this.levelExtractPortal = null;
+    this.overchargePortal = null;
+    this.overchargeNextWave = false;
+    this.isTestFlight = false;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
     this.bonusScrapEarned = 0;
+    this.grazeArcs = [];
+    this.plasmaWakes = [];
+    this.activeSynergies = new Set();
+    this.pickedWaveUpgradeIds = new Set();
     this.envHazards = [];
     this.envHazardCooldown = 14.0;
     this.deathSeqTimer = 0;
@@ -1356,6 +1596,8 @@ export class Game {
   }
 
   _syncAudioState() {
+    this.sound.setHapticsEnabled?.(Storage.getHapticsEnabled?.() ?? true);
+    this.sound.setMonoAudio?.(Storage.getMonoAudio?.() ?? false);
     const lowHp = Boolean(
       this.state === 'PLAYING' &&
       this.player &&
@@ -1365,13 +1607,18 @@ export class Game {
     this._lastMusicLowHp = lowHp;
     const bossOnScreen = this.state === 'PLAYING' && Boolean(this.boss);
     this.background?.setBossMode?.(bossOnScreen, this.boss?.accentColor || null);
+    const activeWave = this.waveManager?.wave || 1;
+    const activeWorld =
+      this.levelManager?.getLevelConfig?.(this.campaignLevel)?.world ||
+      1 + (Math.floor((activeWave - 1) / 10) % 5);
     this.sound.setMusicState({
       isBoss: this.state === 'PLAYING' && this.waveManager.isBossWave && Boolean(this.boss),
-      isPaused: this.state === 'PAUSED',
+      isPaused: this.state === 'PAUSED' || this.state === 'PERK_DRAFT',
       isTitle: this.state === 'TITLE' || this.state === 'GAME_OVER',
       combo: this.combo || 1,
-      wave: this.waveManager?.wave || 1,
+      wave: activeWave,
       lowHp,
+      world: activeWorld,
     });
     if (this.thrusterAudio) {
       this.thrusterAudio.setMuted(this.sound.muted, (this.sound.volume ?? 0.65) * (this.sound.sfxVolume ?? 1));
@@ -1442,9 +1689,19 @@ export class Game {
       if (this.input.wasPressed('KeyF')) {
         this.toggleAutoFire();
       }
+      if (this.input.wasPressed('KeyR') && (this.state === 'GAME_OVER' || this.state === 'PAUSED')) {
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
+        this.startGame(false);
+        return;
+      }
       if (this.input.wasPausePressed()) {
         if (this.state === 'PLAYING' || this.state === 'PAUSED') {
           this.togglePause();
+          return;
+        }
+        if (this.state === 'TITLE' && this.titleQuickLoadoutOpen && this.input.wasPressed('Escape')) {
+          this.titleQuickLoadoutOpen = false;
           return;
         }
         if (this.state === 'TITLE' && !this.titleSubscreen && this.input.wasPressed('Escape')) {
@@ -1482,16 +1739,28 @@ export class Game {
     // Handle Canvas button clicks
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
+      if (hitId) {
+        this.renderer?.triggerButtonPress?.(hitId);
+      }
+      if (hitId || this.state !== 'PLAYING') {
+        const rippleCol =
+          hitId === 'start' || hitId === 'resume_suspended' || hitId === 'retry'
+            ? '#7df9ff'
+            : hitId === 'hangar_test_flight'
+              ? '#42ff9e'
+              : '#38f2ff';
+        this.renderer?.spawnTapRipple?.(this.input.mouseX, this.input.mouseY, rippleCol);
+      }
       if (hitId && this.state !== 'PLAYING') {
         const isPrimaryAction = hitId === 'start' || hitId === 'resume_suspended' || hitId === 'start_campaign_level' || hitId === 'retry' || hitId === 'restart';
         this.sound?.playMenuClick?.(isPrimaryAction);
       }
       if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
-        this.detonateTsarBomba();
+        this.detonateTsarBomba({ confirmIfEmpty: true });
         return;
       }
       if (this.state === 'PLAYING' && hitId === 'atom_btn') {
-        this.detonateAtomicBomb();
+        this.detonateAtomicBomb({ confirmIfEmpty: true });
         return;
       }
       if (this.state === 'PLAYING' && hitId === 'bottom_weapon_switch') {
@@ -1511,14 +1780,17 @@ export class Game {
         this.startGame(true, false, false);
         return;
       }
-      if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
+      if (hitId === 'start' || hitId === 'retry' || hitId === 'restart' || hitId === 'instant_retry') {
         const wasGameOver = this.state === 'GAME_OVER';
+        const isInstant = hitId === 'instant_retry';
         const lastWave = this.waveManager?.wave || 1;
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
         if (wasGameOver && this.enteringInitials) {
           this._commitInitials();
         }
         this.startGame(false);
-        if (wasGameOver) {
+        if (wasGameOver && !isInstant) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
         return;
@@ -1614,6 +1886,14 @@ export class Game {
         this.titleSubscreen = 'hangar';
         return;
       }
+      if (hitId === 'toggle_quick_loadout') {
+        this.titleQuickLoadoutOpen = !this.titleQuickLoadoutOpen;
+        return;
+      }
+      if (hitId === 'close_quick_loadout') {
+        this.titleQuickLoadoutOpen = false;
+        return;
+      }
       if (hitId === 'open_campaign') {
         this.titleSubscreen = 'campaign';
         this.campaignWorldView = Math.max(1, Math.min(5, Math.ceil((this.campaignLevel || 1) / 10)));
@@ -1646,6 +1926,11 @@ export class Game {
             : hitId === 'badges_tab_bounties'
               ? 'bounties'
               : 'ach';
+        return;
+      }
+      if (hitId && hitId.startsWith('codex_select_')) {
+        this.selectedCodexId = hitId.replace('codex_select_', '');
+        this.sound.playUiClick?.();
         return;
       }
       if (hitId && hitId.startsWith('claim_bounty_')) {
@@ -1715,6 +2000,22 @@ export class Game {
         this.startGame(false);
         return;
       }
+      if (hitId === 'campaign_prestige') {
+        const res = Storage.triggerPrestige?.();
+        if (res?.ok) {
+          this.campaignLevel = 1;
+          this.campaignWorldView = 1;
+          this.sound?.playLevelUp?.();
+          this.showToast(
+            `★ PRESTIGE P${res.prestigeCount} (+${res.bonusScrap} ⬡, +${res.prestigeCount * 5}% YIELD)`,
+            '#ffe638',
+            2.6
+          );
+        } else {
+          this.showToast('CLEAR LEVEL 50 TO UNLOCK PRESTIGE', '#94a3b8', 1.6);
+        }
+        return;
+      }
       if (hitId === 'open_scores') {
         this.titleSubscreen = 'scores';
         this.scoresDifficultyTab = this.difficultyMode || 'normal';
@@ -1722,10 +2023,10 @@ export class Game {
         return;
       }
       if (hitId === 'cycle_difficulty') {
-        const order = ['normal', 'hard', 'nightmare'];
+        const order = ['easy', 'normal', 'hard', 'nightmare'];
         this.difficultyMode = order[(order.indexOf(this.difficultyMode) + 1) % order.length];
-        this.scoresDifficultyTab = this.difficultyMode;
-        this.highScores = Storage.getHighScores(this.difficultyMode);
+        this.scoresDifficultyTab = this.difficultyMode === 'easy' ? 'normal' : this.difficultyMode;
+        this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         const p = DifficultyDirector.getPreset(this.difficultyMode);
         this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
         return;
@@ -1744,6 +2045,8 @@ export class Game {
         Storage.setShipIdentity?.(this.shipIdentityId);
         const cfg = SHIP_IDENTITIES[this.shipIdentityId];
         this.player?.setSkin?.(cfg.skinId);
+        Storage.setShipSkin?.(cfg.skinId);
+        Storage.saveCurrentToSlot?.(null, { shipId: this.shipIdentityId, skin: cfg.skinId });
         this.showToast(`SHIP: ${cfg.name} (${cfg.tradeoff})`, cfg.accent, 1.8);
         return;
       }
@@ -1908,10 +2211,49 @@ export class Game {
         return;
       }
 
+      if (hitId === 'toggle_compact_hud') {
+        const nextHud = Storage.toggleCompactHud?.();
+        this.showToast(`COMPACT HUD: ${nextHud ? 'ON' : 'OFF'}`, nextHud ? '#38f2ff' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_expanded_hitbox') {
+        const nextHb = Storage.toggleExpandedHitbox?.();
+        this.showToast(`TOUCH HITBOX: ${nextHb ? 'WIDE' : 'STANDARD'}`, nextHb ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_dash_mode') {
+        const nextDm = Storage.toggleDashInputMode?.() || 'tap';
+        this.input.setDashInputMode?.(nextDm);
+        this.showToast(`DASH INPUT: ${nextDm.toUpperCase()}`, nextDm === 'hold' ? '#38f2ff' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_one_thumb') {
+        const nextOt = Storage.toggleOneThumbMode?.();
+        this.input.setOneThumbMode?.(nextOt);
+        if (nextOt) Storage.saveAutoFire?.(true);
+        this.showToast(`ONE-THUMB MODE: ${nextOt ? 'ON (AUTO-FIRE)' : 'OFF'}`, nextOt ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
       if (hitId === 'cycle_joy_sens') {
         const nextSens = Storage.cycleJoystickSensitivity?.() || 1.0;
         this.input.setJoystickSensitivity?.(nextSens);
         this.showToast(`JOYSTICK SENSITIVITY: ${nextSens.toFixed(2)}x`, '#ffe638');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_deadzone') {
+        const nextDz = Storage.cycleJoystickDeadzone?.() || 7;
+        this.input.setJoystickDeadzone?.(nextDz);
+        this.showToast(`JOYSTICK DEADZONE: ${nextDz}PX`, '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -1938,9 +2280,29 @@ export class Game {
         return;
       }
 
+      if (hitId === 'reset_hud_controls') {
+        Storage.resetTouchControls?.();
+        this.input.joystickSensitivity = 1.0;
+        this.input.joystickDeadzone = 7;
+        this.input.joystickMode = 'fixed';
+        this.input.setDashInputMode?.('tap');
+        this.input.setOneThumbMode?.(false);
+        this.sound.playUiClick?.();
+        this.showToast('HUD CONTROLS RESET TO DEFAULTS', '#42ff9e');
+        this.onHudSync?.();
+        return;
+      }
+
       if (hitId === 'toggle_high_contrast') {
         const nextHc = Storage.toggleHighContrastShots?.();
         this.showToast(`HIGH-CONTRAST SHOTS: ${nextHc ? 'ON' : 'OFF'}`, nextHc ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_colorblind') {
+        const nextCb = Storage.cycleColorblindMode?.() || 'off';
+        this.showToast(`VISION PALETTE: ${nextCb.toUpperCase()}`, nextCb === 'off' ? '#94a3b8' : '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -1955,6 +2317,11 @@ export class Game {
 
       if (hitId === 'install_pwa') {
         this.onInstallPwa?.();
+        return;
+      }
+
+      if (hitId === 'update_sog') {
+        this.onTriggerAppUpdate?.();
         return;
       }
 
@@ -1976,6 +2343,39 @@ export class Game {
         this.showToast(
           `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
           reduced ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_text_scale') {
+        const largeText = Storage.toggleLargeText?.() || false;
+        this.showToast(
+          `TEXT SIZE: ${largeText ? 'LARGE' : 'STANDARD'}`,
+          largeText ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_mono_audio') {
+        const mono = Storage.toggleMonoAudio?.() || false;
+        this.sound.setMonoAudio?.(mono);
+        this.showToast(
+          `AUDIO MIX: ${mono ? 'MONO' : 'STEREO'}`,
+          mono ? '#38f2ff' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_haptics') {
+        const hapticsOn = Storage.toggleHaptics?.() ?? true;
+        this.sound.setHapticsEnabled?.(hapticsOn);
+        if (hapticsOn) this.sound.triggerHaptic?.('light');
+        this.showToast(
+          hapticsOn ? '📳 HAPTICS: ON' : '📴 HAPTICS: OFF',
+          hapticsOn ? '#38f2ff' : '#94a3b8'
         );
         this.onHudSync?.();
         return;
@@ -2025,8 +2425,41 @@ export class Game {
           const next = unlocked[(curIdx + 1) % unlocked.length];
           this.player.setSkin(next.id);
           Storage.setShipSkin?.(next.id);
+          Storage.saveCurrentToSlot?.(null, { skin: next.id });
           this.showToast(`CHASSIS: ${next.name}`, next.color, 1.4);
         }
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_slot_')) {
+        const slotIdx = hitId === 'hangar_slot_cycle'
+          ? ((Storage.getActiveLoadoutSlot?.() ?? 0) + 1) % 3
+          : parseInt(hitId.replace('hangar_slot_', ''), 10);
+        const res = Storage.selectLoadoutSlot?.(Number.isNaN(slotIdx) ? 0 : slotIdx);
+        if (res) {
+          this.shipIdentityId = res.shipId || 'interceptor';
+          this.player?.setSkin?.(res.skin || 'cyan');
+          this.player?.applyHangarLoadout?.(res.loadout || {});
+          this.showToast(`LOADOUT SLOT ${res.slotIdx + 1} LOADED`, '#38f2ff', 1.4);
+        }
+        return;
+      }
+      if (hitId && hitId.startsWith('hangar_preset_')) {
+        const presets = Storage.BUILD_ARCHETYPES || [];
+        const pId = hitId === 'hangar_preset_cycle'
+          ? presets[(((this._presetCycleIdx = ((this._presetCycleIdx ?? -1) + 1) % presets.length)))].id
+          : hitId.replace('hangar_preset_', '');
+        const res = Storage.applyArchetypePreset?.(pId);
+        if (res?.ok) {
+          this.shipIdentityId = res.shipId;
+          this.player?.setSkin?.(res.skin);
+          this.player?.applyHangarLoadout?.(res.loadout);
+          const missTag = res.missingCount > 0 ? ` (${res.missingCount} LOCKED)` : '';
+          this.showToast(`✓ BUILD: ${res.preset.name}${missTag}`, res.preset.accent || '#42ff9e', 1.8);
+        }
+        return;
+      }
+      if (hitId === 'hangar_test_flight') {
+        this.startTestFlight();
         return;
       }
       if (hitId === 'hangar_launch') {
@@ -2361,6 +2794,13 @@ export class Game {
       this.atomReadyFlashTimer = Math.max(0, this.atomReadyFlashTimer - dt);
       if (this.atomReadyFlashTimer === 0) this.onHudSync?.();
     }
+    const atomCdCeil = Math.ceil(this.player?.atomCooldown || 0);
+    const atomRegenSec = Math.floor(this.player?.atomRegenTimer || 0);
+    if (atomCdCeil !== (this._lastAtomCdCeil || 0) || atomRegenSec !== (this._lastAtomRegenSec || 0)) {
+      this._lastAtomCdCeil = atomCdCeil;
+      this._lastAtomRegenSec = atomRegenSec;
+      this.onHudSync?.();
+    }
     if (this.damageDirectionIndicator) {
       this.damageDirectionIndicator.timer -= dt;
       if (this.damageDirectionIndicator.timer <= 0) {
@@ -2428,6 +2868,93 @@ export class Game {
     if (this.atomSlowMoTimer > 0) {
       this.atomSlowMoTimer = Math.max(0, this.atomSlowMoTimer - dt);
     }
+    if ((this.lastStandTimer || 0) > 0) {
+      this.lastStandTimer = Math.max(0, this.lastStandTimer - dt);
+    }
+    if (this.wingmanComms) {
+      this.wingmanComms.timer -= dt;
+      if (this.wingmanComms.timer <= 0) this.wingmanComms = null;
+    }
+    if (this.state === 'PLAYING' && (this.styleScore || 0) > 0) {
+      this.styleScore = Math.max(0, this.styleScore - dt * 3.8);
+    }
+    if ((this.salvageVacuumTimer || 0) > 0) {
+      this.salvageVacuumTimer = Math.max(0, this.salvageVacuumTimer - dt);
+    }
+    this._combatFlushTimer = (this._combatFlushTimer || 0) + dt;
+    if (this._combatFlushTimer >= 2.0) {
+      this._combatFlushTimer = 0;
+      Storage.flushCombatStats?.();
+    }
+    if ((this.atomChargeTimer || 0) > 0) {
+      this.atomChargeTimer = Math.max(0, this.atomChargeTimer - dt);
+    }
+    if ((this.atomShakeTimer || 0) > 0) {
+      this.atomShakeTimer = Math.max(0, this.atomShakeTimer - dt);
+      this.renderer.addShake((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 9);
+    }
+    if ((this.tsarShakeTimer || 0) > 0) {
+      this.tsarShakeTimer = Math.max(0, this.tsarShakeTimer - dt);
+      this.renderer.addShake((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 18);
+    }
+    if ((this.atomFiredFlashTimer || 0) > 0) {
+      this.atomFiredFlashTimer = Math.max(0, this.atomFiredFlashTimer - dt);
+    }
+    if ((this.chromaticTimer || 0) > 0) {
+      this.chromaticTimer = Math.max(0, this.chromaticTimer - dt);
+    }
+    if ((this.tsarAftermathTimer || 0) > 0) {
+      this.tsarAftermathTimer = Math.max(0, this.tsarAftermathTimer - dt);
+    }
+    if ((this.tsarImpactBannerTimer || 0) > 0) {
+      this.tsarImpactBannerTimer = Math.max(0, this.tsarImpactBannerTimer - dt);
+    }
+    if ((this.weaponSwitchFlashTimer || 0) > 0) {
+      this.weaponSwitchFlashTimer = Math.max(0, this.weaponSwitchFlashTimer - dt);
+    }
+    if (this.grazeArcs && this.grazeArcs.length > 0) {
+      for (let i = this.grazeArcs.length - 1; i >= 0; i--) {
+        this.grazeArcs[i].age += dt;
+        if (this.grazeArcs[i].age >= this.grazeArcs[i].maxAge) {
+          this.grazeArcs.splice(i, 1);
+        }
+      }
+    }
+    if (this.plasmaWakes && this.plasmaWakes.length > 0) {
+      for (let i = this.plasmaWakes.length - 1; i >= 0; i--) {
+        const pw = this.plasmaWakes[i];
+        pw.timer -= dt;
+        let triggered = pw.timer <= 0;
+        if (!triggered) {
+          for (const e of this.enemies) {
+            if (distSq(pw.x, pw.y, e.x, e.y) <= (e.radius + 34) ** 2) {
+              triggered = true;
+              break;
+            }
+          }
+          if (!triggered && this.boss && distSq(pw.x, pw.y, this.boss.x, this.boss.y) <= (this.boss.radius + 34) ** 2) {
+            triggered = true;
+          }
+        }
+        if (triggered) {
+          this.particles.spawnShockwave(pw.x, pw.y, '#38f2ff', 68, 2.4);
+          this.particles.spawnSparks(pw.x, pw.y, '#38f2ff', 8, 200, 1.8);
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (distSq(pw.x, pw.y, e.x, e.y) <= (e.radius + 68) ** 2) {
+              const res = e.takeDamage(pw.damage);
+              if (res.killed || (typeof res === 'boolean' && res)) {
+                this._handleEnemyKilled(j, true);
+              }
+            }
+          }
+          if (this.boss && distSq(pw.x, pw.y, this.boss.x, this.boss.y) <= (this.boss.radius + 68) ** 2) {
+            this._damageBossCore(pw.damage);
+          }
+          this.plasmaWakes.splice(i, 1);
+        }
+      }
+    }
     if ((this.bossKillSeqTimer || 0) > 0) {
       this.bossKillSeqTimer = Math.max(0, this.bossKillSeqTimer - dt);
       if (this.bossKillSeqTimer === 0 && !this.tsarBomba) {
@@ -2444,9 +2971,7 @@ export class Game {
       } else if (this.tsarBomba.stage === 'impact') {
         timeScale = 0.25;
       } else if (this.tsarBomba.stage === 'blast') {
-        timeScale = this.tsarBomba.blastAge < 1.3 ? 0.22 : 0.42;
-      } else if (this.tsarBomba.stage === 'blackout') {
-        timeScale = 0.0;
+        timeScale = this.tsarBomba.blastAge < 0.85 ? 0.22 : 0.42;
       }
     } else if (this.sectorClearModal) {
       timeScale = 0.0;
@@ -2455,9 +2980,11 @@ export class Game {
       timeScale = 0.32;
     } else if (this.atomSlowMoTimer > 0) {
       timeScale = 0.32;
+    } else if ((this.lastStandTimer || 0) > 0) {
+      timeScale = 0.25;
     }
     const worldDt = dt * timeScale;
-    const playerDt = this.tsarBomba?.stage === 'blackout' ? 0 : dt;
+    const playerDt = dt;
 
     // Combo decay timer (Combo Stabilizer / Combo Keeper slows decay)
     this.comboTimer = Math.max(0, this.comboTimer || 0);
@@ -2517,8 +3044,47 @@ export class Game {
       };
       const label = labels[mode] || 'GUN';
       const col = colors[mode] || '#38f2ff';
+      this.weaponSwitchFlashTimer = 0.36;
+      this.weaponSwitchColor = col;
+      this.sound.playWeaponSwitch?.(mode);
+      this.particles.spawnShockwave(this.player.x, this.player.y, col, 48, 2.0);
       this.particles.spawnPopup(this.player.x, this.player.y - 28, label, col, 1.15);
       if (this.onHudSync) this.onHudSync();
+    }
+
+    // Record compact last-2.5s tactical replay buffer for Death Screen preview
+    if (this.state === 'PLAYING' && this.player) {
+      this._replaySampleTimer = (this._replaySampleTimer || 0) - playerDt;
+      if (this._replaySampleTimer <= 0) {
+        this._replaySampleTimer = 0.1;
+        let threatX = this.boss ? this.boss.x : null;
+        let threatY = this.boss ? this.boss.y : null;
+        if (threatX === null && this.enemies?.length > 0) {
+          let bestD = Infinity;
+          for (const e of this.enemies) {
+            const d = distSq(this.player.x, this.player.y, e.x, e.y);
+            if (d < bestD) { bestD = d; threatX = e.x; threatY = e.y; }
+          }
+        }
+        const nearBullets = [];
+        for (const pr of this.projectiles.active) {
+          if (!pr.isPlayer && pr.life > 0 && distSq(this.player.x, this.player.y, pr.x, pr.y) <= 240 * 240) {
+            nearBullets.push([Math.round(pr.x), Math.round(pr.y)]);
+            if (nearBullets.length >= 4) break;
+          }
+        }
+        if (!Array.isArray(this.deathReplayFrames)) this.deathReplayFrames = [];
+        this.deathReplayFrames.push({
+          px: Math.round(this.player.x),
+          py: Math.round(this.player.y),
+          tx: threatX !== null ? Math.round(threatX) : null,
+          ty: threatY !== null ? Math.round(threatY) : null,
+          bullets: nearBullets,
+        });
+        if (this.deathReplayFrames.length > 26) {
+          this.deathReplayFrames.shift();
+        }
+      }
     }
 
     // Contextual interactive tutorial hints on Wave 1 (auto-hides after movement or 16s so UI stays clean)
@@ -2538,9 +3104,20 @@ export class Game {
       this.activeCombatTip = null;
     }
 
+    if (this.moveGestureHintTimer > 0) {
+      const gestureElapsed = Math.max(0, (this.moveGestureMaxTimer || 6.5) - this.moveGestureHintTimer);
+      const canFastFade = gestureElapsed >= 1.8 && (move.hasMove || touch.hasTouchTarget);
+      const gestureDecay = canFastFade ? playerDt * 3.5 : playerDt;
+      this.moveGestureHintTimer = Math.max(0, this.moveGestureHintTimer - gestureDecay);
+      if (this.moveGestureHintTimer === 0) {
+        this.onHudSync?.();
+      }
+    }
+
     if (!this.tutorialCompleted && this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 16) {
       if (this.tutorialStep === 0) {
-        this.activeTutorialHint = 'TOUCH / DRAG OR ARROWS TO PILOT SHIP';
+        // Let the visual hand-drag & joystick gesture hold focus on fresh start without pill overlap
+        this.activeTutorialHint = this.moveGestureHintTimer > 0 ? null : 'TOUCH / DRAG OR ARROWS TO PILOT SHIP';
         if (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2) {
           this.tutorialStep = 1;
         }
@@ -2692,8 +3269,15 @@ export class Game {
             this.score += bonus;
             this.particles.spawnPopup(px, py - 38, `⚡ PERFECT DODGE +${bonus}`, '#38f2ff', 1.15);
             this.sound.playGraze?.();
+            this.addStylePoints?.(6);
           }
 
+          if (this.activeSynergies?.has('PHASE_WAKE')) {
+            if (!this.plasmaWakes) this.plasmaWakes = [];
+            if (this.plasmaWakes.length < 8) {
+              this.plasmaWakes.push({ x: this.player.x, y: this.player.y, timer: 0.65, damage: 70 });
+            }
+          }
           if (this.tutorialStep === 2) this.tutorialStep = 3;
         },
         onDashRecharged: () => {
@@ -2732,7 +3316,8 @@ export class Game {
         },
         onDroneShoot: (droneCount, orbitAngle) => {
           const targetAngle = this._getTargetEnemyAngle();
-          const droneSpeed = Math.round(620 * 1.2);
+          const tesla = Boolean(this.activeSynergies?.has('TESLA_ESCORT'));
+          const droneSpeed = Math.round(620 * (tesla ? 1.35 : 1.2));
           const waveScale = this.player.getWavePowerScale?.() || 1;
           for (let d = 0; d < droneCount; d++) {
             const a = orbitAngle + d * Math.PI;
@@ -2746,12 +3331,13 @@ export class Game {
               vy: Math.sin(targetAngle) * droneSpeed,
               angle: targetAngle,
               speed: droneSpeed,
-              damage: Math.round(9 * (this.player.powerMultiplier || 1) * waveScale * (this.player.getBossPowerScale?.() || 1)),
-              radius: 3.8,
+              damage: Math.round(9 * (tesla ? 1.35 : 1) * (this.player.powerMultiplier || 1) * waveScale * (this.player.getBossPowerScale?.() || 1)),
+              radius: tesla ? 4.8 : 3.8,
               maxLife: 1.6,
               isPlayer: true,
-              color: '#38f2ff',
+              color: tesla ? '#a855f7' : '#38f2ff',
               kind: 'bullet',
+              pierce: tesla ? 1 : 0,
             });
           }
         },
@@ -2844,17 +3430,14 @@ export class Game {
       this.lowHpAlarmTimer = 0;
     }
 
-    // Update Nuclear Missile flight in slow motion
+    // Update Nuclear Missile Charge/Launch (0.00 - 0.22s)
     if (this.nuclearMissile) {
       const m = this.nuclearMissile;
       m.age += dt;
-      m.vy -= 90 * dt;
+      m.vy -= 140 * dt;
       m.y += m.vy * dt;
 
-      // Trailing orange-yellow rocket engine plume
-      this.particles.spawnRocketPlume(m.x, m.y + 18);
-
-      if (m.y <= m.targetY || m.age >= m.duration) {
+      if (m.age >= m.duration) {
         const bx = m.x;
         const by = m.y;
         this.nuclearMissile = null;
@@ -2866,55 +3449,55 @@ export class Game {
       this.nukeFlashTimer = Math.max(0, this.nukeFlashTimer - dt);
     }
     if (this.mushroomBlast) {
-      this.mushroomBlast.age += dt;
-      this.mushroomBlast.simAge += worldDt;
-      const waveProgress = Math.min(
-        1,
-        this.mushroomBlast.age / this.mushroomBlast.waveDuration
-      );
-      this.mushroomBlast.waveRadius =
-        24 +
-        this.mushroomBlast.maxWaveRadius *
-          (1 - Math.pow(1 - waveProgress, 1.8));
-      this._updateMushroomBlastWave();
-
-      // Physical acoustic timeline synchronization:
-      // 1. age 2.0s - 3.0s: Ground-Coupled Seismic Wave (pre-shock rumble)
-      if (this.mushroomBlast.age >= 2.0 && this.mushroomBlast.age < 3.0) {
-        const seismicProgress = this.mushroomBlast.age - 2.0;
-        const sAmp = Math.pow(seismicProgress, 1.8) * 6.5;
-        this.renderer.addShake(
-          (Math.random() - 0.5) * sAmp * 0.7,
-          Math.sin(this.mushroomBlast.age * 36) * sAmp,
-          sAmp
-        );
+      const mb = this.mushroomBlast;
+      mb.age += dt;
+      mb.simAge += worldDt;
+      // Shockwave active 0.28s - 0.85s global (blast.age 0.06s - 0.63s, easeOutCubic, maxScale 1.75)
+      if (mb.age >= 0.06) {
+        const swProg = Math.min(1, (mb.age - 0.06) / 0.57);
+        const eased = 1 - Math.pow(1 - swProg, 3);
+        mb.waveRadius = 18 + (mb.maxWaveRadius - 18) * eased;
+        this._updateMushroomBlastWave();
       }
-      // 2. age = 3.0s: Primary Atmospheric Shock Wave impact (Friedlander crack & blast sound)
-      if (this.mushroomBlast.age >= 3.0 && !this.mushroomBlast.shockHit) {
-        this.mushroomBlast.shockHit = true;
-        this.renderer.addShake(0, 1, 32);
-        this.loop.triggerHitStop(2);
-        this.sound.playAtomicBomb(0);
-      }
-      // 3. age = 3.16s: Terrain & Mach Stem Reflection (double-boom jolt)
-      if (this.mushroomBlast.age >= 3.16 && !this.mushroomBlast.machHit) {
-        this.mushroomBlast.machHit = true;
-        this.renderer.addShake(0, -1, 18);
-      }
-      // 4. age 3.0s - 5.0s: Prolonged Acoustic Rumble & Infrasound Tail screen shudder
-      if (this.mushroomBlast.age >= 3.0 && this.mushroomBlast.age < 5.0) {
-        const rumbleDecay = Math.max(0, 1 - (this.mushroomBlast.age - 3.0) / 2.0);
-        const rAmp = Math.pow(rumbleDecay, 1.4) * 8.5;
-        const ry = Math.sin(this.mushroomBlast.age * 22) * rAmp;
-        const rx = Math.cos(this.mushroomBlast.age * 16) * (rAmp * 0.6);
-        this.renderer.addShake(rx, ry, rAmp);
-      }
-
-      if (this.mushroomBlast.age >= this.mushroomBlast.duration) {
+      if (mb.age >= mb.duration) {
         this.mushroomBlast = null;
         this.nuclearMissile = null;
         this.player.atomShieldActive = false;
-        this.player.atomShieldTimer = 1.0;
+        this.player.atomShieldTimer = 0.5;
+        this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.25);
+        const aKills = this._currentAtomKills || 0;
+        if (aKills >= 5) {
+          this.score += 400;
+          this.player.weaponHeat = 0;
+          this.player.isOverheated = false;
+          this.player.refundDashCooldown?.(1.5);
+          this.particles.spawnPopup(this.player.x, this.player.y - 44, `⚛ CHAIN ${aKills} WIPED • HEAT RESET +400`, '#00E5FF', 1.25);
+        } else if (aKills >= 1) {
+          this.particles.spawnPopup(this.player.x, this.player.y - 40, `⚛ ATOM: ${aKills} CLEARED`, '#00E5FF', 1.1);
+        }
+      }
+    }
+
+    // Lingering Atom Residual Energy Field (~0.95s+ post-detonation hazard damaging entering enemies)
+    if (this.atomResidualField) {
+      const af = this.atomResidualField;
+      af.timer -= dt;
+      af.tickTimer = (af.tickTimer || 0) - dt;
+      if (af.tickTimer <= 0) {
+        af.tickTimer = 0.2;
+        const rSq = af.radius * af.radius;
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const e = this.enemies[i];
+          if (!e || distSq(e.x, e.y, af.x, af.y) > rSq) continue;
+          const res = e.takeDamage?.(28);
+          this.particles.spawnSparks(e.x, e.y, af.color || '#38f2ff', 4, 140, 2.0);
+          if (res?.killed || res === true) {
+            this._handleEnemyKilled(i, true);
+          }
+        }
+      }
+      if (af.timer <= 0) {
+        this.atomResidualField = null;
       }
     }
 
@@ -2938,7 +3521,15 @@ export class Game {
     }
 
     // Wave Director (paused cleanly during Tsar Bomba & Boss Doomsday Bomb clarity window)
-    if (!this.tsarBomba && !this.isBossBombActive()) this.waveManager.update(
+    if (this.isTestFlight) {
+      this.player.hp = Math.max(Math.ceil((this.player.maxHp || 100) * 0.5), this.player.hp);
+      if (this.enemies.length === 0 && this.spawnPortals.length === 0) {
+        this._spawnTestFlightTargets(w, h);
+      }
+    }
+    if (!this.isTestFlight && !this.tsarBomba && !this.isBossBombActive()) {
+      this.waveManager.playerPowerFactor = Math.max(1.0, Math.min(1.18, this.player.powerMultiplier || 1.0));
+      this.waveManager.update(
       worldDt,
       this.enemies.length + this.spawnPortals.length,
       Boolean(this.boss),
@@ -2952,7 +3543,8 @@ export class Game {
           this.particles.spawnPopup(this.player.x, this.player.y - 56, '★ PERFECT WAVE (+40 SCRAP) ★', '#38f2ff', 1.25);
         }
         this.damageTakenThisWave = false;
-        this.waveEnemySpeedMult = 1.0;
+        this.waveEnemySpeedMult = this.overchargeNextWave ? 1.15 : 1.0;
+        this.overchargeNextWave = false;
         if (this.player.weaponOverclockWaves > 0) {
           this.player.weaponOverclockWaves -= 1;
           if (this.player.weaponOverclockWaves === 0 && this.player.weaponOverclockBonus > 0) {
@@ -2979,8 +3571,9 @@ export class Game {
           });
           if (rew.credits > 0) {
             this.bonusScrapEarned = (this.bonusScrapEarned || 0) + rew.credits;
+            const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
             const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
-            this.particles.spawnPopup(this.player.x, this.player.y - 64, `${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
+            this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
           }
           if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
             const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
@@ -2988,14 +3581,7 @@ export class Game {
           } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
             this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
           }
-          this.levelExtractPortal = {
-            x: w / 2,
-            y: Math.max(96, Math.round(h * 0.24)),
-            radius: 40,
-            timer: 3.4,
-            maxTimer: 3.4,
-            color: '#a855f7',
-          };
+          this.spawnSplitWarpPortals(w, h);
           const bossCfgCleared = this.waveManager.currentBossConfig;
           if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
             this.sectorClearModal = {
@@ -3017,6 +3603,9 @@ export class Game {
             this.campaignLevel = Math.min(50, nextWave);
             Storage.setSelectedLevel?.(this.campaignLevel);
           }
+        }
+        if (this.gameMode !== 'campaign' && this.bossKillsThisRun > 0 && nextWave > 1 && (nextWave - 1) % 5 === 0) {
+          this.spawnSplitWarpPortals(w, h);
         }
         this.grantRandomPerk();
         this.player.resetWaveOrdnance?.(nextWave);
@@ -3059,6 +3648,39 @@ export class Game {
         }
       }
     );
+    }
+
+    // Update Spawn Warning Portals & Timed Golden Courier Loot Hunt
+    if (
+      this.state === 'PLAYING' &&
+      !this.boss &&
+      !this.tsarBomba &&
+      !this.goldenCourier &&
+      (this.waveManager.wave || 1) >= 2 &&
+      this.enemies.length > 0
+    ) {
+      this._courierCooldown = (this._courierCooldown ?? 26) - worldDt;
+      if (this._courierCooldown <= 0) {
+        this._courierCooldown = 28 + Math.random() * 14;
+        this.spawnGoldenCourier(w, h);
+      }
+    }
+    if (this.goldenCourier) {
+      const gc = this.goldenCourier;
+      gc.age += worldDt;
+      gc.timer -= worldDt;
+      if (gc.hitFlash > 0) gc.hitFlash = Math.max(0, gc.hitFlash - dt);
+      gc.x += gc.vx * worldDt;
+      gc.y = gc.baseY + Math.sin(gc.age * 3.4) * 26;
+      if ((gc.x < 64 && gc.vx < 0) || (gc.x > w - 64 && gc.vx > 0)) {
+        gc.vx = -gc.vx;
+      }
+      if (gc.timer <= 0) {
+        this.particles.spawnShockwave(gc.x, gc.y, '#fbbf24', 52, 2.0);
+        this.particles.spawnPopup(gc.x, gc.y - 16, 'COURIER WARPED OUT!', '#94a3b8', 1.0);
+        this.goldenCourier = null;
+      }
+    }
 
     // Update Spawn Warning Portals (Neon slipspace rift + radial sparks)
     for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
@@ -3106,27 +3728,67 @@ export class Game {
     this._updateEnvHazards(worldDt, w, h);
     this._updateBossBombs(worldDt, w, h);
 
-    // Update Campaign Warp Extraction Portal (fly through portal for Warp Bonus)
+    // Update Split Risk/Reward Warp Portals (Safe Heal vs Crimson Overcharge Rift)
+    const warpRadiusPad = (this.player.radius || 14) + 10;
     if (this.levelExtractPortal) {
       this.levelExtractPortal.timer -= dt;
       const pDist = Math.hypot(this.player.x - this.levelExtractPortal.x, this.player.y - this.levelExtractPortal.y);
-      if (pDist <= this.levelExtractPortal.radius + (this.player.radius || 14) + 10) {
+      if (pDist <= this.levelExtractPortal.radius + warpRadiusPad) {
         this.score += 150 * this.combo;
         this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 25;
         this.player.heal(10);
         this.particles.spawnShockwave(this.levelExtractPortal.x, this.levelExtractPortal.y, '#c084fc', 120, 3.0);
-        this.particles.spawnPopup(this.levelExtractPortal.x, this.levelExtractPortal.y - 24, 'WARP PORTAL +150 PTS / +25 CR', '#7df9ff', 1.3);
+        this.particles.spawnPopup(this.levelExtractPortal.x, this.levelExtractPortal.y - 24, 'SAFE WARP +150 PTS / +25 CR', '#7df9ff', 1.3);
         this.sound.playPowerUp?.(4);
         this.levelExtractPortal = null;
+        this.overchargePortal = null;
       } else if (this.levelExtractPortal.timer <= 0) {
         this.levelExtractPortal = null;
+      }
+    }
+    if (this.overchargePortal) {
+      const op = this.overchargePortal;
+      op.timer -= dt;
+      const oDist = Math.hypot(this.player.x - op.x, this.player.y - op.y);
+      if (oDist <= op.radius + warpRadiusPad) {
+        this.score += 300 * (this.combo || 1);
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 80;
+        Storage.addScrap?.(80);
+        this.player.nukeCount = Math.min((this.player.atomMaxCharges || 2) + 1, (this.player.nukeCount || 0) + 1);
+        this.player.atomCooldown = 0;
+        this.onHudSync?.();
+        this.overchargeNextWave = true;
+        this.waveEnemySpeedMult = Math.max(this.waveEnemySpeedMult || 1.0, 1.15);
+        this.addStylePoints?.(15);
+        this.spawnPortals.push({
+          x: Math.round(op.x),
+          y: Math.max(85, Math.round(op.y)),
+          timer: 0.9,
+          maxTimer: 0.9,
+          type: 'charger',
+          isElite: true,
+          color: '#ff385c',
+          radius: 26,
+        });
+        this.particles.spawnShockwave(op.x, op.y, '#ff385c', 150, 3.4);
+        this.particles.spawnPopup(op.x, op.y - 24, 'CRIMSON RIFT! +1 ATOM +80 ⬡', '#ff385c', 1.35);
+        this.sound.playExplosion?.(1.1);
+        this.overchargePortal = null;
+        this.levelExtractPortal = null;
+      } else if (op.timer <= 0) {
+        this.overchargePortal = null;
       }
     }
 
     // Update Enemies (aggression scales progressively with high combo, risk modifiers & Commander buff aura)
     const comboAggr = 1 + Math.min(0.28, Math.max(0, (this.combo || 1) - 2) * 0.025);
     const enemyDt = worldDt * comboAggr * (this.waveEnemySpeedMult || 1.0);
-    const commanders = this.enemies.filter((f) => f.type === 'commander');
+    if (!this._commanderScratch) this._commanderScratch = [];
+    this._commanderScratch.length = 0;
+    for (let ci = 0; ci < this.enemies.length; ci++) {
+      if (this.enemies[ci].type === 'commander') this._commanderScratch.push(this.enemies[ci]);
+    }
+    const commanders = this._commanderScratch;
     for (const e of this.enemies) {
       let unitDt = enemyDt;
       if (e.type !== 'commander' && commanders.length > 0) {
@@ -3211,8 +3873,17 @@ export class Game {
           });
         },
         (summonOpts) => {
-          if (!this.boss && !this.isBossBombActive()) {
-            this._spawnWaveEntry(summonOpts, w, h);
+          const maxAdds = this.boss?.getMaxConcurrentAdds?.() ?? 5;
+          const activeAdds = (this.enemies?.length || 0) + (this.spawnPortals?.length || 0);
+          if (
+            this.boss &&
+            !this.isBossBombActive() &&
+            !this.boss.isMajorTelegraphActive?.() &&
+            activeAdds < maxAdds
+          ) {
+            const room = Math.max(0, maxAdds - activeAdds);
+            const cappedCount = Math.max(1, Math.min(room, summonOpts?.count || 1));
+            this._spawnWaveEntry({ ...summonOpts, count: cappedCount, isBossSummon: true }, w, h);
           }
         },
         (evt) => this._handleBossEvent(evt)
@@ -3243,8 +3914,12 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps (Magnet boost multiplies orb attraction radius)
-    const activeMagnetMult = (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0);
+    // Update PowerUps (Magnet boost + post-bomb salvage vacuum multiplies orb attraction radius)
+    const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
+    const activeMagnetMult = Math.max(
+      vacMult,
+      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0)
+    );
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, activeMagnetMult)) {
         this.powerUps.splice(i, 1);
@@ -3372,27 +4047,36 @@ export class Game {
       this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 || isHazardWave ? 7.5 : 14)) - dt * (isHazardWave ? 1.65 : 1.0);
       if (this.envHazardCooldown <= 0 && this.envHazards.length < 2) {
         this.envHazardCooldown = (lvlHazards.length > 0 ? 9.5 : 14) + Math.random() * 5;
-        const rawPool = lvlHazards.length > 0 ? lvlHazards : ['meteor', 'scan_beam', 'gravity_pulse'];
+        const rawPool = lvlHazards.length > 0 ? lvlHazards : ['meteor', 'crystal_meteor', 'scan_beam', 'gravity_pulse'];
         const picked = rawPool[Math.floor(Math.random() * rawPool.length)];
-        const kind = (picked === 'asteroid' || picked === 'meteor') ? 'meteor' : picked;
-        if (kind === 'meteor') {
+        const kind =
+          picked === 'crystal_meteor'
+            ? 'crystal_meteor'
+            : picked === 'asteroid' || picked === 'meteor'
+              ? (wave >= 2 && Math.random() < 0.4 ? 'crystal_meteor' : 'meteor')
+              : picked;
+        if (kind === 'meteor' || kind === 'crystal_meteor') {
+          const isCrystal = kind === 'crystal_meteor';
           const fromLeft = Math.random() < 0.5;
           const y = 70 + Math.random() * Math.max(120, h - 180);
-          const vx = (fromLeft ? 1 : -1) * (270 + Math.min(120, wave * 6));
-          const vy = (Math.random() - 0.5) * 90;
+          const vx = (fromLeft ? 1 : -1) * ((isCrystal ? 215 : 270) + Math.min(isCrystal ? 95 : 120, wave * (isCrystal ? 5 : 6)));
+          const vy = (Math.random() - 0.5) * (isCrystal ? 65 : 90);
+          const maxHp = isCrystal ? Math.round(42 + wave * 6) : 0;
           this.envHazards.push({
-            kind: 'meteor',
+            kind,
             x: fromLeft ? -28 : w + 28,
             y,
             vx,
             vy,
-            radius: 22,
+            radius: isCrystal ? 25 : 22,
+            hp: maxHp,
+            maxHp,
             warnTimer: 1.35,
             maxWarn: 1.35,
-            life: 4.5,
-            damage: 18,
+            life: isCrystal ? 5.6 : 4.5,
+            damage: isCrystal ? 16 : 18,
             angle: 0,
-            color: '#fb923c',
+            color: isCrystal ? '#38f2ff' : '#fb923c',
           });
           this.sound.playTelegraphWarning?.('charger');
         } else if (kind === 'scan_beam') {
@@ -3437,17 +4121,18 @@ export class Game {
         hz.warnTimer = Math.max(0, hz.warnTimer - dt);
         continue;
       }
-      if (hz.kind === 'meteor') {
+      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor') {
+        const isCrystal = hz.kind === 'crystal_meteor';
         hz.x += hz.vx * dt;
         hz.y += hz.vy * dt;
-        hz.angle += 3.2 * dt;
+        hz.angle += (isCrystal ? 2.4 : 3.2) * dt;
         hz.life -= dt;
-        if (Math.random() < 0.45) {
-          this.particles.spawnSparks(hz.x, hz.y, '#fb923c', 2, 70, 1.1);
+        if (Math.random() < (isCrystal ? 0.35 : 0.45)) {
+          this.particles.spawnSparks(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 2, 70, 1.1);
         }
         if (distSq(hz.x, hz.y, this.player.x, this.player.y) <= (hz.radius + this.player.radius - 3) ** 2) {
-          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, 'ROGUE METEOROID');
-          this.particles.spawnExplosion(hz.x, hz.y, '#fb923c', 1.4);
+          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, isCrystal ? 'VOLATILE CRYSTAL' : 'ROGUE METEOROID');
+          this.particles.spawnExplosion(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 1.4);
           this.envHazards.splice(i, 1);
           continue;
         }
@@ -3648,13 +4333,15 @@ export class Game {
     }
 
     if (entry.formation === 'circle') {
+      // Upper Frontal Arc facing downward instead of enclosing the player from behind
       const cx = w * 0.5;
-      const cy = h * 0.45;
-      const r = Math.min(w, h) * 0.42;
+      const cy = Math.min(h * 0.34, Math.max(95, (this.player?.y || h * 0.72) - 180));
+      const r = Math.min(w * 0.36, 175);
       for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2;
+        const t = count === 1 ? 0.5 : i / (count - 1);
+        const a = -Math.PI * 0.85 + t * (Math.PI * 0.70);
         const sx = cx + Math.cos(a) * r;
-        const sy = cy + Math.sin(a) * r;
+        const sy = Math.max(24, cy + Math.sin(a) * (r * 0.65));
         this._queueSpawnEnemy(
           entry.type,
           sx,
@@ -3663,7 +4350,7 @@ export class Game {
             isElite: i === 0 && isElite,
             eliteTitle,
           },
-          warning + (i / count) * 0.2
+          warning + t * 0.18
         );
       }
       return;
@@ -3704,25 +4391,24 @@ export class Game {
       return;
     }
 
+    // Anchor the entire squad onto ONE readable corridor/lane rather than scattering all 4 sides
     const isAmbushEntry = Boolean(entry.ambushFlank) || this.waveManager?.encounterPattern === 'AMBUSH';
+    const laneAnchor = isAmbushEntry && !entry.topOnly
+      ? { x: Math.random() < 0.5 ? 28 : w - 28, y: 68 + Math.random() * Math.max(60, h * 0.30) }
+      : this._randomEdgePos(w, h, entry.topOnly);
+    const isSideLane = laneAnchor.x < 10 || laneAnchor.x > w - 10;
     for (let i = 0; i < count; i++) {
-      let pos;
-      if (isAmbushEntry && !entry.topOnly) {
-        const edgeRoll = i % 3;
-        if (edgeRoll === 0) {
-          pos = { x: 26, y: 80 + Math.random() * Math.max(80, h * 0.55) };
-        } else if (edgeRoll === 1) {
-          pos = { x: w - 26, y: 80 + Math.random() * Math.max(80, h * 0.55) };
-        } else {
-          pos = this._randomEdgePos(w, h, true);
-        }
-      } else {
-        pos = this._randomEdgePos(w, h, entry.topOnly);
-      }
+      const spreadIdx = i - (count - 1) / 2;
+      const sx = isSideLane
+        ? laneAnchor.x
+        : Math.max(32, Math.min(w - 32, laneAnchor.x + spreadIdx * 42));
+      const sy = isSideLane
+        ? Math.max(46, Math.min(h * 0.44, laneAnchor.y + spreadIdx * 34))
+        : laneAnchor.y;
       this._queueSpawnEnemy(
         entry.type,
-        pos.x,
-        pos.y,
+        sx,
+        sy,
         {
           flankSide: i % 2 === 0 ? -1 : 1,
           isElite: i === 0 && isElite,
@@ -3802,10 +4488,28 @@ export class Game {
                   this.sound.playExplosion(1.5);
                   if (b.turrets.every((other) => !other.alive)) {
                     b.staggerTimer = Math.max(b.staggerTimer || 0, 1.2);
+                    b.triggerWeakPoint?.(3.2);
                     this.particles.spawnPopup(b.x, b.y - 36, '⚡ CORE STAGGERED! ⚡', '#ffd700', 1.35);
                   }
                   this._damageBossCore(200);
                 }
+                break;
+              }
+            }
+          }
+
+          // A2. Destructible Flank Pods (all non-Oblivion bosses)
+          if (!consumed && b.subParts && b.subParts.length > 0) {
+            for (const part of b.subParts) {
+              if (!part.alive) continue;
+              const px = b.x + part.xOffset;
+              const py = b.y + part.yOffset;
+              if (distSq(p.x, p.y, px, py) <= (p.radius + part.radius) ** 2) {
+                p.life = 0;
+                consumed = true;
+                this.particles.spawnSparks(p.x, p.y, '#ff9f1c', 6, 180);
+                this._damageBossSubPart(part, effectiveBossDamage);
+                if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
                 break;
               }
             }
@@ -3878,22 +4582,60 @@ export class Game {
             }
           }
 
-          // F. Boss Core
+          // F. Boss Core & Telegraphed Weak-Point (2x Critical Hit)
+          const wp = !consumed ? b.getWeakPointWorldPos?.() : null;
+          const hitWeakPoint = Boolean(
+            wp && wp.active && distSq(p.x, p.y, wp.x, wp.y) <= (p.radius + wp.radius) ** 2
+          );
           if (
             !consumed &&
-            distSq(p.x, p.y, b.x, b.y) <=
-              (p.radius + b.radius) ** 2
+            (hitWeakPoint || distSq(p.x, p.y, b.x, b.y) <= (p.radius + b.radius) ** 2)
           ) {
             p.life = 0;
             consumed = true;
-            this.particles.spawnSparks(p.x, p.y, b.accentColor || '#ff3df2', 5, 160);
+            this.particles.spawnSparks(
+              p.x,
+              p.y,
+              hitWeakPoint ? '#ffd700' : b.accentColor || '#ff3df2',
+              hitWeakPoint ? 9 : 5,
+              hitWeakPoint ? 220 : 160
+            );
             this.sound.playHitTick?.();
-            this.renderer.addShake(0, 1, 2.5);
-            this._damageBossCore(effectiveBossDamage);
+            this.renderer.addShake(0, 1, hitWeakPoint ? 4.5 : 2.5);
+            this._damageBossCore(
+              hitWeakPoint ? effectiveBossDamage * 2.0 : effectiveBossDamage,
+              hitWeakPoint ? { weakPoint: true, hitX: wp.x, hitY: wp.y } : undefined
+            );
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
         }
 
+        // Golden Courier Loot Target Check
+        if (!consumed && this.goldenCourier) {
+          const gc = this.goldenCourier;
+          if (distSq(p.x, p.y, gc.x, gc.y) <= (p.radius + gc.radius) ** 2) {
+            p.life = 0;
+            consumed = true;
+            this.particles.spawnSparks(p.x, p.y, '#fbbf24', 6, 180);
+            this._damageGoldenCourier(effectiveBossDamage);
+            if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+          }
+        }
+        // Volatile Crystal Meteor Target Check (shoot to detonate crystal shards onto nearby enemies!)
+        if (!consumed && this.envHazards && this.envHazards.length > 0) {
+          for (let hi = this.envHazards.length - 1; hi >= 0; hi--) {
+            const hz = this.envHazards[hi];
+            if (hz.kind !== 'crystal_meteor' || hz.warnTimer > 0) continue;
+            if (distSq(p.x, p.y, hz.x, hz.y) <= (p.radius + hz.radius) ** 2) {
+              p.life = 0;
+              consumed = true;
+              this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 170);
+              this._damageCrystalMeteor(hi, effectiveBossDamage);
+              if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+              break;
+            }
+          }
+        }
         if (consumed) continue;
 
         // Check Regular Enemies
@@ -3979,7 +4721,22 @@ export class Game {
             // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat
             p.grazed = true;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
-            pl.refundDashCooldown?.(0.5);
+            const hasMagHarvest = Boolean(this.activeSynergies?.has('MAGNETIC_HARVEST'));
+            pl.refundDashCooldown?.(hasMagHarvest ? 0.75 : 0.55);
+            if (!this.grazeArcs) this.grazeArcs = [];
+            if (this.grazeArcs.length >= 12) this.grazeArcs.shift();
+            this.grazeArcs.push({ x1: pl.x, y1: pl.y, x2: p.x, y2: p.y, age: 0, maxAge: 0.24 });
+            if (hasMagHarvest && this.powerUps) {
+              for (const pu of this.powerUps) {
+                const dxP = pl.x - pu.x;
+                const dyP = pl.y - pu.y;
+                const distP = Math.hypot(dxP, dyP);
+                if (distP > 1 && distP <= 340) {
+                  pu.x += (dxP / distP) * 90;
+                  pu.y += (dyP / distP) * 90;
+                }
+              }
+            }
             if ((pl.atomCooldown || 0) > 0) {
               pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.35);
             } else if ((pl.nukeCount || 0) < (pl.atomMaxCharges || 2)) {
@@ -3997,6 +4754,7 @@ export class Game {
             this.particles.spawnPopup(pl.x, pl.y - 38, `NEAR MISS +${grazePts} • -HEAT`, '#67e8f9', 0.95);
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.2);
             this.sound.playGraze?.();
+            this.addStylePoints?.(6);
             if (this.nearMissCount % 10 === 0) {
               this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 15;
               pl.applyPowerUp?.('overdrive');
@@ -4193,6 +4951,45 @@ export class Game {
           this.particles.spawnSparks(p.x, p.y, '#38f2ff', 3, 90, 1.5);
         }
       }
+      if ((this.boss.activeShieldCount || 0) === 0) {
+        this.boss.triggerWeakPoint?.(3.0);
+      }
+    }
+  }
+
+  _damageBossSubPart(part, amount) {
+    if (!this.boss || !part || !part.alive) return;
+    const px = this.boss.x + part.xOffset;
+    const py = this.boss.y + part.yOffset;
+    const res = this.boss.damageSubPart(part, amount);
+    if (res.destroyed) {
+      this.particles.spawnExplosion(px, py, '#ff9f1c', 1.45);
+      this.particles.spawnPopup(px, py - 16, 'POD SHATTERED! +35 ⬡', '#fbbf24', 1.18);
+      this.renderer.addShake(px - this.player.x, py - this.player.y, 9);
+      this.loop.triggerHitStop(2);
+      this.sound.playExplosion(1.35);
+      Storage.addScrap?.(35);
+      Storage.recordDailyBountyProgress?.('pods', 1);
+      this._awardPoints(350, px, py);
+
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, px, py) <= 110 * 110) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, '#fbbf24', 3, 95, 1.4);
+        }
+      }
+      if (res.allSubPartsBroken && this.boss) {
+        this.particles.spawnPopup(
+          this.boss.x,
+          this.boss.y - (this.boss.radius || 38) - 24,
+          '⚡ WEAK POINT EXPOSED (2X)! ⚡',
+          '#ffd700',
+          1.35
+        );
+      }
+      if (this.boss) {
+        this._damageBossCore(Math.round(Math.max(150, this.boss.maxHp * 0.04)));
+      }
     }
   }
 
@@ -4355,6 +5152,7 @@ export class Game {
       this.particles.spawnExplosion(bomb.x, bomb.y, '#ffbe4d', 2.0);
       this.particles.spawnPopup(bomb.x, bomb.y - 26, label, '#42ff9e', 1.45);
       this.sound.playExplosion?.(1.5);
+      this.sound.playBombDefusalChime?.();
       this.score += 500 * Math.max(1, this.combo || 1);
       Storage.recordDailyBountyProgress?.('bombs', 1);
     }
@@ -4547,9 +5345,11 @@ export class Game {
     }
   }
 
-  _damageBossCore(amount) {
+  _damageBossCore(amount, opts = null) {
     if (!this.boss) return;
+    const isWeakPoint = Boolean(opts && opts.weakPoint);
     const isCritHit =
+      isWeakPoint ||
       this.boss.staggerTimer > 0 ||
       this.boss.coreExposedTimer > 0 ||
       (this.boss.bossType === 'oblivion_rail' && this.boss.emergencyProtocol);
@@ -4559,14 +5359,19 @@ export class Game {
       return;
     }
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (isCritHit && (!this._lastBossCritAt || now - this._lastBossCritAt > 360)) {
+    if (isWeakPoint && (!this._lastWeakPointBountyAt || now - this._lastWeakPointBountyAt > 350)) {
+      this._lastWeakPointBountyAt = now;
+      Storage.recordDailyBountyProgress?.('weak_points', 1, { deferWrite: true });
+      this.addStylePoints?.(8);
+    }
+    if (isCritHit && (!this._lastBossCritAt || now - this._lastBossCritAt > 320)) {
       this._lastBossCritAt = now;
       this.particles.spawnPopup(
-        this.boss.x + (Math.random() - 0.5) * 34,
-        this.boss.y - (this.boss.radius || 38) * 0.7,
-        'CRIT!',
+        opts?.hitX ?? this.boss.x + (Math.random() - 0.5) * 34,
+        (opts?.hitY ?? this.boss.y - (this.boss.radius || 38) * 0.7) - 10,
+        isWeakPoint ? 'WEAK POINT 2X!' : 'CRIT!',
         '#ffd700',
-        1.15
+        isWeakPoint ? 1.25 : 1.15
       );
     }
     if (res.phaseChanged) {
@@ -4580,10 +5385,147 @@ export class Game {
       this.loop.triggerHitStop(3);
       this.sound.playExplosion(1.6);
       this._syncAudioState();
+      if (res.newPhase >= (this.boss.maxPhases || 1)) {
+        this.triggerWingmanComms?.('BOSS CORE EXPOSED — PUSH NOW!', color, true, 2.0);
+      }
     }
     if (res.killed) {
       this._handleBossKilled();
     }
+  }
+
+  spawnGoldenCourier(w, h) {
+    const wave = this.waveManager?.wave || 1;
+    const fromLeft = Math.random() < 0.5;
+    const hp = Math.round(140 * (1 + Math.max(0, wave - 2) * 0.14));
+    const baseY = Math.min(200, Math.max(105, h * 0.22));
+    this.goldenCourier = {
+      x: fromLeft ? 72 : w - 72,
+      y: baseY,
+      baseY,
+      vx: (fromLeft ? 1 : -1) * 185,
+      radius: 20,
+      hp,
+      maxHp: hp,
+      timer: 10.5,
+      maxTimer: 10.5,
+      age: 0,
+      hitFlash: 0,
+    };
+    this.showToast('★ GOLDEN COURIER DETECTED — 10s TO INTERCEPT! ★', '#fbbf24', 2.4);
+    this.sound.playTelegraphWarning?.('charger');
+    this.triggerWingmanComms?.('GOLD COURIER ON RADAR — INTERCEPT!', '#fbbf24', false, 2.0);
+    return this.goldenCourier;
+  }
+
+  _damageGoldenCourier(amount) {
+    const gc = this.goldenCourier;
+    if (!gc) return false;
+    gc.hp -= amount;
+    gc.hitFlash = 0.08;
+    this.sound.playHitTick?.();
+    if (gc.hp <= 0) {
+      this.particles.spawnExplosion(gc.x, gc.y, '#fbbf24', 1.8);
+      this.particles.spawnShockwave(gc.x, gc.y, '#ffd700', 110, 3.2);
+      this.particles.spawnPopup(gc.x, gc.y - 20, '★ COURIER INTERCEPTED! +120 ⬡ ★', '#ffd700', 1.35);
+      this.sound.playExplosion?.(1.4);
+      this.sound.playPowerUp?.(4);
+      Storage.addScrap?.(120);
+      this._awardPoints(600, gc.x, gc.y);
+      this.addStylePoints?.(20);
+      this.powerUps.push(new PowerUp(gc.x - 16, gc.y, 'double'));
+      this.powerUps.push(new PowerUp(gc.x + 16, gc.y, 'coin'));
+      this.goldenCourier = null;
+      return true;
+    }
+    return false;
+  }
+
+  _damageCrystalMeteor(idx, amount) {
+    const hz = this.envHazards?.[idx];
+    if (!hz || hz.kind !== 'crystal_meteor') return false;
+    hz.hp -= amount;
+    this.sound.playHitTick?.();
+    if (hz.hp <= 0) {
+      const mx = hz.x;
+      const my = hz.y;
+      this.envHazards.splice(idx, 1);
+      this.particles.spawnShockwave(mx, my, '#38f2ff', 165, 3.2);
+      this.particles.spawnSparks(mx, my, '#7df9ff', 6, 220);
+      this.particles.spawnPopup(mx, my - 18, 'CRYSTAL SHATTER! +40 ⬡', '#38f2ff', 1.25);
+      this.sound.playExplosion?.(1.15);
+      this.renderer.addShake?.(0, 1, 5.5);
+      this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 40;
+      Storage.addScrap?.(40);
+      this._awardPoints(250, mx, my);
+      this.addStylePoints?.(10);
+      const shardRadius = 165;
+      const shardDmg = 65 + (this.waveManager?.wave || 1) * 8;
+      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+        const e = this.enemies[ei];
+        if (distSq(mx, my, e.x, e.y) <= (shardRadius + e.radius) ** 2) {
+          const res = e.takeDamage(shardDmg);
+          if (res.killed || (typeof res === 'boolean' && res)) {
+            this._handleEnemyKilled(ei);
+          }
+        }
+      }
+      if (this.boss && distSq(mx, my, this.boss.x, this.boss.y) <= (shardRadius + this.boss.radius) ** 2) {
+        this._damageBossCore(shardDmg);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  startTestFlight() {
+    const prevSuspended = this.suspendedRun;
+    const prevMode = this.gameMode;
+    this.startGame(false);
+    this.suspendedRun = prevSuspended;
+    this.gameMode = prevMode;
+    this.isTestFlight = true;
+    this._runPointsSettled = true;
+    this.player.nukeCount = Math.max(this.player.nukeCount || 0, 2);
+    this.player.tsarBombaCount = Math.max(this.player.tsarBombaCount || 0, 1);
+    this.player.dashCharges = this.player.dashMaxCharges || 3;
+    const w = this.renderer?.width || 480;
+    const h = this.renderer?.height || 800;
+    this._spawnTestFlightTargets(w, h);
+    this.showToast('🧪 TEST FLIGHT RANGE — [Q/E] GUNS • [P] BACK TO HANGAR', '#42ff9e', 2.8);
+    this.onHudSync?.();
+  }
+
+  _spawnTestFlightTargets(w = 480, h = 800) {
+    const types = ['scout', 'charger', 'heavy'];
+    for (let i = 0; i < types.length; i++) {
+      const tx = Math.round(w * (0.24 + i * 0.26));
+      const ty = Math.min(180, Math.max(105, Math.round(h * 0.2)));
+      this.enemies.push(new Enemy(types[i], tx, ty, 2));
+    }
+  }
+
+  spawnSplitWarpPortals(w = this.renderer?.width || 480, h = this.renderer?.height || 800) {
+    const y = Math.max(96, Math.round(h * 0.24));
+    this.levelExtractPortal = {
+      x: Math.round(w * 0.33),
+      y,
+      radius: 40,
+      timer: 4.5,
+      maxTimer: 4.5,
+      color: '#a855f7',
+      kind: 'safe',
+    };
+    this.overchargePortal = {
+      x: Math.round(w * 0.67),
+      y,
+      radius: 40,
+      timer: 4.5,
+      maxTimer: 4.5,
+      color: '#ff385c',
+      kind: 'overcharge',
+    };
+    this.showToast('⚡ SPLIT WARP: SAFE HEAL (LEFT) VS OVERCHARGE RIFT (RIGHT)', '#e879f9', 2.4);
   }
 
   _applyMissileSplash(x, y, damage) {
@@ -4593,6 +5535,14 @@ export class Game {
     this.sound.playExplosion(0.8);
 
     if (this.boss) {
+      for (const part of this.boss.subParts || []) {
+        if (!part.alive) continue;
+        const px = this.boss.x + part.xOffset;
+        const py = this.boss.y + part.yOffset;
+        if (distSq(x, y, px, py) <= (splashRadius + part.radius) ** 2) {
+          this._damageBossSubPart(part, damage * 0.75);
+        }
+      }
       for (const node of this.boss.shieldNodes) {
         if (!node.alive) continue;
         if (distSq(x, y, node.x, node.y) <= (splashRadius + node.radius) ** 2) {
@@ -4601,6 +5551,19 @@ export class Game {
       }
       if (distSq(x, y, this.boss.x, this.boss.y) <= (splashRadius + this.boss.radius) ** 2) {
         this._damageBossCore(damage * 0.75);
+      }
+    }
+
+    if (this.goldenCourier && distSq(x, y, this.goldenCourier.x, this.goldenCourier.y) <= (splashRadius + this.goldenCourier.radius) ** 2) {
+      this._damageGoldenCourier(damage);
+    }
+
+    if (this.envHazards && this.envHazards.length > 0) {
+      for (let hi = this.envHazards.length - 1; hi >= 0; hi--) {
+        const hz = this.envHazards[hi];
+        if (hz.kind === 'crystal_meteor' && hz.warnTimer <= 0 && distSq(x, y, hz.x, hz.y) <= (splashRadius + hz.radius) ** 2) {
+          this._damageCrystalMeteor(hi, damage);
+        }
       }
     }
 
@@ -4634,6 +5597,15 @@ export class Game {
     }
 
     if (this.boss) {
+      for (const part of this.boss.subParts || []) {
+        if (!part.alive) continue;
+        const px = this.boss.x + part.xOffset;
+        const py = this.boss.y + part.yOffset;
+        if (pointToSegDistSq(px, py, startX, startY, endX, endY) <= (beamRadius + part.radius) ** 2) {
+          if (emitSparks) this.particles.spawnSparks(px, py, '#ff9f1c', 3, 150);
+          this._damageBossSubPart(part, dmg);
+        }
+      }
       for (const node of this.boss.shieldNodes) {
         if (!node.alive) continue;
         if (pointToSegDistSq(node.x, node.y, startX, startY, endX, endY) <= (beamRadius + node.radius) ** 2) {
@@ -4641,9 +5613,34 @@ export class Game {
           this._damageBossNode(node, dmg);
         }
       }
-      if (this.boss && pointToSegDistSq(this.boss.x, this.boss.y, startX, startY, endX, endY) <= (beamRadius + this.boss.radius) ** 2) {
-        if (emitSparks) this.particles.spawnSparks(this.boss.x, this.boss.y, '#00ffe5', 4, 160);
-        this._damageBossCore(dmg);
+      const wpLaser = this.boss?.getWeakPointWorldPos?.();
+      const hitWpLaser = Boolean(
+        wpLaser &&
+          wpLaser.active &&
+          pointToSegDistSq(wpLaser.x, wpLaser.y, startX, startY, endX, endY) <= (beamRadius + wpLaser.radius) ** 2
+      );
+      if (this.boss && (hitWpLaser || pointToSegDistSq(this.boss.x, this.boss.y, startX, startY, endX, endY) <= (beamRadius + this.boss.radius) ** 2)) {
+        if (emitSparks) this.particles.spawnSparks(hitWpLaser ? wpLaser.x : this.boss.x, hitWpLaser ? wpLaser.y : this.boss.y, hitWpLaser ? '#ffd700' : '#00ffe5', 4, 160);
+        this._damageBossCore(hitWpLaser ? dmg * 2.0 : dmg, hitWpLaser ? { weakPoint: true, hitX: wpLaser.x, hitY: wpLaser.y } : undefined);
+      }
+    }
+
+    if (this.goldenCourier && pointToSegDistSq(this.goldenCourier.x, this.goldenCourier.y, startX, startY, endX, endY) <= (beamRadius + this.goldenCourier.radius) ** 2) {
+      if (emitSparks) this.particles.spawnSparks(this.goldenCourier.x, this.goldenCourier.y, '#fbbf24', 3, 150);
+      this._damageGoldenCourier(dmg);
+    }
+
+    if (this.envHazards && this.envHazards.length > 0) {
+      for (let hi = this.envHazards.length - 1; hi >= 0; hi--) {
+        const hz = this.envHazards[hi];
+        if (
+          hz.kind === 'crystal_meteor' &&
+          hz.warnTimer <= 0 &&
+          pointToSegDistSq(hz.x, hz.y, startX, startY, endX, endY) <= (beamRadius + hz.radius) ** 2
+        ) {
+          if (emitSparks) this.particles.spawnSparks(hz.x, hz.y, '#38f2ff', 3, 150);
+          this._damageCrystalMeteor(hi, dmg);
+        }
       }
     }
 
@@ -4659,8 +5656,19 @@ export class Game {
     }
   }
 
-  detonateAtomicBomb() {
-    if (this.state !== 'PLAYING' || this.nuclearMissile || (this.mushroomBlast && this.mushroomBlast.age < 2.2)) {
+  _getWeaponAccentColor() {
+    const mode = this.player?.laserTimer > 0 ? 'laser' : (this.player?.weaponMode || 'bullet');
+    const palette = {
+      bullet: '#ffbe4d',
+      laser: '#00ffe5',
+      shotgun: '#ff8822',
+      seeker: '#c084fc',
+    };
+    return palette[mode] || '#38f2ff';
+  }
+
+  detonateAtomicBomb({ confirmIfEmpty = false } = {}) {
+    if (this.state !== 'PLAYING' || this.tsarBomba || this.nuclearMissile || this.mushroomBlast) {
       return false;
     }
     if (this.player.nukeCount <= 0) {
@@ -4674,14 +5682,26 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ READY IN ${rem}s`, '#fbbf24', 0.95);
       return false;
     }
+    if (confirmIfEmpty && this._isScreenClearOfThreats()) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!this._lastEmptyBombTapAt || now - this._lastEmptyBombTapAt > 1600) {
+        this._lastEmptyBombTapAt = now;
+        this.sound.playUiClick?.();
+        this.particles.spawnPopup(this.player.x, this.player.y - 36, 'NO HOSTILES — TAP AGAIN TO FIRE', '#94a3b8', 1.0);
+        return false;
+      }
+      this._lastEmptyBombTapAt = 0;
+    }
     if (this.mushroomBlast) {
       this.mushroomBlast = null;
     }
     this.player.nukeCount -= 1;
     this.player.atomWaveUsed = (this.player.atomWaveUsed || 0) + 1;
     this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
+    this._currentAtomKills = 0;
     this.triggerHaptic([24, 20, 42]);
     this.player.atomCooldown = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
+    this.onHudSync?.();
 
     // Overclock Core risk choice: casting Atom costs 12 self HP (non-lethal floor 1)
     if (this.player.overclockCoreRisk && this.player.hp > 1) {
@@ -4693,101 +5713,159 @@ export class Game {
     const startX = this.player.x;
     const startY = this.player.y - 18;
     const targetY = Math.min(this.renderer.height * 0.42, 260);
+    const wCol = this._getWeaponAccentColor();
 
     this.nuclearMissile = {
       x: startX,
       y: startY,
       targetY,
       vx: 0,
-      vy: -260,
+      vy: -320,
       age: 0,
-      duration: 1.0,
+      duration: 0.22,
+      weaponColor: wCol,
     };
 
-    // Activate impenetrable Atom Shield protecting player throughout missile flight & detonation
-    this.player.activateAtomShield(7.5);
+    // ATOM (1.30s total): 0.00-0.22s Cyan Charge + 1 ring (easeInOutSine), hard particle budget <= 30
+    this._atomParticlesUsed = 0;
+    this.atomChargeTimer = 0.22;
+    this.atomChargeColor = wCol;
+    this.atomFiredFlashTimer = 0.35;
+    this.player.activateAtomShield(1.65);
     this.sound.playAtomShieldActivate?.();
-    this.sound.playNukeLaunch();
-    this.atomSlowMoTimer = 0.42;
-    this.particles.spawnPopup(startX, startY - 44, '⚛ ATOM SHIELD // PROTECTED ⚛', '#00ffff', 1.8);
-    this.particles.spawnShockwave(startX, startY, '#00ffff', 90, 2.5);
-    this.particles.spawnPopup(startX, startY - 26, '☢ NUCLEAR LAUNCH ☢', '#ffd700', 1.3);
-    this.renderer.addShake(0, 1, 6);
+    this.sound.playAtomCharge?.();
+    this.atomSlowMoTimer = 0.22;
+    this.particles.spawnPopup(startX, startY - 34, 'ATOM DEPLOYED', '#00E5FF', 1.35);
 
     if (this.onHudSync) this.onHudSync();
     return true;
   }
 
+  _spawnAtomBudgetParticles(x, y, color, desiredCount, speed = 220, size = 2.4) {
+    const cap = 30;
+    const rem = Math.max(0, cap - (this._atomParticlesUsed || 0));
+    if (rem <= 0) return;
+    const count = Math.min(rem, desiredCount);
+    this._atomParticlesUsed = (this._atomParticlesUsed || 0) + count;
+    this.particles.spawnSparks(x, y, color, count, speed, size);
+  }
+
+  _spawnTsarBudgetParticles(x, y, color, desiredCount, speed = 260, size = 2.6) {
+    const cap = 48;
+    const rem = Math.max(0, cap - (this._tsarParticlesUsed || 0));
+    if (rem <= 0) return;
+    const count = Math.min(rem, desiredCount);
+    this._tsarParticlesUsed = (this._tsarParticlesUsed || 0) + count;
+    this.particles.spawnSparks(x, y, color, count, speed, size);
+  }
+
   _triggerAtomicBomb(customX = null, customY = null) {
     const w = this.renderer.width;
     const h = this.renderer.height;
-    const maxR = Math.hypot(w, h);
 
-    const blastX = customX !== null ? customX : w * 0.5;
-    const blastY = customY !== null ? customY : h * 0.96;
+    const blastX = customX !== null ? customX : this.player.x;
+    const blastY = customY !== null ? customY : this.player.y;
 
-    // Ensure player is completely shielded during blast
-    this.player.activateAtomShield(6.0);
+    this.player.activateAtomShield(1.45);
     this.sound.playAtomShieldActivate?.();
+    this.sound.playAtomicBomb?.(0);
 
-    this.nukeFlashTimer = 0.65;
-    this.atomSlowMoTimer = 0.35;
-    this.flashScreen('#ffffff', 0.12, 0.55);
-    this.renderer.addShake(0, 1, 16);
-    this.particles.spawnShockwave(blastX, blastY, '#38f2ff', Math.max(280, maxR * 0.55), 3.6);
+    // Ignition (0.22-0.32s) + Shake (0.30 for 0.25s) + Shockwave (0.28-0.85s) + Residual Tint (0.70-1.30s)
+    this.nukeFlashTimer = 0.10;
+    this.atomShakeTimer = 0.25;
+    this.atomSlowMoTimer = 0.20;
+    this.chromaticTimer = 0.18;
+    this.loop?.triggerHitStop?.(2);
+    this.flashScreen('#ffffff', 0.10, 0.45);
+    const wCol = this._getWeaponAccentColor();
+    this.atomResidualField = {
+      x: blastX,
+      y: blastY,
+      radius: 175,
+      timer: 0.65,
+      maxTimer: 0.65,
+      tickTimer: 0.15,
+      color: wCol,
+    };
     this.mushroomBlast = {
       x: blastX,
       y: blastY,
       age: 0,
       simAge: 0,
-      duration: 5.0,
-      maxHeight: Math.min(h * 0.76, blastY + 60),
-      maxCapRadius: Math.max(w * 0.58, h * 0.46),
-      waveRadius: 28,
-      maxWaveRadius: maxR * 1.15,
-      waveDuration: 3.0,
+      duration: 1.08, // + 0.22s charge = 1.30s total
+      weaponColor: wCol,
+      maxHeight: Math.min(h * 0.72, blastY + 50),
+      maxCapRadius: Math.max(w * 0.5, h * 0.42),
+      waveRadius: 18,
+      maxWaveRadius: Math.max(w, h) * 0.55 * 1.75,
+      waveDuration: 0.57,
       bossHit: false,
-      shockHit: false,
-      machHit: false,
+      shockHit: true,
+      machHit: true,
     };
-    this.particles.spawnPopup(blastX, blastY - 40, 'ATOMIC DETONATION', '#fff2cc', 1.6);
   }
 
-  detonateTsarBomba() {
-    if (
-      this.state !== 'PLAYING' ||
-      (this.player.tsarBombaCount || 0) <= 0 ||
-      this.tsarBomba ||
-      this.nuclearMissile ||
-      this.mushroomBlast
-    ) {
+  _isScreenClearOfThreats() {
+    return (
+      (!this.enemies || this.enemies.length === 0) &&
+      !this.boss &&
+      (!this.bossBombs || this.bossBombs.length === 0) &&
+      (!this.spawnPortals || this.spawnPortals.length === 0) &&
+      (!this.dangerZones || this.dangerZones.length === 0)
+    );
+  }
+
+  detonateTsarBomba({ confirmIfEmpty = false } = {}) {
+    if (this.state !== 'PLAYING' || this.tsarBomba) {
       return false;
+    }
+    if ((this.player.tsarBombaCount || 0) <= 0) {
+      const remKills = Math.max(1, 100 - (this.tsarChargeKills || 0));
+      this.particles.spawnPopup(this.player.x, this.player.y - 34, `☢ ${remKills} KILLS TO TSAR`, '#fca5a5', 1.0);
+      return false;
+    }
+    if (confirmIfEmpty && this._isScreenClearOfThreats()) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!this._lastEmptyBombTapAt || now - this._lastEmptyBombTapAt > 1600) {
+        this._lastEmptyBombTapAt = now;
+        this.sound.playUiClick?.();
+        this.particles.spawnPopup(this.player.x, this.player.y - 36, 'NO HOSTILES — TAP AGAIN FOR TSAR', '#fca5a5', 1.0);
+        return false;
+      }
+      this._lastEmptyBombTapAt = 0;
+    }
+    // Emergency TSAR Priority Override: cancel in-progress Atom charge/blast immediately
+    if (this.nuclearMissile || this.mushroomBlast) {
+      this.nuclearMissile = null;
+      this.mushroomBlast = null;
+      this.atomChargeTimer = 0;
+      this.nukeFlashTimer = 0;
     }
 
     const w = this.renderer.width;
     const h = this.renderer.height;
     this.player.tsarBombaCount -= 1;
+    this._currentTsarKills = 0;
+    this._tsarParticlesUsed = 0;
     const launchWave = this.waveManager.wave || 1;
     const releaseX = this.player.x;
-    const releaseY = this.player.y + 10;
-    const targetX = w * 0.5;
-    const targetY = Math.min(h * 0.52, Math.max(h * 0.38, this.player.y - 110));
+    const releaseY = this.player.y;
 
-    this.player.activateAtomShield(12.5);
+    this.player.activateAtomShield(2.6);
     this.player._bombBayOpen = true;
+    this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
 
+    const wColTsar = this._getWeaponAccentColor();
+    // TSAR BOMBA (2.10s Total): 0.00-0.35s Charge -> 0.35-0.48s Ignition -> 0.42-1.25s Shockwave (2.3x) -> 1.00-2.10s Residual Tint & Embers
     this.tsarBomba = {
-      stage: 'release', // 'release' (Shot 1) -> 'flight' (Shot 2) -> 'impact' (Shot 3) -> 'blast' (Tsar) -> 'blackout' -> wake-up
+      stage: 'release',
       age: 0,
       stageAge: 0,
       blastAge: 0,
-      blackoutTimer: 0,
-      releaseDuration: 1.8,
-      flightDuration: 1.7,
-      impactDuration: 1.2,
-      blastDuration: 4.6,
-      blackoutDuration: 2.0,
+      weaponColor: wColTsar,
+      releaseDuration: 0.35,
+      blastDuration: 1.75, // 0.35 + 1.75 = 2.10s exact
       launchWave,
       releaseX,
       releaseY,
@@ -4795,24 +5873,18 @@ export class Game {
       shipY: this.player.y,
       x: releaseX,
       y: releaseY,
-      angle: -Math.PI * 0.5,
-      wingDeploy: 0,
-      boosterIgnited: false,
-      targetX,
-      targetY,
-      maxWaveRadius: Math.hypot(w, h) * 1.45,
+      targetX: releaseX,
+      targetY: releaseY,
+      maxWaveRadius: Math.max(w, h) * 0.55 * 2.3,
       coreSphereRadius: 0,
       waveRadius: 0,
       iceFlashAlpha: 0,
-      scaleFactor: 5.0,
+      scaleFactor: 2.3,
     };
 
-    // Shot 1: Low-angle tracking close-up looking into B-2 sawtooth ventral bay
-    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.95);
-    this.particles.spawnSparks(releaseX, releaseY, '#ef4444', 18, 220, 2.4);
-    this.particles.spawnShockwave(releaseX, releaseY, '#dc2626', 110, 3.0);
-    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ SHOT 1 // B-2 BAY RELEASE & IGNITION ☢', '#dc2626', 1.5);
-    this.showToast('☢ B-2 ROTARY BAY OPEN // STEALTH MISSILE RELEASED ☢', '#dc2626', 2.4);
+    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.32);
+    this._spawnTsarBudgetParticles(releaseX, releaseY, '#FF2A00', 8, 190, 2.2);
+    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ TSAR ARMED ☢', '#FF2A00', 1.45);
     this.onHudSync?.();
     return true;
   }
@@ -4825,123 +5897,69 @@ export class Game {
     tb.stageAge = (tb.stageAge || 0) + dt;
     this.player.atomShieldActive = true;
 
-    // SHOT 1: Release from B-2 Sawtooth Ventral Bay -> Wing Unfold -> Orange-Blue Booster Ignition
+    // Charge (0.00 - 0.35s): Strong crimson glow + 2 rings + vignette (easeInCubic)
     if (tb.stage === 'release') {
       this.player._bombBayOpen = true;
       tb.shipX = this.player.x;
       tb.shipY = this.player.y;
-      const prog = Math.min(1, tb.stageAge / tb.releaseDuration);
-
-      tb.wingDeploy = Math.max(0, Math.min(1, (prog - 0.25) / 0.35));
-      tb.boosterIgnited = prog >= 0.42;
-
-      const dropY = tb.releaseY + prog * 48;
-      tb.x = tb.releaseX + Math.sin(prog * Math.PI) * 12;
-      tb.y = dropY;
-      tb.angle = Math.PI * 0.5 - prog * 0.45;
-
-      if (tb.boosterIgnited && Math.random() < 0.7) {
-        this.particles.spawnSparks(tb.x, tb.y - 10, '#38bdf8', 3, 180, 1.6);
-        this.particles.spawnSparks(tb.x, tb.y - 12, '#ff7b29', 3, 210, 1.8);
-      }
-
-      this.camera?.setCinematicFocus?.(tb.x, tb.y - 8, 1.95 - prog * 0.2);
+      tb.x = this.player.x;
+      tb.y = this.player.y;
 
       if (tb.stageAge >= tb.releaseDuration) {
         this.player._bombBayOpen = false;
-        tb.stage = 'flight';
-        tb.stageAge = 0;
-        tb.flightStartX = tb.x;
-        tb.flightStartY = tb.y;
-        this.sound.playNukeLaunch?.();
-        this.particles.spawnPopup(tb.x, tb.y - 28, '☢ SHOT 2 // SUPERSONIC CANYON CHASE ☢', '#f59e0b', 1.45);
-      }
-      return;
-    }
-
-    // SHOT 2: High-Speed Close-Up Flight Chase through Twilight Clouds & Mountain Canyons toward Bunker
-    if (tb.stage === 'flight') {
-      const prog = Math.min(1, tb.stageAge / tb.flightDuration);
-      const sx = tb.flightStartX ?? tb.releaseX;
-      const sy = tb.flightStartY ?? tb.releaseY;
-      const curveX = Math.sin(prog * Math.PI) * Math.min(w * 0.22, 180);
-      const nextX = sx + (tb.targetX - sx) * prog + curveX;
-      const nextY = sy + (tb.targetY - sy) * prog;
-      tb.angle = Math.atan2(nextY - tb.y, nextX - tb.x);
-      tb.x = nextX;
-      tb.y = nextY;
-
-      // Micro camera lens vibration at supersonic cruise
-      this.renderer.addShake(Math.cos(tb.age * 45) * 3, Math.sin(tb.age * 52) * 3, 3.5);
-      if (Math.random() < 0.75) {
-        this.particles.spawnSparks(tb.x, tb.y, '#e0f2fe', 2, 160, 1.2);
-      }
-      this.camera?.setCinematicFocus?.(tb.x, tb.y, 1.72 - prog * 0.22);
-
-      if (tb.stageAge >= tb.flightDuration) {
-        tb.stage = 'impact';
-        tb.stageAge = 0;
-        tb.x = tb.targetX;
-        tb.y = tb.targetY;
-        this.sound.playExplosion?.(3.2);
-        this.renderer.addShake(0, 1, 28);
-        this.particles.spawnShockwave(tb.x, tb.y, '#ff7b29', 260, 4.5);
-        this.particles.spawnExplosion(tb.x, tb.y, '#ff9f1c', 3.4);
-        this.particles.spawnPopup(tb.x, tb.y - 42, '☢ SHOT 3 // BUNKER IMPACT FIREBALL ☢', '#ffb703', 1.6);
-      }
-      return;
-    }
-
-    // SHOT 3: Kinetic Dive Bunker Impact & Blinding White-Orange Fireball before Tsar Bomba Ignition
-    if (tb.stage === 'impact') {
-      const prog = Math.min(1, tb.stageAge / tb.impactDuration);
-      tb.impactRadius = 24 + Math.min(w, h) * 0.42 * Math.pow(prog, 0.75);
-      this.camera?.setCinematicFocus?.(tb.x, tb.y, 1.45 - prog * 0.45);
-      this.renderer.addShake(Math.random() - 0.5, Math.random() - 0.5, 16 * (1 - prog * 0.3));
-
-      if (tb.stageAge >= tb.impactDuration) {
         tb.stage = 'blast';
         tb.stageAge = 0;
         tb.blastAge = 0;
-        tb.coreSphereRadius = 10;
-        tb.waveRadius = 24;
+        tb.coreSphereRadius = 18;
+        tb.waveRadius = 20;
         tb.iceFlashAlpha = 1.0;
 
-        // 5x sound & 10-second full vibration wave + massive 4D White/Black Tsar Bomba mushroom cloud
-        this.tsarVibrationTimer = 10.0;
+        // Ignition (0.35 - 0.48s) + Shake (0.55 for 0.40s) + Star Warp + Camera Pullback
+        this.tsarShakeTimer = 0.40;
+        this.tsarVibrationTimer = 1.75;
+        this.chromaticTimer = 0.25;
+        this.tsarImpactBannerTimer = 1.65;
+        this.loop?.triggerHitStop?.(3);
+        this.background?.triggerWarpSurge?.(1.1);
         this.sound.playTsarBomba?.();
-        this.renderer.addShake(0, 1, 46);
-        this.camera?.setCinematicFocus?.(w * 0.5, h * 0.5, 0.84);
-        this.particles.spawnPopup(tb.x, tb.y - 44, '☢ TSAR BOMBA // 50 MT 4D DETONATION ☢', '#e0f7ff', 2.0);
+        this.camera?.setCinematicFocus?.(w * 0.5, h * 0.5, 0.86);
+        this.particles.spawnPopup(tb.x, tb.y - 42, '☢ TSAR DETONATION ☢', '#ffffff', 1.8);
       }
       return;
     }
 
+    // Blast / Shockwave / Residual Tint & Embers (0.35 - 2.10s, blastAge 0.00 - 1.75s)
     if (tb.stage === 'blast') {
       tb.blastAge += dt;
-      const bProg = Math.min(1, tb.blastAge / tb.blastDuration);
 
-      // Ice-white flash -> sudden expansion from core sphere -> colossal white/black mushroom cloud
-      tb.iceFlashAlpha = Math.max(0, 1 - tb.blastAge / 0.85);
-      const sphereProg = Math.min(1, tb.blastAge / 1.15);
-      tb.coreSphereRadius = 12 + tb.maxWaveRadius * 0.62 * Math.pow(sphereProg, 1.45);
-      tb.waveRadius = 28 + tb.maxWaveRadius * (1 - Math.pow(1 - Math.min(1, tb.blastAge / 2.6), 2.0));
+      // Ignition white flash (0.35 - 0.48s -> blastAge 0.00 - 0.13s)
+      tb.iceFlashAlpha = tb.blastAge < 0.13 ? Math.max(0, 1 - tb.blastAge / 0.13) : 0;
 
-      this._applyTsarDestructionWave();
+      // Shockwave (0.42 - 1.25s -> blastAge 0.07 - 0.90s, duration 0.83s, easeOutQuart, maxScale 2.3)
+      if (tb.blastAge >= 0.07) {
+        const swProg = Math.min(1, (tb.blastAge - 0.07) / 0.83);
+        const eased = 1 - Math.pow(1 - swProg, 4);
+        tb.waveRadius = 20 + (tb.maxWaveRadius - 20) * eased;
+        tb.coreSphereRadius = tb.waveRadius * 0.55;
+        this._applyTsarDestructionWave();
+      }
+
+      // Residual Particles (1.10 - 2.00s global -> blastAge 0.75 - 1.65s): light red/orange embers
+      if (tb.age >= 1.10 && tb.age <= 2.00 && Math.random() < 0.45) {
+        this._spawnTsarBudgetParticles(
+          Math.random() * w,
+          Math.random() * h * 0.85,
+          Math.random() > 0.4 ? '#FF2A00' : '#ff8c1a',
+          1,
+          65,
+          2.1
+        );
+      }
 
       if (tb.blastAge >= tb.blastDuration) {
-        tb.stage = 'blackout';
-        tb.blackoutTimer = tb.blackoutDuration;
-        this.camera?.clearCinematicFocus?.();
-      }
-      return;
-    }
-
-    if (tb.stage === 'blackout') {
-      tb.blackoutTimer = Math.max(0, tb.blackoutTimer - dt);
-      if (tb.blackoutTimer <= 0) {
         this._completeTsarBombaWakeUp();
       }
+      return;
     }
   }
 
@@ -4956,7 +5974,7 @@ export class Game {
       if (p.isPlayer || p.life <= 0) continue;
       if (distSq(p.x, p.y, tb.x, tb.y) <= rSq) {
         p.life = 0;
-        this.particles.spawnSparks(p.x, p.y, '#e0f7ff', 2, 140, 1.8);
+        this._spawnTsarBudgetParticles(p.x, p.y, '#FF2A00', 1, 130, 1.6);
       }
     }
 
@@ -4978,7 +5996,15 @@ export class Game {
       const e = this.enemies[i];
       if (!e) continue;
       if (distSq(e.x, e.y, tb.x, tb.y) <= (r + e.radius) ** 2) {
-        this.particles.spawnSparks(e.x, e.y, '#ffffff', 10, 280, 2.6);
+        this._currentTsarKills = (this._currentTsarKills || 0) + 1;
+        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentTsarKills);
+        // Point-blank annihilation bonus if enemy was dangerously close to player
+        if (distSq(e.x, e.y, this.player.x, this.player.y) <= 210 * 210) {
+          this.score += 250;
+          this.particles.spawnPopup(e.x, e.y - 18, '☢ POINT-BLANK +250!', '#ffbe4d', 1.25);
+        }
+        // Budgeted heavy crimson/orange atomized particle burst (<= 48 max total)
+        this._spawnTsarBudgetParticles(e.x, e.y, '#FF2A00', 3, 280, 2.8);
         e.takeDamage?.(tsarDamage);
         this._handleEnemyKilled(i, false);
       }
@@ -4992,7 +6018,7 @@ export class Game {
           node.hp = 0;
         }
         this.boss.hp = Math.max(0, (this.boss.hp || 0) - tsarDamage);
-        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ffffff', 3.6);
+        this._spawnTsarBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 8, 320, 3.0);
         this._bossKilledByAtom = true;
         this._handleBossKilled();
       }
@@ -5007,6 +6033,8 @@ export class Game {
     this.tsarBomba = null;
     this.player._bombBayOpen = false;
     this.tsarWakeFlash = 0.85;
+    this.tsarAftermathTimer = Math.max(this.tsarAftermathTimer || 0, 1.45);
+    this.tsarImpactBannerTimer = Math.max(this.tsarImpactBannerTimer || 0, 1.75);
     this.camera?.clearCinematicFocus?.();
 
     // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
@@ -5027,6 +6055,12 @@ export class Game {
     this.player.atomShieldActive = false;
     this.player.atomShieldTimer = 1.6;
     this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.0);
+    this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
+    const tKills = this._currentTsarKills || 0;
+    if (tKills >= 10) {
+      this.score += 500;
+      this.particles.spawnPopup(this.player.x, this.player.y - 62, `☢ TITAN WIPE (${tKills}) +500!`, '#ffbe4d', 1.3);
+    }
 
     // Jump cleanly to Wave + 2
     const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
@@ -5034,6 +6068,7 @@ export class Game {
     this.waveStartScore = this.score;
     this.waveComboPeak = 1;
     this.grantRandomPerk();
+    this.player.resetWaveOrdnance?.(targetWave);
     this.waveManager.startWave(targetWave, {
       comboPeak,
       scoreThisWave,
@@ -5060,7 +6095,7 @@ export class Game {
       if (p.isPlayer || p.life <= 0) continue;
       if (distSq(p.x, p.y, b.x, b.y) <= (r + p.radius) ** 2) {
         p.life = 0;
-        this.particles.spawnSparks(p.x, p.y, '#ffd480', 3, 120, 2);
+        this._spawnAtomBudgetParticles(p.x, p.y, '#00E5FF', 1, 110, 1.8);
       }
     }
     this.neutralizeBossBombsInRadius(b.x, b.y, r, '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛');
@@ -5069,44 +6104,26 @@ export class Game {
     for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
       const sp = this.spawnPortals[i];
       if (distSq(sp.x, sp.y, b.x, b.y) <= (r + 50) ** 2) {
-        this.particles.spawnSparks(sp.x, sp.y, '#ffd700', 8, 200, 2);
+        this._spawnAtomBudgetParticles(sp.x, sp.y, '#00E5FF', 2, 180, 2.0);
         this.spawnPortals.splice(i, 1);
       }
     }
 
-    // Sweep-kill enemies like a wave as the blast radius crosses each enemy
+    // Sweep-kill enemies like a wave (hard particle cap <= 30)
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (!e) continue;
       if (distSq(e.x, e.y, b.x, b.y) <= (r + e.radius) ** 2) {
-        const dx = e.x - b.x;
-        const dy = e.y - b.y;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        // Disintegrate enemy into slow-motion thermal plasma & incinerator ash
-        this.particles.spawnSparks(
-          e.x + (dx / len) * 8,
-          e.y + (dy / len) * 8,
-          '#fff5cc',
-          8,
-          260,
-          2.4
-        );
-        this.particles.spawnSparks(
-          e.x + (dx / len) * 14,
-          e.y + (dy / len) * 14,
-          '#ff6600',
-          14,
-          180,
-          3.2
-        );
+        this._currentAtomKills = (this._currentAtomKills || 0) + 1;
+        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
+        this._spawnAtomBudgetParticles(e.x, e.y, '#00E5FF', 2, 230, 2.2);
+        this._spawnAtomBudgetParticles(e.x, e.y, '#ffffff', 1, 190, 1.8);
         if (this.player.atomChainReaction && Math.random() < 0.4) {
-          this.particles.spawnShockwave(e.x, e.y, '#ff2d95', 95, 2.8);
           this.score += 120;
         }
         this.sound.playExplosion(0.85);
         this._handleEnemyKilled(i, false);
       } else if (this.player.atomPullEnemies) {
-        // Focused Singularity Core pulls outer enemies toward ground zero
         const pullDx = b.x - e.x;
         const pullDy = b.y - e.y;
         const pullLen = Math.max(1, Math.hypot(pullDx, pullDy));
@@ -5115,7 +6132,7 @@ export class Game {
       }
     }
 
-    // Immediately eliminate the Boss & shatter shields when struck by Atom Bomb blast wave (and ensure no Doomsday bombs)
+    // Immediately eliminate the Boss & shatter shields when struck by Atom Bomb blast wave (single shockwave rule)
     if (this.boss && !b.bossHit) {
       if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
         b.bossHit = true;
@@ -5126,8 +6143,7 @@ export class Game {
         }
         this.boss.isPhased = false;
         this.bossArrivalTimer = 0;
-        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
-        this.particles.spawnExplosion(this.boss.x, this.boss.y, '#ff0055', 2.8);
+        this._spawnAtomBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 6, 260, 2.8);
         this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
         this.boss.hp = 0;
         this._bossKilledByAtom = true;
@@ -5135,8 +6151,8 @@ export class Game {
       }
     }
 
-    // Full blast wave extent sweep (b.age >= 3.0s) clearing any remaining Boss, regular enemies & portals
-    if (b.age >= 3.0) {
+    // Full blast wave extent sweep (b.age >= 0.62s -> 0.84s global end of Shockwave)
+    if (b.age >= 0.62) {
       if (this.bossBombs) this.bossBombs.length = 0;
       if (this.boss && !b.bossHit) {
         b.bossHit = true;
@@ -5146,7 +6162,7 @@ export class Game {
         }
         this.boss.isPhased = false;
         this.bossArrivalTimer = 0;
-        this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffd700', 260, 4.5);
+        this._spawnAtomBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 6, 260, 2.8);
         this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
         this.boss.hp = 0;
         this._bossKilledByAtom = true;
@@ -5164,6 +6180,7 @@ export class Game {
     if (!e) return;
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
+    this.addTsarChargeProgress(1);
 
     // Splitter archetype splits into 2 mini-swarmers upon destruction (unless vaporized by Atom)
     if (e.type === 'splitter' && !this.mushroomBlast) {
@@ -5253,10 +6270,17 @@ export class Game {
     }
 
     this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
+    if ((e.score || 0) >= (this.mostValuableKillScore || 0)) {
+      this.mostValuableKillScore = e.score || 0;
+      const eLabel = e.isElite ? `ELITE ${String(e.type || 'FOE').toUpperCase()}` : String(e.type || 'HOSTILE').toUpperCase();
+      this.mostValuableKillName = eLabel;
+    }
     this.killProgressPulse = 1.0;
-    Storage.recordDailyBountyProgress?.('kills', 1);
-    Storage.recordDailyBountyProgress?.('combo', this.combo || 1, { mode: 'max' });
-    const quotaRes = this.waveManager.registerKill?.(1);
+    Storage.recordDailyBountyProgress?.('kills', 1, { deferWrite: true });
+    Storage.recordDailyBountyProgress?.('combo', this.combo || 1, { mode: 'max', deferWrite: true });
+    Storage.recordCodexKill?.(e.type, false, { deferWrite: true });
+    const heavySpecialCredit = e.isElite || ['heavy', 'artillery', 'commander', 'shielded', 'carrier'].includes(e.type) ? 2 : 1;
+    const quotaRes = this.waveManager.registerKill?.(heavySpecialCredit);
     if (
       quotaRes?.reachedQuota &&
       !this.waveManager.isBossWave &&
@@ -5289,6 +6313,10 @@ export class Game {
       if (!p.isPlayer) p.life = 0;
     }
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
+    if ((b?.score || 0) >= (this.mostValuableKillScore || 0)) {
+      this.mostValuableKillScore = b?.score || 0;
+      this.mostValuableKillName = String(b?.name || 'BOSS').split(' // ')[0];
+    }
     this.killProgressPulse = 1.0;
     this.player.applyBossKillFirepowerBoost?.();
     this.particles.spawnPopup(this.player.x, this.player.y - 34, '+2% FIREPOWER (BOSS KILL)', '#38bdf8', 1.25);
@@ -5299,7 +6327,9 @@ export class Game {
       this.bonusScrapEarned = (this.bonusScrapEarned || 0) + duelistScrap;
       this.particles.spawnPopup(b.x, b.y - 56, `★ DUELIST CLEAR (+${duelistScrap} SCRAP) ★`, '#42ff9e', 1.5);
     }
-    Storage.recordDailyBountyProgress?.('bosses', 1);
+    Storage.recordDailyBountyProgress?.('bosses', 1, { deferWrite: true });
+    Storage.recordCodexKill?.(b?.bossType || 'dreadnought', true, { deferWrite: true });
+    Storage.flushCombatStats?.();
     this.waveManager.registerBossKill?.();
     this.onWaveComplete(bossWave, { bossEliminated: true, bossName: b?.name || 'BOSS' });
     this.showToast(`☠ BOSS ENEMY ELIMINATED — NEXT LEVEL INCOMING!`, '#ffd700', 2.4);
@@ -5343,25 +6373,94 @@ export class Game {
     }
   }
 
+  addTsarChargeProgress(kills = 1) {
+    if (this.isTestFlight || this.state !== 'PLAYING' || !this.player) return 0;
+    const target = 100;
+    this.tsarChargeKills = (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0);
+    let granted = 0;
+    while (this.tsarChargeKills >= target) {
+      this.tsarChargeKills -= target;
+      this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+      granted += 1;
+    }
+    if (granted > 0) {
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#dc2626', 150, 3.2);
+      this.particles.spawnPopup(this.player.x, this.player.y - 68, `☢ TSAR CHARGED (+${granted}) ☢`, '#ff385c', 1.6);
+      this.showToast(`☢ ${target} KILLS REACHED — +${granted} TSAR BOMBA READY [T]!`, '#ff385c', 3.0);
+      this.triggerWingmanComms?.('TSAR BOMBA CHARGED — [T] READY!', '#ff385c', true, 2.2);
+      this.sound?.playAtomReady?.();
+    }
+    this.onHudSync?.();
+    return granted;
+  }
+
+  getStyleRankInfo() {
+    const s = Math.max(0, Math.min(100, this.styleScore || 0));
+    if (s >= 90) return { rank: 'SSS', color: '#ff2d95', scoreMult: 1.35, frac: (s - 90) / 10 };
+    if (s >= 74) return { rank: 'SS', color: '#ffd700', scoreMult: 1.25, frac: (s - 74) / 16 };
+    if (s >= 58) return { rank: 'S', color: '#38f2ff', scoreMult: 1.15, frac: (s - 58) / 16 };
+    if (s >= 40) return { rank: 'A', color: '#42ff9e', scoreMult: 1.10, frac: (s - 40) / 18 };
+    if (s >= 24) return { rank: 'B', color: '#60a5fa', scoreMult: 1.05, frac: (s - 24) / 16 };
+    if (s >= 10) return { rank: 'C', color: '#cbd5e1', scoreMult: 1.0, frac: (s - 10) / 14 };
+    return { rank: 'D', color: '#64748b', scoreMult: 1.0, frac: s / 10 };
+  }
+
+  triggerWingmanComms(text, color = '#38f2ff', urgent = false, duration = 1.9) {
+    if (!text) return null;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!urgent && now < (this._commsCooldownUntil || 0)) return null;
+    this._commsCooldownUntil = now + 2400;
+    this.wingmanComms = {
+      text: String(text),
+      color,
+      timer: duration,
+      maxTimer: duration,
+    };
+    this.sound?.playRadioChirp?.(urgent);
+    return this.wingmanComms;
+  }
+
+  addStylePoints(pts) {
+    const prevRank = this.getStyleRankInfo().rank;
+    this.styleScore = Math.min(100, (this.styleScore || 0) + pts);
+    const next = this.getStyleRankInfo();
+    if (next.rank !== prevRank && (next.rank === 'S' || next.rank === 'SS' || next.rank === 'SSS')) {
+      this.particles?.spawnPopup?.(this.player.x, this.player.y - 54, `★ RANK ${next.rank} ★`, next.color, 1.3);
+      this.sound?.playComboChime?.(next.rank === 'SSS' ? 5 : 4);
+      this.triggerWingmanComms?.(
+        next.rank === 'SSS' ? 'SSS DOMINANCE LOCKED, ACE!' : `RANK ${next.rank} — KEEP PRESSURE ON!`,
+        next.color,
+        next.rank === 'SSS',
+        1.8
+      );
+    }
+    return next;
+  }
+
   _awardPoints(basePoints, x, y, popupScale = 1) {
     this.combo = Math.min(16, this.combo + 1);
     this.waveComboPeak = Math.max(this.waveComboPeak || 1, this.combo);
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxTime;
+    const styleInfo = this.addStylePoints(basePoints >= 250 ? 14 : 8);
 
     const edgeColor = this.combo >= 10 ? '#ff2d95' : '#00f0ff';
     const edgeIntensity = Math.min(1.0, this.combo / 15);
     this.comboEdgeGlow = { timer: 0.4, maxTimer: 0.4, color: edgeColor, intensity: edgeIntensity };
 
     if (this.combo === 3 || this.combo === 5 || this.combo === 10 || this.combo === 12 || this.combo === 15 || this.combo === 16 || this.combo === 20) {
+      const highMilestone = this.combo >= 12;
       this.particles.spawnPopup(
         this.player.x,
-        this.player.y - 44,
-        `COMBO x${this.combo}!`,
-        edgeColor,
-        Math.min(1.75, 1.05 + this.combo * 0.045)
+        this.player.y - 46,
+        highMilestone ? `🔥 COMBO x${this.combo}! 🔥` : `COMBO x${this.combo}!`,
+        highMilestone ? '#ffbe4d' : edgeColor,
+        Math.min(1.9, 1.08 + this.combo * 0.05)
       );
-      if (this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
+      if (highMilestone) {
+        this.particles.spawnShockwave(this.player.x, this.player.y, '#ff2d95', 75, 2.2);
+      }
+      if (this.combo === 5 || this.combo === 10 || this.combo === 12 || this.combo === 15 || this.combo === 20) {
         this.renderer.addShake(0, 1, 5);
       }
       this._syncAudioState();
@@ -5394,6 +6493,9 @@ export class Game {
     }
     if (this.dailyChallenge && this.dailyChallenge.scoreMult) {
       gained = Math.round(gained * this.dailyChallenge.scoreMult);
+    }
+    if (styleInfo && styleInfo.scoreMult > 1) {
+      gained = Math.round(gained * styleInfo.scoreMult);
     }
     const diffMult = DifficultyDirector.getPreset(this.difficultyMode || 'normal').scoreMult || 1.0;
     if (diffMult !== 1.0) {
@@ -5428,6 +6530,14 @@ export class Game {
       return false;
     }
     this.lastDamageSource = sourceName;
+    if ((dirX || 0) !== 0 || (dirY || 0) !== 0) {
+      this.lastDamagePos = {
+        x: Math.round(this.player.x - dirX * 72),
+        y: Math.round(this.player.y - dirY * 72),
+      };
+    } else {
+      this.lastDamagePos = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
+    }
     const hadShield = this.player.hp > 30;
     const isCollision = String(sourceName).includes('COLLISION');
     const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75)));
@@ -5439,9 +6549,10 @@ export class Game {
     this.damageTakenThisWave = true;
     this.damageTakenThisRun = (this.damageTakenThisRun || 0) + stabilizedDamage;
 
-    // Reset combo on damage
+    // Reset combo and drop Style Rank cleanly on damage
     this.combo = 1;
     this.comboTimer = 0;
+    this.styleScore = Math.max(0, (this.styleScore || 0) - 28);
     this.player.isHyperOverdrive = false;
     this._syncAudioState();
 
@@ -5501,6 +6612,27 @@ export class Game {
 
     if (this.player.hp <= 0) {
       this._triggerGameOver();
+    } else if (
+      !this.lastStandUsed &&
+      this.player.hp <= (this.player.maxHp || 100) * 0.20
+    ) {
+      this.lastStandUsed = true;
+      this.lastStandTimer = 0.52;
+      this.player.dashCharges = Math.min(
+        (this.player.dashMaxCharges || 3) + 1,
+        (this.player.dashCharges || 0) + 1
+      );
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, this.player.x, this.player.y) <= 190 * 190) {
+          p.life = 0;
+          this.particles.spawnSparks(p.x, p.y, '#a855f7', 3, 140, 1.5);
+        }
+      }
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#a855f7', 190, 4.0);
+      this.flashScreen('#a855f7', 0.12, 0.35);
+      this.particles.spawnPopup(this.player.x, this.player.y - 48, '⚡ LAST STAND!', '#e879f9', 1.45);
+      this.showToast('⚡ LAST STAND: BULLET-TIME +1 DASH!', '#e879f9', 2.0);
+      this.triggerWingmanComms?.('CHRONOS ENGAGED — BREAK CONTACT!', '#e879f9', true, 2.0);
     }
     return true;
   }
@@ -5545,6 +6677,7 @@ export class Game {
 
   _triggerGameOver() {
     this.state = 'GAME_OVER';
+    Storage.flushCombatStats?.();
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
 

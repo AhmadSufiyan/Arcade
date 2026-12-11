@@ -43,6 +43,7 @@ export class InputManager {
     this.gamepadAimActive = false;
     this.gamepadFire = false;
     this.prevGamepadButtons = new Set();
+    this.onGamepadConnectionChange = null;
 
     // Motion capture & Device Orientation / Tilt steering state
     // Disabled by default: ship only moves on explicit user actions (touch drag, keys, or when user turns tilt on)
@@ -64,7 +65,11 @@ export class InputManager {
     // Auto-fire & touch stick behavior synced with Storage preferences
     this.autoFire = Storage.getAutoFire?.() ?? true;
     this.joystickSensitivity = Storage.getJoystickSensitivity?.() ?? 1.0;
+    this.joystickDeadzone = Storage.getJoystickDeadzone?.() ?? 7;
     this.joystickMode = Storage.getJoystickMode?.() || 'fixed';
+    this.dashInputMode = Storage.getDashInputMode?.() || 'tap';
+    this.oneThumbMode = Boolean(Storage.getOneThumbMode?.());
+    this.touchDashHeld = false;
 
     // Direct touch-to-move / drag tracking state
     this.touchDragging = false;
@@ -315,7 +320,6 @@ export class InputManager {
     };
 
     const maxRadius = 48;
-    const deadzonePx = 7;
 
     // 1. Move Joystick (Left Stick: Fixed or Floating origin under thumb with tactile deadzone)
     if (moveZone && moveKnob) {
@@ -353,6 +357,7 @@ export class InputManager {
           dy = (dy / dist) * maxRadius;
         }
         const sens = this.joystickSensitivity || 1.0;
+        const deadzonePx = this.joystickDeadzone || 7;
         if (dist <= deadzonePx) {
           this.touchMoveX = 0;
           this.touchMoveY = 0;
@@ -510,11 +515,13 @@ export class InputManager {
         e.preventDefault();
         e.stopPropagation();
         this.dashJustTriggered = true;
+        this.touchDashHeld = true;
         dashBtn.classList.add('active');
         triggerPressPulse(dashBtn);
       });
       const endDash = (e) => {
         if (e) e.stopPropagation();
+        this.touchDashHeld = false;
         dashBtn.classList.remove('active');
       };
       dashBtn.addEventListener('pointerup', endDash);
@@ -827,6 +834,7 @@ export class InputManager {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads();
     if (!gamepads) return;
+    const wasConnected = Boolean(this.gamepadConnected);
     let pad = null;
     for (let i = 0; i < gamepads.length; i++) {
       if (gamepads[i] && gamepads[i].connected) {
@@ -842,10 +850,12 @@ export class InputManager {
       this.gamepadAimY = 0;
       this.gamepadAimActive = false;
       this.gamepadFire = false;
+      if (wasConnected) this.onGamepadConnectionChange?.(false);
       return;
     }
 
     this.gamepadConnected = true;
+    if (!wasConnected) this.onGamepadConnectionChange?.(true);
     this._notifyGesture();
 
     // Left Stick (Axes 0, 1) - Movement with 0.15 deadzone
@@ -939,7 +949,11 @@ export class InputManager {
   }
 
   wasDashPressed() {
+    const holdDash =
+      this.dashInputMode === 'hold' &&
+      (this.touchDashHeld || this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight'));
     return (
+      holdDash ||
       this.dashJustTriggered ||
       this.dashBufferTimer > 0 ||
       this.keysJustPressed.has('ShiftLeft') ||
@@ -1008,6 +1022,19 @@ export class InputManager {
 
   setJoystickMode(mode) {
     this.joystickMode = mode === 'floating' ? 'floating' : 'fixed';
+  }
+
+  setJoystickDeadzone(px) {
+    this.joystickDeadzone = px === 5 || px === 11 ? px : 7;
+  }
+
+  setDashInputMode(mode) {
+    this.dashInputMode = mode === 'hold' ? 'hold' : 'tap';
+  }
+
+  setOneThumbMode(enabled) {
+    this.oneThumbMode = Boolean(enabled);
+    if (this.oneThumbMode) this.autoFire = true;
   }
 
   _bindDeviceOrientation() {
@@ -1174,6 +1201,21 @@ export class InputManager {
         })
         .catch(() => {});
     }
+  }
+
+  /**
+   * Clear leftover pointer/touch drag flags when launching a new run from menu buttons.
+   */
+  resetRunStartInput() {
+    this.touchDragging = false;
+    this.touchPointerId = null;
+    this._touchNeedsAnchor = false;
+    this.mouseDown = false;
+    this.pointerJustClicked = false;
+    this.dashJustTriggered = false;
+    this.bombJustTriggered = false;
+    this.tsarJustTriggered = false;
+    this.weaponSwitchJustTriggered = false;
   }
 
   /**

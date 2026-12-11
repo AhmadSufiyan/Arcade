@@ -274,7 +274,7 @@ export class Analytics {
       seconds: elapsedSeconds,
     };
 
-    if (useBeacon && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    if (useBeacon && this._canCallEndpoint(this.apiEndpoint) && typeof navigator !== 'undefined' && navigator.sendBeacon) {
       try {
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
         navigator.sendBeacon(this.apiEndpoint, blob);

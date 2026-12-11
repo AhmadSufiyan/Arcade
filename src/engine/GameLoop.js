@@ -4,7 +4,7 @@
  */
 export class GameLoop {
   static FIXED_DT = 1 / 60;
-  static MAX_FRAME_DT = 0.1;
+  static MAX_FRAME_DT = 0.05; // Cap catch-up to max 3 fixed ticks per frame to prevent stutter cascades
 
   /**
    * @param {(dt: number) => void} onFixedUpdate
@@ -24,6 +24,10 @@ export class GameLoop {
     this._fpsTimer = 0;
     this.fps = 60;
     this.targetFps = 60;
+    this._lowFpsStreak = 0;
+    this._highFpsStreak = 0;
+    this.autoPerfActive = false;
+    this.onAutoPerfChange = null;
 
     this._tick = this._tick.bind(this);
   }
@@ -78,6 +82,23 @@ export class GameLoop {
       this.fps = Math.round(this._fpsFrames / this._fpsTimer);
       this._fpsFrames = 0;
       this._fpsTimer = 0;
+      if (this.targetFps >= 60) {
+        if (this.fps < 48) {
+          this._lowFpsStreak += 1;
+          this._highFpsStreak = 0;
+          if (!this.autoPerfActive && this._lowFpsStreak >= 3) {
+            this.autoPerfActive = true;
+            this.onAutoPerfChange?.(true);
+          }
+        } else if (this.fps >= 56) {
+          this._highFpsStreak += 1;
+          this._lowFpsStreak = 0;
+          if (this.autoPerfActive && this._highFpsStreak >= 6) {
+            this.autoPerfActive = false;
+            this.onAutoPerfChange?.(false);
+          }
+        }
+      }
     }
 
     try {

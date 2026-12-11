@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v88';
+const CACHE_NAME = 'aether-drift-v108';
 const ASSETS = [
   './',
   './index.html',
@@ -54,9 +54,14 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => {
+      // Auto-activate only on first install; keep upgrades in waiting state so installed apps can show "Update SOG"
+      if (!self.registration?.active) {
+        return self.skipWaiting();
+      }
+      return undefined;
+    })
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -73,14 +78,25 @@ self.addEventListener('activate', (event) => {
 });
 
 // Network-First with Cache Fallback for public game assets only (never cache admin/API endpoints)
+self.addEventListener('message', (event) => {
+  if (event?.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.includes('/admin/')) {
     return;
   }
+  const isCodeOrDoc =
+    reqUrl.pathname.endsWith('.js') ||
+    reqUrl.pathname.endsWith('.html') ||
+    reqUrl.pathname.endsWith('.css') ||
+    reqUrl.pathname.endsWith('/');
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isCodeOrDoc ? { cache: 'no-cache' } : undefined)
       .then((networkRes) => {
         if (networkRes.ok && event.request.url.startsWith(self.location.origin)) {
           const clone = networkRes.clone();

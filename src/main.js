@@ -25,6 +25,38 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
+let pendingSwRegistration = null;
+let swUpdateReady = false;
+let nativeUpdateReady = false;
+let nativeUpdateDetail = '';
+
+const notifyUpdateState = () => {
+  const ready = Boolean(swUpdateReady || nativeUpdateReady);
+  if (game && typeof game.setAppUpdateAvailable === 'function') {
+    game.setAppUpdateAvailable(ready, nativeUpdateDetail);
+  }
+  syncHudUI();
+};
+
+const watchServiceWorkerReg = (reg) => {
+  if (!reg) return;
+  pendingSwRegistration = reg;
+  if (reg.waiting && navigator.serviceWorker?.controller) {
+    swUpdateReady = true;
+    notifyUpdateState();
+  }
+  reg.addEventListener?.('updatefound', () => {
+    const installing = reg.installing;
+    if (!installing) return;
+    installing.addEventListener?.('statechange', () => {
+      if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
+        swUpdateReady = true;
+        notifyUpdateState();
+      }
+    });
+  });
+};
+
 // Register PWA Service Worker for offline mobile & web play (skip in native Capacitor apps to avoid WebView intercept conflicts)
 if (
   typeof navigator !== 'undefined' &&
@@ -36,11 +68,18 @@ if (
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
       .then((reg) => {
-        reg.update?.().catch(() => {});
+        watchServiceWorkerReg(reg);
+        reg.update?.().catch(() => { });
       })
-      .catch(() => {});
-    // sw.js uses Network-First caching; avoid forced controllerchange reloads mid-boot/resume
+      .catch(() => { });
   });
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', () => {
+      if (!document.hidden && pendingSwRegistration?.update) {
+        pendingSwRegistration.update().catch(() => { });
+      }
+    });
+  }
 }
 
 // Show APK download button on web hosting if downloads/aether-drift.apk is present
@@ -53,7 +92,7 @@ if (
     .then((res) => {
       if (res.ok) btnApk.classList.remove('hidden');
     })
-    .catch(() => {});
+    .catch(() => { });
 }
 
 const audioPrefs = Storage.getAudioPrefs();
@@ -82,6 +121,7 @@ const atomCooldownRing = document.getElementById('atomCooldownRing');
 const mobileAtomBadge = document.getElementById('mobileAtomBadge');
 const btnMobileTsar = document.getElementById('btnMobileTsar');
 const mobileTsarBadge = document.getElementById('mobileTsarBadge');
+const tsarChargeRailFill = document.getElementById('tsarChargeRailFill');
 const btnMobileFire = document.getElementById('btnMobileFire');
 const mobileActionCluster = document.getElementById('mobileActionCluster');
 const btnMobileWeapon = document.getElementById('btnMobileWeapon');
@@ -89,6 +129,7 @@ const mobileWeaponText = document.getElementById('mobileWeaponText');
 const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
 const mobileAutoFireText = document.getElementById('mobileAutoFireText');
 const btnMobileAimMode = document.getElementById('btnMobileAimMode');
+const mobileAimModeText = document.getElementById('mobileAimModeText');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
 const btnSkipTouchTutorial = document.getElementById('btnSkipTouchTutorial');
@@ -115,6 +156,8 @@ const handedness = Storage.getHandedness?.() || 'normal';
 if (touchOverlay) {
   touchOverlay.classList.toggle('controls-mirrored', handedness === 'mirrored');
   touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
+  touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
+  touchOverlay.classList.toggle('one-thumb-mode', Boolean(Storage.getOneThumbMode?.()));
   const btnSize = Storage.getTouchButtonSize?.() || 'M';
   if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
   touchOverlay.setAttribute?.('data-btn-size', btnSize);
@@ -127,6 +170,7 @@ if (touchOverlay) {
 }
 if (typeof document !== 'undefined' && document.body?.classList) {
   document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
+  if (document.body.dataset) document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
 }
 
 // Auto-fire uses persisted preference (defaults to true for smooth arcade flow)
@@ -233,7 +277,7 @@ function confirmExit() {
   closeExitConfirm();
   try {
     sessionStorage?.removeItem?.('aether_splash_shown_v1');
-  } catch (_) {}
+  } catch (_) { }
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.exitApp) {
     window.__AETHER_NATIVE__.exitApp();
     return;
@@ -242,12 +286,12 @@ function confirmExit() {
     allowBrowserExit = true;
     try {
       window.history?.back?.();
-    } catch (_) {}
+    } catch (_) { }
     setTimeout(() => {
       allowBrowserExit = false;
       try {
         window.close?.();
-      } catch (_) {}
+      } catch (_) { }
       game?.showToast?.('PROGRESS SAVED — SAFE TO CLOSE TAB', '#42ff9e', 2.4);
     }, 220);
   }
@@ -293,8 +337,8 @@ if (btnExportSave) {
       saveBackupInput.select?.();
     }
     try {
-      navigator.clipboard?.writeText?.(code)?.catch?.(() => {});
-    } catch (_) {}
+      navigator.clipboard?.writeText?.(code)?.catch?.(() => { });
+    } catch (_) { }
     if (saveBackupStatus) {
       saveBackupStatus.style.color = '#42ff9e';
       saveBackupStatus.textContent = 'Save code generated & copied to clipboard!';
@@ -386,7 +430,6 @@ function syncHudUI() {
   }
 
   if (btnMute) {
-    btnMute.textContent = sound.muted ? '🔇' : '🔊';
     btnMute.title = sound.muted ? 'Unmute Audio (M)' : 'Mute Audio (M)';
     btnMute.setAttribute('aria-label', btnMute.title);
     btnMute.classList.toggle('muted', sound.muted);
@@ -438,7 +481,7 @@ function syncHudUI() {
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
-    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0);
+    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
       const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 18;
@@ -451,13 +494,18 @@ function syncHudUI() {
 
   if (btnMobileTsar && mobileTsarBadge && game.player) {
     const tsarCount = game.player.tsarBombaCount || 0;
-    mobileTsarBadge.textContent = String(tsarCount);
-    btnMobileTsar.style.display = tsarCount > 0 ? 'flex' : 'none';
+    const tsarChargeKills = Math.max(0, Math.min(99, game.tsarChargeKills || 0));
+    mobileTsarBadge.textContent = tsarCount > 0 ? String(tsarCount) : `${tsarChargeKills}%`;
+    btnMobileTsar.style.display = tsarCount > 0 || tsarChargeKills > 0 ? 'flex' : 'none';
     btnMobileTsar.classList.toggle('empty', tsarCount === 0);
     btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
+    if (tsarChargeRailFill?.style) {
+      const railPct = tsarCount > 0 ? 100 : Math.max(4, tsarChargeKills);
+      tsarChargeRailFill.style.height = `${railPct}%`;
+    }
   }
 
-  if (mobileWeaponText && game.player) {
+  if (game.player) {
     const mode = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
     const shortLabels = {
       bullet: 'BULLET',
@@ -465,7 +513,17 @@ function syncHudUI() {
       shotgun: 'SHOT',
       seeker: 'SEEKER',
     };
-    mobileWeaponText.textContent = shortLabels[mode] || 'BULLET';
+    if (mobileWeaponText) {
+      mobileWeaponText.textContent = shortLabels[mode] || 'BULLET';
+    }
+    if (btnMobileWeapon) {
+      if (btnMobileWeapon.dataset) btnMobileWeapon.dataset.weapon = mode;
+      btnMobileWeapon.setAttribute?.('data-weapon', mode);
+    }
+    if (btnMobileFire) {
+      if (btnMobileFire.dataset) btnMobileFire.dataset.weapon = mode;
+      btnMobileFire.setAttribute?.('data-weapon', mode);
+    }
   }
 
   const isAutoFireOn = Boolean(input.autoFire);
@@ -490,8 +548,12 @@ function syncHudUI() {
     const isOmni = (input.aimMode || '360') === '360';
     btnMobileAimMode.classList.toggle('active', isOmni);
     btnMobileAimMode.title = isOmni ? 'Aim: 360° (Tap for Classic)' : 'Aim: Classic (Tap for 360°)';
+    if (mobileAimModeText) {
+      mobileAimModeText.textContent = isOmni ? '360°' : 'UP';
+    }
   }
 
+  const effectiveTouchVisible = touchVisible && !input.gamepadConnected;
   if (touchOverlay) {
     const btnSize = Storage.getTouchButtonSize?.() || 'M';
     if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
@@ -502,37 +564,41 @@ function syncHudUI() {
     const curHand = Storage.getHandedness?.() || 'normal';
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
     touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
+    touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
+    touchOverlay.classList.toggle('one-thumb-mode', Boolean(Storage.getOneThumbMode?.()));
     const stickMode = Storage.getJoystickMode?.() || 'fixed';
     touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
     touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
     touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
-    touchOverlay.classList.toggle('hidden', !touchVisible);
+    touchOverlay.classList.toggle('hidden', !effectiveTouchVisible);
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
+  }
+  if (virtualJoystick) {
+    const showJoyHint = game.state === 'PLAYING' && (game.moveGestureHintTimer || 0) > 0 && !game.waveChoiceOffer;
+    virtualJoystick.classList.toggle('gesture-hint-active', showJoyHint);
   }
 
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
-    document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && touchVisible);
+    if (document.body.dataset) document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
+    document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && effectiveTouchVisible);
   }
 
   if (btnPause) {
     if (game.state === 'PAUSED') {
-      btnPause.textContent = '▶';
       btnPause.title = 'Resume Game (P / Esc)';
       btnPause.setAttribute('aria-label', 'Resume Game');
-      btnPause.classList.add('active');
+      btnPause.classList.add('active', 'is-paused');
       btnPause.disabled = false;
     } else if (game.state === 'PLAYING') {
-      btnPause.textContent = '⏸';
       btnPause.title = 'Pause Game (P / Esc)';
       btnPause.setAttribute('aria-label', 'Pause Game');
-      btnPause.classList.remove('active');
+      btnPause.classList.remove('active', 'is-paused');
       btnPause.disabled = false;
     } else {
-      btnPause.textContent = '⏸';
       btnPause.title = 'Pause Game (P / Esc)';
       btnPause.setAttribute('aria-label', 'Pause Game');
-      btnPause.classList.remove('active');
+      btnPause.classList.remove('active', 'is-paused');
       btnPause.disabled = true;
     }
   }
@@ -547,8 +613,8 @@ const triggerPwaInstall = () => {
     deferredPwaPrompt.userChoice?.then?.(() => {
       deferredPwaPrompt = null;
       if (game) game.pwaInstallAvailable = false;
-    }).catch?.(() => {});
-  } catch (_) {}
+    }).catch?.(() => { });
+  } catch (_) { }
 };
 
 if (typeof window !== 'undefined') {
@@ -566,6 +632,47 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const triggerAppUpdate = () => {
+  if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerAppUpdate) {
+    try {
+      window.__AETHER_NATIVE__.triggerAppUpdate();
+      return;
+    } catch (_) {}
+  }
+  const waitingWorker = pendingSwRegistration?.waiting;
+  if (waitingWorker && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      window.location?.reload?.();
+    });
+    waitingWorker.postMessage?.({ type: 'SKIP_WAITING' });
+    game?.showToast?.('⬆ APPLYING UPDATE...', '#42ff9e', 2.0);
+    return;
+  }
+  pendingSwRegistration?.update?.().catch?.(() => {});
+};
+
+if (typeof window !== 'undefined') {
+  window.__AETHER_UPDATE_EVENT__ = (status, detail = '') => {
+    if (status === 'available' || status === 'downloaded') {
+      nativeUpdateReady = true;
+      nativeUpdateDetail = status === 'downloaded' ? 'READY TO INSTALL' : String(detail || '');
+      notifyUpdateState();
+    } else if (status === 'installed') {
+      nativeUpdateReady = false;
+      nativeUpdateDetail = '';
+      notifyUpdateState();
+    }
+  };
+  window.addEventListener?.('aetherAppForeground', () => {
+    try {
+      window.__AETHER_NATIVE__?.checkForAppUpdate?.();
+    } catch (_) {}
+  });
+}
+
 game = new Game({
   renderer,
   input,
@@ -575,9 +682,27 @@ game = new Game({
   onOpenSavePrivacy: openSavePrivacyModal,
   onRequestExitConfirm: openExitConfirm,
   onInstallPwa: triggerPwaInstall,
+  onTriggerAppUpdate: triggerAppUpdate,
   isDomModalOpen,
   onCloseDomModals: closeDomModals,
 });
+
+if (swUpdateReady || nativeUpdateReady) {
+  notifyUpdateState();
+}
+
+input.onGamepadConnectionChange = (connected) => {
+  syncHudUI();
+  game?.showToast?.(
+    connected ? '🎮 CONTROLLER CONNECTED — TOUCH CONTROLS HIDDEN' : '📱 CONTROLLER DISCONNECTED',
+    connected ? '#38f2ff' : '#94a3b8',
+    2.0
+  );
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener?.('gamepadconnected', () => input.pollGamepad());
+  window.addEventListener?.('gamepaddisconnected', () => input.pollGamepad());
+}
 
 // Unified Browser Back (popstate) & Android Capacitor Back (aetherBackPressed / __AETHER_HANDLE_BACK__) navigation
 if (typeof window !== 'undefined') {
@@ -607,7 +732,7 @@ if (typeof window !== 'undefined') {
         } else if (window.history.state?.aetherGuard !== true) {
           window.history.pushState({ aetherGuard: true, activated: false }, '');
         }
-      } catch (_) {}
+      } catch (_) { }
     };
     pushHistoryGuard(false);
     const activateGuard = () => pushHistoryGuard(true);
@@ -621,7 +746,7 @@ if (typeof window !== 'undefined') {
       try {
         window.history?.pushState?.({ aetherGuard: true, activated: true }, '');
         hasActivatedHistoryGuard = true;
-      } catch (_) {}
+      } catch (_) { }
       triggerBackNavigation();
     });
   }
@@ -754,7 +879,7 @@ if (btnMute) {
 if (btnFullscreen) {
   const canFullscreen = Boolean(
     typeof document !== 'undefined' &&
-      (document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen)
+    (document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen)
   );
   const isCapacitorApp = Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.Capacitor));
   const isMobileUa =
@@ -775,11 +900,11 @@ if (btnFullscreen) {
     btnFullscreen.addEventListener('click', () => {
       sound.unlock();
       if (document.fullscreenElement || document.webkitFullscreenElement) {
-        (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+        (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => { });
       } else {
         (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
           ?.call(document.documentElement)
-          ?.catch?.(() => {});
+          ?.catch?.(() => { });
       }
       btnFullscreen.blur();
     });
@@ -881,6 +1006,7 @@ game.start();
   const splashEl = typeof document !== 'undefined' ? document.getElementById('splashScreen') : null;
   const splashCanvas = typeof document !== 'undefined' ? document.getElementById('splashCanvas') : null;
   const splashProgressFill = typeof document !== 'undefined' ? document.getElementById('splashProgressFill') : null;
+  const splashStatusText = typeof document !== 'undefined' ? document.getElementById('splashStatusText') : null;
   let dismissed = false;
   let splashAnim = null;
 
@@ -888,13 +1014,13 @@ game.start();
   let alreadyShownInSession = false;
   try {
     alreadyShownInSession = sessionStorage?.getItem?.('aether_splash_shown_v1') === '1';
-  } catch (_) {}
+  } catch (_) { }
   const navEntryType =
     typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0]?.type : '';
   const shouldSkipSplash = alreadyShownInSession || isRestoredNative || navEntryType === 'back_forward';
   try {
     sessionStorage?.setItem?.('aether_splash_shown_v1', '1');
-  } catch (_) {}
+  } catch (_) { }
 
   const forceHideSplash = () => {
     dismissed = true;
@@ -929,7 +1055,7 @@ game.start();
           sound.playLaunchFanfare?.({ once: true });
         }
       });
-    } catch (_) {}
+    } catch (_) { }
   };
 
   if (!shouldSkipSplash) {
@@ -1000,8 +1126,17 @@ game.start();
       splashAnim = new SplashAnimator(splashCanvas, {
         duration: 2.9,
         onProgress: (p) => {
+          const pct = Math.min(100, Math.round(p * 100));
           if (splashProgressFill?.style) {
-            splashProgressFill.style.width = `${Math.min(100, Math.round(p * 100))}%`;
+            splashProgressFill.style.width = `${pct}%`;
+          }
+          if (splashStatusText) {
+            splashStatusText.textContent =
+              pct >= 98
+                ? 'SYSTEMS ONLINE • READY FOR LAUNCH'
+                : pct >= 55
+                  ? `CALIBRATING WEAPONS & SHIELDS • ${pct}%`
+                  : `INITIALIZING GALACTIC FLIGHT SYSTEMS • ${pct}%`;
           }
         },
         onComplete: () => dismissSplash(false),

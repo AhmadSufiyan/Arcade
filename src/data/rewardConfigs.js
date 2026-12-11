@@ -74,3 +74,14 @@ export const ACHIEVEMENTS = [
   { id: 'sector_5_clear', name: 'MOONBREAKER', desc: 'Complete Sector 5 (Level 25)', credits: 500 },
   { id: 'campaign_complete', name: 'AETHER SOVEREIGN', desc: 'Defeat Aether Prime (Level 50)', credits: 1500 },
 ];
+
+export const CODEX_ENTRIES = [
+  { id: 'drift_scout', kind: 'drift_scout', category: 'enemy', name: 'Drift Scout', statKeys: ['scout', 'drone', 'swarm_drone', 'swarmer'], token: null, threat: 'LOW', tactic: 'Fast flanking striker. Sweeps wide before diving; shred early for quick Combo stacks.' },
+  { id: 'void_turret', kind: 'void_turret', category: 'enemy', name: 'Viper / Turret', statKeys: ['viper', 'phantom', 'artillery', 'sniper'], token: 'codex:viper', threat: 'MED', tactic: 'Precision ranged gunship. Graze twin plasma shots to recharge Dash & Atom faster.' },
+  { id: 'aether_brute', kind: 'aether_brute', category: 'enemy', name: 'Armada Heavy', statKeys: ['heavy', 'juggernaut', 'carrier', 'bomber', 'repair_drone'], token: 'codex:armada', threat: 'HIGH', tactic: 'Heavy armor frame. Use Piercing Laser or Flank-break Weak Points to melt plating.' },
+  { id: 'rift_sentinel', kind: 'rift_sentinel', category: 'boss', name: 'Fractal Warden', statKeys: ['fractal_warden'], token: 'codex:phantom', threat: 'BOSS', tactic: '2 orbiting crystals & twin flank pods. Shatter pods to stagger & open 2X Weak Point.' },
+  { id: 'chrono_warden', kind: 'chrono_warden', category: 'boss', name: 'Vesper Phase', statKeys: ['vesper'], token: 'codex:viper', threat: 'BOSS', tactic: 'Teleports between phase cloaks. Clear decoys and snipe golden 2X core reticle.' },
+  { id: 'nebula_colossus', kind: 'nebula_colossus', category: 'boss', name: 'Helix Core', statKeys: ['helix'], token: 'codex:repair_drone', threat: 'BOSS', tactic: 'Rotating 3-arc shield & plasma orb. Thread laser or seeker shots through arc gaps.' },
+  { id: 'aether_devourer', kind: 'aether_devourer', category: 'boss', name: 'Oblivion Rail', statKeys: ['oblivion_rail'], token: 'codex:armada', threat: 'TITAN', tactic: 'Destroy both side turrets to stagger hull and trigger emergency core exposure.' },
+  { id: 'drift_overseer', kind: 'drift_overseer', category: 'boss', name: 'Aether Prime', statKeys: ['dreadnought'], token: 'codex:aether', threat: 'APEX', tactic: 'Break flank pods & shield nodes first, then save Atom [Space] to clear Doomsday Bombs.' },
+];

@@ -307,6 +307,30 @@ try {
             break;
         }
 
+        case 'wave_funnel': {
+            $funnelStmt = $pdo->query(
+                "SELECT highest_wave AS wave, COUNT(*) AS runs, ROUND(AVG(score)) AS avg_score, " .
+                "ROUND(AVG(play_duration_seconds)) AS avg_duration, ROUND(AVG(boss_kills), 2) AS avg_boss_kills, " .
+                "SUM(CASE WHEN game_over_reason LIKE '%BOSS%' OR game_over_reason LIKE '%DOOMSDAY%' THEN 1 ELSE 0 END) AS boss_deaths " .
+                "FROM game_scores GROUP BY highest_wave ORDER BY highest_wave ASC LIMIT 100"
+            );
+            $waves = $funnelStmt ? $funnelStmt->fetchAll() : [];
+
+            $reasonsStmt = $pdo->query(
+                "SELECT COALESCE(NULLIF(game_over_reason, ''), 'hull_breach') AS reason, COUNT(*) AS count " .
+                "FROM game_scores GROUP BY reason ORDER BY count DESC LIMIT 12"
+            );
+            $reasons = $reasonsStmt ? $reasonsStmt->fetchAll() : [];
+
+            echo json_encode([
+                'success' => true,
+                'total'   => count($waves),
+                'data'    => $waves,
+                'reasons' => $reasons,
+            ]);
+            break;
+        }
+
         case 'export_csv': {
             $type = ($_GET['target'] ?? 'visitors') === 'scores' ? 'scores' : 'visitors';
             header('Content-Type: text/csv; charset=utf-8');

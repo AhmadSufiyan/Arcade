@@ -19,12 +19,15 @@ export class SoundEngine {
     this.volume = initialVolume;
     this.sfxVolume = Math.max(0, Math.min(1, Number(initialSfxVolume)));
     this.musicVolume = Math.max(0, Math.min(1, Number(initialMusicVolume)));
+    this.hapticsEnabled = true;
+    this.monoAudio = false;
 
     this._bossMode = false;
     this._pausedMode = false;
     this._titleMode = true;
     this._comboMode = 1;
     this._waveMode = 1;
+    this._worldMode = 1;
     this._lowHpMode = false;
     this._bassStep = 0;
     this._menuGrooveStep = 0;
@@ -79,6 +82,7 @@ export class SoundEngine {
       this.musicGain.connect(this.musicFilter);
       this.musicFilter.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
+      this.setMonoAudio(this.monoAudio);
 
       this.noiseBuffer = this._createNoiseBuffer(8.5);
       this._nextBassTime = this.ctx.currentTime + 0.05;
@@ -158,17 +162,23 @@ export class SoundEngine {
     this._applyGain();
   }
 
-  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false }) {
+  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null }) {
     this._bossMode = Boolean(isBoss);
     this._pausedMode = Boolean(isPaused);
     this._titleMode = Boolean(isTitle);
     this._comboMode = combo || 1;
     this._waveMode = wave || 1;
+    this._worldMode = world ? Math.max(1, Math.min(5, Number(world))) : 1 + (Math.floor((this._waveMode - 1) / 10) % 5);
     this._lowHpMode = Boolean(lowHp);
     if (this.ctx && this.musicFilter) {
-      const targetFreq = this._lowHpMode && !this._pausedMode && !this._titleMode ? 460 : 18000;
+      const targetFreq = this._pausedMode
+        ? 520
+        : this._lowHpMode && !this._titleMode
+          ? 460
+          : 18000;
+      const targetQ = this._pausedMode ? 1.4 : this._lowHpMode ? 2.1 : 0.85;
       this.musicFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.14);
-      this.musicFilter.Q.setTargetAtTime(this._lowHpMode ? 2.1 : 0.85, this.ctx.currentTime, 0.14);
+      this.musicFilter.Q.setTargetAtTime(targetQ, this.ctx.currentTime, 0.14);
     }
   }
 
@@ -184,12 +194,38 @@ export class SoundEngine {
     }
   }
 
+  setMonoAudio(enabled) {
+    this.monoAudio = Boolean(enabled);
+    try {
+      const ch = this.monoAudio ? 1 : 2;
+      for (const node of [this.compressor, this.masterGain, this.musicGain]) {
+        if (!node) continue;
+        node.channelCountMode = this.monoAudio ? 'explicit' : 'max';
+        node.channelInterpretation = 'speakers';
+        node.channelCount = ch;
+      }
+    } catch (_) {}
+  }
+
+  setHapticsEnabled(enabled) {
+    this.hapticsEnabled = Boolean(enabled);
+    if (!this.hapticsEnabled) {
+      if (this._tsarVibTimer) {
+        clearInterval(this._tsarVibTimer);
+        this._tsarVibTimer = 0;
+      }
+      try {
+        if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(0);
+      } catch (_) {}
+    }
+  }
+
   /**
    * Device tactile haptic feedback with graceful fallback for non-mobile browsers.
    * @param {'light'|'medium'|'heavy'|'nuke'|'tsar'} type
    */
   triggerHaptic(type = 'light') {
-    if (typeof navigator === 'undefined' || !navigator.vibrate) return;
+    if (!this.hapticsEnabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
     try {
       if (type === 'light') navigator.vibrate(12);
       else if (type === 'medium') navigator.vibrate([24, 18, 24]);
@@ -880,6 +916,88 @@ export class SoundEngine {
   _loadNuclearAudio() {}
 
   /**
+   * Sound of weapon mode switch click + harmonic tone.
+   */
+  playWeaponSwitch(mode = 'bullet') {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const baseFreq = mode === 'laser' ? 880 : mode === 'seeker' ? 660 : mode === 'shotgun' ? 420 : 540;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq * 0.78, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, t + 0.08);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    } catch (_) {}
+  }
+
+  /**
+   * 0.22s high-pitched crystalline capacitor charge before Atom detonation.
+   */
+  playAtomCharge() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const harmonic = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(360, t);
+      osc.frequency.exponentialRampToValueAtTime(1600, t + 0.21);
+
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(720, t);
+      harmonic.frequency.exponentialRampToValueAtTime(2400, t + 0.21);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.24, t + 0.04);
+      gain.gain.linearRampToValueAtTime(0.32, t + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+
+      osc.connect(gain);
+      harmonic.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      harmonic.start(t);
+      osc.stop(t + 0.24);
+      harmonic.stop(t + 0.24);
+    } catch (_) {}
+  }
+
+  /**
+   * Crisp harmonic confirmation chime when Atom or TSAR intercepts a Boss Doomsday Bomb mid-air.
+   */
+  playBombDefusalChime() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = [880, 1174.66, 1760];
+      notes.forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const st = t + i * 0.045;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, st);
+        gain.gain.setValueAtTime(0.001, st);
+        gain.gain.linearRampToValueAtTime(0.18, st + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.24);
+      });
+    } catch (_) {}
+  }
+
+  /**
    * Sound of nuclear missile rocket ignition and slow-motion launch from spaceship.
    */
   playNukeLaunch() {
@@ -893,8 +1011,21 @@ export class SoundEngine {
       const filter = this.ctx.createBiquadFilter();
 
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(65, t);
-      osc.frequency.exponentialRampToValueAtTime(145, t + 1.2);
+      osc.frequency.setValueAtTime(52, t);
+      osc.frequency.exponentialRampToValueAtTime(165, t + 1.2);
+
+      // Sub punch thump on ignition
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(110, t);
+      thump.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+      thumpGain.gain.setValueAtTime(0.38, t);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      thump.connect(thumpGain);
+      thumpGain.connect(this.masterGain);
+      thump.start(t);
+      thump.stop(t + 0.32);
 
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(180, t);
@@ -1223,7 +1354,47 @@ export class SoundEngine {
   }
 
   /**
-   * Slow-motion B-2 bomb bay release & descending AN602 Tsar Bomba whine.
+   * Deep seismic sub-bass build-up rumble during TSAR BOMBA charge (0.35s).
+   */
+  playTsarCharge() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const sub = this.ctx.createOscillator();
+      const siren = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(38, t);
+      sub.frequency.exponentialRampToValueAtTime(86, t + 0.34);
+
+      siren.type = 'sine';
+      siren.frequency.setValueAtTime(150, t);
+      siren.frequency.exponentialRampToValueAtTime(480, t + 0.34);
+
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(160, t);
+      lp.frequency.linearRampToValueAtTime(520, t + 0.34);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.45, t + 0.08);
+      gain.gain.linearRampToValueAtTime(0.55, t + 0.31);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+
+      sub.connect(lp);
+      siren.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.masterGain);
+      sub.start(t);
+      siren.start(t);
+      sub.stop(t + 0.38);
+      siren.stop(t + 0.38);
+    } catch (_) {}
+  }
+
+  /**
+   * Snappy B-2 bomb bay release & AN602 Tsar Bomba arming drop (0.35s).
    */
   playTsarRelease() {
     if (!this._ready()) return;
@@ -1233,32 +1404,30 @@ export class SoundEngine {
       const gain = this.ctx.createGain();
       const filter = this.ctx.createBiquadFilter();
 
-      // Deep hydraulic bay unlatch + descending falling bomb turbine pitch
+      // Deep hydraulic bay unlatch + fast falling bomb turbine pitch
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(190, t);
-      osc.frequency.exponentialRampToValueAtTime(52, t + 1.8);
+      osc.frequency.setValueAtTime(210, t);
+      osc.frequency.exponentialRampToValueAtTime(64, t + 0.34);
 
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(620, t);
-      filter.frequency.exponentialRampToValueAtTime(160, t + 1.8);
+      filter.frequency.exponentialRampToValueAtTime(180, t + 0.34);
       filter.Q.value = 3.2;
 
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.42, t + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.85);
+      gain.gain.linearRampToValueAtTime(0.40, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
 
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 1.9);
+      osc.stop(t + 0.38);
     } catch (_) {}
   }
 
   /**
-   * Tsar Bomba 50-Megaton Thermonuclear Detonation:
-   * 5x acoustic scale relative to standard Atom + 10-second seismic infrasound rumble
-   * and continuous 10-second device vibration.
+   * Tsar Bomba Heavy Thermonuclear Detonation (~1.8s tail synced with 2.10s mobile sequence).
    */
   playTsarBomba() {
     if (!this._ready()) {
@@ -1267,32 +1436,30 @@ export class SoundEngine {
     }
     this.triggerHaptic('tsar');
     const t = this.ctx.currentTime;
-    const totalTail = 10.0;
+    const totalTail = 1.9;
 
     try {
-      // 1. 5x Multi-layered Nuclear Airburst Core (stacked staggered hits for colossal magnitude)
+      // 1. Staggered Nuclear Airburst Core
       this.playAtomicBomb(0);
-      this.playAtomicBomb(0.18);
-      this.playAtomicBomb(0.45);
+      this.playAtomicBomb(0.14);
 
-      // 2. Massive 5x Subterranean Infrasound Engine (16 Hz - 44 Hz for full 10 seconds)
+      // 2. Heavy Subterranean Infrasound Engine (16 Hz - 44 Hz across blast)
       const subGain = this.ctx.createGain();
       const bassShelf = this.ctx.createBiquadFilter();
       const subLP = this.ctx.createBiquadFilter();
 
       bassShelf.type = 'lowshelf';
       bassShelf.frequency.setValueAtTime(85, t);
-      bassShelf.gain.setValueAtTime(20, t); // +20 dB monumental earth-shaking weight
+      bassShelf.gain.setValueAtTime(18, t);
 
       subLP.type = 'lowpass';
-      subLP.frequency.setValueAtTime(135, t);
+      subLP.frequency.setValueAtTime(145, t);
       subLP.exponentialRampToValueAtTime(42, t + totalTail);
-      subLP.Q.value = 3.8;
+      subLP.Q.value = 3.6;
 
       subGain.gain.setValueAtTime(0.001, t);
-      subGain.gain.linearRampToValueAtTime(2.6, t + 0.03);
-      subGain.gain.exponentialRampToValueAtTime(1.1, t + 3.0);
-      subGain.gain.exponentialRampToValueAtTime(0.42, t + 7.2);
+      subGain.gain.linearRampToValueAtTime(2.4, t + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.85, t + 0.85);
       subGain.gain.exponentialRampToValueAtTime(0.0001, t + totalTail);
 
       subLP.connect(bassShelf);
@@ -1300,9 +1467,9 @@ export class SoundEngine {
       subGain.connect(this.masterGain);
 
       for (const [type, fStart, fEnd] of [
-        ['sine', 44, 16],
-        ['triangle', 66, 22],
-        ['sawtooth', 36, 18],
+        ['sine', 46, 18],
+        ['triangle', 68, 24],
+        ['sawtooth', 38, 18],
       ]) {
         const osc = this.ctx.createOscillator();
         osc.type = type;
@@ -1310,10 +1477,10 @@ export class SoundEngine {
         osc.frequency.exponentialRampToValueAtTime(fEnd, t + totalTail);
         osc.connect(subLP);
         osc.start(t);
-        osc.stop(t + totalTail + 0.1);
+        osc.stop(t + totalTail + 0.08);
       }
 
-      // 3. 10-Second Rolling Thermonuclear Pressure Roar (looped filtered noise)
+      // 3. Compact Rolling Thermonuclear Pressure Roar
       if (this.noiseBuffer) {
         const roarSrc = this.ctx.createBufferSource();
         roarSrc.buffer = this.noiseBuffer;
@@ -1321,46 +1488,56 @@ export class SoundEngine {
 
         const roarLP = this.ctx.createBiquadFilter();
         roarLP.type = 'lowpass';
-        roarLP.frequency.setValueAtTime(480, t);
-        roarLP.frequency.exponentialRampToValueAtTime(140, t + 3.5);
-        roarLP.frequency.exponentialRampToValueAtTime(45, t + totalTail);
-        roarLP.Q.value = 2.8;
+        roarLP.frequency.setValueAtTime(520, t);
+        roarLP.frequency.exponentialRampToValueAtTime(90, t + totalTail);
+        roarLP.Q.value = 2.6;
 
         const roarGain = this.ctx.createGain();
         roarGain.gain.setValueAtTime(0.001, t);
-        roarGain.gain.linearRampToValueAtTime(1.35, t + 0.08);
-        roarGain.gain.exponentialRampToValueAtTime(0.55, t + 4.5);
-        roarGain.gain.exponentialRampToValueAtTime(0.18, t + 8.0);
+        roarGain.gain.linearRampToValueAtTime(1.25, t + 0.06);
+        roarGain.gain.exponentialRampToValueAtTime(0.35, t + 1.0);
         roarGain.gain.exponentialRampToValueAtTime(0.0001, t + totalTail);
 
         roarSrc.connect(roarLP);
         roarLP.connect(roarGain);
         roarGain.connect(this.masterGain);
         roarSrc.start(t);
-        roarSrc.stop(t + totalTail + 0.1);
+        roarSrc.stop(t + totalTail + 0.08);
       }
     } catch (_) {}
   }
 
   _startBassScheduler() {
     if (this._bassTimerId) return;
-    const pattern = [55, 55, 65.41, 55, 73.42, 55, 65.41, 82.41]; // A1-C2-D2-E2 synthwave groove
+    const worldPatterns = {
+      1: [55, 55, 65.41, 55, 73.42, 55, 65.41, 82.41],       // Drift Plains: A-minor synthwave
+      2: [73.42, 73.42, 87.31, 73.42, 98.0, 73.42, 87.31, 110.0], // Void Spires: D-dorian rift
+      3: [46.25, 49.0, 61.74, 46.25, 69.3, 49.0, 73.42, 61.74],   // Nebula Wastes: F# phrygian
+      4: [69.3, 69.3, 82.41, 103.83, 69.3, 92.5, 103.83, 123.47], // Chrono Expanse: C# harmonic
+      5: [41.2, 41.2, 49.0, 55.0, 41.2, 61.74, 65.41, 77.78],     // Aether Core: E industrial
+    };
 
     this._bassTimerId = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
       const lookahead = 0.12;
+      const pattern = worldPatterns[this._worldMode] || worldPatterns[1];
 
       if (this._nextBassTime < this.ctx.currentTime) {
         this._nextBassTime = this.ctx.currentTime;
       }
 
       while (this._nextBassTime < this.ctx.currentTime + lookahead) {
-        if (!this.muted && !this._pausedMode) {
+        if (!this.muted) {
           if (this._titleMode) {
-            this._scheduleMenuBeat(this._nextBassTime, this._menuGrooveStep);
+            if (!this._pausedMode) {
+              this._scheduleMenuBeat(this._nextBassTime, this._menuGrooveStep);
+            }
           } else {
             const freq = pattern[this._bassStep % pattern.length];
             this._scheduleBassNote(this._nextBassTime, freq);
+            if (this._bossMode && !this._pausedMode) {
+              this._scheduleBossLead(this._nextBassTime, this._bassStep, pattern);
+            }
           }
         }
         const waveBpmBoost = Math.min(20, Math.max(0, (this._waveMode || 1) - 1) * 1.1);
@@ -1376,6 +1553,40 @@ export class SoundEngine {
         this._menuGrooveStep = (this._menuGrooveStep + 1) % 16;
       }
     }, 35);
+  }
+
+  _scheduleBossLead(time, step, pattern) {
+    try {
+      const targetOut = this.musicGain || this.masterGain;
+      const s = step % pattern.length;
+      // Driving boss octave arp + punchy kick accent on downbeats
+      if (s % 2 === 1) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const leadMult = s % 4 === 3 ? 4 : 3;
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(pattern[s] * leadMult, time);
+        gain.gain.setValueAtTime(0.032, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+        osc.connect(gain);
+        gain.connect(targetOut);
+        osc.start(time);
+        osc.stop(time + 0.12);
+      }
+      if (s % 4 === 0) {
+        const kick = this.ctx.createOscillator();
+        const kGain = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(118, time);
+        kick.frequency.exponentialRampToValueAtTime(38, time + 0.08);
+        kGain.gain.setValueAtTime(0.095, time);
+        kGain.gain.exponentialRampToValueAtTime(0.001, time + 0.09);
+        kick.connect(kGain);
+        kGain.connect(targetOut);
+        kick.start(time);
+        kick.stop(time + 0.1);
+      }
+    } catch (_) {}
   }
 
   /**
@@ -1891,6 +2102,31 @@ export class SoundEngine {
 
       osc.start(t);
       osc.stop(t + 0.1);
+    } catch (_) {}
+  }
+
+  /**
+   * Compact 2-note tactical wingman radio squelch chime.
+   * @param {boolean} urgent
+   */
+  playRadioChirp(urgent = false) {
+    if (!this.ctx || this.muted) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = urgent ? [1480, 1960] : [1180, 1560];
+      notes.forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const st = t + i * 0.042;
+        osc.frequency.setValueAtTime(freq, st);
+        gain.gain.setValueAtTime(0.06, st);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.04);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.045);
+      });
     } catch (_) {}
   }
 

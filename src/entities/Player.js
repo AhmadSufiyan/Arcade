@@ -124,6 +124,8 @@ export class Player {
 
     this.invulnTimer = 0;
     this.hitFlashTimer = 0;
+    this.recoilFlashTimer = 0;
+    this.recoilWeaponColor = '#ffbe4d';
     this.thrustIntensity = 0;
 
     this.moveAngle = -Math.PI / 2;
@@ -203,13 +205,13 @@ export class Player {
     const w = Math.max(1, Number(wave) || 1);
     this.currentWave = w;
     this.atomWaveUsed = 0;
+    this.atomCooldown = 0;
+    this.atomRegenTimer = 0;
     if (w <= 10) {
       this.nukeCount = 2;
-      this.atomCooldown = 0;
-      this.atomRegenTimer = 0;
-      if ((this.tsarBombaCount || 0) > 1) {
-        this.tsarBombaCount = 1;
-      }
+    } else {
+      // Waves 11+: guarantee at least 2 baseline Atoms while preserving any surplus collected above 2
+      this.nukeCount = Math.max(2, this.nukeCount || 0);
     }
   }
 
@@ -468,6 +470,7 @@ export class Player {
       }
     }
     if (this.fireTimer > 0) this.fireTimer = Math.max(0, this.fireTimer - dt);
+    if (this.recoilFlashTimer > 0) this.recoilFlashTimer = Math.max(0, this.recoilFlashTimer - dt);
     if (this.doubleFireTimer > 0) {
       this.doubleFireTimer = Math.max(0, this.doubleFireTimer - dt);
     }
@@ -519,12 +522,6 @@ export class Player {
     } else if (hasMove) {
       // Slight post-dash recovery damping for physical ship weight
       const recoveryMult = this.dashRecoveryTimer > 0 ? 0.72 : 1.0;
-      if (input.isTiltActive) {
-        const targetBank = Math.max(-0.35, Math.min(0.35, moveX * 0.32));
-        this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 12);
-      } else {
-        this.bankAngle *= Math.max(0, 1 - dt * 8);
-      }
       const moveSpeed = 380 * focusSpeedMult * recoveryMult;
       this.vx = moveX * moveSpeed;
       this.vy = moveY * moveSpeed;
@@ -542,9 +539,6 @@ export class Player {
       const blend = 1 - Math.exp(-agility * dt);
       this.vx += (targetSpeedX - this.vx) * blend;
       this.vy += (targetSpeedY - this.vy) * blend;
-
-      const targetBank = Math.max(-0.35, Math.min(0.35, (this.vx / 380) * 0.32));
-      this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 12);
 
       const speed = Math.hypot(this.vx, this.vy);
       if (speed > 8) {
@@ -581,7 +575,19 @@ export class Player {
       this.vy = 0;
       this.thrustIntensity = 0;
       this.isMoving = false;
-      this.bankAngle *= Math.max(0, 1 - dt * 10);
+    }
+
+    // Universal aerodynamic banking along craft starboard/port roll axis across all input modes
+    {
+      const starboardX = Math.cos(this.angle + Math.PI / 2);
+      const starboardY = Math.sin(this.angle + Math.PI / 2);
+      const lateralVel = starboardX * this.vx + starboardY * this.vy;
+      const maxBank = this.dashTimer > 0 ? 0.42 : 0.36;
+      const targetBank =
+        Math.hypot(this.vx, this.vy) > 6
+          ? Math.max(-maxBank, Math.min(maxBank, (lateralVel / 380) * 0.34))
+          : 0;
+      this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * (targetBank === 0 ? 9 : 13));
     }
 
     // Apply weapon recoil kicks
@@ -725,6 +731,15 @@ export class Player {
         this.recoilVx -= Math.cos(this.angle) * 45;
         this.recoilVy -= Math.sin(this.angle) * 45;
       }
+      this.recoilFlashTimer = activeGun === 'flak' ? 0.085 : 0.065;
+      this.recoilWeaponColor =
+        activeGun === 'rail'
+          ? '#00ffe5'
+          : activeGun === 'flak'
+            ? '#ff8822'
+            : this.weaponMode === 'seeker'
+              ? '#a855f7'
+              : '#ffbe4d';
 
       callbacks.onShoot(this._buildShotPattern(input.combo || 0));
     }

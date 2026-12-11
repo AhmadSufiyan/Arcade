@@ -16,6 +16,7 @@
     public *;
 }
 -keep class com.android.billingclient.** { *; }
+-keep class com.google.android.play.core.** { *; }
 
 # Strip verbose debug logging in release builds while keeping clean stack line numbers
 -assumenosideeffects class android.util.Log {

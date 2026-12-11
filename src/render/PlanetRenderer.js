@@ -597,9 +597,10 @@ export class PlanetRenderer {
 
     for (let i = this.planets.length - 1; i >= 0; i--) {
       const p = this.planets[i];
-      const lateralDrift = (p.x - centerX) * 0.018 * flightSpeed * driveBoost;
-      p.x += (velX * p.speedMult + lateralDrift) * dt;
-      p.y += Math.max(22 * flightSpeed * driveBoost, velY * p.speedMult * flightSpeed * driveBoost) * dt;
+      const depthScale = p.speedMult * (0.85 + Math.min(0.65, (p.radius || 32) / 90));
+      const lateralDrift = (p.x - centerX) * 0.024 * flightSpeed * driveBoost;
+      p.x += (velX * depthScale * 1.35 + lateralDrift) * dt;
+      p.y += Math.max(24 * flightSpeed * driveBoost, velY * depthScale * flightSpeed * driveBoost) * dt;
       p.moonPhase = (p.moonPhase || 0) + dt * 0.85;
       if (p.x < -margin || p.x > this.width + margin || p.y > this.height + margin) {
         this.planets.splice(i, 1);

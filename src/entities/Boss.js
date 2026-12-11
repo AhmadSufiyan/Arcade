@@ -91,13 +91,168 @@ export class Boss {
 
     // Configure specific Boss Archetype properties
     this._initArchetype(width, decaPowerMultiplier);
+    const defaultThemeMap = {
+      fractal_warden: 'crimson_lance',
+      vesper: 'echo_mirage',
+      helix: 'void_bloom',
+      oblivion_rail: 'singularity_frame',
+      dreadnought: 'aegis_monolith',
+    };
+    this.visualTheme = defaultThemeMap[this.bossType] || 'aegis_monolith';
     if (this.bossConfig) {
       this.name = this.bossConfig.name || this.name;
       this.accentColor = this.bossConfig.accentColor || this.accentColor;
+      this.visualTheme = this.bossConfig.visualTheme || this.visualTheme;
       this.signatureMechanic = this.bossConfig.signatureMechanic || '';
       if (this.bossConfig.hpScale && this.bossConfig.hpScale !== 1) {
         this.maxHp = Math.round(this.maxHp * this.bossConfig.hpScale);
         this.hp = this.maxHp;
+      }
+    }
+    this._initSubPartsAndWeakPoint();
+  }
+
+  getMaxConcurrentAdds() {
+    if (this.bossConfig?.maxAdds) return this.bossConfig.maxAdds;
+    if (this.wave <= 10) return 5;
+    if (this.wave <= 30) return 7;
+    return 9;
+  }
+
+  isMajorTelegraphActive() {
+    return Boolean(
+      (this.focusedBeamTelegraph || 0) > 0 ||
+      (this.dashTelegraphTimer || 0) > 0 ||
+      (this.ringTelegraphTimer || 0) > 0 ||
+      (this.warningSweepTelegraph || 0) > 0 ||
+      (this.reactorVentTelegraph || 0) > 0 ||
+      (this.shotgunChargeTimer || 0) > 0 ||
+      (this._bossBombTelegraph || 0) > 0
+    );
+  }
+
+  isCoreExposed() {
+    return Boolean(
+      (this.staggerTimer || 0) > 0 ||
+      (this.coreExposedTimer || 0) > 0 ||
+      (this.bossType === 'oblivion_rail' && this.emergencyProtocol) ||
+      this.weakPoint?.active
+    );
+  }
+
+  _initSubPartsAndWeakPoint() {
+    const podHp = Math.round(Math.max(120, this.maxHp * 0.14));
+    const flankX = (this.radius || 38) + 18;
+    this.subParts = this.bossType === 'oblivion_rail'
+      ? []
+      : [
+          { index: 0, xOffset: -flankX, yOffset: 10, radius: 15, hp: podHp, maxHp: podHp, alive: true, hitFlash: 0, fireTimer: 1.6 },
+          { index: 1, xOffset: flankX, yOffset: 10, radius: 15, hp: podHp, maxHp: podHp, alive: true, hitFlash: 0, fireTimer: 2.5 },
+        ];
+    this.weakPoint = {
+      active: false,
+      timer: 0,
+      maxDuration: 3.0,
+      cooldown: 4.8,
+      offsetX: 0,
+      offsetY: (this.radius || 38) * 0.45,
+      radius: 17,
+      slot: 0,
+    };
+  }
+
+  triggerWeakPoint(duration = 3.0) {
+    if (!this.weakPoint) return;
+    const r = this.radius || 38;
+    const wp = this.weakPoint;
+    wp.slot = (wp.slot + 1) % 3;
+    if (wp.slot === 0) {
+      wp.offsetX = 0;
+      wp.offsetY = r * 0.48;
+    } else if (wp.slot === 1) {
+      wp.offsetX = -r * 0.56;
+      wp.offsetY = r * 0.18;
+    } else {
+      wp.offsetX = r * 0.56;
+      wp.offsetY = r * 0.18;
+    }
+    wp.active = true;
+    wp.maxDuration = duration;
+    wp.timer = duration;
+    wp.cooldown = 5.4;
+  }
+
+  getWeakPointWorldPos() {
+    const wp = this.weakPoint;
+    if (!wp) return null;
+    const phased = this.bossType === 'vesper' && this.isPhased;
+    return {
+      x: this.x + wp.offsetX,
+      y: this.y + wp.offsetY,
+      radius: wp.radius,
+      active: Boolean(wp.active && !phased && !this.entering),
+      timer: wp.timer,
+      maxDuration: wp.maxDuration,
+    };
+  }
+
+  damageSubPart(part, amount) {
+    if (!part || !part.alive) return { destroyed: false, allSubPartsBroken: false };
+    part.hp -= amount;
+    part.hitFlash = 0.08;
+    if (part.hp <= 0) {
+      part.alive = false;
+      const allBroken = this.subParts.every((p) => !p.alive);
+      if (allBroken) {
+        this.staggerTimer = Math.max(this.staggerTimer || 0, 1.0);
+        this.triggerWeakPoint(3.2);
+      }
+      return { destroyed: true, allSubPartsBroken: allBroken };
+    }
+    return { destroyed: false, allSubPartsBroken: false };
+  }
+
+  _updateSubPartsAndWeakPoint(dt, playerX, playerY, onFire) {
+    const wp = this.weakPoint;
+    if (wp && this.age >= 5.5 && !this.entering) {
+      if (wp.active) {
+        wp.timer = Math.max(0, wp.timer - dt);
+        if (wp.timer <= 0) {
+          wp.active = false;
+          wp.cooldown = 5.4;
+        }
+      } else if (this.staggerTimer <= 0) {
+        wp.cooldown -= dt;
+        if (wp.cooldown <= 0) {
+          this.triggerWeakPoint(3.0);
+        }
+      }
+    }
+    if (!this.subParts || this.subParts.length === 0) return;
+    const canFire = this.age >= 5.5 && !this.entering && this.staggerTimer <= 0 && !(this.bossType === 'vesper' && this.isPhased);
+    for (const part of this.subParts) {
+      if (part.hitFlash > 0) part.hitFlash = Math.max(0, part.hitFlash - dt);
+      if (!part.alive || !canFire) continue;
+      part.fireTimer -= dt;
+      if (part.fireTimer <= 0) {
+        part.fireTimer = this.phase >= 3 ? 2.15 : 2.85;
+        const px = this.x + part.xOffset;
+        const py = this.y + part.yOffset;
+        const aim = Math.atan2(playerY - py, playerX - px);
+        for (const offset of [-0.11, 0.11]) {
+          this._fireBullet(
+            onFire,
+            px,
+            py,
+            aim + offset,
+            255,
+            8 * this.decaScale,
+            '#ff9f1c',
+            4.5,
+            2.2,
+            `${this.name} FLANK POD`
+          );
+        }
       }
     }
   }
@@ -372,7 +527,8 @@ export class Boss {
 
     if (this.phase !== oldPhase) {
       phaseChanged = true;
-      this.phaseTransitionTimer = 0.9;
+      this.phaseTransitionTimer = 1.25;
+      this.activeBeams.length = 0;
       if (this.phase >= 2 && this.bossBombCount > 0 && !this._bossBombThrown && this._bossBombTelegraph <= 0) {
         this._bossBombTimer = Math.min(this._bossBombTimer ?? 2.5, 0.5);
       }
@@ -417,8 +573,9 @@ export class Boss {
       this.phaseTransitionTimer = Math.max(0, this.phaseTransitionTimer - dt);
     }
 
-    // Update shared residual hazards even during stagger
+    // Update shared residual hazards & weak-point/flank-pod timers even during stagger
     this._updateCommonHazards(dt, onFire);
+    this._updateSubPartsAndWeakPoint(dt, playerX, playerY, onFire);
 
     // Entrance animation: float down smoothly to targetY
     if (this.entering) {
@@ -434,9 +591,13 @@ export class Boss {
     // Hold attack barrages during the initial 5.5s entrance slow-motion window
     if (this.age < 5.5) return;
 
-    // Stagger vulnerability window: boss pauses movement & attacks
+    // Stagger vulnerability window or phase transition recovery breather: boss pauses heavy barrages cleanly
     if (this.staggerTimer > 0) {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
+      this.activeBeams.length = 0;
+      return;
+    }
+    if (this.phaseTransitionTimer > 0) {
       this.activeBeams.length = 0;
       return;
     }
@@ -886,7 +1047,7 @@ export class Boss {
       } else {
         this.focusedBeamCooldown -= dt;
         if (this.focusedBeamCooldown <= 0) {
-          this.focusedBeamTelegraph = 0.65;
+          this.focusedBeamTelegraph = 0.75;
           onEvent?.({ type: 'telegraph', style: 'sniper' });
         }
       }
@@ -1008,8 +1169,8 @@ export class Boss {
     // 6. Core Teleport & 3-Beam Volley Loop
     this.teleportTimer -= dt;
 
-    // 0.65s Telegraph: Three thin aiming lines appear
-    if (this.teleportTimer <= 0.65 && this.teleportTimer > 0) {
+    // 0.75s minimum Telegraph: Three thin aiming lines appear
+    if (this.teleportTimer <= 0.75 && this.teleportTimer > 0) {
       if (!this.telegraphSignaled) {
         this.telegraphSignaled = true;
         onEvent?.({ type: 'telegraph', style: 'sniper' });
@@ -1108,7 +1269,7 @@ export class Boss {
           const dist = Math.min(260, Math.hypot(playerX - this.x, playerY - this.y) * 0.75);
           this.dashTargetX = Math.max(60, Math.min(width - 60, this.x + Math.cos(dashAngle) * dist));
           this.dashTargetY = Math.max(70, Math.min(height - 150, this.y + Math.sin(dashAngle) * dist));
-          this.dashTelegraphTimer = 0.55;
+          this.dashTelegraphTimer = 0.75;
           onEvent?.({ type: 'telegraph', style: 'charger' });
         } else {
           // Rift Burst: 3 mines in a triangle around player's last position
@@ -1538,7 +1699,7 @@ export class Boss {
       } else {
         this.reactorVentTimer -= dt;
         if (this.reactorVentTimer <= 0) {
-          this.reactorVentTelegraph = 0.6;
+          this.reactorVentTelegraph = 0.75;
           onEvent?.({ type: 'telegraph', style: 'charger' });
         }
       }
@@ -1714,7 +1875,7 @@ export class Boss {
       } else if (!this.expandingRing) {
         this.ringTimer -= dt;
         if (this.ringTimer <= 0) {
-          this.ringTelegraphTimer = 0.65;
+          this.ringTelegraphTimer = 0.75;
           onEvent?.({ type: 'telegraph', style: 'charger' });
         }
       }

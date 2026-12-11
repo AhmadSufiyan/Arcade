@@ -8,3 +8,7 @@ api/data/*.sqlite-*
 api/data/*.db
 .DS_Store
 Thumbs.db
+*.jks
+*.keystore
+*.aab
+aether-drift.apk

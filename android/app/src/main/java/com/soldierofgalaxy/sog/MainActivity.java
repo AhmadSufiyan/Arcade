@@ -1,7 +1,9 @@
 package com.soldierofgalaxy.sog;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -23,6 +25,14 @@ import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.play.core.appupdate.AppUpdateInfo;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.InstallStateUpdatedListener;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.InstallStatus;
+import com.google.android.play.core.install.model.UpdateAvailability;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -41,6 +51,17 @@ public class MainActivity extends BridgeActivity {
     private boolean restoredFromBackground = false;
     private BillingClient billingClient = null;
     private volatile boolean billingReady = false;
+    private static final int REQ_APP_UPDATE = 7102;
+    private AppUpdateManager appUpdateManager = null;
+    private AppUpdateInfo pendingAppUpdateInfo = null;
+    private final InstallStateUpdatedListener appUpdateListener = state -> {
+        if (state == null) return;
+        if (state.installStatus() == InstallStatus.DOWNLOADED) {
+            emitUpdateEvent("downloaded", "ready");
+        } else if (state.installStatus() == InstallStatus.INSTALLED) {
+            emitUpdateEvent("installed", "done");
+        }
+    };
 
     private final PurchasesUpdatedListener purchasesUpdatedListener = (billingResult, purchases) -> {
         if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
@@ -79,6 +100,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         initPlayBilling();
+        initPlayAppUpdate();
 
         getOnBackPressedDispatcher().addCallback(
             this,
@@ -154,6 +176,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         enableImmersiveFullscreen();
+        checkForPlayUpdate();
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.triggerWindowJSEvent("aetherAppForeground");
         }
@@ -189,6 +212,92 @@ public class MainActivity extends BridgeActivity {
         public boolean isRestoredSession() {
             return restoredFromBackground;
         }
+
+        @JavascriptInterface
+        public void checkForAppUpdate() {
+            runOnUiThread(MainActivity.this::checkForPlayUpdate);
+        }
+
+        @JavascriptInterface
+        public void triggerAppUpdate() {
+            runOnUiThread(MainActivity.this::launchPlayUpdateFlow);
+        }
+    }
+
+    private void initPlayAppUpdate() {
+        try {
+            appUpdateManager = AppUpdateManagerFactory.create(getApplicationContext());
+            appUpdateManager.registerListener(appUpdateListener);
+            checkForPlayUpdate();
+        } catch (Exception ignored) {
+            appUpdateManager = null;
+        }
+    }
+
+    private void checkForPlayUpdate() {
+        if (appUpdateManager == null) return;
+        try {
+            appUpdateManager.getAppUpdateInfo().addOnSuccessListener(info -> {
+                if (info == null) return;
+                pendingAppUpdateInfo = info;
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    emitUpdateEvent("downloaded", "ready");
+                } else if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+                    emitUpdateEvent("available", String.valueOf(info.availableVersionCode()));
+                } else if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                    try {
+                        appUpdateManager.startUpdateFlowForResult(
+                            info,
+                            MainActivity.this,
+                            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
+                            REQ_APP_UPDATE
+                        );
+                    } catch (Exception ignored) {}
+                }
+            }).addOnFailureListener(ignored -> {});
+        } catch (Exception ignored) {}
+    }
+
+    private void launchPlayUpdateFlow() {
+        if (appUpdateManager != null && pendingAppUpdateInfo != null) {
+            try {
+                if (pendingAppUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
+                    appUpdateManager.completeUpdate();
+                    return;
+                }
+                if (pendingAppUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+                    int type = pendingAppUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
+                        ? AppUpdateType.FLEXIBLE
+                        : AppUpdateType.IMMEDIATE;
+                    appUpdateManager.startUpdateFlowForResult(
+                        pendingAppUpdateInfo,
+                        MainActivity.this,
+                        AppUpdateOptions.newBuilder(type).build(),
+                        REQ_APP_UPDATE
+                    );
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + getPackageName())));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName())));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void emitUpdateEvent(String status, String detail) {
+        String safeStatus = status == null ? "" : status.replaceAll("[^a-zA-Z0-9_]", "");
+        String safeDetail = detail == null ? "" : detail.replaceAll("[^a-zA-Z0-9 _.-]", "");
+        runOnUiThread(() -> {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                String js = "window.__AETHER_UPDATE_EVENT__&&window.__AETHER_UPDATE_EVENT__('"
+                    + safeStatus + "','" + safeDetail + "');";
+                this.bridge.getWebView().evaluateJavascript(js, null);
+            }
+        });
     }
 
     private void initPlayBilling() {
@@ -300,6 +409,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (appUpdateManager != null) {
+            try {
+                appUpdateManager.unregisterListener(appUpdateListener);
+            } catch (Exception ignored) {}
+        }
         if (billingClient != null) {
             try {
                 billingClient.endConnection();

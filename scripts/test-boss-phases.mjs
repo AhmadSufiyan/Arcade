@@ -68,4 +68,35 @@ if (!seenOverdrive || !primeSummoned) {
   throw new Error('Expected AETHER Prime Phase 4 to trigger boss_overdrive and escort summon');
 }
 
+// Verify 6 Visual Themes, Phase Transition Recovery Pause (>=1.25s), Minion Caps, & >=0.75s Telegraph Rules
+const themesSeen = new Set(BOSS_LIST.map((c) => c.visualTheme));
+for (const reqTheme of ['crimson_lance', 'void_bloom', 'aegis_monolith', 'echo_mirage', 'corona_tyrant', 'singularity_frame']) {
+  if (!themesSeen.has(reqTheme)) {
+    throw new Error(`Expected bossConfigs.js to assign all 6 visual themes, missing "${reqTheme}"`);
+  }
+}
+const bEarly = new Boss(1000, 10, null, { bossConfig: BOSS_LIST.find((c) => c.level === 10) });
+const bMid = new Boss(1000, 20, null, { bossConfig: BOSS_LIST.find((c) => c.level === 20) });
+const bLate = new Boss(1000, 50, null, { bossConfig: BOSS_LIST.find((c) => c.level === 50) });
+if (bEarly.getMaxConcurrentAdds() > 6 || bMid.getMaxConcurrentAdds() > 8 || bLate.getMaxConcurrentAdds() > 10) {
+  throw new Error('Expected Early<=6, Mid<=8, Late<=10 boss concurrent add limits');
+}
+bEarly.entering = false;
+bEarly.age = 6.0;
+for (const s of bEarly.shieldNodes) s.alive = false;
+bEarly.hp = bEarly.maxHp * 0.65;
+const transRes = bEarly.damageCore(1);
+if (!transRes.phaseChanged || bEarly.phaseTransitionTimer < 1.2) {
+  throw new Error(`Expected phase transition to grant >=1.2s recovery pause, got timer=${bEarly.phaseTransitionTimer}`);
+}
+let firedDuringPause = false;
+bEarly.update(0.05, 500, 500, 1000, 720, () => { firedDuringPause = true; });
+if (firedDuringPause) {
+  throw new Error('Expected Boss to hold offensive barrages during phaseTransitionTimer recovery breather');
+}
+bEarly.focusedBeamTelegraph = 0.75;
+if (!bEarly.isMajorTelegraphActive()) {
+  throw new Error('Expected isMajorTelegraphActive()=true while charging telegraph');
+}
+
 console.log('TEST PASSED: boss-phases (all 10 bosses x 4 phases)');

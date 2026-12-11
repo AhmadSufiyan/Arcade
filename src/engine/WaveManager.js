@@ -3,7 +3,7 @@ import { LevelManager } from './LevelManager.js';
 import { ModeManager } from './ModeManager.js';
 import { ThreatBudget } from './ThreatBudget.js';
 import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS } from '../systems/EnemyPatterns.js';
-import { getWaveConfig } from '../data/waveConfigs.js';
+import { getWaveConfig, getWaveSpawnSpec } from '../data/waveConfigs.js';
 
 /**
  * Pure difficulty curve helper based on wave number and player performance.
@@ -21,23 +21,12 @@ export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
 }
 
 /**
- * Exact per-wave kill quota before wave completion triggers.
- * W1=30, W2=42, W3=55, W4=65, W5=80, W6=90, W7=105, W8=120, W9=135, W10+=140+(w-10)*12.
+ * Exact per-wave kill quota backed by WAVE_SPAWN_TABLE (W1-20: 28..70, W21+: <=82).
  * @param {number} wave
  * @returns {number}
  */
 export function getWaveKillQuota(wave) {
-  const w = Math.max(1, Math.floor(Number(wave) || 1));
-  if (w === 1) return 30;
-  if (w === 2) return 42;
-  if (w === 3) return 55;
-  if (w === 4) return 65;
-  if (w === 5) return 80;
-  if (w === 6) return 90;
-  if (w === 7) return 105;
-  if (w === 8) return 120;
-  if (w === 9) return 135;
-  return 140 + (w - 10) * 12;
+  return getWaveSpawnSpec(wave).quota;
 }
 
 /**
@@ -75,8 +64,9 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
 
   const enemyHP = 18 * Math.pow(D, 1.1);
   const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
-  const speedMult = Math.min(2.15, 1.0 + 0.07 * Math.pow(effW, 0.85));
-  const projSpeed = Math.min(6.2, 2.8 + 0.16 * effW);
+  const tableSpec = getWaveSpawnSpec(w);
+  const speedMult = w === 1 ? 1.07 : Math.min(1.45, tableSpec.speed || 1.07);
+  const projSpeed = Math.min(5.6, 2.8 + 0.13 * effW);
   const projSpeedScale = projSpeed / 2.8;
 
   const projectilesPerAttack = Math.min(6, Math.floor(1 + 0.48 * Math.pow(effW, 0.72)));
@@ -292,14 +282,17 @@ export class WaveManager {
       null,
       isBossRush
     );
+    const tableSpec = getWaveSpawnSpec(waveNumber);
+    const mixBoost = Math.max(0, preset.eliteBonus || 0);
+    const tableEliteChance = Math.max(0, Math.min(0.45, ((tableSpec.mix?.elite || 0) / 100) + mixBoost));
     this.tuning = {
       ...baseTuning,
-      spawnRate: Math.min(3.8, baseTuning.spawnRate * preset.spawnRateMult),
-      spawnInterval: 1 / Math.min(3.8, baseTuning.spawnRate * preset.spawnRateMult),
-      maxEnemies: Math.max(baseTuning.maxEnemies, this.directorEval.maxEnemies),
-      eliteChance: Math.min(0.45, baseTuning.eliteChance + preset.eliteBonus),
+      spawnRate: Math.round((1 / Math.max(0.55, tableSpec.interval + (preset.intervalOffset || 0))) * 100) / 100,
+      spawnInterval: Math.max(0.55, tableSpec.interval + (preset.intervalOffset || 0)),
+      maxEnemies: this.directorEval.maxEnemies || tableSpec.maxConcurrent,
+      eliteChance: tableEliteChance,
       enemyHP: baseTuning.enemyHP * preset.hpMult,
-      speedMult: baseTuning.speedMult * preset.speedMult,
+      speedMult: Math.min(1.62, baseTuning.speedMult * preset.speedMult),
       projSpeedScale: baseTuning.projSpeedScale * preset.projSpeedMult,
       dropChance: Math.max(0.07, baseTuning.dropChance * this.directorEval.dropMult),
       repairAmount: Math.round(baseTuning.repairAmount * this.directorEval.recoveryMult),
@@ -307,6 +300,7 @@ export class WaveManager {
       gameMode: this.gameMode,
       threatBudget: this.directorEval.threatBudget,
       stageName: this.stage.name,
+      spawnSpec: tableSpec,
     };
     this.waveConfig = getWaveConfig(waveNumber);
     this.waveConfigName = this.waveConfig.name;
@@ -512,14 +506,30 @@ export class WaveManager {
   }
 
   _buildWaveFallbackPool() {
-    const rawPool = this._spawnQueue
-      .filter((e) => e && e.type && e.type !== 'boss')
-      .map((e) => ({ ...e }));
-    if (rawPool.length > 0) return rawPool;
+    const spec = getWaveSpawnSpec(this.wave);
+    const mix = spec.mix || { scout: 50, fast: 30, elite: 15, special: 5 };
+    const scoutCount = Math.max(2, Math.round(((mix.scout || 0) / 100) * 6));
+    const fastCount = Math.round(((mix.fast || 0) / 100) * 4);
+    const eliteCount = Math.round(((mix.elite || 0) / 100) * 3);
+    const specialCount = Math.round(((mix.special || 0) / 100) * 2);
+    const out = [];
+    if (scoutCount > 0) {
+      out.push({ type: 'swarmer', count: Math.min(4, scoutCount), formation: spec.pattern === 'v-lanes' ? 'v-shape' : 'wall', delay: 0.3 });
+    }
+    if (fastCount > 0) {
+      out.push({ type: 'charger', count: Math.min(3, fastCount), formation: 'pincer', ambushFlank: spec.pattern?.includes('opposite'), delay: 0.3 });
+    }
+    if (eliteCount > 0) {
+      out.push({ type: this.wave >= 8 ? 'elite-viper' : 'heavy', count: Math.min(2, eliteCount), isElite: this.wave >= 3, delay: 0.35 });
+    }
+    if (specialCount > 0) {
+      const specials = ['shielded', 'sniper', 'bomber', 'repair_drone', 'mirror_drone'];
+      out.push({ type: specials[this.wave % specials.length], count: Math.min(2, specialCount), delay: 0.35 });
+    }
+    if (out.length > 0) return out;
     return [
-      { type: 'swarmer', count: 3, formation: 'v-shape' },
+      { type: 'scout', count: 3, formation: 'wall' },
       { type: 'charger', count: 2, formation: 'pincer' },
-      { type: 'orbiter', count: 2, formation: 'circle' },
     ];
   }
 
@@ -530,6 +540,38 @@ export class WaveManager {
     for (const entry of this._wavePool) {
       this._spawnQueue.push({ ...entry });
     }
+  }
+
+  /**
+   * Compute live formation-burst pacing limits driven by WAVE_SPAWN_TABLE + difficulty hooks + Sawtooth breathing.
+   */
+  getLiveSpawnPacing(wave = this.wave, waveTimer = this.waveTimer, playerPowerMult = 1.0) {
+    const w = Math.max(1, Math.floor(wave || 1));
+    const spec = getWaveSpawnSpec(w);
+    const preset = this.directorEval?.preset || DifficultyDirector.getPreset(this.difficultyMode || 'normal');
+    const isBoss = Boolean(this.isBossWave);
+    const isBreatherWave = Boolean(spec.isBreather) && !isBoss;
+    const inBreatherWindow = !isBoss && (waveTimer % 15) >= 10;
+
+    const rawCap = Math.max(4, Math.min(10, spec.maxConcurrent + (preset.concurrentOffset || 0)));
+    let maxConcurrent = rawCap;
+    if (inBreatherWindow) {
+      maxConcurrent = Math.max(3, Math.floor(maxConcurrent * 0.6));
+    }
+
+    const pScale = Math.max(1.0, Math.min(1.18, Number(playerPowerMult) || 1.0));
+    let spawnInterval = Math.max(0.55, (spec.interval + (preset.intervalOffset || 0)) / pScale);
+    if (inBreatherWindow) spawnInterval += 0.5;
+
+    const burstCap = w <= 10 ? 3 : 4;
+    return {
+      maxConcurrent,
+      spawnInterval: Math.round(spawnInterval * 100) / 100,
+      burstCap,
+      inBreatherWindow,
+      isBreatherWave,
+      pattern: spec.pattern,
+    };
   }
 
   /**
@@ -665,41 +707,45 @@ export class WaveManager {
         return;
       }
 
+      // Relay momentum: if arena nearly cleared, bring next cohesive squad in quickly (0.55s) without dead air
+      if (activeEnemyCount <= 1 && this._spawnTimer > 0.55) {
+        this._spawnTimer = 0.55;
+      }
       this._spawnTimer -= dt;
       if (this._spawnTimer <= 0 && this._spawnQueue.length > 0) {
         const settings = this.spawnSettings || getSpawnSettings(this.wave);
-        const maxOnScreen = Math.max(settings.maxSimultaneous, this.tuning?.maxEnemies || 12);
+        const pacing = this.getLiveSpawnPacing(this.wave, this.waveTimer, this.playerPowerFactor || 1.0);
+        const maxOnScreen = pacing.maxConcurrent;
         if (activeEnemyCount < maxOnScreen) {
           let spawnedInGroup = 0;
-          const groupCap = settings.groupSize;
+          const groupCap = Math.min(settings.groupSize, pacing.burstCap);
           const eliteChance = this.tuning?.eliteChance || 0.068;
 
-          while (
-            this._spawnQueue.length > 0 &&
-            spawnedInGroup < groupCap &&
-            activeEnemyCount + spawnedInGroup < maxOnScreen
-          ) {
-            const entry = this._spawnQueue[0];
-            if (entry.type === 'boss') break;
+          // Spawn ONLY 1 cohesive squad per tick so players never face scattered multi-front dumps
+          const entry = this._spawnQueue[0];
+          if (entry && entry.type !== 'boss') {
             this._spawnQueue.shift();
-
             const entryCount = Math.max(1, entry.count || 1);
-            const roomInGroup = groupCap - spawnedInGroup;
+            const allowedNow = Math.min(groupCap, Math.max(1, maxOnScreen - activeEnemyCount));
             let spawnNowEntry = entry;
-            if (entryCount > roomInGroup && entryCount > 1) {
-              spawnNowEntry = { ...entry, count: roomInGroup };
-              this._spawnQueue.unshift({ ...entry, count: entryCount - roomInGroup });
+            if (entryCount > allowedNow && entryCount > 1) {
+              spawnNowEntry = { ...entry, count: allowedNow };
+              this._spawnQueue.unshift({ ...entry, count: entryCount - allowedNow });
+            }
+            if ((spawnNowEntry.count || 1) >= 2 && !spawnNowEntry.formation && spawnNowEntry.type !== 'asteroid') {
+              const formCycle = ['wall', 'v-shape', 'pincer', 'circle'];
+              spawnNowEntry = { ...spawnNowEntry, formation: formCycle[(this.wave + activeEnemyCount) % formCycle.length] };
             }
             const enriched = !spawnNowEntry.isElite && spawnNowEntry.type !== 'asteroid' && Math.random() < eliteChance
               ? { ...spawnNowEntry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
               : spawnNowEntry;
             onSpawn(enriched);
-            spawnedInGroup += Math.max(1, enriched.count || 1);
+            spawnedInGroup = Math.max(1, enriched.count || 1);
           }
 
-          this._spawnTimer = settings.groupDelay;
+          this._spawnTimer = pacing.spawnInterval + (spawnedInGroup >= 4 ? 0.65 : 0);
         } else {
-          this._spawnTimer = 0.25;
+          this._spawnTimer = 0.35;
         }
       }
       return;
