@@ -1,0 +1,11 @@
+{
+  "versionCode": 4,
+  "versionName": "1.2.1",
+  "minSupportedVersionCode": 1,
+  "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
+  "notes": [
+    "Hand & Joystick onboarding guide on run start",
+    "Balanced Wave 1-50 pacing & Boss intervals",
+    "Streamlined mobile deck & clutter-free combat"
+  ]
+}

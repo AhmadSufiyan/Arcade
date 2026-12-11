@@ -769,8 +769,10 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Always render active Toast banner & Tap Ripples on top
-    this._renderToast(ctx, game);
+    // Always render active Toast banner & Tap Ripples on top (unless Showcase Update Modal holds focus)
+    if (!(game.appUpdateModalOpen && game.appUpdateAvailable)) {
+      this._renderToast(ctx, game);
+    }
     this._renderTapRipples(ctx);
   }
 
@@ -7988,7 +7990,8 @@ export class Renderer {
       ctx.font = `700 10px ${UI_FONTS.display}`;
       ctx.textAlign = 'left';
       ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.fillText('SOLDIER OF GALAXY • v1.2.0', deckX + 18, deckY + 20);
+      const verDisplay = `v${String(game.appUpdateCurrentVersion || '1.2.1').replace(/^v/i, '')}`;
+      ctx.fillText(`SOLDIER OF GALAXY • ${verDisplay}`, deckX + 18, deckY + 20);
       ctx.textAlign = 'right';
       ctx.font = `700 10.5px ${UI_FONTS.mono}`;
       ctx.fillStyle = UI_PALETTE.amber;
@@ -8085,11 +8088,7 @@ export class Renderer {
       }
       ctx.restore();
       if (game.appUpdateAvailable) {
-        this._drawButton(ctx, 'update_sog', deckX + deckW - 118, deckY + 34, 100, 21, '⬆ UPDATE SOG', UI_PALETTE.emerald, {
-          variant: 'active',
-          fontSize: 8.5,
-          radius: 10,
-        });
+        this._drawUpdateBadgePill(ctx, deckX + deckW - 118, deckY + 34, 100, 21, game);
       }
       if (game.pwaInstallAvailable) {
         const instX = game.appUpdateAvailable ? deckX + deckW - 222 : deckX + deckW - 116;
@@ -8132,11 +8131,7 @@ export class Renderer {
 
       this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
       if (game.appUpdateAvailable) {
-        this._drawButton(ctx, 'update_sog', leftX + panelW - 108, topY + 10, 94, 20, '⬆ UPDATE SOG', UI_PALETTE.emerald, {
-          variant: 'active',
-          fontSize: 8.2,
-          radius: 10,
-        });
+        this._drawUpdateBadgePill(ctx, leftX + panelW - 108, topY + 10, 94, 20, game);
       }
 
       const colW = Math.floor((panelW - 44) / 2);
@@ -8259,11 +8254,7 @@ export class Renderer {
         { weight: 700, maxSize: 9.5, fontType: 'display' }
       );
       if (game.appUpdateAvailable) {
-        this._drawButton(ctx, 'update_sog', cx + colW / 2 - 96, startY + 18, 96, 20, '⬆ UPDATE SOG', UI_PALETTE.emerald, {
-          variant: 'active',
-          fontSize: 8.2,
-          radius: 9,
-        });
+        this._drawUpdateBadgePill(ctx, cx + colW / 2 - 96, startY + 18, 96, 20, game);
       }
       if (game.pwaInstallAvailable) {
         const pInstX = game.appUpdateAvailable ? cx - colW / 2 : cx + colW / 2 - 84;
@@ -8325,7 +8316,8 @@ export class Renderer {
       ctx.font = `600 9.5px ${UI_FONTS.body}`;
       ctx.fillStyle = UI_PALETTE.textMuted;
       ctx.fillText('Drag to Fly  •  Double-Tap: Dash  •  ⚛ Atom Bomb', cx, footerY - 10);
-      ctx.fillText('v1.2.0  •  Soldier Of Galaxy', cx, footerY + 4);
+      const footerVer = `v${String(game.appUpdateCurrentVersion || '1.2.1').replace(/^v/i, '')}`;
+      ctx.fillText(`${footerVer}  •  Soldier Of Galaxy`, cx, footerY + 4);
     }
 
     // Collapsible Pre-Launch Quick-Loadout Drawer
@@ -8397,6 +8389,187 @@ export class Renderer {
         variant: 'solid_cyan',
         fontSize: 10.5,
         radius: 9,
+      });
+    }
+
+    if (game.appUpdateModalOpen && game.appUpdateAvailable) {
+      this._renderAppUpdateModal(ctx, game);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Pulsing update notification badge pill that opens the showcase Update modal.
+   */
+  _drawUpdateBadgePill(ctx, x, y, w, h, game) {
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const pulse = 0.55 + 0.45 * Math.sin(nowSec * 5.2);
+    const verTxt = game.appUpdateVersion && /^[0-9]/.test(game.appUpdateVersion) ? `⬆ v${game.appUpdateVersion}` : '⬆ UPDATE';
+    this._drawButton(ctx, 'update_sog', x, y, w, h, verTxt, UI_PALETTE.emerald, {
+      variant: 'active',
+      fontSize: 8.4,
+      radius: 10,
+    });
+    ctx.save();
+    ctx.strokeStyle = `rgba(66, 255, 158, ${(0.45 + 0.45 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x - 1.5, y - 1.5, w + 3, h + 3, 11);
+    ctx.stroke();
+    ctx.fillStyle = '#ffbe4d';
+    ctx.beginPath();
+    ctx.arc(x + w - 4, y + 4, 3.2 + pulse * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Renders a Temple-Run-style showcase update prompt with version tag, patch notes,
+   * prominent UPDATE NOW CTA, and optional LATER dismissal.
+   */
+  _renderAppUpdateModal(ctx, game) {
+    this.buttons.length = 0;
+    const cx = this.width / 2;
+    const isShort = this.height < 480;
+    const panelW = Math.min(392, this.width - 24);
+    const notes = Array.isArray(game.appUpdateNotes) && game.appUpdateNotes.length > 0
+      ? game.appUpdateNotes.slice(0, 3)
+      : ['Balanced Wave 1-50 & Boss intervals', 'Hand + Joystick mobile onboarding', 'Performance & HUD improvements'];
+    const noteLines = isShort ? Math.min(2, notes.length) : notes.length;
+    const panelH = Math.min(this.height - 24, (isShort ? 210 : 254) + noteLines * (isShort ? 18 : 22));
+    const px = Math.round(cx - panelW / 2);
+    const py = Math.round((this.height - panelH) / 2);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 18, 0.84)';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Outer cosmic glass panel with emerald highlight aura
+    ctx.shadowColor = 'rgba(66, 255, 158, 0.35)';
+    ctx.shadowBlur = 22;
+    this._drawGlassPanel(ctx, px, py, panelW, panelH);
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(66, 255, 158, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, px, py, panelW, panelH, 16);
+    ctx.stroke();
+
+    // Top circular update emblem crest
+    const crestY = py + (isShort ? 24 : 32);
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const crestPulse = 0.5 + 0.5 * Math.sin(nowSec * 4.5);
+    ctx.fillStyle = 'rgba(16, 65, 52, 0.92)';
+    ctx.strokeStyle = UI_PALETTE.emerald;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, crestY, isShort ? 16 : 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Upward thrust arrow inside crest
+    ctx.fillStyle = '#ffffff';
+    const bob = -crestPulse * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, crestY - 9 + bob);
+    ctx.lineTo(cx + 8, crestY + 1 + bob);
+    ctx.lineTo(cx + 3, crestY + 1 + bob);
+    ctx.lineTo(cx + 3, crestY + 9 + bob);
+    ctx.lineTo(cx - 3, crestY + 9 + bob);
+    ctx.lineTo(cx - 3, crestY + 1 + bob);
+    ctx.lineTo(cx - 8, crestY + 1 + bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Title & Version Comparison Badge
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    this._drawFittedText(ctx, 'NEW UPDATE AVAILABLE', cx, crestY + (isShort ? 26 : 34), panelW - 28, {
+      weight: 900,
+      maxSize: isShort ? 15.5 : 18.5,
+      fontType: 'display',
+    });
+
+    const curVer = game.appUpdateCurrentVersion ? `v${game.appUpdateCurrentVersion.replace(/^v/i, '')}` : 'CURRENT';
+    const newVer = game.appUpdateVersion
+      ? (/^[0-9]/.test(game.appUpdateVersion) ? `v${game.appUpdateVersion}` : game.appUpdateVersion.toUpperCase())
+      : 'LATEST';
+    const verLabel = `${curVer}  ▶  ${newVer}`;
+    const verY = crestY + (isShort ? 44 : 56);
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.14)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, cx - 88, verY - 10, 176, 20, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7df9ff';
+    this._drawFittedText(ctx, verLabel, cx, verY, 164, { weight: 800, maxSize: 9.8, fontType: 'mono' });
+
+    // "WHAT'S NEW" Patch Notes Card
+    const boxX = px + 16;
+    const boxW = panelW - 32;
+    const boxY = verY + (isShort ? 16 : 20);
+    const rowH = isShort ? 17 : 21;
+    const boxH = 24 + noteLines * rowH;
+    ctx.fillStyle = 'rgba(9, 18, 38, 0.86)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = UI_PALETTE.amber;
+    ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+    ctx.fillText("WHAT'S NEW IN SOLDIER OF GALAXY", boxX + 10, boxY + 12);
+
+    ctx.fillStyle = '#e2e8f0';
+    for (let i = 0; i < noteLines; i++) {
+      const ny = boxY + 28 + i * rowH;
+      ctx.fillStyle = UI_PALETTE.emerald;
+      ctx.font = `900 10px ${UI_FONTS.mono}`;
+      ctx.fillText('★', boxX + 10, ny);
+      ctx.fillStyle = '#e2e8f0';
+      this._drawFittedText(ctx, notes[i], boxX + 24, ny, boxW - 34, {
+        weight: 600,
+        maxSize: isShort ? 9.2 : 10.2,
+        fontType: 'body',
+      });
+    }
+
+    // Bottom CTA Row: Big UPDATE NOW + Optional LATER
+    const btnH = isShort ? 34 : 40;
+    const btnY = py + panelH - btnH - 14;
+    const primaryLabel = game.appUpdateStage === 'ready'
+      ? '⚡ RESTART & APPLY ▶'
+      : game.appUpdateStage === 'downloading'
+        ? (game.appUpdateVersion ? `DOWNLOADING ${game.appUpdateVersion}...` : 'DOWNLOADING UPDATE...')
+        : '⬆ UPDATE NOW ▶';
+
+    if (game.appUpdateMandatory) {
+      this._drawButton(ctx, 'update_sog_confirm', boxX, btnY, boxW, btnH, primaryLabel, UI_PALETTE.emerald, {
+        variant: 'primary',
+        fontSize: isShort ? 11.5 : 13,
+        radius: 10,
+      });
+    } else {
+      const laterW = Math.min(96, Math.floor(boxW * 0.30));
+      const gap = 8;
+      const updW = boxW - laterW - gap;
+      this._drawButton(ctx, 'update_sog_later', boxX, btnY, laterW, btnH, 'LATER', '#94a3b8', {
+        variant: 'off',
+        fontSize: isShort ? 10 : 11,
+        radius: 10,
+      });
+      this._drawButton(ctx, 'update_sog_confirm', boxX + laterW + gap, btnY, updW, btnH, primaryLabel, UI_PALETTE.emerald, {
+        variant: 'primary',
+        fontSize: isShort ? 11.2 : 12.5,
+        radius: 10,
       });
     }
 
@@ -10324,11 +10497,7 @@ export class Renderer {
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 8 - panelH) / 2));
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
     if (game.appUpdateAvailable) {
-      this._drawButton(ctx, 'update_sog', cx + panelW / 2 - 104, topY + 10, 90, 20, '⬆ UPDATE SOG', UI_PALETTE.emerald, {
-        variant: 'active',
-        fontSize: 8.0,
-        radius: 9,
-      });
+      this._drawUpdateBadgePill(ctx, cx + panelW / 2 - 104, topY + 10, 90, 20, game);
     }
 
     // Pre-compute bottom footer anchor so body rows always stay strictly above footer
@@ -10714,6 +10883,10 @@ export class Renderer {
       this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#64748b', { variant: 'off', radius: 8 });
       this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, footerTriH, 'RESTART', '#64748b', { variant: 'off', radius: 8 });
       this._drawButton(ctx, 'title', contentX + (triW + triGap) * 2, triY, triW, footerTriH, 'MAIN MENU', '#64748b', { variant: 'off', radius: 8 });
+    }
+
+    if (game.appUpdateModalOpen && game.appUpdateAvailable) {
+      this._renderAppUpdateModal(ctx, game);
     }
 
     ctx.restore();

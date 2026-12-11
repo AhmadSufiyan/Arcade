@@ -123,6 +123,12 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
+    this.appUpdateCurrentVersion = '1.2.1';
+    this.appUpdateNotes = [];
+    this.appUpdateMandatory = false;
+    this.appUpdateStage = 'idle';
+    this.appUpdateUrl = '';
+    this.appUpdateModalOpen = false;
     this.isDomModalOpen = isDomModalOpen;
     this.onCloseDomModals = onCloseDomModals;
     this._sessionSaveTimer = 1.5;
@@ -845,13 +851,39 @@ export class Game {
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
   }
 
-  setAppUpdateAvailable(available, detail = '') {
+  setAppUpdateAvailable(available, detail = '', opts = {}) {
     const next = Boolean(available);
     const wasAvailable = Boolean(this.appUpdateAvailable);
     this.appUpdateAvailable = next;
-    this.appUpdateVersion = String(detail || '');
-    if (next && !wasAvailable) {
-      this.showToast('⬆ NEW UPDATE READY — TAP "UPDATE SOG"', '#42ff9e', 3.2);
+    if (!next) {
+      this.appUpdateVersion = '';
+      this.appUpdateNotes = [];
+      this.appUpdateMandatory = false;
+      this.appUpdateStage = 'idle';
+      this.appUpdateUrl = '';
+      this.appUpdateModalOpen = false;
+      return;
+    }
+    const ver = String(detail || opts.versionName || this.appUpdateVersion || '').trim();
+    const versionChanged = Boolean(ver && ver !== this.appUpdateVersion);
+    this.appUpdateVersion = ver;
+    if (opts.currentVersion) this.appUpdateCurrentVersion = String(opts.currentVersion);
+    if (Array.isArray(opts.notes) && opts.notes.length > 0) {
+      this.appUpdateNotes = opts.notes.slice(0, 3).map((n) => String(n));
+    } else if (!Array.isArray(this.appUpdateNotes) || this.appUpdateNotes.length === 0) {
+      this.appUpdateNotes = [
+        'Performance & gameplay polish ready',
+        'Improved wave pacing & mobile controls',
+      ];
+    }
+    this.appUpdateMandatory = Boolean(opts.mandatory);
+    this.appUpdateStage = opts.stage || (this.appUpdateStage !== 'idle' ? this.appUpdateStage : 'available');
+    if (opts.apkUrl) this.appUpdateUrl = String(opts.apkUrl);
+
+    const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
+    const canAutoPrompt = this.appUpdateMandatory || (!ver || dismissedVer !== ver);
+    if ((this.state === 'TITLE' || this.appUpdateMandatory) && (!wasAvailable || versionChanged) && canAutoPrompt) {
+      this.appUpdateModalOpen = true;
     }
   }
 
@@ -2301,8 +2333,32 @@ export class Game {
         return;
       }
 
+      if (this.appUpdateModalOpen && this.appUpdateAvailable) {
+        if (this.input.wasPressed('Escape') && !this.appUpdateMandatory) {
+          this.appUpdateModalOpen = false;
+          Storage.setDismissedUpdateVersion?.(this.appUpdateVersion);
+          return;
+        }
+      }
+
       if (hitId === 'update_sog') {
-        this.onTriggerAppUpdate?.();
+        this.appUpdateModalOpen = true;
+        return;
+      }
+
+      if (hitId === 'update_sog_confirm') {
+        if (this.appUpdateStage !== 'ready') {
+          this.appUpdateStage = 'downloading';
+        }
+        this.onTriggerAppUpdate?.(this.appUpdateUrl);
+        return;
+      }
+
+      if (hitId === 'update_sog_later') {
+        if (!this.appUpdateMandatory) {
+          this.appUpdateModalOpen = false;
+          Storage.setDismissedUpdateVersion?.(this.appUpdateVersion);
+        }
         return;
       }
 

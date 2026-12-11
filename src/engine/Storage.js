@@ -953,6 +953,22 @@ export class Storage {
   static ROTATE_HINT_KEY = 'sog_rotate_hint_seen_v1';
   static COLORBLIND_MODE_KEY = 'sog_colorblind_mode_v1';
   static RUN_STREAK_KEY = 'sog_run_streak_v1';
+  static DISMISSED_UPDATE_KEY = 'sog_dismissed_update_ver_v1';
+
+  static getDismissedUpdateVersion() {
+    try {
+      return localStorage.getItem(Storage.DISMISSED_UPDATE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  static setDismissedUpdateVersion(ver) {
+    try {
+      const clean = String(ver || '').trim();
+      if (clean) localStorage.setItem(Storage.DISMISSED_UPDATE_KEY, clean);
+    } catch (_) {}
+  }
 
   static getColorblindMode() {
     try {

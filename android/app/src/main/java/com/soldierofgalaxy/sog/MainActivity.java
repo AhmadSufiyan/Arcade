@@ -3,7 +3,9 @@ package com.soldierofgalaxy.sog;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -56,7 +58,11 @@ public class MainActivity extends BridgeActivity {
     private AppUpdateInfo pendingAppUpdateInfo = null;
     private final InstallStateUpdatedListener appUpdateListener = state -> {
         if (state == null) return;
-        if (state.installStatus() == InstallStatus.DOWNLOADED) {
+        if (state.installStatus() == InstallStatus.DOWNLOADING) {
+            long total = Math.max(1L, state.totalBytesToDownload());
+            int pct = (int) Math.min(100L, Math.max(0L, (state.bytesDownloaded() * 100L) / total));
+            emitUpdateEvent("downloading", pct + "%");
+        } else if (state.installStatus() == InstallStatus.DOWNLOADED) {
             emitUpdateEvent("downloaded", "ready");
         } else if (state.installStatus() == InstallStatus.INSTALLED) {
             emitUpdateEvent("installed", "done");
@@ -214,13 +220,31 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String getAppVersionInfo() {
+            try {
+                PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                long vCode = Build.VERSION.SDK_INT >= 28 ? pInfo.getLongVersionCode() : pInfo.versionCode;
+                String vName = pInfo.versionName != null ? pInfo.versionName : "1.0.0";
+                String safeName = vName.replaceAll("[^a-zA-Z0-9._-]", "");
+                return "{\"versionCode\":" + vCode + ",\"versionName\":\"" + safeName + "\"}";
+            } catch (Exception e) {
+                return "{\"versionCode\":1,\"versionName\":\"1.0.0\"}";
+            }
+        }
+
+        @JavascriptInterface
         public void checkForAppUpdate() {
             runOnUiThread(MainActivity.this::checkForPlayUpdate);
         }
 
         @JavascriptInterface
         public void triggerAppUpdate() {
-            runOnUiThread(MainActivity.this::launchPlayUpdateFlow);
+            runOnUiThread(() -> launchPlayUpdateFlow(null));
+        }
+
+        @JavascriptInterface
+        public void triggerAppUpdate(String fallbackUrl) {
+            runOnUiThread(() -> launchPlayUpdateFlow(fallbackUrl));
         }
     }
 
@@ -258,7 +282,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    private void launchPlayUpdateFlow() {
+    private void launchPlayUpdateFlow(String fallbackUrl) {
         if (appUpdateManager != null && pendingAppUpdateInfo != null) {
             try {
                 if (pendingAppUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
@@ -277,6 +301,12 @@ public class MainActivity extends BridgeActivity {
                     );
                     return;
                 }
+            } catch (Exception ignored) {}
+        }
+        if (fallbackUrl != null && fallbackUrl.startsWith("https://")) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+                return;
             } catch (Exception ignored) {}
         }
         try {

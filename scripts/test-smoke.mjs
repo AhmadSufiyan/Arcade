@@ -4062,13 +4062,35 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.player.weaponHeat = 0;
   game.player.isOverheated = false;
 
-  // 9. Verify "Update SOG" In-App & PWA Update Prompt Flow
-  globalThis.__AETHER_UPDATE_EVENT__?.('available', '4');
-  if (!game.appUpdateAvailable) {
-    throw new Error('Expected __AETHER_UPDATE_EVENT__("available") to set game.appUpdateAvailable = true');
-  }
+  // 9. Verify Temple-Run-Style "Update SOG" Modal, Badge Pill & Dismiss Flow
   game.state = 'TITLE';
   game.titleSubscreen = null;
+  storageMap.delete(Storage.DISMISSED_UPDATE_KEY);
+  globalThis.__AETHER_UPDATE_EVENT__?.('available', '1.2.1');
+  if (!game.appUpdateAvailable || !game.appUpdateModalOpen) {
+    throw new Error('Expected __AETHER_UPDATE_EVENT__("available") on TITLE to set appUpdateAvailable & auto-open update modal');
+  }
+  for (const [vw, vh] of [[390, 844], [844, 390], [1280, 720]]) {
+    game.renderer.width = vw;
+    game.renderer.height = vh;
+    game.renderer.buttons = [];
+    game.renderer._renderTitleOverlay(game.renderer.ctx, game);
+    const confirmBtn = game.renderer.buttons.find((b) => b.id === 'update_sog_confirm');
+    const laterBtn = game.renderer.buttons.find((b) => b.id === 'update_sog_later');
+    if (!confirmBtn || !laterBtn || confirmBtn.x < 0 || confirmBtn.y < 0 || confirmBtn.x + confirmBtn.w > vw || confirmBtn.y + confirmBtn.h > vh) {
+      throw new Error(`Expected update modal buttons inside ${vw}x${vh}, got confirm=${JSON.stringify(confirmBtn)}, later=${JSON.stringify(laterBtn)}`);
+    }
+  }
+  // Clicking LATER closes modal & exposes pulsing update_sog pill on Title & Pause
+  const laterBtn = game.renderer.buttons.find((b) => b.id === 'update_sog_later');
+  game.input.mouseX = laterBtn.x + 10;
+  game.input.mouseY = laterBtn.y + 10;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  if (game.appUpdateModalOpen || Storage.getDismissedUpdateVersion() !== '1.2.1') {
+    throw new Error('Expected LATER to dismiss update modal and persist dismissed version');
+  }
   for (const [vw, vh] of [[390, 844], [844, 390], [1280, 720]]) {
     game.renderer.width = vw;
     game.renderer.height = vh;
@@ -4076,29 +4098,42 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.renderer._renderTitleOverlay(game.renderer.ctx, game);
     const upBtn = game.renderer.buttons.find((b) => b.id === 'update_sog');
     if (!upBtn || upBtn.x < 0 || upBtn.y < 0 || upBtn.x + upBtn.w > vw || upBtn.y + upBtn.h > vh) {
-      throw new Error(`Expected update_sog button inside ${vw}x${vh} Title layout, got ${JSON.stringify(upBtn)}`);
+      throw new Error(`Expected update_sog badge inside ${vw}x${vh} Title layout, got ${JSON.stringify(upBtn)}`);
     }
   }
   game.renderer.buttons = [];
   game.renderer._renderPausedOverlay(game.renderer.ctx, game);
-  if (!game.renderer.buttons.some((b) => b.id === 'update_sog')) {
-    throw new Error('Expected Pause overlay to include update_sog button when an update is pending');
+  const pauseUpBtn = game.renderer.buttons.find((b) => b.id === 'update_sog');
+  if (!pauseUpBtn) {
+    throw new Error('Expected Pause overlay to include update_sog badge when an update is pending');
   }
+  // Clicking update_sog reopens showcase modal; clicking update_sog_confirm calls onTriggerAppUpdate
+  game.input.mouseX = pauseUpBtn.x + 10;
+  game.input.mouseY = pauseUpBtn.y + 10;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  if (!game.appUpdateModalOpen) {
+    throw new Error('Expected clicking update_sog badge to open appUpdateModalOpen');
+  }
+  game.renderer.buttons = [];
+  game.renderer._renderTitleOverlay(game.renderer.ctx, game);
   let updateTriggered = false;
   const prevUpCb = game.onTriggerAppUpdate;
   game.onTriggerAppUpdate = () => { updateTriggered = true; };
-  game.input.mouseX = game.renderer.buttons.find((b) => b.id === 'update_sog').x + 10;
-  game.input.mouseY = game.renderer.buttons.find((b) => b.id === 'update_sog').y + 10;
+  const confBtn = game.renderer.buttons.find((b) => b.id === 'update_sog_confirm');
+  game.input.mouseX = confBtn.x + 10;
+  game.input.mouseY = confBtn.y + 10;
   game.input.pointerJustClicked = true;
   game._fixedUpdate(0.016);
   game.input.pointerJustClicked = false;
   game.onTriggerAppUpdate = prevUpCb;
   if (!updateTriggered) {
-    throw new Error('Expected clicking update_sog to invoke onTriggerAppUpdate callback');
+    throw new Error('Expected clicking update_sog_confirm to invoke onTriggerAppUpdate callback');
   }
   globalThis.__AETHER_UPDATE_EVENT__?.('installed', 'done');
-  if (game.appUpdateAvailable) {
-    throw new Error('Expected __AETHER_UPDATE_EVENT__("installed") to clear game.appUpdateAvailable');
+  if (game.appUpdateAvailable || game.appUpdateModalOpen) {
+    throw new Error('Expected __AETHER_UPDATE_EVENT__("installed") to clear game.appUpdateAvailable and modal');
   }
 
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
@@ -4462,6 +4497,22 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (clutchType !== 'repair_drone') {
     throw new Error(`Expected clutch relief repair_drone when low HP + 0 atoms late in wave, got ${clutchType}`);
   }
+
+  // 13g. Verify version.json manifest & mandatory update enforcement
+  const verJson = JSON.parse(fs.readFileSync(path.resolve('version.json'), 'utf8'));
+  if (!verJson.versionCode || !verJson.versionName || !Array.isArray(verJson.notes) || !String(verJson.apkUrl || '').startsWith('https://')) {
+    throw new Error(`Invalid version.json manifest: ${JSON.stringify(verJson)}`);
+  }
+  game.state = 'TITLE';
+  game.setAppUpdateAvailable(true, '9.9.9', { currentVersion: '1.2.0', mandatory: true, notes: verJson.notes });
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer.buttons = [];
+  game.renderer._renderTitleOverlay(mockCtx, game);
+  if (game.renderer.buttons.some((b) => b.id === 'update_sog_later') || !game.renderer.buttons.some((b) => b.id === 'update_sog_confirm')) {
+    throw new Error('Expected mandatory update modal to hide LATER button and require UPDATE NOW');
+  }
+  game.setAppUpdateAvailable(false);
 }
 
 game.analytics?.dispose?.();

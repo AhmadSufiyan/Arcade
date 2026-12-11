@@ -25,17 +25,93 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
+const LOCAL_APP_VERSION_CODE = 4;
+const LOCAL_APP_VERSION_NAME = '1.2.1';
+const REMOTE_MANIFEST_URLS = [
+  'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
+  'https://soldier-of-galaxy.onrender.com/version.json',
+];
+
 let pendingSwRegistration = null;
 let swUpdateReady = false;
 let nativeUpdateReady = false;
 let nativeUpdateDetail = '';
+let nativeUpdateStage = 'idle';
+let manifestUpdateInfo = null;
+
+const getInstalledAppVersion = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.getAppVersionInfo) {
+      const raw = window.__AETHER_NATIVE__.getAppVersionInfo();
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (parsed && Number(parsed.versionCode) > 0) {
+        return {
+          versionCode: Number(parsed.versionCode),
+          versionName: String(parsed.versionName || LOCAL_APP_VERSION_NAME),
+        };
+      }
+    }
+  } catch (_) {}
+  return { versionCode: LOCAL_APP_VERSION_CODE, versionName: LOCAL_APP_VERSION_NAME };
+};
 
 const notifyUpdateState = () => {
-  const ready = Boolean(swUpdateReady || nativeUpdateReady);
+  const ready = Boolean(swUpdateReady || nativeUpdateReady || manifestUpdateInfo);
   if (game && typeof game.setAppUpdateAvailable === 'function') {
-    game.setAppUpdateAvailable(ready, nativeUpdateDetail);
+    const installed = getInstalledAppVersion();
+    const detail = manifestUpdateInfo?.versionName || nativeUpdateDetail || '';
+    const stage = swUpdateReady || nativeUpdateStage === 'downloaded'
+      ? 'ready'
+      : nativeUpdateStage === 'downloading'
+        ? 'downloading'
+        : ready
+          ? 'available'
+          : 'idle';
+    game.setAppUpdateAvailable(ready, detail, {
+      currentVersion: installed.versionName,
+      notes: manifestUpdateInfo?.notes || (swUpdateReady
+        ? [
+            'Fresh gameplay & UI build downloaded',
+            'Tap RESTART & APPLY for instant update',
+          ]
+        : undefined),
+      mandatory: Boolean(manifestUpdateInfo?.mandatory),
+      stage,
+      apkUrl: manifestUpdateInfo?.apkUrl || '',
+    });
   }
   syncHudUI();
+};
+
+const checkServerVersionManifest = async () => {
+  if (typeof fetch !== 'function' || typeof window === 'undefined') return;
+  const isNative = Boolean(window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__);
+  const isHttp = window.location?.protocol?.startsWith?.('http');
+  if (!isNative && !isHttp) return;
+
+  const installed = getInstalledAppVersion();
+  const candidates = isNative ? REMOTE_MANIFEST_URLS : ['./version.json'];
+  for (const baseUrl of candidates) {
+    try {
+      const sep = baseUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+      if (!res?.ok) continue;
+      const data = await res.json();
+      const remoteCode = Number(data?.versionCode) || 0;
+      if (remoteCode > installed.versionCode) {
+        manifestUpdateInfo = {
+          versionCode: remoteCode,
+          versionName: String(data?.versionName || `${remoteCode}.0`),
+          mandatory: installed.versionCode < (Number(data?.minSupportedVersionCode) || 1),
+          apkUrl: String(data?.apkUrl || ''),
+          notes: Array.isArray(data?.notes) ? data.notes : [],
+        };
+        notifyUpdateState();
+        return;
+      }
+      if (!isNative) return;
+    } catch (_) {}
+  }
 };
 
 const watchServiceWorkerReg = (reg) => {
@@ -72,14 +148,20 @@ if (
         reg.update?.().catch(() => { });
       })
       .catch(() => { });
+    checkServerVersionManifest();
   });
   if (typeof document !== 'undefined') {
     document.addEventListener?.('visibilitychange', () => {
-      if (!document.hidden && pendingSwRegistration?.update) {
-        pendingSwRegistration.update().catch(() => { });
+      if (!document.hidden) {
+        pendingSwRegistration?.update?.().catch?.(() => { });
+        checkServerVersionManifest();
       }
     });
   }
+} else if (typeof window !== 'undefined') {
+  window.addEventListener?.('load', () => {
+    checkServerVersionManifest();
+  });
 }
 
 // Show APK download button on web hosting if downloads/aether-drift.apk is present
@@ -605,10 +687,11 @@ if (typeof window !== 'undefined') {
   });
 }
 
-const triggerAppUpdate = () => {
+const triggerAppUpdate = (fallbackUrl = '') => {
+  const resolvedUrl = String(fallbackUrl || manifestUpdateInfo?.apkUrl || '');
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerAppUpdate) {
     try {
-      window.__AETHER_NATIVE__.triggerAppUpdate();
+      window.__AETHER_NATIVE__.triggerAppUpdate(resolvedUrl);
       return;
     } catch (_) {}
   }
@@ -625,17 +708,27 @@ const triggerAppUpdate = () => {
     return;
   }
   pendingSwRegistration?.update?.().catch?.(() => {});
+  if (typeof window !== 'undefined') {
+    window.location?.reload?.();
+  }
 };
 
 if (typeof window !== 'undefined') {
   window.__AETHER_UPDATE_EVENT__ = (status, detail = '') => {
-    if (status === 'available' || status === 'downloaded') {
+    if (status === 'available' || status === 'downloaded' || status === 'downloading') {
       nativeUpdateReady = true;
-      nativeUpdateDetail = status === 'downloaded' ? 'READY TO INSTALL' : String(detail || '');
+      nativeUpdateStage = status === 'downloaded' ? 'downloaded' : status === 'downloading' ? 'downloading' : 'available';
+      nativeUpdateDetail = status === 'downloaded'
+        ? (manifestUpdateInfo?.versionName || 'READY TO INSTALL')
+        : status === 'downloading'
+          ? String(detail || 'DOWNLOADING...')
+          : String(detail || manifestUpdateInfo?.versionName || '');
       notifyUpdateState();
     } else if (status === 'installed') {
       nativeUpdateReady = false;
+      nativeUpdateStage = 'idle';
       nativeUpdateDetail = '';
+      manifestUpdateInfo = null;
       notifyUpdateState();
     }
   };
@@ -643,6 +736,7 @@ if (typeof window !== 'undefined') {
     try {
       window.__AETHER_NATIVE__?.checkForAppUpdate?.();
     } catch (_) {}
+    checkServerVersionManifest();
   });
 }
 
@@ -660,7 +754,7 @@ game = new Game({
   onCloseDomModals: closeDomModals,
 });
 
-if (swUpdateReady || nativeUpdateReady) {
+if (swUpdateReady || nativeUpdateReady || manifestUpdateInfo) {
   notifyUpdateState();
 }
 

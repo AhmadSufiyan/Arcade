@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v111';
+const CACHE_NAME = 'aether-drift-v112';
 const ASSETS = [
   './',
   './index.html',
@@ -87,7 +87,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
-  if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.includes('/admin/')) {
+  if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.includes('/admin/') || reqUrl.pathname.endsWith('/version.json')) {
     return;
   }
   const isCodeOrDoc =
