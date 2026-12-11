@@ -7156,8 +7156,8 @@ export class Renderer {
       this._renderMoveGestureHint(ctx, game, isMobile, player);
     }
 
-    // Transient Desktop Controls Legend Pill (keycaps, fades cleanly after Wave 1)
-    if (game.desktopControlsTimer > 0 && !isMobile && (waveManager?.wave || 1) <= 2) {
+    // Transient Desktop Controls Legend Pill (keycaps, fades cleanly after Wave 1 onboarding completes)
+    if (game.desktopControlsTimer > 0 && (game.moveGestureHintTimer || 0) <= 0 && !isMobile && (waveManager?.wave || 1) <= 2) {
       ctx.save();
       const alpha = Math.min(1, game.desktopControlsTimer * 0.8);
       ctx.globalAlpha = alpha;
