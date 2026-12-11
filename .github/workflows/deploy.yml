@@ -61,8 +61,12 @@ jobs:
           npm install --no-audit --no-fund
           npm run cap:sync
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android API 35 SDK Platform
         run: |
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
