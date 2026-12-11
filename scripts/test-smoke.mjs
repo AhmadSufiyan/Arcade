@@ -4419,6 +4419,46 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (movedDelta <= 1.4) {
     throw new Error(`Expected active hand/touch movement after grace window to accelerate fade-out (>1.4s in 0.5s dt), got ${movedDelta}`);
   }
+
+  // 13f. Wave Plan Upgrades: Boss Spacing, Breather Protection, Theme Climax, Specialty, Roadmap & Auto-Vacuum
+  game.waveManager.setRunConfig('normal', 'standard');
+  game.waveManager.startWave(3);
+  if (!game.waveManager.isBossWave) {
+    throw new Error('Expected Wave 3 mini-boss preserved in standard mode');
+  }
+  game.waveManager.startWave(6);
+  if (game.waveManager.isBossWave || game.waveManager.pressureSpikePending) {
+    throw new Error('Expected Wave 6 breather wave to have no boss and no ambush pressure spike');
+  }
+  game.waveManager.startWave(7);
+  if (game.waveManager.isBossWave || game.waveManager.specialtyObjective?.kind !== 'courier_sprint') {
+    throw new Error(`Expected Wave 7 to be non-boss Courier Sprint specialty wave, got boss=${game.waveManager.isBossWave}, spec=${JSON.stringify(game.waveManager.specialtyObjective)}`);
+  }
+  const road4 = game.waveManager.getUpcomingRoadmap(4, 3);
+  if (road4.length !== 3 || road4[1].kind !== 'boss' && road4[1].kind !== 'miniboss' || road4[2].kind !== 'breather') {
+    throw new Error(`Expected 3-step roadmap from W4 -> W5 boss -> W6 breather, got: ${JSON.stringify(road4)}`);
+  }
+  game.waveManager.startWave(4);
+  game.waveManager.currentWaveKills = game.waveManager.currentWaveQuota;
+  game.enemies.length = 0;
+  game.spawnPortals.length = 0;
+  game.boss = null;
+  game.salvageVacuumTimer = 0;
+  game.waveManager.waveClearedData = null;
+  game._updatePlaying(0.05);
+  if ((game.salvageVacuumTimer || 0) < 1.0) {
+    throw new Error(`Expected wave clear intermission to trigger orb salvageVacuumTimer >= 1.0s, got ${game.salvageVacuumTimer}`);
+  }
+  // Adaptive clutch relief check in final quarter of wave when low HP + 0 atoms
+  game.waveManager.startWave(2);
+  game.waveManager.currentWaveKills = Math.ceil(game.waveManager.currentWaveQuota * 0.8);
+  game.waveManager.setLiveCombatMetrics({ hpRatio: 0.15, atomCount: 0, combo: 1 });
+  game.waveManager._spawnTimer = 0;
+  let clutchType = null;
+  game.waveManager.update(0.05, 1, false, (entry) => { clutchType = entry.type; }, noop);
+  if (clutchType !== 'repair_drone') {
+    throw new Error(`Expected clutch relief repair_drone when low HP + 0 atoms late in wave, got ${clutchType}`);
+  }
 }
 
 game.analytics?.dispose?.();

@@ -7067,6 +7067,11 @@ export class Renderer {
           maxSize: subSize,
           fontType: 'display',
         });
+        const roadmap = waveManager?.getUpcomingRoadmap?.((b.wave || 1) + 1, 3);
+        if (roadmap && roadmap.length > 0) {
+          ctx.shadowBlur = 0;
+          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, this.height * 0.43 + 74 + slideUp, Math.min(this.width - 28, 390));
+        }
       }
       ctx.restore();
     }
@@ -7113,6 +7118,10 @@ export class Renderer {
       const prog = Math.max(0, d.timer / d.maxTimer);
       ctx.fillStyle = d.bossEliminated ? UI_PALETTE.amber : '#42ff9e';
       ctx.fillRect(bx + 12, by + bannerH - 2.5, (bannerW - 24) * prog, 2.5);
+      const roadmap = waveManager?.getUpcomingRoadmap?.(d.nextWave || 2, 3);
+      if (roadmap && roadmap.length > 0) {
+        this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, by + bannerH + 14, Math.min(this.width - 24, 390));
+      }
       ctx.restore();
     }
 
@@ -7536,6 +7545,50 @@ export class Renderer {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * Renders a compact 3-step horizontal Wave Roadmap bar (NOW/NEXT -> UPCOMING).
+   */
+  _drawWaveRoadmapStrip(ctx, roadmap, cx, centerY, maxW = 360) {
+    if (!Array.isArray(roadmap) || roadmap.length === 0) return;
+    const totalW = Math.min(maxW, this.width - 24);
+    const arrowW = 14;
+    const chipW = Math.max(66, Math.floor((totalW - arrowW * (roadmap.length - 1)) / roadmap.length));
+    const chipH = 20;
+    const stripW = chipW * roadmap.length + arrowW * (roadmap.length - 1);
+    const startX = Math.round(cx - stripW / 2);
+
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < roadmap.length; i++) {
+      const node = roadmap[i];
+      const rx = startX + i * (chipW + arrowW);
+      const ry = Math.round(centerY - chipH / 2);
+      const col = node.accent || '#38f2ff';
+      ctx.fillStyle = i === 0 ? _hexToRgba(col, 0.22) : 'rgba(8, 17, 36, 0.88)';
+      ctx.strokeStyle = i === 0 ? col : _hexToRgba(col, 0.48);
+      ctx.lineWidth = i === 0 ? 1.4 : 1.0;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, rx, ry, chipW, chipH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = i === 0 ? '#ffffff' : col;
+      this._drawFittedText(ctx, `W${node.wave} ${node.tag}`, rx + chipW / 2, centerY + 0.5, chipW - 8, {
+        weight: 800,
+        maxSize: chipW < 92 ? 7.6 : 8.6,
+        fontType: 'mono',
+      });
+
+      if (i < roadmap.length - 1) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+        ctx.font = `800 9px ${UI_FONTS.mono}`;
+        ctx.fillText('→', rx + chipW + arrowW / 2, centerY + 0.5);
+      }
+    }
     ctx.restore();
   }
 
@@ -10323,7 +10376,11 @@ export class Renderer {
         panelW - 24,
         { weight: 600, maxSize: panelW < 350 ? 9 : 10, fontType: 'body' }
       );
-      if (daily && panelH >= 380) {
+      if (!isTitleSettings && game.state === 'PAUSED' && panelH >= 400 && game.waveManager?.getUpcomingRoadmap) {
+        curY += 15;
+        this._drawWaveRoadmapStrip(ctx, game.waveManager.getUpcomingRoadmap(game.waveManager.wave, 3), cx, curY, panelW - 36);
+        curY += 4;
+      } else if (daily && panelH >= 380) {
         curY += 12;
         ctx.fillStyle = UI_PALETTE.amber;
         this._drawFittedText(ctx, `★ DAILY: ${daily.name} — ${daily.desc}`, cx, curY, panelW - 24, {

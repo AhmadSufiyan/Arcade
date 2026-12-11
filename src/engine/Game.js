@@ -3499,6 +3499,22 @@ export class Game {
     }
     if (!this.isTestFlight && !this.tsarBomba && !this.isBossBombActive()) {
       this.waveManager.playerPowerFactor = Math.max(1.0, Math.min(1.18, this.player.powerMultiplier || 1.0));
+      this.waveManager.setLiveCombatMetrics?.({
+        hpRatio: (this.player.hp || 0) / Math.max(1, this.player.maxHp || 100),
+        atomCount: this.player.nukeCount || 0,
+        combo: this.combo || 1,
+      });
+      if (
+        this.waveManager.specialtyObjective?.kind === 'courier_sprint' &&
+        !this.waveManager.specialtyObjective.triggered &&
+        this.waveManager.waveTimer >= 2.2 &&
+        !this.goldenCourier &&
+        !this.boss
+      ) {
+        this.waveManager.specialtyObjective.triggered = true;
+        this.spawnGoldenCourier(w, h);
+      }
+      const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
       this.waveManager.update(
       worldDt,
       this.enemies.length + this.spawnPortals.length,
@@ -3611,6 +3627,10 @@ export class Game {
         }
       }
     );
+      if (!hadClearedBanner && this.waveManager.waveClearedData) {
+        // Sweep dropped shields/coins cleanly into the ship during wave intermission
+        this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
+      }
     }
 
     // Update Spawn Warning Portals & Timed Golden Courier Loot Hunt

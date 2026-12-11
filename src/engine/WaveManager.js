@@ -255,12 +255,12 @@ export class WaveManager {
       this._preBuiltCampaignQueue = built.queue;
     } else {
       this._preBuiltCampaignQueue = null;
-      const isMiniBoss = !isBossRush && !isEndless && waveNumber % 3 === 0 && waveNumber >= 3;
+      const isMiniBoss = !isBossRush && !isEndless && waveNumber === 3;
       this.isBossWave = isBossRush
         ? true
         : isEndless
-          ? waveNumber % 4 === 0
-          : isMiniBoss || waveNumber % 10 === 5 || waveNumber % 10 === 7 || waveNumber % 10 === 0;
+          ? waveNumber % 5 === 0
+          : isMiniBoss || waveNumber % 5 === 0;
     }
     this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
     this.bannerMaxTimer = this.bannerTimer;
@@ -312,11 +312,22 @@ export class WaveManager {
     this._deferredBossEntry = null;
     this._spawnTimer = waveNumber === 1 ? 0.32 : this.spawnSettings.initialDelay;
     this._bossSpawned = false;
-    this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave;
+    this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave && !tableSpec.isBreather;
     this.pressureSpikeAlert = 0;
     this.waveTimer = 0;
     this._waveMaxBatches = 0;
     this.rerolledWave = false;
+    this._clutchReliefGranted = false;
+    this._hotStreakBonusGranted = false;
+    this.liveCombatMetrics = { hpRatio: 1, atomCount: 1, combo: 1 };
+    this.specialtyObjective = null;
+    if (!this.isBossWave && !tableSpec.isBreather && this.gameMode !== 'campaign') {
+      if (waveNumber >= 7 && waveNumber % 7 === 0) {
+        this.specialtyObjective = { kind: 'courier_sprint', label: 'COURIER SPRINT // BONUS LOOT RUN', triggered: false };
+      } else if (waveNumber >= 8 && waveNumber % 8 === 0) {
+        this.specialtyObjective = { kind: 'elite_duel', label: 'ELITE DUEL // HIGH BOUNTY SQUAD', triggered: false };
+      }
+    }
 
     // Expose Final Difficulty D as densityScale (supports both d*p curve & bonus escalation)
     this.densityScale = Math.round(this.tuning.D * 100) / 100;
@@ -442,17 +453,19 @@ export class WaveManager {
           : `S${lvl.sector}-L${lvl.id}: ${lvl.sectorName.toUpperCase()} — ${lvl.name.toUpperCase()}`;
       }
     }
-    const isBoss = (targetWave % 3 === 0 && targetWave >= 3) || targetWave % 10 === 5 || targetWave % 10 === 7 || targetWave % 10 === 0;
+    const isBoss = targetWave === 3 || targetWave % 5 === 0;
     if (isBoss) {
-      if (targetWave % 10 === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN & HEAVY ASSAULT';
+      if (targetWave === 3) return 'WARNING: MINI-BOSS // FRACTAL WARDEN & HEAVY ASSAULT';
       if (targetWave % 10 === 5) return 'ELITE ASSAULT // VESPER THE PHASE WEAVER';
-      if (targetWave % 10 === 7) return 'HAZARD BREACH // HELIX THE SWARM CORE';
       if (targetWave % 10 === 0) {
         const mult = Math.pow(5, Math.floor(targetWave / 10));
         return `SECTOR BOSS INCOMING // OBLIVION OVERLORD (${mult}X POWER)`;
       }
-      if (targetWave % 3 === 0) return `WARNING: SECTOR MINI-BOSS // WAVE ${targetWave} GUARDIAN`;
       return 'WARNING: APEX DREADNOUGHT DETECTED';
+    }
+    const spec = getWaveSpawnSpec(targetWave);
+    if (spec?.isBreather) {
+      return `BREATHER SECTOR // RECOVER & COLLECT ORBS`;
     }
     const wCfg = getWaveConfig(targetWave);
     if (wCfg?.name) {
@@ -462,16 +475,117 @@ export class WaveManager {
   }
 
   /**
+   * Live combat metrics fed from Game._updatePlaying for final-quarter adaptive relief/streak squads.
+   */
+  setLiveCombatMetrics({ hpRatio = 1, atomCount = 1, combo = 1 } = {}) {
+    this.liveCombatMetrics = {
+      hpRatio: Math.max(0, Math.min(1, Number(hpRatio) || 0)),
+      atomCount: Math.max(0, Number(atomCount) || 0),
+      combo: Math.max(1, Number(combo) || 1),
+    };
+  }
+
+  /**
+   * Returns a concise 3-step preview of upcoming waves (NOW -> NEXT -> UPCOMING)
+   * so players can time Atom / Tsar Bomba saves ahead of Boss or Breather waves.
+   */
+  getUpcomingRoadmap(fromWave = this.wave, count = 3) {
+    const out = [];
+    const startW = Math.max(1, Math.floor(Number(fromWave) || 1));
+    const isCamp = this.gameMode === 'campaign';
+    const isRush = this.gameMode === 'boss_rush';
+    const isEndless = this.gameMode === 'survival' || this.gameMode === 'endless';
+    for (let i = 0; i < count; i++) {
+      const w = startW + i;
+      if (isCamp && w <= 50) {
+        const lvl = this.levelManager.getLevel(w);
+        const spec = getWaveSpawnSpec(w);
+        const isMajor = Boolean(lvl?.boss && w % 10 === 0);
+        const isMini = Boolean(lvl?.boss && !isMajor);
+        const kind = isMajor ? 'boss' : isMini ? 'miniboss' : spec?.isBreather ? 'breather' : 'normal';
+        const tag = isMajor ? 'BOSS' : isMini ? 'MINI-BOSS' : spec?.isBreather ? 'BREATHER' : (lvl?.name || 'ASSAULT').split(' ')[0].toUpperCase();
+        const accent = isMajor ? '#ff385c' : isMini ? '#f472d0' : spec?.isBreather ? '#42ff9e' : '#38f2ff';
+        out.push({ wave: w, tag, kind, accent });
+        continue;
+      }
+      const isBoss = isRush || (isEndless ? w % 5 === 0 : (w === 3 || w % 5 === 0));
+      const spec = getWaveSpawnSpec(w);
+      const isMajor = isBoss && w % 10 === 0;
+      const isMini = isBoss && !isMajor;
+      const isCourier = !isBoss && !spec?.isBreather && w >= 7 && w % 7 === 0;
+      const isDuel = !isBoss && !spec?.isBreather && !isCourier && w >= 8 && w % 8 === 0;
+      const kind = isMajor ? 'boss' : isMini ? 'miniboss' : spec?.isBreather ? 'breather' : (isCourier || isDuel) ? 'special' : 'normal';
+      const wCfg = getWaveConfig(w);
+      const tag = isMajor
+        ? 'BOSS'
+        : isMini
+          ? 'MINI-BOSS'
+          : spec?.isBreather
+            ? 'BREATHER'
+            : isCourier
+              ? 'COURIER'
+              : isDuel
+                ? 'ELITE DUEL'
+                : (wCfg?.encounterType || 'ASSAULT');
+      const accent = isMajor
+        ? '#ff385c'
+        : isMini
+          ? '#f472d0'
+          : spec?.isBreather
+            ? '#42ff9e'
+            : (isCourier || isDuel)
+              ? '#fbbf24'
+              : '#38f2ff';
+      out.push({ wave: w, tag, kind, accent });
+    }
+    return out;
+  }
+
+  _buildThemeClimaxSquad(waveNumber, encounterPattern) {
+    if (encounterPattern === 'SNIPER') {
+      return [
+        { type: 'shielded', count: 1, delay: 0.45 },
+        { type: 'sniper', count: 2, formation: 'pincer', delay: 0.65 },
+      ];
+    }
+    if (encounterPattern === 'ARMORED') {
+      return [
+        { type: 'carrier', count: 1, delay: 0.5 },
+        { type: 'heavy', count: 1, delay: 0.7 },
+      ];
+    }
+    if (encounterPattern === 'SWARM') {
+      return [
+        { type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.45 },
+        { type: 'commander', count: 1, delay: 0.75 },
+      ];
+    }
+    if (encounterPattern === 'ELITE') {
+      return [
+        { type: 'elite-drone', count: 2, formation: 'pincer', delay: 0.55 },
+        { type: 'phase_enemy', count: 1, delay: 0.75 },
+      ];
+    }
+    return [
+      { type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.5 },
+      { type: 'charger', count: 2, formation: 'pincer', delay: 0.7 },
+    ];
+  }
+
+  /**
    * Short label for HUD top-center readout.
    */
   getWaveShortLabel() {
     if (this.isBossWave) {
       if (this.wave % 10 === 5) return 'PHASE WEAVER';
-      if (this.wave % 10 === 7) return 'SWARM CORE';
       if (this.wave % 10 === 0) return 'SECTOR BOSS';
-      if (this.wave % 3 === 0) return 'MINI-BOSS';
+      if (this.wave === 3) return 'MINI-BOSS';
       return 'BOSS FIGHT';
     }
+    if (this.specialtyObjective?.kind === 'courier_sprint') return 'COURIER SPRINT';
+    if (this.specialtyObjective?.kind === 'elite_duel') return 'ELITE DUEL';
+    const spec = getWaveSpawnSpec(this.wave);
+    if (spec?.isBreather) return 'BREATHER';
     return this.waveConfig?.encounterType || 'HAZARD';
   }
 
@@ -638,7 +752,7 @@ export class WaveManager {
       return;
     }
 
-    // Mid-Wave Sudden Pressure Spike (Ambush burst when queue is thinning and player feels safe)
+    // Mid-Wave Theme-Matched Climax Burst (skipped on breather & boss waves)
     if (
       this.pressureSpikePending &&
       this.waveTimer >= 8.5 &&
@@ -648,10 +762,7 @@ export class WaveManager {
     ) {
       this.pressureSpikePending = false;
       this.pressureSpikeAlert = 2.4;
-      const spikeAmbush = [
-        { type: 'swarmer', count: 4, formation: 'v-shape', delay: 0.5 },
-        { type: 'charger', count: 2, formation: 'pincer', delay: 0.7 },
-      ];
+      const spikeAmbush = this._buildThemeClimaxSquad(this.wave, this.encounterPattern);
       this._spawnQueue.unshift(...spikeAmbush);
       this._spawnTimer = 0.3;
     }
@@ -736,9 +847,22 @@ export class WaveManager {
               const formCycle = ['wall', 'v-shape', 'pincer', 'circle'];
               spawnNowEntry = { ...spawnNowEntry, formation: formCycle[(this.wave + activeEnemyCount) % formCycle.length] };
             }
-            const enriched = !spawnNowEntry.isElite && spawnNowEntry.type !== 'asteroid' && Math.random() < eliteChance
-              ? { ...spawnNowEntry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
-              : spawnNowEntry;
+            const quotaRatio = (this.currentWaveKills || 0) / Math.max(1, this.currentWaveQuota || 1);
+            const metrics = this.liveCombatMetrics || { hpRatio: 1, atomCount: 1, combo: 1 };
+            let adaptiveEntry = spawnNowEntry;
+            if (!this.isBossWave && quotaRatio >= 0.72) {
+              if (!this._clutchReliefGranted && metrics.hpRatio <= 0.25 && metrics.atomCount === 0 && spawnNowEntry.type !== 'asteroid') {
+                this._clutchReliefGranted = true;
+                adaptiveEntry = { type: 'repair_drone', count: 1, delay: 0.55 };
+                if (this._spawnQueue.length >= 0) this._spawnQueue.unshift(spawnNowEntry);
+              } else if (!this._hotStreakBonusGranted && metrics.hpRatio >= 0.8 && metrics.combo >= 10 && !spawnNowEntry.isElite && spawnNowEntry.type !== 'asteroid') {
+                this._hotStreakBonusGranted = true;
+                adaptiveEntry = { ...spawnNowEntry, isElite: true, eliteTitle: 'BOUNTY ACE' };
+              }
+            }
+            const enriched = !adaptiveEntry.isElite && adaptiveEntry.type !== 'asteroid' && Math.random() < eliteChance
+              ? { ...adaptiveEntry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
+              : adaptiveEntry;
             onSpawn(enriched);
             spawnedInGroup = Math.max(1, enriched.count || 1);
           }
