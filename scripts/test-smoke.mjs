@@ -5173,6 +5173,53 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.returnToTitle();
   game.suspendedRun = null;
   game.gameMode = 'standard';
+
+  // 16b. Verify PUBG-style Mode & Difficulty Selector Drawer + Split-Pane Settings + 3-Zone Lobby controls
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.state = 'TITLE';
+  game.titleSubscreen = null;
+  game.titleModeSelectOpen = false;
+  game.renderer.buttons = [];
+  game.renderer.render(game, 60);
+  const modeOpenBtn = game.renderer.buttons.find((b) => b.id === 'open_mode_select');
+  if (!modeOpenBtn || !game.renderer.buttons.some((b) => b.id === 'open_bounties')) {
+    throw new Error('Expected Desktop 3-Zone Lobby to expose open_mode_select & top-bar open_bounties');
+  }
+  game.input.mouseX = modeOpenBtn.x + modeOpenBtn.w * 0.5;
+  game.input.mouseY = modeOpenBtn.y + modeOpenBtn.h * 0.5;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (!game.titleModeSelectOpen) {
+    throw new Error('Expected clicking open_mode_select to open Mode & Difficulty Selector drawer');
+  }
+  game.renderer.buttons = [];
+  game.renderer.render(game, 60);
+  const bossRushCard = game.renderer.buttons.find((b) => b.id === 'select_mode_boss_rush');
+  const hardDiffBtn = game.renderer.buttons.find((b) => b.id === 'select_diff_hard');
+  const confirmModeBtn = game.renderer.buttons.find((b) => b.id === 'close_mode_select');
+  if (!bossRushCard || !hardDiffBtn || !confirmModeBtn) {
+    throw new Error('Expected Mode Selector drawer to expose select_mode_*, select_diff_*, and close_mode_select');
+  }
+  game.input.mouseX = bossRushCard.x + 10;
+  game.input.mouseY = bossRushCard.y + 10;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.mouseX = hardDiffBtn.x + 10;
+  game.input.mouseY = hardDiffBtn.y + 10;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.mouseX = confirmModeBtn.x + 10;
+  game.input.mouseY = confirmModeBtn.y + 10;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (game.gameMode !== 'boss_rush' || game.difficultyMode !== 'hard' || game.titleModeSelectOpen !== false) {
+    throw new Error(`Expected Mode/Diff selector to apply boss_rush + hard and close, got mode=${game.gameMode}, diff=${game.difficultyMode}, open=${game.titleModeSelectOpen}`);
+  }
+  game.gameMode = 'standard';
+  game.difficultyMode = 'normal';
 }
 
 game.analytics?.dispose?.();

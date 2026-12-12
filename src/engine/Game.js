@@ -139,6 +139,8 @@ export class Game {
 
     this.state = 'TITLE';
     this.titleSubscreen = null;
+    this.titleQuickLoadoutOpen = false;
+    this.titleModeSelectOpen = false;
     this.menuSelectedIndex = 0;
     this.background = new SpaceBackground(renderer.width, renderer.height);
     this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
@@ -507,6 +509,8 @@ export class Game {
 
     this.state = isValid && startPaused ? 'PAUSED' : 'PLAYING';
     this.titleSubscreen = null;
+    this.titleQuickLoadoutOpen = false;
+    this.titleModeSelectOpen = false;
     this.pauseTab = 'loadout';
     this.score = isValid ? saved.score : 0;
     this.waveStartScore = isValid && typeof saved.waveStartScore === 'number' ? saved.waveStartScore : this.score;
@@ -1610,6 +1614,8 @@ export class Game {
     }
     this.state = 'TITLE';
     this.titleSubscreen = fromTestFlight ? 'hangar' : null;
+    this.titleQuickLoadoutOpen = false;
+    this.titleModeSelectOpen = false;
     this.menuSelectedIndex = 0;
     if (!fromTestFlight) Storage.clearActiveSession();
     this._setupTitleDemo();
@@ -1932,8 +1938,9 @@ export class Game {
           this.togglePause();
           return;
         }
-        if (this.state === 'TITLE' && this.titleQuickLoadoutOpen && this.input.wasPressed('Escape')) {
+        if (this.state === 'TITLE' && (this.titleQuickLoadoutOpen || this.titleModeSelectOpen) && this.input.wasPressed('Escape')) {
           this.titleQuickLoadoutOpen = false;
+          this.titleModeSelectOpen = false;
           return;
         }
         if (this.state === 'TITLE' && !this.titleSubscreen && this.input.wasPressed('Escape')) {
@@ -2135,11 +2142,38 @@ export class Game {
         return;
       }
       if (hitId === 'toggle_quick_loadout') {
+        this.titleModeSelectOpen = false;
         this.titleQuickLoadoutOpen = !this.titleQuickLoadoutOpen;
         return;
       }
       if (hitId === 'close_quick_loadout') {
         this.titleQuickLoadoutOpen = false;
+        return;
+      }
+      if (hitId === 'open_mode_select') {
+        this.titleQuickLoadoutOpen = false;
+        this.titleModeSelectOpen = !this.titleModeSelectOpen;
+        return;
+      }
+      if (hitId === 'close_mode_select') {
+        this.titleModeSelectOpen = false;
+        return;
+      }
+      if (hitId && hitId.startsWith('select_mode_')) {
+        const nextMode = hitId.replace('select_mode_', '');
+        this.gameMode = nextMode;
+        const m = DifficultyDirector.getMode(this.gameMode);
+        const extra = this.gameMode === 'campaign' ? ` [LV ${this.campaignLevel || 1}]` : '';
+        this.showToast(`MODE: ${m.label}${extra} — ${m.desc}`, '#43eaff', 1.6);
+        return;
+      }
+      if (hitId && hitId.startsWith('select_diff_')) {
+        const nextDiff = hitId.replace('select_diff_', '');
+        this.difficultyMode = nextDiff;
+        this.scoresDifficultyTab = this.difficultyMode === 'easy' ? 'normal' : this.difficultyMode;
+        this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
+        const p = DifficultyDirector.getPreset(this.difficultyMode);
+        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
         return;
       }
       if (hitId === 'open_campaign') {
