@@ -5126,81 +5126,86 @@ export class Renderer {
     const w = this.width;
     const h = this.height;
     const camOff = (wc.playerLanePos || 0) * 0.35;
-    const farL = WarpCorridor.project(-1.55, 1.0, w, h, camOff);
-    const farR = WarpCorridor.project(1.55, 1.0, w, h, camOff);
-    const nearL = WarpCorridor.project(-1.55, 0.0, w, h, camOff);
-    const nearR = WarpCorridor.project(1.55, 0.0, w, h, camOff);
+    const farC = WarpCorridor.project(0, 1.0, w, h, camOff);
 
     ctx.save();
 
-    // 1. Vanishing-point horizon warp glow
+    // 1. Hyperspace Wormhole Vortex & Radial Star Streaks (Space & Galaxy backdrop)
     if (typeof ctx.createRadialGradient === 'function') {
-      const hg = ctx.createRadialGradient(farL.vpX, farL.vpY, 6, farL.vpX, farL.vpY, Math.min(w, h) * 0.42);
-      hg.addColorStop(0, 'rgba(224, 251, 255, 0.85)');
-      hg.addColorStop(0.22, 'rgba(56, 242, 255, 0.42)');
-      hg.addColorStop(0.55, 'rgba(168, 85, 247, 0.18)');
+      const hg = ctx.createRadialGradient(farC.vpX, farC.vpY, 4, farC.vpX, farC.vpY, Math.min(w, h) * 0.46);
+      hg.addColorStop(0, 'rgba(224, 251, 255, 0.92)');
+      hg.addColorStop(0.18, 'rgba(56, 242, 255, 0.48)');
+      hg.addColorStop(0.45, 'rgba(139, 92, 246, 0.24)');
       hg.addColorStop(1, 'rgba(5, 8, 22, 0)');
       ctx.fillStyle = hg;
       ctx.beginPath();
-      ctx.arc(farL.vpX, farL.vpY, Math.min(w, h) * 0.42, 0, Math.PI * 2);
+      ctx.arc(farC.vpX, farC.vpY, Math.min(w, h) * 0.46, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 2. 3D Perspective Track Trapezoid
-    ctx.fillStyle = 'rgba(6, 14, 34, 0.82)';
-    ctx.beginPath();
-    ctx.moveTo(farL.x, farL.y);
-    ctx.lineTo(farR.x, farR.y);
-    ctx.lineTo(nearR.x, nearR.y);
-    ctx.lineTo(nearL.x, nearL.y);
-    ctx.closePath();
-    ctx.fill();
+    // Radial star-warp speed streaks radiating from the wormhole center
+    const warpPhase = wc.elapsed || 0;
+    ctx.strokeStyle = 'rgba(165, 243, 252, 0.38)';
+    for (let s = 0; s < 14; s++) {
+      const ang = (s / 14) * Math.PI * 2 + 0.21;
+      const cycle = ((s * 0.37 + warpPhase * 1.35) % 1);
+      const r0 = 14 + cycle * Math.min(w, h) * 0.28;
+      const r1 = r0 + 18 + cycle * 42;
+      ctx.lineWidth = 0.8 + cycle * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(farC.vpX + Math.cos(ang) * r0, farC.vpY + Math.sin(ang) * r0);
+      ctx.lineTo(farC.vpX + Math.cos(ang) * r1, farC.vpY + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
 
-    // Lane rails (-1.5, -0.5, +0.5, +1.5) converging to vanishing point
+    // 2. Translucent Ion Flight Trajectory Channels & Scrolling Wormhole Rings (no flat road slab)
     for (const edge of [-1.55, -0.5, 0.5, 1.55]) {
       const fPt = WarpCorridor.project(edge, 1.0, w, h, camOff);
       const nPt = WarpCorridor.project(edge, 0.0, w, h, camOff);
       const isOuter = Math.abs(edge) > 1.0;
-      ctx.strokeStyle = isOuter ? 'rgba(56, 242, 255, 0.85)' : 'rgba(56, 242, 255, 0.32)';
-      ctx.lineWidth = isOuter ? 2.4 : 1.3;
+      ctx.strokeStyle = isOuter ? 'rgba(56, 242, 255, 0.65)' : 'rgba(125, 249, 255, 0.26)';
+      ctx.lineWidth = isOuter ? 2.0 : 1.1;
+      if (!isOuter && typeof ctx.setLineDash === 'function') {
+        ctx.setLineDash([8, 10]);
+      }
       ctx.beginPath();
       ctx.moveTo(fPt.x, fPt.y);
       ctx.lineTo(nPt.x, nPt.y);
       ctx.stroke();
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
     }
 
-    // Scrolling 3D floor cross-ribs & overhead warp tunnel arches
-    for (let k = 0; k < 9; k++) {
-      const z = (k + (1 - (wc.gridOffset || 0))) / 9;
+    // Scrolling 3D octagonal hyperspace slipstream rings centered around the flight path
+    for (let k = 0; k < 8; k++) {
+      const z = (k + (1 - (wc.gridOffset || 0))) / 8;
       if (z <= 0 || z > 1.02) continue;
       const pL = WarpCorridor.project(-1.55, z, w, h, camOff);
       const pR = WarpCorridor.project(1.55, z, w, h, camOff);
-      const alpha = Math.max(0.08, Math.min(0.65, (1 - z) * 0.72));
-      ctx.strokeStyle = `rgba(56, 242, 255, ${(alpha * 0.55).toFixed(2)})`;
-      ctx.lineWidth = Math.max(0.8, pL.persp * 2.2);
+      const midX = (pL.x + pR.x) * 0.5;
+      const halfSpan = Math.max(12, (pR.x - pL.x) * 0.54);
+      const archH = Math.max(18, 138 * pL.persp);
+      const alpha = Math.max(0.08, Math.min(0.62, (1 - z) * 0.72));
+      const cY = pL.y - archH * 0.45;
+      ctx.strokeStyle = k % 2 === 0
+        ? `rgba(56, 242, 255, ${(alpha * 0.52).toFixed(2)})`
+        : `rgba(168, 85, 247, ${(alpha * 0.45).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.8, pL.persp * 2.1);
       ctx.beginPath();
       ctx.moveTo(pL.x, pL.y);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.stroke();
-
-      // Overhead 3D tunnel rib arch
-      const archH = 128 * pL.persp;
-      ctx.strokeStyle = `rgba(192, 132, 252, ${(alpha * 0.42).toFixed(2)})`;
-      ctx.lineWidth = Math.max(0.8, pL.persp * 2.0);
-      ctx.beginPath();
-      ctx.moveTo(pL.x, pL.y);
-      ctx.lineTo(pL.x + (pR.x - pL.x) * 0.14, pL.y - archH);
-      ctx.lineTo(pR.x - (pR.x - pL.x) * 0.14, pR.y - archH);
+      ctx.lineTo(midX - halfSpan * 0.92, cY);
+      ctx.lineTo(midX - halfSpan * 0.46, pL.y - archH);
+      ctx.lineTo(midX + halfSpan * 0.46, pR.y - archH);
+      ctx.lineTo(midX + halfSpan * 0.92, cY);
       ctx.lineTo(pR.x, pR.y);
       ctx.stroke();
     }
 
-    // Active target lane highlight rail
-    const activeLaneL = WarpCorridor.project(wc.playerLane - 0.46, 1.0, w, h, camOff);
-    const activeLaneR = WarpCorridor.project(wc.playerLane + 0.46, 1.0, w, h, camOff);
-    const nearActL = WarpCorridor.project(wc.playerLane - 0.46, 0.0, w, h, camOff);
-    const nearActR = WarpCorridor.project(wc.playerLane + 0.46, 0.0, w, h, camOff);
-    ctx.fillStyle = 'rgba(56, 242, 255, 0.08)';
+    // Soft glowing flight-vector ribbon under the starfighter's target lane
+    const activeLaneL = WarpCorridor.project(wc.playerLane - 0.44, 1.0, w, h, camOff);
+    const activeLaneR = WarpCorridor.project(wc.playerLane + 0.44, 1.0, w, h, camOff);
+    const nearActL = WarpCorridor.project(wc.playerLane - 0.44, 0.0, w, h, camOff);
+    const nearActR = WarpCorridor.project(wc.playerLane + 0.44, 0.0, w, h, camOff);
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.09)';
     ctx.beginPath();
     ctx.moveTo(activeLaneL.x, activeLaneL.y);
     ctx.lineTo(activeLaneR.x, activeLaneR.y);
@@ -5209,7 +5214,7 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // 3. Back-to-Front Painter's Algorithm Draw for 3D Coins & Obstacles
+    // 3. Back-to-Front Painter's Algorithm Draw for Aether Star Cores, Solar Arcs & 3D Space Asteroids
     const drawItems = [];
     for (const c of wc.coins || []) {
       if (!c.collected && c.z >= 0 && c.z <= 1.05) {
@@ -5227,106 +5232,129 @@ export class Renderer {
       if (entry.kind === 'coin') {
         const c = entry.item;
         const p = WarpCorridor.project(c.lane, c.z, w, h, camOff);
-        const r = Math.max(4, 16 * p.persp);
-        const spinW = Math.max(0.25, Math.abs(Math.cos(c.spin || 0)));
-        const cy = p.y - r * 1.15;
+        const r = Math.max(4.5, 16.5 * p.persp);
+        const spin = c.spin || 0;
+        const spinW = Math.max(0.32, Math.abs(Math.cos(spin)));
+        const cy = p.y - r * 1.25 - Math.sin(spin * 0.7) * r * 0.16;
         ctx.save();
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.globalCompositeOperation = 'lighter';
+        // Outer Aether crystal glow halo
+        ctx.fillStyle = 'rgba(56, 242, 255, 0.22)';
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, r * 0.8, Math.max(2, r * 0.28), 0, 0, Math.PI * 2);
+        ctx.arc(p.x, cy, r * 1.35, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.globalCompositeOperation = 'lighter';
+        // Faceted 3D Octahedral Star Core
         ctx.fillStyle = '#ffd700';
-        ctx.strokeStyle = '#fffbeb';
-        ctx.lineWidth = Math.max(1, 2 * p.persp);
+        ctx.strokeStyle = '#e0fbff';
+        ctx.lineWidth = Math.max(1, 1.8 * p.persp);
         ctx.beginPath();
-        ctx.ellipse(p.x, cy, r * spinW, r, 0, 0, Math.PI * 2);
+        ctx.moveTo(p.x, cy - r * 1.15);
+        ctx.lineTo(p.x + r * spinW * 0.92, cy);
+        ctx.lineTo(p.x, cy + r * 1.15);
+        ctx.lineTo(p.x - r * spinW * 0.92, cy);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Inner cyan star sparkle
+        ctx.fillStyle = '#7df9ff';
+        ctx.beginPath();
+        ctx.arc(p.x, cy, r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       } else {
         const o = entry.item;
         const p = WarpCorridor.project(o.lane, o.z, w, h, camOff);
         if (o.kind === 'low_gate') {
-          const halfW = p.laneWidth * 0.44;
-          const beamH = Math.max(4, 18 * p.persp);
+          const halfW = p.laneWidth * 0.45;
+          const beamH = Math.max(5, 22 * p.persp);
           const beamY = p.y - beamH;
           ctx.save();
-          // Floor warning strip
-          ctx.fillStyle = 'rgba(255, 56, 92, 0.25)';
-          ctx.fillRect(p.x - halfW, p.y - Math.max(2, 5 * p.persp), halfW * 2, Math.max(3, 7 * p.persp));
-          // Glowing laser hurdle bar
+          // Orbiting solar-plasma containment emitters (left & right pylons)
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(p.x - halfW, p.y - beamH * 0.45, Math.max(2.5, 6 * p.persp), 0, Math.PI * 2);
+          ctx.arc(p.x + halfW, p.y - beamH * 0.45, Math.max(2.5, 6 * p.persp), 0, Math.PI * 2);
+          ctx.fill();
+
+          // Arched solar plasma wave spanning the flight corridor
+          ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = '#ff385c';
-          ctx.lineWidth = Math.max(2.5, 8 * p.persp);
+          ctx.lineWidth = Math.max(2.5, 8.5 * p.persp);
           ctx.beginPath();
-          ctx.moveTo(p.x - halfW, beamY);
-          ctx.lineTo(p.x + halfW, beamY);
+          ctx.moveTo(p.x - halfW, beamY + 4 * p.persp);
+          ctx.quadraticCurveTo(p.x, beamY - 12 * p.persp, p.x + halfW, beamY + 4 * p.persp);
           ctx.stroke();
+
           ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = Math.max(1, 2.5 * p.persp);
+          ctx.lineWidth = Math.max(1, 2.6 * p.persp);
           ctx.beginPath();
-          ctx.moveTo(p.x - halfW, beamY);
-          ctx.lineTo(p.x + halfW, beamY);
+          ctx.moveTo(p.x - halfW, beamY + 4 * p.persp);
+          ctx.quadraticCurveTo(p.x, beamY - 12 * p.persp, p.x + halfW, beamY + 4 * p.persp);
           ctx.stroke();
           if (o.z < 0.56 && o.z > 0.14 && o.lane === 0) {
             ctx.fillStyle = '#fef08a';
             ctx.font = `900 ${Math.max(8, Math.round(12 * p.persp + 3))}px ${UI_FONTS.display}`;
             ctx.textAlign = 'center';
-            ctx.fillText('▲ HOP', p.x, beamY - 12 * p.persp - 4);
+            ctx.fillText('▲ BOOST-HOP', p.x, beamY - 16 * p.persp - 4);
           }
           ctx.restore();
         } else {
-          // 3D Extruded Neon Monolith Pillar with perspective side toward vanishing point
-          const boxW = p.laneWidth * 0.68;
-          const boxH = Math.max(14, 118 * p.persp);
-          const bx = p.x - boxW / 2;
-          const by = p.y - boxH;
-          const dxVp = (p.vpX - p.x) * 0.14;
-          const dyVp = (p.vpY - p.y) * 0.08;
+          // 3D Tumbling Faceted Space Asteroid / Void Meteor with magma fissures
+          const rad = Math.max(8, p.laneWidth * 0.42);
+          const ay = p.y - rad * 0.92;
+          const rot = o.rot || 0;
+          const seed = o.seed || 17;
+          const verts = 9;
 
           ctx.save();
-          // Perspective side face
-          ctx.fillStyle = '#581227';
+          // Outer crimson/orange proximity warning aura
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = o.hit ? 'rgba(255, 82, 119, 0.34)' : 'rgba(255, 56, 92, 0.18)';
           ctx.beginPath();
-          if (p.x >= p.vpX) {
-            ctx.moveTo(bx, by);
-            ctx.lineTo(bx + dxVp, by + dyVp);
-            ctx.lineTo(bx + dxVp, p.y + dyVp);
-            ctx.lineTo(bx, p.y);
-          } else {
-            ctx.moveTo(bx + boxW, by);
-            ctx.lineTo(bx + boxW + dxVp, by + dyVp);
-            ctx.lineTo(bx + boxW + dxVp, p.y + dyVp);
-            ctx.lineTo(bx + boxW, p.y);
+          ctx.arc(p.x, ay, rad * 1.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+
+          // Rocky dark space-asteroid silhouette
+          ctx.translate(p.x, ay);
+          ctx.rotate(rot);
+          ctx.fillStyle = o.hit ? '#7f1d1d' : '#1f162b';
+          ctx.strokeStyle = o.hit ? '#fca5a5' : '#ff4d6d';
+          ctx.lineWidth = Math.max(1.2, 2.4 * p.persp);
+          ctx.beginPath();
+          for (let v = 0; v < verts; v++) {
+            const ang = (v / verts) * Math.PI * 2;
+            const jitter = 0.78 + (((seed + v * 19) % 10) / 10) * 0.34;
+            const vx = Math.cos(ang) * rad * jitter;
+            const vy = Math.sin(ang) * rad * jitter * 0.92;
+            if (v === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
           }
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
 
-          // Perspective top cap
-          ctx.fillStyle = '#fb7185';
+          // Lit 3D upper crater facet
+          ctx.fillStyle = o.hit ? '#b91c1c' : '#3b2449';
           ctx.beginPath();
-          ctx.moveTo(bx, by);
-          ctx.lineTo(bx + boxW, by);
-          ctx.lineTo(bx + boxW + dxVp, by + dyVp);
-          ctx.lineTo(bx + dxVp, by + dyVp);
+          ctx.moveTo(-rad * 0.42, -rad * 0.38);
+          ctx.lineTo(rad * 0.34, -rad * 0.52);
+          ctx.lineTo(rad * 0.48, rad * 0.08);
+          ctx.lineTo(-rad * 0.18, rad * 0.24);
           ctx.closePath();
           ctx.fill();
 
-          // Front monolith face
-          ctx.fillStyle = o.hit ? '#7f1d1d' : '#1e0b18';
-          ctx.strokeStyle = '#ff385c';
-          ctx.lineWidth = Math.max(1.2, 2.4 * p.persp);
-          ctx.fillRect(bx, by, boxW, boxH);
-          ctx.strokeRect(bx, by, boxW, boxH);
-
-          // Glowing hazard chevron on pillar face
-          ctx.strokeStyle = '#ffbe4d';
-          ctx.lineWidth = Math.max(1, 2 * p.persp);
+          // Glowing molten magma fissure veins across the asteroid face
+          ctx.strokeStyle = '#ff9e44';
+          ctx.lineWidth = Math.max(1, 2.0 * p.persp);
           ctx.beginPath();
-          ctx.moveTo(p.x - boxW * 0.25, by + boxH * 0.42);
-          ctx.lineTo(p.x, by + boxH * 0.28);
-          ctx.lineTo(p.x + boxW * 0.25, by + boxH * 0.42);
+          ctx.moveTo(-rad * 0.45, -rad * 0.08);
+          ctx.lineTo(-rad * 0.05, rad * 0.08);
+          ctx.lineTo(rad * 0.38, -rad * 0.22);
+          ctx.moveTo(-rad * 0.05, rad * 0.08);
+          ctx.lineTo(rad * 0.12, rad * 0.46);
           ctx.stroke();
           ctx.restore();
         }
@@ -7460,7 +7488,7 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#38f2ff';
       ctx.font = `900 10px ${UI_FONTS.display}`;
-      ctx.fillText(`⚡ 3D WARP CORRIDOR`, bx + 10, by + 13);
+      ctx.fillText(`⚡ W4 ASTEROID RIFT`, bx + 10, by + 13);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffd700';

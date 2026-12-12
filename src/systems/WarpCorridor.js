@@ -1,8 +1,8 @@
 /**
- * 3D Perspective Lane-Dodge Sequence ("Warp Corridor") inspired by Temple Run.
- * Projects 3 deep-space lanes (-1, 0, +1) from a vanishing-point horizon toward
- * the player ship, spawning fair slalom pillars, jumpable low laser hurdles,
- * and glowing scrap/energy coin trails.
+ * 3D Perspective Space Lane-Dodge Sequence ("Hyperspace Asteroid Rift").
+ * Projects 3 deep-space flight trajectories (-1, 0, +1) from a vanishing-point
+ * wormhole vortex toward the player starfighter, spawning slalom void asteroids,
+ * jumpable solar-plasma arcs (Boost-Hop), and Aether star-core trails.
  */
 export class WarpCorridor {
   static LANES = [-1, 0, 1];
@@ -111,6 +111,21 @@ export class WarpCorridor {
     }
   }
 
+  _spawnAsteroid(lane, step = 0) {
+    const id = this._nextId++;
+    this.obstacles.push({
+      id,
+      kind: 'asteroid',
+      lane,
+      z: 1.04,
+      rot: ((step * 1.37 + lane * 2.1 + id * 0.7) % (Math.PI * 2)),
+      rotSpeed: ((step + id) % 2 === 0 ? 1 : -1) * (1.4 + (id % 3) * 0.45),
+      seed: (id * 13 + step * 7) % 100,
+      hit: false,
+      cleared: false,
+    });
+  }
+
   _spawnPattern() {
     const step = this._patternIndex++;
     const safeCandidates = WarpCorridor.LANES.filter((l) => l !== this._lastSafeLane);
@@ -118,34 +133,20 @@ export class WarpCorridor {
     const kindRoll = step % 4;
 
     if (kindRoll === 0) {
-      // Single pillar blocking one lane + coins guiding through safe lane
+      // Single void asteroid blocking one flight vector + Aether cores guiding safe lane
       const blocked = this._lastSafeLane === 0 ? (step % 2 === 0 ? -1 : 1) : 0;
-      this.obstacles.push({
-        id: this._nextId++,
-        kind: 'pillar',
-        lane: blocked,
-        z: 1.04,
-        hit: false,
-        cleared: false,
-      });
+      this._spawnAsteroid(blocked, step);
       this._spawnCoinLine(nextSafe, 0.96, 3, 0.08);
     } else if (kindRoll === 1) {
-      // Double pillars leaving exactly one guaranteed open lane
+      // Twin void asteroids leaving one guaranteed warp channel
       for (const l of WarpCorridor.LANES) {
         if (l !== nextSafe) {
-          this.obstacles.push({
-            id: this._nextId++,
-            kind: 'pillar',
-            lane: l,
-            z: 1.04,
-            hit: false,
-            cleared: false,
-          });
+          this._spawnAsteroid(l, step);
         }
       }
       this._spawnCoinLine(nextSafe, 0.96, 4, 0.075);
     } else if (kindRoll === 2) {
-      // Low laser hurdle across all 3 lanes (Boost-Hop over it!)
+      // Solar-plasma arc spanning all 3 flight lanes (Boost-Hop over it!)
       for (const l of WarpCorridor.LANES) {
         this.obstacles.push({
           id: this._nextId++,
@@ -158,24 +159,10 @@ export class WarpCorridor {
       }
       this._spawnCoinLine(this._lastSafeLane, 0.92, 3, 0.08);
     } else {
-      // Diagonal slalom pair with coin trail
+      // Diagonal asteroid field pair with star-core trail
       const altBlocked = nextSafe === -1 ? 1 : -1;
-      this.obstacles.push({
-        id: this._nextId++,
-        kind: 'pillar',
-        lane: altBlocked,
-        z: 1.04,
-        hit: false,
-        cleared: false,
-      });
-      this.obstacles.push({
-        id: this._nextId++,
-        kind: 'pillar',
-        lane: 0,
-        z: 1.04,
-        hit: false,
-        cleared: false,
-      });
+      this._spawnAsteroid(altBlocked, step);
+      this._spawnAsteroid(0, step + 1);
       this._spawnCoinLine(nextSafe, 0.96, 3, 0.085);
     }
 
@@ -262,6 +249,9 @@ export class WarpCorridor {
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const obs = this.obstacles[i];
       obs.z -= speed * safeDt;
+      if (obs.kind !== 'low_gate') {
+        obs.rot = (obs.rot || 0) + (obs.rotSpeed || 1.6) * safeDt;
+      }
 
       if (!obs.hit && obs.z <= 0.12 && obs.z >= 0.025) {
         const laneDist = Math.abs(obs.lane - this.playerLanePos);

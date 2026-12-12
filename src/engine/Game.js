@@ -482,7 +482,7 @@ export class Game {
     this.camera?.resize(this.renderer.width, this.renderer.height);
   }
 
-  startGame(resume = false, dailyChallengeMode = false, startPaused = false) {
+  startGame(resume = false, dailyChallengeMode = false, startPaused = false, options = null) {
     if (!resume && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
       const banked = this._settleRunPoints?.() || 0;
       if (banked > 0) {
@@ -504,6 +504,9 @@ export class Game {
       saved.wave >= 1
     );
     this.suspendedRun = null;
+    if (!isValid) {
+      Storage.clearActiveSession?.();
+    }
     this._alreadySettledScrap = isValid ? (saved.bankedScrap || 0) : 0;
     if (isValid && saved.difficultyMode) this.difficultyMode = saved.difficultyMode;
     if (isValid && saved.gameMode) this.gameMode = saved.gameMode;
@@ -801,9 +804,15 @@ export class Game {
     if (dailyChallengeMode) {
       this.gameMode = 'daily';
     }
+    const useCampaignLevel = Boolean(options?.useCampaignLevel);
+    if (!isValid && !dailyChallengeMode && this.gameMode === 'campaign' && !useCampaignLevel) {
+      this.campaignLevel = 1;
+      this.campaignWorldView = 1;
+      Storage.setSelectedLevel?.(1);
+    }
     const startWave = isValid
       ? saved.wave
-      : this.gameMode === 'campaign'
+      : (this.gameMode === 'campaign' && useCampaignLevel)
         ? Math.max(1, Math.min(50, this.campaignLevel || 1))
         : 1;
     this.player.currentWave = startWave;
@@ -2248,7 +2257,7 @@ export class Game {
       }
       if (hitId === 'start_campaign_level') {
         this.gameMode = 'campaign';
-        this.startGame(false);
+        this.startGame(false, false, false, { useCampaignLevel: true });
         return;
       }
       if (hitId === 'campaign_prestige') {
@@ -3083,7 +3092,7 @@ export class Game {
     this.background?.triggerWarpSurge?.(2.0);
     this.sound?.playDash?.();
     this.flashScreen('#38f2ff', 0.12, 0.42);
-    this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚡ 3D WARP CORRIDOR! ⚡', '#38f2ff', 1.4);
+    this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚡ HYPERSPACE ASTEROID RIFT! ⚡', '#38f2ff', 1.4);
     this.onHudSync?.();
     return this.warpCorridor;
   }
@@ -3173,7 +3182,7 @@ export class Game {
           this.sound?.playExplosion?.(1.1);
           this.triggerHaptic?.(28);
           this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 10, 240, 2.2);
-          this.particles.spawnPopup(this.player.x, this.player.y - 30, '⚠ BARRIER HIT!', '#ff385c', 1.2);
+          this.particles.spawnPopup(this.player.x, this.player.y - 30, '⚠ ASTEROID IMPACT!', '#ff385c', 1.2);
           if (this.player.hp > 5) {
             this.player.hp = Math.max(5, this.player.hp - 10);
           }
@@ -3217,12 +3226,12 @@ export class Game {
       this.score += 500 * Math.max(1, this.combo || 1);
       this.player.heal(15);
       this.sound?.playWaveCleared?.();
-      this.particles.spawnPopup(this.player.x, this.player.y - 42, '★ PERFECT WARP! +250 ⬡ ★', '#42ff9e', 1.45);
+      this.particles.spawnPopup(this.player.x, this.player.y - 42, '★ PERFECT RIFT! +250 ⬡ ★', '#42ff9e', 1.45);
     } else {
       this.particles.spawnPopup(
         this.player.x,
         this.player.y - 42,
-        `⚡ WARP COMPLETE (+${res.scrapEarned || 0} ⬡)`,
+        `⚡ RIFT CLEARED (+${res.scrapEarned || 0} ⬡)`,
         '#38f2ff',
         1.3
       );
@@ -4272,7 +4281,7 @@ export class Game {
           this.background.setWave?.(nextWave);
           this.checkWaveMilestone?.(nextWave);
           if (!this.sectorClearModal) {
-            if (nextWave >= 5 && nextWave % 2 === 1 && !this.isTestFlight && this.gameMode !== 'boss_rush') {
+            if (nextWave === 4 && !this.isTestFlight && this.gameMode !== 'boss_rush') {
               this.startWarpCorridor({ wave: nextWave, duration: 8.5, deferWaveChoices: true });
             } else {
               this.openWaveChoices();
@@ -4399,9 +4408,6 @@ export class Game {
         this.sound.playPowerUp?.(4);
         this.levelExtractPortal = null;
         this.overchargePortal = null;
-        if (!this.isTestFlight && !this.sectorClearModal) {
-          this.startWarpCorridor({ wave: this.waveManager?.wave || 1, duration: 7.0, deferWaveChoices: false });
-        }
       } else if (this.levelExtractPortal.timer <= 0) {
         this.levelExtractPortal = null;
       }

@@ -4978,11 +4978,30 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.waveManager.wave !== 5) {
     throw new Error(`Expected TSAR Bomba wave clear on Wave 4 to advance to Wave 5, got Wave ${game.waveManager.wave}`);
   }
-  // Entering Wave 5 triggers the 3D Warp Corridor lane-dodge sequence before Wave 5 combat
-  if (!game.warpCorridor) {
-    throw new Error('Expected advancing into Wave 5 to launch 3D Warp Corridor sequence');
+  // Advancing from Wave 4 into Wave 5 must NOT trigger Hyperspace Asteroid Rift (Wave 4 only)
+  if (game.warpCorridor !== null) {
+    throw new Error('Expected advancing into Wave 5 NOT to launch Warp Corridor (now Wave 4 only)');
   }
-  // Close corridor & wave choice offer so 14b tests TSAR Bomba cleanly on Wave 5
+  game.waveChoiceOffer = null;
+
+  // Verify advancing from Wave 3 into Wave 4 DOES launch Hyperspace Asteroid Rift (Wave 4 only)
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.isTestFlight = false;
+  game.gameMode = 'standard';
+  game.waveManager.startWave(3);
+  game.waveManager._bossSpawned = true;
+  game.enemies.push(new Enemy('scout', 260, 180, 3));
+  game.player.tsarBombaCount = 1;
+  game.detonateTsarBomba();
+  for (let i = 0; i < 96; i++) {
+    game._fixedUpdate(0.05);
+    if (game.waveManager.wave === 4) break;
+  }
+  if (!game.warpCorridor || game.waveManager.wave !== 4 || game.warpCorridor.wave !== 4) {
+    throw new Error(`Expected advancing from Wave 3 into Wave 4 to launch Hyperspace Asteroid Rift, got wave=${game.waveManager.wave}, warpCorridor=${Boolean(game.warpCorridor)}`);
+  }
+  // Reset corridor & wave choice offer so 14b tests TSAR Bomba cleanly on Wave 5
   game.warpCorridor = null;
   game.waveChoiceOffer = null;
 
@@ -5174,17 +5193,21 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error(`Expected lane shift right to collect coin (+25 scrap), got lane=${wc.playerLane}, coins=${wc.coinsCollected}, scrap=${wc.scrapEarned}`);
   }
 
-  // 16c. Full Game integration: startWarpCorridor -> render 3D tunnel & HUD -> complete with Perfect Warp bonus
+  // 16c. Full Game integration: startWarpCorridor (asteroids) -> render 3D space slipstream & HUD -> complete with Perfect Rift bonus
   game.startGame(false);
   game.state = 'PLAYING';
   game.isTestFlight = false;
   Storage.setAutoPickPerks(false);
   const preScrap = game.bonusScrapEarned || 0;
-  game.startWarpCorridor({ wave: 3, duration: 1.0, deferWaveChoices: true });
+  game.startWarpCorridor({ wave: 4, duration: 1.0, deferWaveChoices: true });
   if (!game.warpCorridor) {
-    throw new Error('Expected startWarpCorridor() to initialize active 3D corridor');
+    throw new Error('Expected startWarpCorridor() to initialize active 3D Hyperspace Asteroid Rift');
   }
-  // Clear auto-spawned obstacles for deterministic Perfect Warp completion check after rendering one frame
+  game.warpCorridor._spawnPattern();
+  if (!game.warpCorridor.obstacles.some((o) => o.kind === 'asteroid')) {
+    throw new Error('Expected WarpCorridor pattern spawner to emit space asteroid obstacles');
+  }
+  // Render one frame with active space asteroid + star cores before clearing obstacles for deterministic Perfect Rift completion
   game.renderer.width = 1280;
   game.renderer.height = 720;
   game.renderer.render(game, 60);
@@ -5193,13 +5216,44 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game._fixedUpdate(0.05);
   }
   if (game.warpCorridor !== null) {
-    throw new Error('Expected 3D Warp Corridor to complete cleanly after duration');
+    throw new Error('Expected 3D Hyperspace Asteroid Rift to complete cleanly after duration');
   }
   if ((game.bonusScrapEarned || 0) < preScrap + 250 || !game.waveChoiceOffer) {
-    throw new Error(`Expected Perfect Warp completion to grant +250 scrap & open deferred wave choices, scrapDelta=${(game.bonusScrapEarned || 0) - preScrap}, offer=${Boolean(game.waveChoiceOffer)}`);
+    throw new Error(`Expected Perfect Rift completion to grant +250 scrap & open deferred wave choices, scrapDelta=${(game.bonusScrapEarned || 0) - preScrap}, offer=${Boolean(game.waveChoiceOffer)}`);
   }
   game.waveChoiceOffer = null;
   Storage.setAutoPickPerks(true);
+
+  // 16d. Stopping on Wave 6 (Campaign or Arcade) -> Main Menu -> clicking LAUNCH RUN starts fresh Wave 1 run
+  game.gameMode = 'campaign';
+  game.campaignLevel = 6;
+  Storage.setSelectedLevel?.(6);
+  game.startGame(false, false, false, { useCampaignLevel: true });
+  game.waveManager.startWave(6);
+  if (game.waveManager.wave !== 6) {
+    throw new Error(`Expected campaign start on Wave 6 for regression setup, got wave ${game.waveManager.wave}`);
+  }
+  game.returnToTitle();
+  if (game.state !== 'TITLE' || !game.suspendedRun || game.suspendedRun.wave !== 6) {
+    throw new Error('Expected suspendedRun on W6 after returnToTitle()');
+  }
+  game.renderer.buttons = [];
+  game.renderer.render(game, 60);
+  const launchBtn = game.renderer.buttons.find((b) => b.id === 'start');
+  if (!launchBtn) {
+    throw new Error('Expected LAUNCH RUN (start) button on Main Menu alongside RESUME W6');
+  }
+  game.input.mouseX = launchBtn.x + launchBtn.w * 0.5;
+  game.input.mouseY = launchBtn.y + launchBtn.h * 0.5;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (game.state !== 'PLAYING' || game.waveManager.wave !== 1 || game.campaignLevel !== 1 || game.suspendedRun !== null) {
+    throw new Error(`Expected clicking LAUNCH RUN after stopping on W6 to start fresh Wave 1 run, got state=${game.state}, wave=${game.waveManager.wave}, campaignLevel=${game.campaignLevel}, suspended=${Boolean(game.suspendedRun)}`);
+  }
+  game.returnToTitle();
+  game.suspendedRun = null;
+  game.gameMode = 'standard';
 }
 
 game.analytics?.dispose?.();
