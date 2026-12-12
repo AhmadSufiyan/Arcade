@@ -2,11 +2,10 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
-import { WarpCorridor } from '../systems/WarpCorridor.js';
 
 const UI_FONTS = {
-  display: '"Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Segoe UI", system-ui, -apple-system, sans-serif',
-  body: '"Inter", "Segoe UI", "Roboto", "SF Pro Text", -apple-system, system-ui, sans-serif',
+  display: '"Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Eurostile", "Orbitron", "Rajdhani", "Roboto Condensed", system-ui, -apple-system, sans-serif',
+  body: '"Segoe UI Variable Text", "Segoe UI", "Inter", "Roboto", "SF Pro Text", system-ui, sans-serif',
   mono: '"JetBrains Mono", "Cascadia Mono", "SF Mono", "Roboto Mono", Consolas, monospace',
 };
 
@@ -291,9 +290,6 @@ export class Renderer {
     }
 
     // 3. World Entities
-    if (game.warpCorridor) {
-      this._renderWarpCorridor(ctx, game.warpCorridor, game);
-    }
     if (game.atomResidualField && game.atomResidualField.timer > 0) {
       const af = game.atomResidualField;
       const frac = Math.max(0, Math.min(1, af.timer / Math.max(0.1, af.maxTimer || 1.5)));
@@ -385,7 +381,7 @@ export class Renderer {
     if (game.bossBombs && game.bossBombs.length > 0) {
       this._renderBossBombs(ctx, game.bossBombs, game.player);
     }
-    if (game.state !== 'GAME_OVER' && !game.warpCorridor) {
+    if (game.state !== 'GAME_OVER') {
       this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId, game.shipIdentityId, game);
       this._renderAtomShield(ctx, game.player, game);
     }
@@ -5121,281 +5117,6 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderWarpCorridor(ctx, wc, game) {
-    if (!wc) return;
-    const w = this.width;
-    const h = this.height;
-    const camOff = (wc.playerLanePos || 0) * 0.35;
-    const farC = WarpCorridor.project(0, 1.0, w, h, camOff);
-
-    ctx.save();
-
-    // 1. Hyperspace Wormhole Vortex & Radial Star Streaks (Space & Galaxy backdrop)
-    if (typeof ctx.createRadialGradient === 'function') {
-      const hg = ctx.createRadialGradient(farC.vpX, farC.vpY, 4, farC.vpX, farC.vpY, Math.min(w, h) * 0.46);
-      hg.addColorStop(0, 'rgba(224, 251, 255, 0.92)');
-      hg.addColorStop(0.18, 'rgba(56, 242, 255, 0.48)');
-      hg.addColorStop(0.45, 'rgba(139, 92, 246, 0.24)');
-      hg.addColorStop(1, 'rgba(5, 8, 22, 0)');
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.arc(farC.vpX, farC.vpY, Math.min(w, h) * 0.46, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Radial star-warp speed streaks radiating from the wormhole center
-    const warpPhase = wc.elapsed || 0;
-    ctx.strokeStyle = 'rgba(165, 243, 252, 0.38)';
-    for (let s = 0; s < 14; s++) {
-      const ang = (s / 14) * Math.PI * 2 + 0.21;
-      const cycle = ((s * 0.37 + warpPhase * 1.35) % 1);
-      const r0 = 14 + cycle * Math.min(w, h) * 0.28;
-      const r1 = r0 + 18 + cycle * 42;
-      ctx.lineWidth = 0.8 + cycle * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(farC.vpX + Math.cos(ang) * r0, farC.vpY + Math.sin(ang) * r0);
-      ctx.lineTo(farC.vpX + Math.cos(ang) * r1, farC.vpY + Math.sin(ang) * r1);
-      ctx.stroke();
-    }
-
-    // 2. Translucent Ion Flight Trajectory Channels & Scrolling Wormhole Rings (no flat road slab)
-    for (const edge of [-1.55, -0.5, 0.5, 1.55]) {
-      const fPt = WarpCorridor.project(edge, 1.0, w, h, camOff);
-      const nPt = WarpCorridor.project(edge, 0.0, w, h, camOff);
-      const isOuter = Math.abs(edge) > 1.0;
-      ctx.strokeStyle = isOuter ? 'rgba(56, 242, 255, 0.65)' : 'rgba(125, 249, 255, 0.26)';
-      ctx.lineWidth = isOuter ? 2.0 : 1.1;
-      if (!isOuter && typeof ctx.setLineDash === 'function') {
-        ctx.setLineDash([8, 10]);
-      }
-      ctx.beginPath();
-      ctx.moveTo(fPt.x, fPt.y);
-      ctx.lineTo(nPt.x, nPt.y);
-      ctx.stroke();
-      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
-    }
-
-    // Scrolling 3D octagonal hyperspace slipstream rings centered around the flight path
-    for (let k = 0; k < 8; k++) {
-      const z = (k + (1 - (wc.gridOffset || 0))) / 8;
-      if (z <= 0 || z > 1.02) continue;
-      const pL = WarpCorridor.project(-1.55, z, w, h, camOff);
-      const pR = WarpCorridor.project(1.55, z, w, h, camOff);
-      const midX = (pL.x + pR.x) * 0.5;
-      const halfSpan = Math.max(12, (pR.x - pL.x) * 0.54);
-      const archH = Math.max(18, 138 * pL.persp);
-      const alpha = Math.max(0.08, Math.min(0.62, (1 - z) * 0.72));
-      const cY = pL.y - archH * 0.45;
-      ctx.strokeStyle = k % 2 === 0
-        ? `rgba(56, 242, 255, ${(alpha * 0.52).toFixed(2)})`
-        : `rgba(168, 85, 247, ${(alpha * 0.45).toFixed(2)})`;
-      ctx.lineWidth = Math.max(0.8, pL.persp * 2.1);
-      ctx.beginPath();
-      ctx.moveTo(pL.x, pL.y);
-      ctx.lineTo(midX - halfSpan * 0.92, cY);
-      ctx.lineTo(midX - halfSpan * 0.46, pL.y - archH);
-      ctx.lineTo(midX + halfSpan * 0.46, pR.y - archH);
-      ctx.lineTo(midX + halfSpan * 0.92, cY);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.stroke();
-    }
-
-    // Soft glowing flight-vector ribbon under the starfighter's target lane
-    const activeLaneL = WarpCorridor.project(wc.playerLane - 0.44, 1.0, w, h, camOff);
-    const activeLaneR = WarpCorridor.project(wc.playerLane + 0.44, 1.0, w, h, camOff);
-    const nearActL = WarpCorridor.project(wc.playerLane - 0.44, 0.0, w, h, camOff);
-    const nearActR = WarpCorridor.project(wc.playerLane + 0.44, 0.0, w, h, camOff);
-    ctx.fillStyle = 'rgba(56, 242, 255, 0.09)';
-    ctx.beginPath();
-    ctx.moveTo(activeLaneL.x, activeLaneL.y);
-    ctx.lineTo(activeLaneR.x, activeLaneR.y);
-    ctx.lineTo(nearActR.x, nearActR.y);
-    ctx.lineTo(nearActL.x, nearActL.y);
-    ctx.closePath();
-    ctx.fill();
-
-    // 3. Back-to-Front Painter's Algorithm Draw for Aether Star Cores, Solar Arcs & 3D Space Asteroids
-    const drawItems = [];
-    for (const c of wc.coins || []) {
-      if (!c.collected && c.z >= 0 && c.z <= 1.05) {
-        drawItems.push({ kind: 'coin', z: c.z, item: c });
-      }
-    }
-    for (const o of wc.obstacles || []) {
-      if (o.z >= 0 && o.z <= 1.05) {
-        drawItems.push({ kind: 'obstacle', z: o.z, item: o });
-      }
-    }
-    drawItems.sort((a, b) => b.z - a.z);
-
-    for (const entry of drawItems) {
-      if (entry.kind === 'coin') {
-        const c = entry.item;
-        const p = WarpCorridor.project(c.lane, c.z, w, h, camOff);
-        const r = Math.max(4.5, 16.5 * p.persp);
-        const spin = c.spin || 0;
-        const spinW = Math.max(0.32, Math.abs(Math.cos(spin)));
-        const cy = p.y - r * 1.25 - Math.sin(spin * 0.7) * r * 0.16;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        // Outer Aether crystal glow halo
-        ctx.fillStyle = 'rgba(56, 242, 255, 0.22)';
-        ctx.beginPath();
-        ctx.arc(p.x, cy, r * 1.35, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Faceted 3D Octahedral Star Core
-        ctx.fillStyle = '#ffd700';
-        ctx.strokeStyle = '#e0fbff';
-        ctx.lineWidth = Math.max(1, 1.8 * p.persp);
-        ctx.beginPath();
-        ctx.moveTo(p.x, cy - r * 1.15);
-        ctx.lineTo(p.x + r * spinW * 0.92, cy);
-        ctx.lineTo(p.x, cy + r * 1.15);
-        ctx.lineTo(p.x - r * spinW * 0.92, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Inner cyan star sparkle
-        ctx.fillStyle = '#7df9ff';
-        ctx.beginPath();
-        ctx.arc(p.x, cy, r * 0.34, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else {
-        const o = entry.item;
-        const p = WarpCorridor.project(o.lane, o.z, w, h, camOff);
-        if (o.kind === 'low_gate') {
-          const halfW = p.laneWidth * 0.45;
-          const beamH = Math.max(5, 22 * p.persp);
-          const beamY = p.y - beamH;
-          ctx.save();
-          // Orbiting solar-plasma containment emitters (left & right pylons)
-          ctx.fillStyle = '#fb923c';
-          ctx.beginPath();
-          ctx.arc(p.x - halfW, p.y - beamH * 0.45, Math.max(2.5, 6 * p.persp), 0, Math.PI * 2);
-          ctx.arc(p.x + halfW, p.y - beamH * 0.45, Math.max(2.5, 6 * p.persp), 0, Math.PI * 2);
-          ctx.fill();
-
-          // Arched solar plasma wave spanning the flight corridor
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = '#ff385c';
-          ctx.lineWidth = Math.max(2.5, 8.5 * p.persp);
-          ctx.beginPath();
-          ctx.moveTo(p.x - halfW, beamY + 4 * p.persp);
-          ctx.quadraticCurveTo(p.x, beamY - 12 * p.persp, p.x + halfW, beamY + 4 * p.persp);
-          ctx.stroke();
-
-          ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = Math.max(1, 2.6 * p.persp);
-          ctx.beginPath();
-          ctx.moveTo(p.x - halfW, beamY + 4 * p.persp);
-          ctx.quadraticCurveTo(p.x, beamY - 12 * p.persp, p.x + halfW, beamY + 4 * p.persp);
-          ctx.stroke();
-          if (o.z < 0.56 && o.z > 0.14 && o.lane === 0) {
-            ctx.fillStyle = '#fef08a';
-            ctx.font = `900 ${Math.max(8, Math.round(12 * p.persp + 3))}px ${UI_FONTS.display}`;
-            ctx.textAlign = 'center';
-            ctx.fillText('▲ BOOST-HOP', p.x, beamY - 16 * p.persp - 4);
-          }
-          ctx.restore();
-        } else {
-          // 3D Tumbling Faceted Space Asteroid / Void Meteor with magma fissures
-          const rad = Math.max(8, p.laneWidth * 0.42);
-          const ay = p.y - rad * 0.92;
-          const rot = o.rot || 0;
-          const seed = o.seed || 17;
-          const verts = 9;
-
-          ctx.save();
-          // Outer crimson/orange proximity warning aura
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = o.hit ? 'rgba(255, 82, 119, 0.34)' : 'rgba(255, 56, 92, 0.18)';
-          ctx.beginPath();
-          ctx.arc(p.x, ay, rad * 1.28, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalCompositeOperation = 'source-over';
-
-          // Rocky dark space-asteroid silhouette
-          ctx.translate(p.x, ay);
-          ctx.rotate(rot);
-          ctx.fillStyle = o.hit ? '#7f1d1d' : '#1f162b';
-          ctx.strokeStyle = o.hit ? '#fca5a5' : '#ff4d6d';
-          ctx.lineWidth = Math.max(1.2, 2.4 * p.persp);
-          ctx.beginPath();
-          for (let v = 0; v < verts; v++) {
-            const ang = (v / verts) * Math.PI * 2;
-            const jitter = 0.78 + (((seed + v * 19) % 10) / 10) * 0.34;
-            const vx = Math.cos(ang) * rad * jitter;
-            const vy = Math.sin(ang) * rad * jitter * 0.92;
-            if (v === 0) ctx.moveTo(vx, vy);
-            else ctx.lineTo(vx, vy);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-
-          // Lit 3D upper crater facet
-          ctx.fillStyle = o.hit ? '#b91c1c' : '#3b2449';
-          ctx.beginPath();
-          ctx.moveTo(-rad * 0.42, -rad * 0.38);
-          ctx.lineTo(rad * 0.34, -rad * 0.52);
-          ctx.lineTo(rad * 0.48, rad * 0.08);
-          ctx.lineTo(-rad * 0.18, rad * 0.24);
-          ctx.closePath();
-          ctx.fill();
-
-          // Glowing molten magma fissure veins across the asteroid face
-          ctx.strokeStyle = '#ff9e44';
-          ctx.lineWidth = Math.max(1, 2.0 * p.persp);
-          ctx.beginPath();
-          ctx.moveTo(-rad * 0.45, -rad * 0.08);
-          ctx.lineTo(-rad * 0.05, rad * 0.08);
-          ctx.lineTo(rad * 0.38, -rad * 0.22);
-          ctx.moveTo(-rad * 0.05, rad * 0.08);
-          ctx.lineTo(rad * 0.12, rad * 0.46);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-    }
-
-    // 4. Foreground 3D Player Interceptor Ship + Shadow + Boost-Hop Thruster
-    if (game.player) {
-      const sp = WarpCorridor.project(wc.playerLanePos, 0.09, w, h, camOff);
-      const hopPx = (wc.hopHeight || 0) * Math.min(72, h * 0.10);
-      const pal = SKIN_PALETTES[game.player.skin] || SKIN_PALETTES.cyan;
-
-      // Ground shadow shrinks as ship boosts upward
-      ctx.save();
-      const shadowScale = Math.max(0.45, 1 - (wc.hopHeight || 0) * 0.45);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 8, 22 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Ship hull rotated & scaled for 3D perspective
-      ctx.save();
-      ctx.translate(sp.x, sp.y - hopPx);
-      ctx.rotate(-Math.PI / 2 + (wc.bankAngle || 0) * 0.55);
-      const shipScale = 1.15 - (wc.hopHeight || 0) * 0.12;
-      ctx.scale(shipScale, shipScale);
-      if (wc.invulnTimer > 0 && Math.floor(Date.now() * 0.02) % 2 === 0) {
-        ctx.globalAlpha = 0.55;
-      }
-      this._drawArmoredFighter(ctx, pal.main, pal, 1.0, false, {
-        roll: wc.bankAngle || 0,
-        pitch: 0.25 + (wc.hopHeight || 0) * 0.25,
-        shipClass: game.shipIdentityId || 'interceptor',
-      });
-      ctx.restore();
-    }
-
-    ctx.restore();
-  }
-
   _drawFeatheredFirePlume(ctx, cx, cy, r, innerColor, midColor, opacity) {
     if (r <= 1) return;
     const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
@@ -7469,45 +7190,6 @@ export class Renderer {
       }
     }
 
-    // 7b. Active 3D Warp Corridor HUD Strip
-    if (game.warpCorridor && game.state === 'PLAYING') {
-      const wc = game.warpCorridor;
-      const bw = Math.min(340, this.width - 28);
-      const bx = (this.width - bw) / 2;
-      const by = Math.max(row2Y + row2Height + 8, tlY + tlH + 14 + killBarBottomOffset);
-      ctx.save();
-      ctx.fillStyle = 'rgba(6, 16, 36, 0.88)';
-      ctx.strokeStyle = '#38f2ff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, bx, by, bw, 40, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#38f2ff';
-      ctx.font = `900 10px ${UI_FONTS.display}`;
-      ctx.fillText(`⚡ W4 ASTEROID RIFT`, bx + 10, by + 13);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#ffd700';
-      ctx.font = `800 9.5px ${UI_FONTS.mono}`;
-      ctx.fillText(`⬡${wc.scrapEarned}  •  STREAK x${wc.streak}  •  ${wc.remainingTime.toFixed(1)}s`, bx + bw - 10, by + 13);
-
-      const barW = bw - 20;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.fillRect(bx + 10, by + 23, barW, 4);
-      ctx.fillStyle = '#38f2ff';
-      ctx.fillRect(bx + 10, by + 23, Math.max(4, barW * (1 - wc.progress)), 4);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = `700 8.2px ${UI_FONTS.display}`;
-      ctx.fillText(isMobile ? 'DRAG / STICK: LANE  •  SWIPE UP / DASH: HOP' : '[A/D] OR [◀/▶] LANE  •  [W/▲/SHIFT] BOOST-HOP', this.width / 2, by + 33.5);
-      ctx.restore();
-    }
-
     // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
     if (waveManager.bannerTimer > 0) {
       const maxT = waveManager.bannerMaxTimer || (waveManager.isBossWave ? 2.6 : 1.8);
@@ -7673,12 +7355,14 @@ export class Renderer {
       const headline = b.bossEliminated ? 'BOSS ENEMY ELIMINATED' : `WAVE ${b.wave} CLEARED`;
       const headlineCol = b.bossEliminated ? UI_PALETTE.amber : '#00f0ff';
       ctx.shadowColor = headlineCol;
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = 22;
       ctx.fillStyle = headlineCol;
       this._drawFittedText(ctx, headline, this.width / 2, this.height * 0.43, this.width - 28, {
         weight: 900,
         maxSize: mainSize,
         fontType: 'display',
+        tracking: '1.6px',
+        textShadow: 'rgba(2, 6, 18, 0.9)',
       });
 
       if ((b.elapsed || 0) >= 0.35) {
@@ -10423,8 +10107,8 @@ export class Renderer {
       }
     }
 
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, radius);
+    const cut = Math.min(9, Math.max(5, Math.floor(h * 0.22)));
+    this._drawChamferRect(ctx, x, y, w, h, cut);
     ctx.fill();
     ctx.stroke();
 
@@ -10435,8 +10119,7 @@ export class Renderer {
       if (sweep >= 0 && sweep <= 1) {
         const sx = x + w * sweep;
         ctx.save();
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, x, y, w, h, radius);
+        this._drawChamferRect(ctx, x, y, w, h, cut);
         ctx.clip();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
         ctx.beginPath();
@@ -10470,15 +10153,36 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const isHero = isPrimary || isResume;
-    const fontSize = isHero ? (w < 170 ? 12.8 : 14.5) : (w < 170 ? 10.8 : 12.2);
+    const fontSize = isHero ? (w < 170 ? 13.0 : 14.8) : (w < 170 ? 10.8 : 12.2);
+    // Crisp dark top-shadow & bottom bevel for arcade deck depth
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = isHero ? 'rgba(0, 12, 26, 0.34)' : 'rgba(2, 6, 18, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + h - 1.3);
+    ctx.lineTo(x + w - 8, y + h - 1.3);
+    ctx.stroke();
+
+    // Right micro-chevron indicator on hero/highlighted actions
+    if (isHero && w >= 120) {
+      ctx.fillStyle = 'rgba(4, 16, 31, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(x + w - 16, y + h * 0.5 - 4);
+      ctx.lineTo(x + w - 10, y + h * 0.5);
+      ctx.lineTo(x + w - 16, y + h * 0.5 + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     ctx.fillStyle = isHero ? '#04101f' : (isHovered || isHighlighted ? '#ffffff' : '#e2e8f0');
     const dispLabel = !isHero && (isHovered || isHighlighted) && w >= 120 ? `${label} ›` : label;
-    this._drawFittedText(ctx, dispLabel, x + w / 2 + (isHero ? 0 : 2), y + h / 2 + 0.5, w - 18, {
+    this._drawFittedText(ctx, dispLabel, x + w / 2 + (isHero ? -3 : 2), y + h / 2 + 0.5, w - 24, {
       weight: isHero ? 900 : 800,
       maxSize: fontSize,
       minSize: 6.2,
       fontType: 'display',
-      tracking: isHero ? '1.1px' : '0.7px',
+      tracking: isHero ? '1.3px' : '0.8px',
+      textShadow: isHero ? null : 'rgba(2, 6, 18, 0.72)',
     });
     ctx.restore();
   }
@@ -11923,14 +11627,19 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // 1. SIGNAL LOST Header
-    const titleSize = isNarrow ? 24 : 32;
+    // 1. SIGNAL LOST Header with layered glow & crisp typographic shadow
+    const titleSize = isNarrow ? 25 : 33;
     ctx.fillStyle = UI_PALETTE.coral;
+    ctx.shadowColor = 'rgba(251, 113, 133, 0.55)';
+    ctx.shadowBlur = 16;
     this._drawFittedText(ctx, 'SIGNAL LOST', cx, topY + (isShort ? 24 : 34), panelW - 24, {
-      weight: 800,
+      weight: 900,
       maxSize: titleSize,
       fontType: 'display',
+      tracking: '2.0px',
+      textShadow: 'rgba(2, 6, 18, 0.85)',
     });
+    ctx.shadowBlur = 0;
 
     // 2. Terminated by summary
     let curY = topY + (isShort ? 46 : 60);
@@ -12510,12 +12219,13 @@ export class Renderer {
       fontType = 'display',
       fontFamily = null,
       tracking = null,
+      textShadow = null,
     } = {}
   ) {
     const str = String(text ?? '');
     const safeMaxW = Math.max(16, Number(maxWidth) || 100);
     const resolvedFamily = fontFamily || UI_FONTS[fontType] || UI_FONTS.display;
-    const effectiveTracking = tracking || (fontType === 'display' && weight >= 800 ? '0.5px' : null);
+    const effectiveTracking = tracking || (fontType === 'display' && weight >= 800 ? '0.65px' : null);
     const hasLetterSpacing = typeof ctx.letterSpacing === 'string';
     if (hasLetterSpacing && effectiveTracking) {
       ctx.letterSpacing = effectiveTracking;
@@ -12530,10 +12240,30 @@ export class Renderer {
         ctx.font = `${weight} ${size}px ${resolvedFamily}`;
       }
     }
+    if (textShadow) {
+      const prevStyle = ctx.fillStyle;
+      ctx.fillStyle = textShadow;
+      ctx.fillText(str, x, y + 1.25, safeMaxW);
+      ctx.fillStyle = prevStyle;
+    }
     ctx.fillText(str, x, y, safeMaxW);
     if (hasLetterSpacing && effectiveTracking) {
       ctx.letterSpacing = '0px';
     }
+  }
+
+  _drawChamferRect(ctx, x, y, w, h, cut = 8) {
+    const c = Math.max(0, Math.min(cut, Math.abs(w) * 0.28, Math.abs(h) * 0.44));
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c);
+    ctx.lineTo(x + w - c, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y + c);
+    ctx.closePath();
   }
 
   _drawRoundedRect(ctx, x, y, w, h, r = 0) {
@@ -12586,25 +12316,42 @@ export class Renderer {
     }
     if (typeof ctx.createRadialGradient === 'function') {
       const pg = ctx.createRadialGradient(stageCx, stageCy, 8, stageCx, stageCy, ringR);
-      pg.addColorStop(0, _hexToRgba(skCol, 0.22));
-      pg.addColorStop(0.58, 'rgba(56, 189, 248, 0.08)');
+      pg.addColorStop(0, _hexToRgba(skCol, 0.28));
+      pg.addColorStop(0.55, 'rgba(56, 189, 248, 0.12)');
       pg.addColorStop(1, 'rgba(10, 14, 34, 0)');
       ctx.fillStyle = pg;
       ctx.beginPath();
       ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
-    ctx.lineWidth = 1.6;
+    // Outer orbital scanner ring + inner counter-rotating tactical arc + 4 quadrant ticks
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = _hexToRgba(skCol, 0.45);
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(stageCx, stageCy, ringR * 0.78, nowOrb, nowOrb + Math.PI * 1.35);
+    ctx.arc(stageCx, stageCy, ringR * 0.90, -nowOrb * 0.7, -nowOrb * 0.7 + Math.PI * 0.85);
     ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.48)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(stageCx, stageCy, ringR * 0.76, nowOrb, nowOrb + Math.PI * 1.35);
+    ctx.stroke();
+
+    ctx.strokeStyle = _hexToRgba(skCol, 0.55);
+    ctx.lineWidth = 1.4;
+    for (let t = 0; t < 4; t++) {
+      const ta = t * Math.PI * 0.5 + nowOrb * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(stageCx + Math.cos(ta) * (ringR - 4), stageCy + Math.sin(ta) * (ringR - 4));
+      ctx.lineTo(stageCx + Math.cos(ta) * (ringR + 5), stageCy + Math.sin(ta) * (ringR + 5));
+      ctx.stroke();
+    }
 
     if (opts.showLabel) {
       const wName = (catalog.weapons?.find((m) => m.id === loadout.weapon) || catalog.weapons?.[0])?.name || 'STANDARD BURST';
@@ -12653,46 +12400,66 @@ export class Renderer {
     } else {
       ctx.fillStyle = UI_PALETTE.panelMid;
     }
-    ctx.strokeStyle = hcUi ? '#e2e8f0' : UI_PALETTE.hairline;
-    ctx.lineWidth = hcUi ? 1.85 : 1.25;
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 16);
+    ctx.strokeStyle = hcUi ? '#e2e8f0' : _hexToRgba(accent, 0.32);
+    ctx.lineWidth = hcUi ? 1.85 : 1.35;
+    this._drawChamferRect(ctx, x, y, w, h, 14);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.stroke();
 
-    // Subtle top glass specular rim + aerospace micro-ticks
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    // Subtle sci-fi horizontal micro-scan texture inside command panels
+    if (!hcUi && h >= 120) {
+      ctx.save();
+      this._drawChamferRect(ctx, x + 2, y + 2, w - 4, h - 4, 12);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.024)';
+      for (let sy = y + 8; sy < y + h - 8; sy += 6) {
+        ctx.fillRect(x + 4, sy, w - 8, 1);
+      }
+      // Faint inner recessed hairline bevel
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      this._drawChamferRect(ctx, x + 3.5, y + 3.5, w - 7, h - 7, 11);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle top glass specular rim + luminous aerospace crown bar
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x + 18, y + 1);
-    ctx.lineTo(x + w - 18, y + 1);
+    ctx.moveTo(x + 18, y + 1.2);
+    ctx.lineTo(x + w - 18, y + 1.2);
     ctx.stroke();
-    ctx.fillStyle = _hexToRgba(accent, 0.42);
-    ctx.fillRect(x + Math.floor(w * 0.5) - 24, y + 2, 48, 2);
+    ctx.fillStyle = _hexToRgba(accent, 0.65);
+    ctx.fillRect(x + Math.floor(w * 0.5) - 28, y + 2, 56, 2.2);
 
-    // Clean crisp accent corner brackets
-    const bl = 10;
-    ctx.strokeStyle = _hexToRgba(accent, 0.52);
-    ctx.lineWidth = 1.5;
+    // Clean crisp chamfered accent corner brackets
+    const bl = 11;
+    ctx.strokeStyle = _hexToRgba(accent, 0.72);
+    ctx.lineWidth = 1.65;
     ctx.beginPath();
     // Top-left
-    ctx.moveTo(x + 2, y + 14 + bl);
-    ctx.lineTo(x + 2, y + 10);
-    ctx.lineTo(x + 14 + bl, y + 2);
+    ctx.moveTo(x + 1.5, y + 14 + bl);
+    ctx.lineTo(x + 1.5, y + 14);
+    ctx.lineTo(x + 14, y + 1.5);
+    ctx.lineTo(x + 14 + bl, y + 1.5);
     // Top-right
-    ctx.moveTo(x + w - 14 - bl, y + 2);
-    ctx.lineTo(x + w - 2, y + 10);
-    ctx.lineTo(x + w - 2, y + 14 + bl);
+    ctx.moveTo(x + w - 14 - bl, y + 1.5);
+    ctx.lineTo(x + w - 14, y + 1.5);
+    ctx.lineTo(x + w - 1.5, y + 14);
+    ctx.lineTo(x + w - 1.5, y + 14 + bl);
     // Bottom-left
-    ctx.moveTo(x + 2, y + h - 14 - bl);
-    ctx.lineTo(x + 2, y + h - 10);
-    ctx.lineTo(x + 14 + bl, y + h - 2);
+    ctx.moveTo(x + 1.5, y + h - 14 - bl);
+    ctx.lineTo(x + 1.5, y + h - 14);
+    ctx.lineTo(x + 14, y + h - 1.5);
+    ctx.lineTo(x + 14 + bl, y + h - 1.5);
     // Bottom-right
-    ctx.moveTo(x + w - 14 - bl, y + h - 2);
-    ctx.lineTo(x + w - 2, y + h - 10);
-    ctx.lineTo(x + w - 2, y + h - 14 - bl);
+    ctx.moveTo(x + w - 14 - bl, y + h - 1.5);
+    ctx.lineTo(x + w - 14, y + h - 1.5);
+    ctx.lineTo(x + w - 1.5, y + h - 14);
+    ctx.lineTo(x + w - 1.5, y + h - 14 - bl);
     ctx.stroke();
     ctx.restore();
   }
@@ -12785,12 +12552,33 @@ export class Renderer {
     if (isDisabled && typeof ctx.setLineDash === 'function') {
       ctx.setLineDash([4, 3]);
     }
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, radius);
+    const useChamfer = w >= 72 && h >= 26 && radius < h * 0.42;
+    const drawShape = () => {
+      if (useChamfer) {
+        this._drawChamferRect(ctx, x, y, w, h, Math.min(8, Math.max(5, Math.floor(h * 0.22))));
+      } else {
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, x, y, w, h, radius);
+      }
+    };
+    drawShape();
     ctx.fill();
     ctx.stroke();
     if (isDisabled && typeof ctx.setLineDash === 'function') {
       ctx.setLineDash([]);
+    }
+
+    // Tactile bottom 3D shadow lip for recessed depth
+    if (!isDisabled && h >= 24) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = (variant === 'solid_cyan' || variant === 'primary')
+        ? 'rgba(3, 18, 34, 0.36)'
+        : 'rgba(2, 6, 18, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + h - 1.3);
+      ctx.lineTo(x + w - 8, y + h - 1.3);
+      ctx.stroke();
     }
 
     // Active tab bottom accent underline for clear section hierarchy
@@ -12804,8 +12592,8 @@ export class Renderer {
     // Subtle inner top rim highlight for depth
     ctx.shadowBlur = 0;
     ctx.strokeStyle = (variant === 'solid_cyan' || variant === 'primary')
-      ? 'rgba(255, 255, 255, 0.48)'
-      : 'rgba(255, 255, 255, 0.10)';
+      ? 'rgba(255, 255, 255, 0.52)'
+      : 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.moveTo(x + Math.min(8, radius), y + 1);
@@ -12819,10 +12607,9 @@ export class Renderer {
       if (sweep >= 0 && sweep <= 1) {
         const sx = x + w * sweep;
         ctx.save();
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, x, y, w, h, radius);
+        drawShape();
         ctx.clip();
-        ctx.fillStyle = variant === 'gold' ? 'rgba(254, 240, 138, 0.18)' : 'rgba(255, 255, 255, 0.24)';
+        ctx.fillStyle = variant === 'gold' ? 'rgba(254, 240, 138, 0.20)' : 'rgba(255, 255, 255, 0.26)';
         ctx.beginPath();
         ctx.moveTo(sx - 12, y);
         ctx.lineTo(sx + 8, y);
@@ -12836,16 +12623,19 @@ export class Renderer {
     ctx.restore();
 
     const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
+    const isSolidHero = variant === 'solid_cyan' || variant === 'primary';
     ctx.save();
     if (isDisabled) ctx.globalAlpha = 0.58;
     ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, w - 10, {
-      weight: (variant === 'solid_cyan' || variant === 'primary') ? 800 : 700,
+    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, w - 12, {
+      weight: isSolidHero ? 900 : 800,
       maxSize: fontSize,
       minSize: 6.2,
       fontType: opts.fontType || 'display',
+      tracking: opts.tracking || (isSolidHero ? '0.9px' : '0.45px'),
+      textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.65)',
     });
     ctx.restore();
   }

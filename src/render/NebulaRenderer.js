@@ -134,8 +134,8 @@ export class NebulaRenderer {
         this.height * 0.36,
         Math.max(this.width, this.height) * 0.72
       );
-      haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.08));
-      haze.addColorStop(0.5, this._rgb(this.currentTheme.nebulaSecondary, 0.04));
+      haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.13));
+      haze.addColorStop(0.48, this._rgb(this.currentTheme.nebulaSecondary, 0.065));
       haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
       bctx.fillStyle = haze;
       bctx.fillRect(0, 0, this.width, this.height);

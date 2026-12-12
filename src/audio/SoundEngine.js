@@ -446,22 +446,38 @@ export class SoundEngine {
   }
 
   /**
-   * Filtered noise burst with sweeping low-pass filter, scaled by explosion size.
+   * Filtered noise burst with sweeping low-pass filter + punchy sub-bass detonation thump.
    */
   playExplosion(size = 1) {
     if (!this._ready() || !this.noiseBuffer) return;
     this.triggerHaptic(size >= 2 ? 'heavy' : 'light');
     const t = this.ctx.currentTime;
-    const dur = Math.min(0.85, 0.22 + size * 0.16);
+    const dur = Math.min(0.88, 0.24 + size * 0.17);
 
+    // 1. Sub-bass chest punch drop
+    try {
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(Math.min(165, 98 + size * 24), t);
+      sub.frequency.exponentialRampToValueAtTime(30, t + Math.min(0.32, dur * 0.65));
+      subGain.gain.setValueAtTime(Math.min(0.32, 0.18 * Math.sqrt(size)), t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.34, dur * 0.7));
+      sub.connect(subGain);
+      subGain.connect(this.masterGain);
+      sub.start(t);
+      sub.stop(t + Math.min(0.36, dur * 0.72));
+    } catch (_) {}
+
+    // 2. Sweeping low-pass detonation roar
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 1.6;
-    filter.frequency.setValueAtTime(Math.min(2600, 1200 * size), t);
-    filter.frequency.exponentialRampToValueAtTime(75, t + dur);
+    filter.Q.value = 1.8;
+    filter.frequency.setValueAtTime(Math.min(2800, 1300 * size), t);
+    filter.frequency.exponentialRampToValueAtTime(68, t + dur);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(Math.min(0.45, 0.22 * Math.sqrt(size)), t);
@@ -719,17 +735,32 @@ export class SoundEngine {
     const notes = [1, 1.25, 1.5, 2];
 
     for (let i = 0; i < notes.length; i++) {
-      const start = t + i * 0.055;
+      const start = t + i * 0.052;
+      const freq = baseHz * notes[i];
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(baseHz * notes[i], start);
-      gain.gain.setValueAtTime(0.14, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.135, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(start);
-      osc.stop(start + 0.19);
+      osc.stop(start + 0.2);
+
+      // Subtle high-octave crystal shimmer on final two steps
+      if (i >= 2) {
+        const shim = this.ctx.createOscillator();
+        const sGain = this.ctx.createGain();
+        shim.type = 'sine';
+        shim.frequency.setValueAtTime(freq * 2, start);
+        sGain.gain.setValueAtTime(0.05, start);
+        sGain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+        shim.connect(sGain);
+        sGain.connect(this.masterGain);
+        shim.start(start);
+        shim.stop(start + 0.24);
+      }
     }
   }
 
@@ -861,17 +892,30 @@ export class SoundEngine {
       const t = this.ctx.currentTime;
       const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
       for (let i = 0; i < notes.length; i++) {
-        const start = t + i * 0.07;
+        const start = t + i * 0.068;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(notes[i], start);
-        gain.gain.setValueAtTime(0.18, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        gain.gain.setValueAtTime(0.17, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.30);
         osc.connect(gain);
         gain.connect(this.masterGain);
         osc.start(start);
-        osc.stop(start + 0.3);
+        osc.stop(start + 0.32);
+
+        if (i === notes.length - 1) {
+          const fifth = this.ctx.createOscillator();
+          const fGain = this.ctx.createGain();
+          fifth.type = 'sine';
+          fifth.frequency.setValueAtTime(1567.98, start);
+          fGain.gain.setValueAtTime(0.085, start);
+          fGain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+          fifth.connect(fGain);
+          fGain.connect(this.masterGain);
+          fifth.start(start);
+          fifth.stop(start + 0.44);
+        }
       }
     } catch (_) {}
   }
@@ -1896,23 +1940,59 @@ export class SoundEngine {
   }
 
   /**
-   * Crisp arcade button pop/chime for Start Menu & Hangar navigation.
+   * Subtle crystalline hover tick when gliding across menu controls.
    */
-  playMenuClick(isPrimary = false) {
+  playMenuHover() {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(isPrimary ? 620 : 480, t);
-      osc.frequency.exponentialRampToValueAtTime(isPrimary ? 1040 : 760, t + 0.065);
-      gain.gain.setValueAtTime(isPrimary ? 0.13 : 0.085, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980, t);
+      osc.frequency.exponentialRampToValueAtTime(1320, t + 0.025);
+      gain.gain.setValueAtTime(0.024, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 0.085);
+      osc.stop(t + 0.036);
+    } catch (_) {}
+  }
+
+  /**
+   * Crisp layered sci-fi console lock pop/chime for Start Menu & Hangar navigation.
+   */
+  playMenuClick(isPrimary = false) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      // 1. Tactile mechanical snap
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isPrimary ? 620 : 500, t);
+      osc.frequency.exponentialRampToValueAtTime(isPrimary ? 1120 : 820, t + 0.068);
+      gain.gain.setValueAtTime(isPrimary ? 0.13 : 0.088, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.09);
+
+      // 2. Warm fifth shimmer + subtle tactile low click on primary buttons
+      if (isPrimary) {
+        const chime = this.ctx.createOscillator();
+        const cGain = this.ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(1560, t + 0.015);
+        cGain.gain.setValueAtTime(0.075, t + 0.015);
+        cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        chime.connect(cGain);
+        cGain.connect(this.masterGain);
+        chime.start(t + 0.015);
+        chime.stop(t + 0.15);
+      }
     } catch (_) {}
   }
 

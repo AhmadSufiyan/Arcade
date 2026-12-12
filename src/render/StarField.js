@@ -138,8 +138,20 @@ export class StarField {
       ctx.globalAlpha = alpha;
 
       if (!this.performanceMode && s.hasFlare && this._glowSprite) {
-        const glowSize = s.size * 5.2;
+        const glowSize = s.size * 5.6;
         ctx.drawImage(this._glowSprite, s.x - glowSize * 0.5, s.y - glowSize * 0.5, glowSize, glowSize);
+        // Subtle 4-point telescopic diffraction spikes on hero stars
+        if (s.layer >= 3) {
+          const spikeLen = s.size * (2.6 + 0.5 * Math.sin(s.twinklePhase));
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(s.x - spikeLen, s.y);
+          ctx.lineTo(s.x + spikeLen, s.y);
+          ctx.moveTo(s.x, s.y - spikeLen);
+          ctx.lineTo(s.x, s.y + spikeLen);
+          ctx.stroke();
+        }
       }
       ctx.fillStyle = s.color;
       ctx.beginPath();

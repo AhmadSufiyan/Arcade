@@ -4978,31 +4978,6 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.waveManager.wave !== 5) {
     throw new Error(`Expected TSAR Bomba wave clear on Wave 4 to advance to Wave 5, got Wave ${game.waveManager.wave}`);
   }
-  // Advancing from Wave 4 into Wave 5 must NOT trigger Hyperspace Asteroid Rift (Wave 4 only)
-  if (game.warpCorridor !== null) {
-    throw new Error('Expected advancing into Wave 5 NOT to launch Warp Corridor (now Wave 4 only)');
-  }
-  game.waveChoiceOffer = null;
-
-  // Verify advancing from Wave 3 into Wave 4 DOES launch Hyperspace Asteroid Rift (Wave 4 only)
-  game.startGame(false);
-  game.state = 'PLAYING';
-  game.isTestFlight = false;
-  game.gameMode = 'standard';
-  game.waveManager.startWave(3);
-  game.waveManager._bossSpawned = true;
-  game.enemies.push(new Enemy('scout', 260, 180, 3));
-  game.player.tsarBombaCount = 1;
-  game.detonateTsarBomba();
-  for (let i = 0; i < 96; i++) {
-    game._fixedUpdate(0.05);
-    if (game.waveManager.wave === 4) break;
-  }
-  if (!game.warpCorridor || game.waveManager.wave !== 4 || game.warpCorridor.wave !== 4) {
-    throw new Error(`Expected advancing from Wave 3 into Wave 4 to launch Hyperspace Asteroid Rift, got wave=${game.waveManager.wave}, warpCorridor=${Boolean(game.warpCorridor)}`);
-  }
-  // Reset corridor & wave choice offer so 14b tests TSAR Bomba cleanly on Wave 5
-  game.warpCorridor = null;
   game.waveChoiceOffer = null;
 
   // 14b. TSAR Bomba on a boss wave before boss spawns (Wave 5) clears Wave 5 and advances to Wave 6
@@ -5167,64 +5142,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
 }
 
-// 16. 3D Warp Corridor Lane-Dodge Sequence (Temple Run-style perspective projection, lane switch, Boost-Hop, coins, & rendering)
+// 16. Stopping on Wave 6 (Campaign or Arcade) -> Main Menu -> clicking LAUNCH RUN starts fresh Wave 1 run
 {
-  const { WarpCorridor } = (await loadMod('src/systems/WarpCorridor.js')).namespace;
-
-  // 16a. 3D vanishing-point perspective narrows lanes and raises y toward horizon as z increases
-  const pNear = WarpCorridor.project(1, 0.05, 1280, 720, 0);
-  const pFar = WarpCorridor.project(1, 0.9, 1280, 720, 0);
-  if (pFar.persp >= pNear.persp || pFar.y >= pNear.y || pFar.x >= pNear.x) {
-    throw new Error(`Expected 3D perspective projection to converge toward horizon, got near=${JSON.stringify(pNear)}, far=${JSON.stringify(pFar)}`);
-  }
-
-  // 16b. Boost-Hop vaults over low_gate; coin collection awards scrap; pillar in same lane hits unless dodged
-  const wc = new WarpCorridor({ wave: 3, duration: 4.0 });
-  wc.obstacles = [{ id: 101, kind: 'low_gate', lane: 0, z: 0.14, hit: false, cleared: false }];
-  wc.coins = [{ id: 102, lane: 1, z: 0.28, collected: false, spin: 0 }];
-  wc.update(0.05, { hopPressed: true }, {});
-  for (let i = 0; i < 4; i++) wc.update(0.05, {}, {});
-  if (wc.hitsTaken !== 0 || wc.dodgedCount < 1 || wc.hopHeight <= 0) {
-    throw new Error(`Expected Boost-Hop to clear low_gate cleanly, got hits=${wc.hitsTaken}, dodged=${wc.dodgedCount}, hop=${wc.hopHeight}`);
-  }
-  wc.update(0.05, { stepRight: true }, {});
-  for (let i = 0; i < 4; i++) wc.update(0.05, {}, {});
-  if (wc.playerLane !== 1 || wc.coinsCollected < 1 || wc.scrapEarned < 25) {
-    throw new Error(`Expected lane shift right to collect coin (+25 scrap), got lane=${wc.playerLane}, coins=${wc.coinsCollected}, scrap=${wc.scrapEarned}`);
-  }
-
-  // 16c. Full Game integration: startWarpCorridor (asteroids) -> render 3D space slipstream & HUD -> complete with Perfect Rift bonus
-  game.startGame(false);
-  game.state = 'PLAYING';
-  game.isTestFlight = false;
-  Storage.setAutoPickPerks(false);
-  const preScrap = game.bonusScrapEarned || 0;
-  game.startWarpCorridor({ wave: 4, duration: 1.0, deferWaveChoices: true });
-  if (!game.warpCorridor) {
-    throw new Error('Expected startWarpCorridor() to initialize active 3D Hyperspace Asteroid Rift');
-  }
-  game.warpCorridor._spawnPattern();
-  if (!game.warpCorridor.obstacles.some((o) => o.kind === 'asteroid')) {
-    throw new Error('Expected WarpCorridor pattern spawner to emit space asteroid obstacles');
-  }
-  // Render one frame with active space asteroid + star cores before clearing obstacles for deterministic Perfect Rift completion
-  game.renderer.width = 1280;
-  game.renderer.height = 720;
-  game.renderer.render(game, 60);
-  game.warpCorridor.obstacles = [];
-  for (let i = 0; i < 24; i++) {
-    game._fixedUpdate(0.05);
-  }
-  if (game.warpCorridor !== null) {
-    throw new Error('Expected 3D Hyperspace Asteroid Rift to complete cleanly after duration');
-  }
-  if ((game.bonusScrapEarned || 0) < preScrap + 250 || !game.waveChoiceOffer) {
-    throw new Error(`Expected Perfect Rift completion to grant +250 scrap & open deferred wave choices, scrapDelta=${(game.bonusScrapEarned || 0) - preScrap}, offer=${Boolean(game.waveChoiceOffer)}`);
-  }
-  game.waveChoiceOffer = null;
-  Storage.setAutoPickPerks(true);
-
-  // 16d. Stopping on Wave 6 (Campaign or Arcade) -> Main Menu -> clicking LAUNCH RUN starts fresh Wave 1 run
   game.gameMode = 'campaign';
   game.campaignLevel = 6;
   Storage.setSelectedLevel?.(6);
