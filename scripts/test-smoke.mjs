@@ -5050,6 +5050,91 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.boss = null;
 }
 
+// 15. Regression: UI & UX Polish (weapon pill during boss, depleted desktop Atom pill, toggleable Kill-Cam, Hangar Atom preview & Test Flight recharge)
+{
+  const { Boss: BossCls } = (await loadMod('src/entities/Boss.js')).namespace;
+  const { getBossConfigForLevel } = (await loadMod('src/data/bossConfigs.js')).namespace;
+
+  // 15a. Desktop HUD shows ⚛ 0/2 when depleted and keeps weapon label visible during Boss fight
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.nukeCount = 0;
+  game.player.atomWaveUsed = 2;
+  game.player.atomRegenTimer = 0;
+  game.boss = new BossCls(1280, 5, null, { bossConfig: getBossConfigForLevel(5) });
+  game.bossArrivalTimer = 1.0;
+  const hudTexts = [];
+  const origFtHud = mockCtx.fillText;
+  mockCtx.fillText = (txt) => hudTexts.push(String(txt));
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer._renderHUD(mockCtx, game, 60);
+  mockCtx.fillText = origFtHud;
+  if (!hudTexts.some((t) => t === '⚛ 0/2')) {
+    throw new Error(`Expected desktop HUD to display depleted Atom indicator "⚛ 0/2", got: ${hudTexts.join(', ')}`);
+  }
+  if (!hudTexts.some((t) => t.includes('BULLET'))) {
+    throw new Error(`Expected bottom weapon switch pill to keep showing weapon mode during Boss fight, got: ${hudTexts.join(', ')}`);
+  }
+  game.boss = null;
+  game.bossArrivalTimer = 0;
+
+  // 15b. Toggleable Kill-Cam replay modal in Game Over
+  game.state = 'GAME_OVER';
+  game.deathSeqTimer = 0;
+  game.deathReplayExpanded = false;
+  game.deathReplayFrames = [
+    { px: 400, py: 500, tx: 420, ty: 200, bullets: [[405, 350]] },
+    { px: 410, py: 495, tx: 420, ty: 205, bullets: [[410, 490]] },
+  ];
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer.buttons = [];
+  game.renderer._renderGameOverOverlay(mockCtx, game);
+  const replayBtn = game.renderer.buttons.find((b) => b.id === 'toggle_death_replay');
+  if (!replayBtn) {
+    throw new Error('Expected clickable toggle_death_replay button on Game Over screen');
+  }
+  game.input.mouseX = replayBtn.x + 4;
+  game.input.mouseY = replayBtn.y + 4;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (!game.deathReplayExpanded) {
+    throw new Error('Expected clicking toggle_death_replay to expand Kill-Cam replay modal');
+  }
+  game.renderer._renderGameOverOverlay(mockCtx, game);
+  game.deathReplayExpanded = false;
+
+  // 15c. Hangar Atom Core preview & Test Flight instant Atom recharge
+  game.returnToTitle();
+  game.titleSubscreen = 'hangar';
+  game.hangarTab = 'atomCore';
+  game.hangarSelectedId = 'wide_burst';
+  game.renderer.buttons = [];
+  game.renderer._renderHangarSubscreen(mockCtx, game);
+  const testBtn = game.renderer.buttons.find((b) => b.id === 'hangar_preview_fire');
+  game.input.mouseX = testBtn.x + 4;
+  game.input.mouseY = testBtn.y + 4;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if ((game.hangarAtomPreviewTimer || 0) <= 0) {
+    throw new Error('Expected hangar_preview_fire on atomCore tab to trigger Atom preview ring');
+  }
+  game.renderer._renderHangarSubscreen(mockCtx, game);
+  game.titleSubscreen = null;
+
+  game.startTestFlight();
+  game.player.nukeCount = 0;
+  game.player.atomCooldown = 5.0;
+  game.player.tsarBombaCount = 0;
+  game._updatePlaying(0.05);
+  if (game.player.nukeCount < 2 || game.player.atomCooldown > 0.6 || game.player.tsarBombaCount < 1) {
+    throw new Error(`Expected Test Flight to auto-refill Atom/TSAR and cap cooldown <= 0.6s, got nuke=${game.player.nukeCount}, cd=${game.player.atomCooldown}, tsar=${game.player.tsarBombaCount}`);
+  }
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

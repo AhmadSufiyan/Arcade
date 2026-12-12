@@ -909,29 +909,41 @@ export class Renderer {
       const edgeY = screenMidY + relY * s;
       const angle = Math.atan2(t.y - game.player.y, t.x - game.player.x);
 
-      const col = t.isBoss ? '#ff385c' : t.isElite ? '#facc15' : t.color || '#ff385c';
+      const isUrgent = Boolean(t.isBoss || t.state === 'telegraph' || t.state === 'charge' || t.preFireWarn);
+      const col = isUrgent ? '#ff385c' : t.isElite ? '#facc15' : t.color || '#ff385c';
 
       ctx.save();
       ctx.translate(edgeX, edgeY);
       ctx.rotate(angle);
       ctx.globalCompositeOperation = 'lighter';
 
-      const pulse = 0.7 + 0.3 * Math.sin(Date.now() * 0.012);
+      const pulse = 0.7 + 0.3 * Math.sin(Date.now() * (isUrgent ? 0.02 : 0.012));
+      const scale = isUrgent ? 1.35 : 1.0;
       ctx.strokeStyle = col;
       ctx.fillStyle = col;
       ctx.globalAlpha = pulse;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = isUrgent ? 2.2 : 1.8;
 
       ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-4, -6);
-      ctx.lineTo(-1, 0);
-      ctx.lineTo(-4, 6);
+      ctx.moveTo(8 * scale, 0);
+      ctx.lineTo(-4 * scale, -6 * scale);
+      ctx.lineTo(-1 * scale, 0);
+      ctx.lineTo(-4 * scale, 6 * scale);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
       ctx.restore();
+
+      if (isUrgent) {
+        ctx.save();
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `900 9px ${UI_FONTS.mono}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', edgeX - Math.cos(angle) * 14, edgeY - Math.sin(angle) * 14);
+        ctx.restore();
+      }
     }
   }
 
@@ -6601,6 +6613,7 @@ export class Renderer {
       rightRowUsed = true;
     }
 
+    const overflowBuffs = [];
     if (player.doubleFireTimer > 0) {
       const warn = player.doubleFireTimer < 1.5;
       const col = warn && isWarning ? '#ff385c' : '#ffe638';
@@ -6617,68 +6630,61 @@ export class Renderer {
       rightRowUsed = true;
     }
 
-    if (player.missileTimer > 0 && (!isMobile || clusterRightX - tlRightEdge >= 64)) {
-      const warn = player.missileTimer < 1.5;
-      const col = warn && isWarning ? '#ff385c' : '#ff7b29';
-      const lbl = isMobile && rightRowUsed ? `M${Math.ceil(player.missileTimer)}s` : `MSL ${player.missileTimer.toFixed(1)}s`;
-      const wUsed = this._drawHudPill(
-        ctx,
-        clusterRightX,
-        row2Y,
-        lbl,
-        col,
-        player.missileTimer / 8.0,
-        tempAlpha
-      );
-      clusterRightX -= wUsed + 6;
-      rightRowUsed = true;
+    if (player.missileTimer > 0) {
+      if (!isMobile || clusterRightX - tlRightEdge >= 64) {
+        const warn = player.missileTimer < 1.5;
+        const col = warn && isWarning ? '#ff385c' : '#ff7b29';
+        const lbl = isMobile && rightRowUsed ? `M${Math.ceil(player.missileTimer)}s` : `MSL ${player.missileTimer.toFixed(1)}s`;
+        const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, col, player.missileTimer / 8.0, tempAlpha);
+        clusterRightX -= wUsed + 6;
+        rightRowUsed = true;
+      } else {
+        overflowBuffs.push({ lbl: `M${Math.ceil(player.missileTimer)}s`, col: '#ff7b29', frac: player.missileTimer / 8.0 });
+      }
     }
 
-    if (player.laserTimer > 0 && (!isMobile || clusterRightX - tlRightEdge >= 64)) {
-      const warn = player.laserTimer < 1.5;
-      const col = warn && isWarning ? '#ff385c' : '#00ffe5';
-      const lbl = isMobile && rightRowUsed ? `L${Math.ceil(player.laserTimer)}s` : `LSR ${player.laserTimer.toFixed(1)}s`;
-      const wUsed = this._drawHudPill(
-        ctx,
-        clusterRightX,
-        row2Y,
-        lbl,
-        col,
-        player.laserTimer / 6.0,
-        tempAlpha
-      );
-      clusterRightX -= wUsed + 6;
-      rightRowUsed = true;
+    if (player.laserTimer > 0) {
+      if (!isMobile || clusterRightX - tlRightEdge >= 64) {
+        const warn = player.laserTimer < 1.5;
+        const col = warn && isWarning ? '#ff385c' : '#00ffe5';
+        const lbl = isMobile && rightRowUsed ? `L${Math.ceil(player.laserTimer)}s` : `LSR ${player.laserTimer.toFixed(1)}s`;
+        const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, col, player.laserTimer / 6.0, tempAlpha);
+        clusterRightX -= wUsed + 6;
+        rightRowUsed = true;
+      } else {
+        overflowBuffs.push({ lbl: `L${Math.ceil(player.laserTimer)}s`, col: '#00ffe5', frac: player.laserTimer / 6.0 });
+      }
     }
 
-    if ((player.speedBoostTimer || 0) > 0 && (!isMobile || clusterRightX - tlRightEdge >= 64)) {
-      const lbl = isMobile && rightRowUsed ? `⚡${Math.ceil(player.speedBoostTimer)}s` : `SPD ${player.speedBoostTimer.toFixed(1)}s`;
-      const wUsed = this._drawHudPill(
-        ctx,
-        clusterRightX,
-        row2Y,
-        lbl,
-        '#38bdf8',
-        player.speedBoostTimer / 8.0,
-        tempAlpha
-      );
-      clusterRightX -= wUsed + 6;
-      rightRowUsed = true;
+    if ((player.speedBoostTimer || 0) > 0) {
+      if (!isMobile || clusterRightX - tlRightEdge >= 64) {
+        const lbl = isMobile && rightRowUsed ? `⚡${Math.ceil(player.speedBoostTimer)}s` : `SPD ${player.speedBoostTimer.toFixed(1)}s`;
+        const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, '#38bdf8', player.speedBoostTimer / 8.0, tempAlpha);
+        clusterRightX -= wUsed + 6;
+        rightRowUsed = true;
+      } else {
+        overflowBuffs.push({ lbl: `⚡${Math.ceil(player.speedBoostTimer)}s`, col: '#38bdf8', frac: player.speedBoostTimer / 8.0 });
+      }
     }
 
-    if ((player.magnetBoostTimer || 0) > 0 && (!isMobile || clusterRightX - tlRightEdge >= 64)) {
-      const lbl = isMobile && rightRowUsed ? `🧲${Math.ceil(player.magnetBoostTimer)}s` : `MAG ${player.magnetBoostTimer.toFixed(1)}s`;
-      const wUsed = this._drawHudPill(
-        ctx,
-        clusterRightX,
-        row2Y,
-        lbl,
-        '#c084fc',
-        player.magnetBoostTimer / 10.0,
-        tempAlpha
-      );
-      clusterRightX -= wUsed + 6;
-      rightRowUsed = true;
+    if ((player.magnetBoostTimer || 0) > 0) {
+      if (!isMobile || clusterRightX - tlRightEdge >= 64) {
+        const lbl = isMobile && rightRowUsed ? `🧲${Math.ceil(player.magnetBoostTimer)}s` : `MAG ${player.magnetBoostTimer.toFixed(1)}s`;
+        const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, '#c084fc', player.magnetBoostTimer / 10.0, tempAlpha);
+        clusterRightX -= wUsed + 6;
+        rightRowUsed = true;
+      } else {
+        overflowBuffs.push({ lbl: `🧲${Math.ceil(player.magnetBoostTimer)}s`, col: '#c084fc', frac: player.magnetBoostTimer / 10.0 });
+      }
+    }
+
+    if (overflowBuffs.length > 0 && isMobile) {
+      let ovX = pillX + pillW;
+      const ovY = row2Y + 21;
+      for (const ob of overflowBuffs) {
+        const wOb = this._drawHudPill(ctx, ovX, ovY, ob.lbl, ob.col, ob.frac, tempAlpha * 0.92);
+        ovX -= wOb + 5;
+      }
     }
 
     if (game.gameMode === 'campaign' && waveManager.currentLevelConfig && !isMobile) {
@@ -6704,25 +6710,32 @@ export class Renderer {
 
     // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
     const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
-    if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0) && !isMobile) {
+    const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
+    if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
       const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
       const bombFlash = hasActiveBossBomb && atomReady ? (Math.sin(nowMs * 0.026) + 1) * 0.5 : 0;
       const readyFlash = (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0;
       const atomCol = atomReady
         ? (hasActiveBossBomb ? (bombFlash > 0.45 ? '#ff385c' : '#ffd700') : (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c'))
-        : '#94a3b8';
+        : showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0
+          ? '#64748b'
+          : '#94a3b8';
       const cycle = player.getAtomCooldown?.(waveManager.wave || 1) || 18;
       const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
       const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
       const cdProgress = player.nukeCount > 0
         ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, (player.atomCooldown || 0) / cdMax)))
-        : Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)));
+        : (showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0)
+          ? 0
+          : Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)));
       const atomText = atomReady
         ? (hasActiveBossBomb ? `⚛ COUNTER (x${player.nukeCount})` : `⚛ x${player.nukeCount}`)
         : player.nukeCount > 0
           ? `⚛ x${player.nukeCount} (${Math.max(1, Math.ceil(waitSec))}s)`
-          : `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`;
+          : (showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0)
+            ? '⚛ 0/2'
+            : `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`;
 
       ctx.save();
       if (atomReady) {
@@ -6954,11 +6967,15 @@ export class Renderer {
       this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 5.2);
       ctx.stroke();
 
-      // Phase threshold notch ticks (25% / 50% / 75%)
-      for (const mark of [0.25, 0.5, 0.75]) {
+      // Phase threshold notch ticks matching Boss.damageCore phase transitions (15% / 40% / 70%)
+      for (const mark of [0.15, 0.4, 0.7]) {
         const mx = barX + Math.round(innerW * mark);
-        ctx.fillStyle = ratio >= mark ? 'rgba(255, 255, 255, 0.65)' : 'rgba(148, 163, 184, 0.35)';
-        ctx.fillRect(mx - 0.75, barBossY + 1.5, 1.5, barBossH - 3);
+        ctx.fillStyle = mark <= 0.15
+          ? 'rgba(255, 82, 119, 0.85)'
+          : ratio >= mark
+            ? 'rgba(255, 255, 255, 0.72)'
+            : 'rgba(148, 163, 184, 0.35)';
+        ctx.fillRect(mx - 0.85, barBossY + 1, 1.7, barBossH - 2);
       }
 
       // Bottom row inside Threat Card: Phase Pips + HP readout (left) and Bomb Pips (right)
@@ -7031,7 +7048,9 @@ export class Renderer {
           oblivion_rail: 'SIEGE DREADNOUGHT // DODGE MORTARS & RAILS',
           dreadnought: 'AEGIS BEHEMOTH // COUNTER DOOMSDAY BOMBS',
         };
-        const subArch = bossArchetypeSubs[game.boss.bossType] || `WAVE ${waveManager.wave} // BREAK SHIELDS & FOCUS FIRE`;
+        const subArch = game.boss.signatureMechanic
+          ? String(game.boss.signatureMechanic).toUpperCase()
+          : (bossArchetypeSubs[game.boss.bossType] || `WAVE ${waveManager.wave} // BREAK SHIELDS & FOCUS FIRE`);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -7770,11 +7789,9 @@ export class Renderer {
       ctx.restore();
 
       const weaponTag = (player.weaponMode || 'bullet').toUpperCase();
-      const plateLabel = game.boss
-        ? `${game.boss.name || 'EXTINCTOR'}${isTouchEnv || plateW < 130 ? '' : ` [${waveManager.wave}]`}`
-        : isTouchEnv || isMobile
-          ? `◀ ${weaponTag} ▶`
-          : `◀ ${weaponTag} [Q] ▶`;
+      const plateLabel = isTouchEnv || isMobile
+        ? `◀ ${weaponTag} ▶`
+        : `◀ ${weaponTag} [Q] ▶`;
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -10264,6 +10281,30 @@ export class Renderer {
       );
       ctx.restore();
 
+      // Render animated Atom Core preview wave inside CAD Viewport when testing Atom Core tab
+      if ((game.hangarAtomPreviewTimer || 0) > 0) {
+        const aProg = Math.max(0, Math.min(1, 1 - game.hangarAtomPreviewTimer / 0.75));
+        const activeCore = activeTab === 'atomCore' && selectedMod ? selectedMod.id : (loadout.atomCore || 'standard_atom');
+        const coreR = (activeCore === 'wide_burst' ? 76 : activeCore === 'focused_singularity' ? 42 : 58) * (0.3 + aProg * 0.75);
+        const coreCol = activeCore === 'fortress_core' ? '#38f2ff' : activeCore === 'overload_core' ? '#ff385c' : '#ff2d95';
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - aProg * 0.9);
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = activeCore === 'fortress_core' ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(shipCx, shipCy, coreR, 0, Math.PI * 2);
+        ctx.stroke();
+        if (activeCore === 'chain_reaction') {
+          for (let k = 0; k < 4; k++) {
+            const ang = (k / 4) * Math.PI * 2 + aProg * 2;
+            ctx.beginPath();
+            ctx.arc(shipCx + Math.cos(ang) * coreR * 0.75, shipCy + Math.sin(ang) * coreR * 0.75, 10, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
       // Render animated live weapon preview bolts inside CAD Viewport + live test pill
       if (Array.isArray(game.hangarPreviewBolts) && game.hangarPreviewBolts.length > 0) {
         ctx.save();
@@ -11554,7 +11595,9 @@ export class Renderer {
         label: shownScrap > 0
           ? `KILLS:${game.enemiesKilledThisRun || 0} • +⬡${shownScrap.toLocaleString('en-IN')}`
           : `KILLS:${game.enemiesKilledThisRun || 0}${bombTag}`,
-        sub: hasReplay && shownScrap > 0 ? (bombTag ? bombTag.slice(3) : `MAX COMBO x${game.maxCombo}`) : null,
+        sub: hasReplay
+          ? `ATOMS:${game.atomUsesThisRun || 0} • BOSS:${game.bossKillsThisRun || 0}`
+          : null,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },
       {
@@ -11663,6 +11706,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillText('▶ REPLAY 2.5s', rx + replayW / 2, statY0 + 5.5);
       ctx.restore();
+      this.buttons.push({ id: 'toggle_death_replay', x: rx, y: statY0, w: replayW, h: statCellH });
     }
     curY += statCellH + (isShort ? 4 : 6);
 
@@ -11833,6 +11877,94 @@ export class Renderer {
     ctx.font = `600 10px ${UI_FONTS.body}`;
     ctx.fillStyle = UI_PALETTE.textMuted;
     ctx.fillText('TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10);
+
+    // Expanded Interactive Kill-Cam Replay Modal (toggled by tapping mini-replay box)
+    if (game.deathReplayExpanded && hasReplay) {
+      const repW = Math.min(360, panelW - 20);
+      const repH = Math.min(280, panelH - 24);
+      const repX = cx - repW / 2;
+      const repY = cy - repH / 2;
+      ctx.fillStyle = 'rgba(5, 8, 20, 0.96)';
+      ctx.strokeStyle = '#ff385c';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, repX, repY, repW, repH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fda4af';
+      ctx.font = `800 11px ${UI_FONTS.display}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('▶ TACTICAL KILL-CAM (LAST 2.5s)', cx, repY + 18);
+
+      const arenaX = repX + 14;
+      const arenaY = repY + 32;
+      const arenaW = repW - 28;
+      const arenaH = repH - 78;
+      ctx.fillStyle = 'rgba(10, 16, 34, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, arenaX, arenaY, arenaW, arenaH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const frames = game.deathReplayFrames;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const playIdx = Math.floor(nowMs * 0.008) % frames.length;
+      const curF = frames[playIdx];
+      const mapX = (wx) => arenaX + 10 + Math.max(0, Math.min(1, (wx || 0) / Math.max(1, this.width))) * (arenaW - 20);
+      const mapY = (wy) => arenaY + 10 + Math.max(0, Math.min(1, (wy || 0) / Math.max(1, this.height))) * (arenaH - 20);
+
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let f = 0; f <= playIdx; f++) {
+        const fr = frames[f];
+        if (f === 0) ctx.moveTo(mapX(fr.px), mapY(fr.py));
+        else ctx.lineTo(mapX(fr.px), mapY(fr.py));
+      }
+      ctx.stroke();
+
+      if (typeof curF.tx === 'number' && typeof curF.ty === 'number') {
+        ctx.fillStyle = '#ff385c';
+        ctx.beginPath();
+        ctx.arc(mapX(curF.tx), mapY(curF.ty), 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (Array.isArray(curF.bullets)) {
+        ctx.fillStyle = '#ff9f1c';
+        for (const [bx, by] of curF.bullets) {
+          ctx.beginPath();
+          ctx.arc(mapX(bx), mapY(by), 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const cxP = mapX(curF.px);
+      const cyP = mapY(curF.py);
+      if (playIdx >= frames.length - 1) {
+        ctx.strokeStyle = '#ff385c';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(cxP - 6, cyP - 6);
+        ctx.lineTo(cxP + 6, cyP + 6);
+        ctx.moveTo(cxP + 6, cyP - 6);
+        ctx.lineTo(cxP - 6, cyP + 6);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#38f2ff';
+        ctx.beginPath();
+        ctx.arc(cxP, cyP, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      this._drawButton(ctx, 'toggle_death_replay', cx - 72, repY + repH - 36, 144, 26, 'CLOSE REPLAY', UI_PALETTE.cyan, {
+        variant: 'active',
+        fontSize: 10,
+        radius: 8,
+      });
+    }
 
     ctx.restore();
   }

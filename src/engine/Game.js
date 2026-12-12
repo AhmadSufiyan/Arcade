@@ -250,6 +250,7 @@ export class Game {
     this.mostValuableKillScore = 0;
     this.mostValuableKillName = '';
     this.deathReplayFrames = [];
+    this.deathReplayExpanded = false;
     this._replaySampleTimer = 0;
     this.lastDamagePos = null;
     this.bossArrivalTimer = 0;
@@ -600,6 +601,7 @@ export class Game {
     this.mostValuableKillScore = 0;
     this.mostValuableKillName = '';
     this.deathReplayFrames = [];
+    this.deathReplayExpanded = false;
     this._replaySampleTimer = 0;
     this.lastDamagePos = null;
     this.bossAttemptsThisRun = 0;
@@ -1832,6 +1834,9 @@ export class Game {
 
     if (this.state === 'TITLE') {
       this._updateTitleDemo(dt);
+      if ((this.hangarAtomPreviewTimer || 0) > 0) {
+        this.hangarAtomPreviewTimer = Math.max(0, this.hangarAtomPreviewTimer - dt);
+      }
       if (this.hangarPreviewBolts && this.hangarPreviewBolts.length > 0) {
         for (let i = this.hangarPreviewBolts.length - 1; i >= 0; i--) {
           const pb = this.hangarPreviewBolts[i];
@@ -2273,6 +2278,10 @@ export class Game {
           });
         }
         this.sound?.playMachineGun?.(wKey === 'rail_lance' ? 2 : 0);
+        if (this.hangarTab === 'atomCore') {
+          this.hangarAtomPreviewTimer = 0.75;
+          this.sound?.playAtomCharge?.();
+        }
         return;
       }
       if (hitId === 'campaign_level_step') {
@@ -2299,6 +2308,11 @@ export class Game {
       }
       if (hitId === 'saveScore') {
         this._commitInitials();
+        return;
+      }
+      if (hitId === 'toggle_death_replay') {
+        this.deathReplayExpanded = !this.deathReplayExpanded;
+        this.sound?.playUiClick?.();
         return;
       }
 
@@ -3892,6 +3906,13 @@ export class Game {
     // Wave Director (paused cleanly during Tsar Bomba & Boss Doomsday Bomb clarity window)
     if (this.isTestFlight) {
       this.player.hp = Math.max(Math.ceil((this.player.maxHp || 100) * 0.5), this.player.hp);
+      if (!this.nuclearMissile && !this.mushroomBlast) {
+        if ((this.player.nukeCount || 0) < 2) this.player.nukeCount = 2;
+        if ((this.player.atomCooldown || 0) > 0.6) this.player.atomCooldown = 0.6;
+      }
+      if (!this.tsarBomba && (this.player.tsarBombaCount || 0) < 1) {
+        this.player.tsarBombaCount = 1;
+      }
       if (this.enemies.length === 0 && this.spawnPortals.length === 0) {
         this._spawnTestFlightTargets(w, h);
       }

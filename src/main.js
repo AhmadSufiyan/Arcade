@@ -4,7 +4,6 @@ import { Storage } from './engine/Storage.js';
 import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
-import { AetherCommandUI } from './aether-command-ui.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
@@ -1022,62 +1021,6 @@ window.__AETHER_DRIFT__ = {
   }),
   game,
 };
-
-// Wire optional Aether Command DOM overlay layer onto #gameWrapper using real game interfaces
-const gameWrapper = document.getElementById('gameWrapper');
-if (gameWrapper && typeof document?.createElement === 'function') {
-  window.aetherCommandUI = new AetherCommandUI(gameWrapper, {
-    initialScreen: null,
-    getMaxUnlockedLevel: () => Storage.getCampaignProgress?.().highestUnlockedLevel || 1,
-    onStart: ({ mode, level }) => {
-      sound.unlock();
-      const mappedMode = mode === 'boss-rush' ? 'boss_rush' : (mode || 'campaign');
-      game.gameMode = mappedMode;
-      if (mappedMode === 'campaign' && level) {
-        game.campaignLevel = Math.max(1, Math.min(50, Number(level) || 1));
-        Storage.setSelectedLevel?.(game.campaignLevel);
-      }
-      game.startGame(false);
-    },
-    onPause: () => game.pauseGame?.(),
-    onResume: () => game.resumeGame?.(),
-    onRestart: () => {
-      sound.unlock();
-      game.startGame(false);
-    },
-    onMainMenu: () => game.returnToTitle?.(),
-    onSettingChange: (name, value) => {
-      if (name === 'music' || name === 'sfx') {
-        sound.setMuted?.(!value);
-        Storage.saveAudioPrefs?.(sound.muted, sound.volume);
-      } else if (name === 'screenShake') {
-        Storage.setScreenShake?.(Boolean(value));
-      } else if (name === 'autoFire') {
-        input.setAutoFire?.(Boolean(value));
-        Storage.saveAutoFire?.(Boolean(value));
-      }
-      syncHudUI();
-    },
-    onMobileAction: (action) => {
-      sound.unlock();
-      if (action === 'fire') input.triggerFirePulse?.();
-      else if (action === 'atom') input.triggerBombAction?.();
-      else if (action === 'dash') input.triggerDashAction?.();
-    },
-    onUpgradeSelected: (upgrade) => {
-      if (!game.player) return;
-      if (upgrade === 'power') {
-        game.player.powerMultiplier = Math.round(((game.player.powerMultiplier || 1) + 0.15) * 100) / 100;
-      } else if (upgrade === 'shield') {
-        game.player.maxHp = Math.min(200, (game.player.maxHp || 100) + 25);
-        game.player.heal?.(25);
-      } else if (upgrade === 'rapid') {
-        game.player.fireRateMult = Math.round(((game.player.fireRateMult || 1) + 0.15) * 100) / 100;
-      }
-      game.resumeGame?.();
-    },
-  });
-}
 
 game.start();
 
