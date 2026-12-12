@@ -1225,7 +1225,9 @@ export class Game {
       pl.dashCharges = pl.dashMaxCharges;
       unlocked = { wave: 10, title: 'SECOND DASH SURGE', desc: '+1 Dash Charge & extended phase invuln', color: '#38f2ff' };
     } else if (w === 15) {
-      pl.nukeCount = Math.min(3, (pl.nukeCount || 0) + 1);
+      if ((pl.nukeCount || 0) < 3) {
+        pl.nukeCount = (pl.nukeCount || 0) + 1;
+      }
       if ((pl.tsarBombaCount || 0) < 1) pl.tsarBombaCount = 1;
       unlocked = { wave: 15, title: 'ORDNANCE SURGE', desc: '+1 Atom Bomb & Tsar readiness online', color: '#ffbe4d' };
     } else if (w === 20) {
@@ -3032,9 +3034,15 @@ export class Game {
       this.atomReadyFlashTimer = Math.max(0, this.atomReadyFlashTimer - dt);
       if (this.atomReadyFlashTimer === 0) this.onHudSync?.();
     }
+    const atomCount = this.player?.nukeCount || 0;
     const atomCdCeil = Math.ceil(this.player?.atomCooldown || 0);
     const atomRegenSec = Math.floor(this.player?.atomRegenTimer || 0);
-    if (atomCdCeil !== (this._lastAtomCdCeil || 0) || atomRegenSec !== (this._lastAtomRegenSec || 0)) {
+    if (
+      atomCount !== (this._lastAtomCount ?? -1) ||
+      atomCdCeil !== (this._lastAtomCdCeil || 0) ||
+      atomRegenSec !== (this._lastAtomRegenSec || 0)
+    ) {
+      this._lastAtomCount = atomCount;
       this._lastAtomCdCeil = atomCdCeil;
       this._lastAtomRegenSec = atomRegenSec;
       this.onHudSync?.();
@@ -4139,7 +4147,10 @@ export class Game {
         this.score += 300 * (this.combo || 1);
         this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 80;
         Storage.addScrap?.(80);
-        this.player.nukeCount = Math.min((this.player.atomMaxCharges || 2) + 1, (this.player.nukeCount || 0) + 1);
+        const riftAtomCap = (this.player.atomMaxCharges || 2) + 1;
+        if ((this.player.nukeCount || 0) < riftAtomCap) {
+          this.player.nukeCount = (this.player.nukeCount || 0) + 1;
+        }
         this.player.atomCooldown = 0;
         this.onHudSync?.();
         this.overchargeNextWave = true;
@@ -5129,7 +5140,10 @@ export class Game {
             if ((pl.atomCooldown || 0) > 0) {
               pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.35);
             } else if ((pl.nukeCount || 0) < (pl.atomMaxCharges || 2)) {
-              pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.35;
+              const curW = Math.max(1, Number(this.waveManager?.wave) || 1);
+              if (curW > 10 || ((pl.atomWaveUsed || 0) + (pl.nukeCount || 0)) < 2) {
+                pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.35;
+              }
             }
             if ((pl.weaponHeat || 0) > 0) {
               pl.weaponHeat = Math.max(0, pl.weaponHeat - 4.5);
@@ -5296,9 +5310,6 @@ export class Game {
         this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
         this.sound.playPowerUp(this.combo);
         this.powerUps.splice(i, 1);
-        if (res.storedBomb) {
-          this.onHudSync?.();
-        }
         if (res.storedBomb || res.triggerBomb || res.isRiskBait || pu.type === 'heal' || pu.type === 'overdrive' || pu.type === 'laser') {
           this.pickupEdgeGlow = { timer: 0.52, maxTimer: 0.52, color: cfg?.color || '#38f2ff' };
           this.triggerHaptic(res.storedBomb || res.isRiskBait || pu.type === 'heal' ? 22 : 12);
@@ -5306,7 +5317,7 @@ export class Game {
           this.triggerHaptic(10);
         }
         if (res.storedBomb) {
-          if (this.onHudSync) this.onHudSync();
+          this.onHudSync?.();
         }
         if (res.triggerBomb) {
           this._triggerAtomicBomb();
@@ -6056,9 +6067,15 @@ export class Game {
       return false;
     }
     if (this.player.nukeCount <= 0) {
-      const cycle = this.player.getAtomCooldown?.(this.waveManager.wave || 1) || 18;
-      const rem = Math.max(1, Math.ceil(cycle - (this.player.atomRegenTimer || 0)));
-      this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ RECHARGING (${rem}s)`, '#94a3b8', 0.95);
+      const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
+      const waveLimitReached = waveNum <= 10 && ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= 2;
+      if (waveLimitReached) {
+        this.particles.spawnPopup(this.player.x, this.player.y - 32, '⚛ MAX 2/WAVE — NEXT WAVE', '#94a3b8', 0.95);
+      } else {
+        const cycle = this.player.getAtomCooldown?.(waveNum) || 18;
+        const rem = Math.max(1, Math.ceil(cycle - (this.player.atomRegenTimer || 0)));
+        this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ RECHARGING (${rem}s)`, '#94a3b8', 0.95);
+      }
       return false;
     }
     if ((this.player.atomCooldown || 0) > 0) {
@@ -6422,8 +6439,8 @@ export class Game {
 
   _completeTsarBombaWakeUp() {
     const tb = this.tsarBomba;
+    const hadBoss = Boolean(this.boss || tb?.bossHit);
 
-    this.tsarBomba = null;
     this.player._bombBayOpen = false;
     this.tsarWakeFlash = 0.85;
     this.tsarAftermathTimer = Math.max(this.tsarAftermathTimer || 0, 1.45);
@@ -6431,12 +6448,16 @@ export class Game {
     this.camera?.clearCinematicFocus?.();
 
     // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
+    // while this.tsarBomba is still truthy so splitters/mines do not spawn mid-sweep.
     this.neutralizeBossBombsInRadius(tb?.x || 0, tb?.y || 0, Infinity, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
     if (this.boss) {
       this._bossKilledByAtom = true;
       this._handleBossKilled();
     }
-    while (this.enemies.length > 0) {
+    let sweepGuard = this.enemies.length + 16;
+    while (this.enemies.length > 0 && sweepGuard-- > 0) {
+      this._currentTsarKills = (this._currentTsarKills || 0) + 1;
+      this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentTsarKills);
       this._handleEnemyKilled(this.enemies.length - 1, false);
     }
     this.spawnPortals.length = 0;
@@ -6446,6 +6467,7 @@ export class Game {
       if (!p.isPlayer) p.life = 0;
     }
 
+    this.tsarBomba = null;
     this.player.atomShieldActive = false;
     this.player.atomShieldTimer = 1.6;
     this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.0);
@@ -6456,10 +6478,38 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 62, `☢ TITAN WIPE (${tKills}) +500!`, '#ffbe4d', 1.3);
     }
 
-    // Resume normal wave progression without skipping any waves
+    // Clear current wave and advance smoothly to the next wave via WaveManager intermission
+    if (!this.isTestFlight) {
+      const launchWave = tb?.launchWave || this.waveManager?.wave || 1;
+      this.waveManager?.completeCurrentWave?.();
+      if (this._waveCompletionTriggeredForWave !== launchWave) {
+        this.onWaveComplete(launchWave, { bossEliminated: hadBoss });
+      }
+    }
     this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.35);
     this._syncAudioState();
     this.onHudSync?.();
+  }
+
+  /**
+   * Percentage of Boss max HP dealt by Atom Bomb:
+   * 50% on early bosses (Wave <= 5), decreasing smoothly as bosses grow stronger in later stages.
+   * @param {object|null} [boss]
+   * @returns {number}
+   */
+  getAtomBossDamagePct(boss = this.boss) {
+    const bossWave = Math.max(1, Number(boss?.wave || this.waveManager?.wave || 1));
+    let basePct = 0.50;
+    if (bossWave > 5) {
+      const decay = Math.min(0.30, (bossWave - 5) * 0.0067);
+      basePct = Math.max(0.20, 0.50 - decay);
+    }
+    const hpScale = Math.max(1.0, Number(boss?.bossConfig?.hpScale || 1.0));
+    if (hpScale > 1.05) {
+      basePct = Math.max(0.18, basePct / Math.pow(hpScale, 0.25));
+    }
+    const mult = Math.max(0.5, Number(this.player?.atomDamageMult || 1.0));
+    return Math.max(0.15, Math.min(0.68, Math.round(basePct * mult * 1000) / 1000));
   }
 
   _applyAtomBossHit() {
@@ -6477,17 +6527,18 @@ export class Game {
     this.boss.triggerWeakPoint?.(3.0);
     this._spawnAtomBudgetParticles(bx, by, '#ffffff', 6, 260, 2.8);
 
-    // Atom Bomb breaks shields and deals heavy % core damage (TSAR Bomba remains the instant Boss eliminator)
-    const wave = this.waveManager?.wave || 1;
-    const rawAtomDmg = this.player.getAtomDamage?.(wave) || 85;
-    const bossHpPctDmg = Math.round((this.boss.maxHp || 4500) * 0.34 * (this.player.atomDamageMult || 1.0));
-    const atomBossDamage = Math.max(rawAtomDmg * 6, bossHpPctDmg);
+    // Atom Bomb breaks shields and deals 50% Boss max HP early, scaling down in later stages
+    const effectivePct = this.getAtomBossDamagePct(this.boss);
+    const desiredBossHpDamage = Math.round((this.boss.maxHp || 4500) * effectivePct);
+    // Boss.damageCore multiplies damage by 1.5x while staggerTimer > 0, so normalize to hit the exact target %
+    const atomBossDamage = Math.max(1, Math.round(desiredBossHpDamage / 1.5));
 
     this._bossKilledByAtom = true;
     this._damageBossCore(atomBossDamage, { hitX: bx, hitY: by });
     if (this.boss) {
       this._bossKilledByAtom = false;
-      this.particles.spawnPopup(bx, by - 58, '⚛ SHIELD SHATTERED · CORE HIT! ⚛', '#00E5FF', 1.45);
+      const pctLabel = Math.round(effectivePct * 100);
+      this.particles.spawnPopup(bx, by - 58, `⚛ SHIELD SHATTERED · -${pctLabel}% HP! ⚛`, '#00E5FF', 1.45);
     } else {
       this.particles.spawnPopup(bx, by - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
     }
@@ -6543,6 +6594,8 @@ export class Game {
             if (other && distSq(e.x, e.y, other.x, other.y) <= chainR * chainR) {
               const cres = other.takeDamage(chainDmg);
               if (cres.killed || (typeof cres === 'boolean' && cres)) {
+                this._currentAtomKills = (this._currentAtomKills || 0) + 1;
+                this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
                 this._handleEnemyKilled(j, false);
                 if (j < i) i -= 1;
               }
@@ -6575,7 +6628,10 @@ export class Game {
         b.bossHit = true;
         this._applyAtomBossHit();
       }
-      while (this.enemies.length > 0) {
+      let sweepGuard = this.enemies.length + 16;
+      while (this.enemies.length > 0 && sweepGuard-- > 0) {
+        this._currentAtomKills = (this._currentAtomKills || 0) + 1;
+        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
         this._handleEnemyKilled(this.enemies.length - 1, false);
       }
       this.spawnPortals.length = 0;
@@ -6589,8 +6645,8 @@ export class Game {
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
     this.addTsarChargeProgress(1);
 
-    // Splitter archetype splits into 2 mini-swarmers upon destruction (unless vaporized by Atom)
-    if (e.type === 'splitter' && !this.mushroomBlast) {
+    // Splitter archetype splits into 2 mini-swarmers upon destruction (unless vaporized by Atom/TSAR)
+    if (e.type === 'splitter' && !this.mushroomBlast && !this.tsarBomba) {
       for (const side of [-15, 15]) {
         const mini = new Enemy('swarmer', e.x + side, e.y, this.waveManager.wave, {
           isChild: true,
@@ -6600,8 +6656,8 @@ export class Game {
       }
     }
 
-    // Volatile Mine / Carrier chain-reaction detonation (unless vaporized by Atom)
-    if (e.detonatesOnDeath && !this.mushroomBlast) {
+    // Volatile Mine / Carrier chain-reaction detonation (unless vaporized by Atom/TSAR)
+    if (e.detonatesOnDeath && !this.mushroomBlast && !this.tsarBomba) {
       const expRadius = e.explosionRadius || 160;
       const expDmg = e.explosionDamage || 65;
       this.particles.spawnShockwave(e.x, e.y, '#f59e0b', expRadius, 2.6);

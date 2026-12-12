@@ -4939,6 +4939,117 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.titleSubscreen = null;
 }
 
+// 14. Regression: TSAR Bomba clears current wave and advances to next wave; Atom clears enemies & scales Boss % from 50% down
+{
+  const { Boss: BossCls } = (await loadMod('src/entities/Boss.js')).namespace;
+  const { getBossConfigForLevel } = (await loadMod('src/data/bossConfigs.js')).namespace;
+
+  // 14a. TSAR Bomba on a non-boss wave (Wave 4) kills all enemies, clears Wave 4, and moves to Wave 5
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.isTestFlight = false;
+  game.waveManager.startWave(4);
+  game.player.tsarBombaCount = 1;
+  game.enemies.push(
+    new Enemy('scout', 220, 180, 4),
+    new Enemy('splitter', 440, 210, 4),
+    new Enemy('heavy', 760, 190, 4)
+  );
+  const tsarFiredW4 = game.detonateTsarBomba();
+  if (!tsarFiredW4 || !game.tsarBomba) {
+    throw new Error('Expected TSAR Bomba to detonate on Wave 4');
+  }
+  for (let i = 0; i < 46; i++) game._fixedUpdate(0.05);
+  if (game.tsarBomba !== null || game.enemies.length !== 0) {
+    throw new Error(`Expected TSAR Bomba on Wave 4 to finish and wipe all enemies, got tsar=${Boolean(game.tsarBomba)}, enemies=${game.enemies.length}`);
+  }
+  if (!game.waveCompleteBanner || game.waveCompleteBanner.wave !== 4) {
+    throw new Error(`Expected Wave 4 completion banner after TSAR Bomba, got ${JSON.stringify(game.waveCompleteBanner)}`);
+  }
+  for (let i = 0; i < 50; i++) game._fixedUpdate(0.05);
+  if (game.waveManager.wave !== 5) {
+    throw new Error(`Expected TSAR Bomba wave clear on Wave 4 to advance to Wave 5, got Wave ${game.waveManager.wave}`);
+  }
+  // Close wave choice offer if opened so subsequent simulation stays clean
+  game.waveChoiceOffer = null;
+
+  // 14b. TSAR Bomba on a boss wave before boss spawns (Wave 5) clears Wave 5 and advances to Wave 6
+  game.waveManager.startWave(5);
+  game._waveCompletionTriggeredForWave = 0;
+  game.waveCompleteBanner = null;
+  game.player.tsarBombaCount = 1;
+  game.enemies.push(new Enemy('scout', 300, 180, 5));
+  game.detonateTsarBomba();
+  for (let i = 0; i < 46; i++) game._fixedUpdate(0.05);
+  if (game.enemies.length !== 0 || game.boss !== null) {
+    throw new Error('Expected TSAR Bomba on Wave 5 to wipe all enemies without leaving stray boss');
+  }
+  for (let i = 0; i < 60; i++) game._fixedUpdate(0.05);
+  if (game.waveManager.wave !== 6) {
+    throw new Error(`Expected TSAR Bomba on Wave 5 to advance cleanly to Wave 6, got Wave ${game.waveManager.wave}`);
+  }
+  game.waveChoiceOffer = null;
+
+  // 14c. Atom count checks: wave 1-10 limit feedback, charge sync, and kill count tracking
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.nukeCount = 0;
+  game.player.atomWaveUsed = 2;
+  game.waveManager.startWave(2);
+  game.particles.clear();
+  const blockedAtom = game.detonateAtomicBomb();
+  const limitPop = game.particles.popups.active.find((p) => String(p.text).includes('MAX 2/WAVE'));
+  if (blockedAtom || !limitPop) {
+    throw new Error('Expected empty Atom trigger at Wave 2 limit to show MAX 2/WAVE popup');
+  }
+
+  game.player.nukeCount = 1;
+  game.player.atomWaveUsed = 0;
+  game.player.atomCooldown = 0;
+  game.enemies = [
+    new Enemy('scout', 180, 140, 2),
+    new Enemy('charger', 980, 160, 2),
+    new Enemy('heavy', 600, 200, 2),
+  ];
+  game.detonateAtomicBomb();
+  for (let i = 0; i < 26; i++) game._fixedUpdate(0.05);
+  if (game.enemies.length !== 0 || game.player.nukeCount !== 0 || (game._currentAtomKills || 0) < 3) {
+    throw new Error(`Expected Atom to clear all 3 enemies and count kills accurately, got enemies=${game.enemies.length}, nukeCount=${game.player.nukeCount}, atomKills=${game._currentAtomKills}`);
+  }
+  game.mushroomBlast = null;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+
+  // 14d. Atom vs Boss damage: 50% on early bosses (W5), decreasing in later stages (W15, W30, W50)
+  const testBossWaves = [
+    { wave: 5, cfg: getBossConfigForLevel(5), expectedMin: 0.49, expectedMax: 0.51 },
+    { wave: 15, cfg: getBossConfigForLevel(15), expectedMin: 0.38, expectedMax: 0.45 },
+    { wave: 30, cfg: getBossConfigForLevel(30), expectedMin: 0.27, expectedMax: 0.35 },
+    { wave: 50, cfg: getBossConfigForLevel(50), expectedMin: 0.16, expectedMax: 0.24 },
+  ];
+  let prevDamagePct = 1;
+  for (const spec of testBossWaves) {
+    game.waveManager.startWave(spec.wave);
+    game.player.applyHangarLoadout({ weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' });
+    game.boss = new BossCls(1280, spec.wave, null, { bossConfig: spec.cfg });
+    game.boss.entering = false;
+    const maxHp = game.boss.maxHp;
+    game._applyAtomBossHit();
+    if (!game.boss) {
+      throw new Error(`Expected Wave ${spec.wave} boss to survive single Atom blast`);
+    }
+    const dealtPct = (maxHp - game.boss.hp) / maxHp;
+    if (dealtPct < spec.expectedMin || dealtPct > spec.expectedMax) {
+      throw new Error(`Expected Wave ${spec.wave} Atom vs Boss % in [${spec.expectedMin}, ${spec.expectedMax}], got ${dealtPct.toFixed(3)}`);
+    }
+    if (dealtPct >= prevDamagePct) {
+      throw new Error(`Expected Atom vs Boss % to decrease in later stages (W${spec.wave}: ${dealtPct.toFixed(3)} >= prev ${prevDamagePct.toFixed(3)})`);
+    }
+    prevDamagePct = dealtPct;
+  }
+  game.boss = null;
+}
+
 game.analytics?.dispose?.();
 game.sound?.dispose?.();
 

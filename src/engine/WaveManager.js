@@ -239,6 +239,20 @@ export class WaveManager {
     this._deferredBossEntry = null;
   }
 
+  /**
+   * Immediately satisfy the current wave's kill quota and clear pending spawns
+   * so superweapons (e.g., Tsar Bomba) transition cleanly to the next wave.
+   */
+  completeCurrentWave() {
+    const quota = Math.max(1, this.currentWaveQuota || getWaveKillQuota(this.wave));
+    this.currentWaveKills = quota;
+    this._spawnQueue.length = 0;
+    this._deferredBossEntry = null;
+    if (this.isBossWave) {
+      this._bossSpawned = true;
+    }
+  }
+
   startWave(waveNumber, perfStats = {}) {
     this.wave = waveNumber;
     const isCampaign = this.gameMode === 'campaign' && waveNumber <= 50;
