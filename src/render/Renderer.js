@@ -425,8 +425,9 @@ export class Renderer {
       ctx.restore();
     }
 
-    // ATOM Ignition (0.22 - 0.32s): Sharp white-cyan flash
-    if (game.nukeFlashTimer > 0) {
+    // ATOM Ignition (0.22 - 0.32s): Sharp white-cyan flash (clamped in Reduced Motion)
+    const rmFlash = Boolean(Storage.getReducedMotion?.());
+    if (game.nukeFlashTimer > 0 && !rmFlash) {
       const flashRatio = Math.min(1, game.nukeFlashTimer / 0.10);
       ctx.save();
       ctx.globalAlpha = 0.72 * flashRatio;
@@ -435,7 +436,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    // ATOM Residual Tint (0.70 - 1.30s): Light cyan fade (#00E5FF), Peak Opacity 0.40 (In: easeOutQuad, Out: easeInQuad)
+    // ATOM Residual Tint (0.70 - 1.30s): Light cyan fade (#00E5FF), Peak Opacity 0.40 (attenuated in Reduced Motion)
     if (game.mushroomBlast) {
       const gAge = 0.22 + (game.mushroomBlast.age || 0);
       if (gAge >= 0.70 && gAge <= 1.30) {
@@ -447,6 +448,7 @@ export class Renderer {
           const u = (gAge - 0.85) / 0.45;
           tintAlpha = 0.40 * (1 - u * u); // easeInQuad
         }
+        if (rmFlash) tintAlpha *= 0.25;
         if (tintAlpha > 0.005) {
           ctx.save();
           ctx.globalAlpha = tintAlpha;
@@ -458,7 +460,7 @@ export class Renderer {
     }
 
     // Brief Chromatic Aberration Edge Shift during Atom / TSAR detonations
-    if ((game.chromaticTimer || 0) > 0) {
+    if ((game.chromaticTimer || 0) > 0 && !rmFlash) {
       const ca = Math.min(1, game.chromaticTimer / 0.25);
       ctx.save();
       ctx.lineWidth = 3 + ca * 4;
@@ -491,7 +493,7 @@ export class Renderer {
     // TSAR BOMBA Ignition (0.35 - 0.48s) & Residual Tint (1.00 - 2.10s, Peak 0.65, #FF2A00 -> #8B0000)
     if (game.tsarBomba) {
       const tb = game.tsarBomba;
-      if (tb.stage === 'blast' && tb.iceFlashAlpha > 0.01) {
+      if (tb.stage === 'blast' && tb.iceFlashAlpha > 0.01 && !rmFlash) {
         ctx.save();
         ctx.globalAlpha = Math.min(0.88, tb.iceFlashAlpha);
         ctx.fillStyle = '#ffffff';
@@ -509,6 +511,7 @@ export class Renderer {
           const u = (tb.age - 1.45) / 0.65;
           tintAlpha = 0.65 * (1 - u * u * u); // Out: easeInCubic
         }
+        if (rmFlash) tintAlpha *= 0.25;
         if (tintAlpha > 0.005) {
           ctx.save();
           ctx.globalAlpha = tintAlpha;
@@ -654,7 +657,7 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (game.screenFlash && game.screenFlash.timer > 0) {
+    if (game.screenFlash && game.screenFlash.timer > 0 && !rmFlash) {
       const fRatio = Math.max(0, Math.min(1, game.screenFlash.timer / (game.screenFlash.maxTimer || 0.08)));
       ctx.save();
       ctx.globalAlpha = fRatio * (game.screenFlash.alpha || 0.25);
@@ -662,7 +665,7 @@ export class Renderer {
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
-    if ((game.waveFlashAlpha || 0) > 0) {
+    if ((game.waveFlashAlpha || 0) > 0 && !rmFlash) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, game.waveFlashAlpha));
       if (game.waveFlashColor === 'white') {
@@ -6197,10 +6200,13 @@ export class Renderer {
     const tlW = gaugeW + tlPadX * 2;
     const tlH = compactHud ? (isMobile ? 28 : 32) : (isMobile ? 36 : 40);
 
+    const hcUi = Boolean(Storage.getHighContrastShots?.());
     // 1. TOP-LEFT SURVIVAL CAPSULE (Hearts % + Integrated Dash Charge Segments)
     {
       ctx.save();
-      if (typeof ctx.createLinearGradient === 'function') {
+      if (hcUi) {
+        ctx.fillStyle = 'rgba(2, 6, 18, 0.96)';
+      } else if (typeof ctx.createLinearGradient === 'function') {
         const tlGrad = ctx.createLinearGradient(tlX, tlY, tlX, tlY + tlH);
         tlGrad.addColorStop(0, 'rgba(8, 17, 36, 0.84)');
         tlGrad.addColorStop(1, 'rgba(4, 9, 20, 0.78)');
@@ -6208,8 +6214,10 @@ export class Renderer {
       } else {
         ctx.fillStyle = 'rgba(5, 11, 24, 0.82)';
       }
-      ctx.strokeStyle = lowShield ? 'rgba(255, 56, 92, 0.78)' : 'rgba(56, 242, 255, 0.36)';
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = lowShield
+        ? (hcUi ? '#ff6b81' : 'rgba(255, 56, 92, 0.78)')
+        : (hcUi ? '#e0f2fe' : 'rgba(56, 242, 255, 0.36)');
+      ctx.lineWidth = hcUi ? 1.8 : 1.25;
       ctx.beginPath();
       this._drawRoundedRect(ctx, tlX, tlY, tlW, tlH, 11);
       ctx.fill();
@@ -6236,7 +6244,7 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.font = `800 7.5px ${UI_FONTS.mono}`;
-      ctx.fillStyle = dashFullShine ? '#bae6fd' : '#64748b';
+      ctx.fillStyle = dashFullShine ? '#ffffff' : (hcUi ? '#e2e8f0' : '#94a3b8');
       ctx.fillText('DASH', tlX + tlPadX, dashRowY + 1.5);
 
       for (let d = 0; d < dMax; d++) {
@@ -6280,7 +6288,9 @@ export class Renderer {
     const pillY = tlY;
 
     ctx.save();
-    if (typeof ctx.createLinearGradient === 'function') {
+    if (hcUi) {
+      ctx.fillStyle = 'rgba(2, 6, 18, 0.96)';
+    } else if (typeof ctx.createLinearGradient === 'function') {
       const pGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
       pGrad.addColorStop(0, 'rgba(8, 17, 36, 0.88)');
       pGrad.addColorStop(1, 'rgba(4, 9, 20, 0.82)');
@@ -6288,8 +6298,10 @@ export class Renderer {
     } else {
       ctx.fillStyle = 'rgba(5, 11, 24, 0.84)';
     }
-    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.82)' : 'rgba(56, 242, 255, 0.42)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = waveManager.isBossWave
+      ? (hcUi ? '#ff6b81' : 'rgba(255, 82, 119, 0.82)')
+      : (hcUi ? '#e0f2fe' : 'rgba(56, 242, 255, 0.42)');
+    ctx.lineWidth = hcUi ? 1.8 : 1.25;
     ctx.beginPath();
     this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
     ctx.fill();
@@ -11654,7 +11666,7 @@ export class Renderer {
     if (hasLetterSpacing && effectiveTracking) {
       ctx.letterSpacing = effectiveTracking;
     }
-    const largeScale = Storage.getLargeText?.() ? 1.15 : 1.0;
+    const largeScale = Storage.getLargeText?.() ? 1.24 : 1.0;
     let size = maxSize * largeScale;
     ctx.font = `${weight} ${size}px ${resolvedFamily}`;
     if (typeof ctx.measureText === 'function') {
@@ -11769,13 +11781,16 @@ export class Renderer {
   }
 
   _drawGlassPanel(ctx, x, y, w, h, accent = UI_PALETTE.cyan) {
+    const hcUi = Boolean(Storage.getHighContrastShots?.());
     ctx.save();
-    if (this._isGlowEnabled()) {
+    if (this._isGlowEnabled() && !hcUi) {
       ctx.shadowColor = 'rgba(2, 6, 23, 0.72)';
       ctx.shadowBlur = 24;
       ctx.shadowOffsetY = 8;
     }
-    if (typeof ctx.createLinearGradient === 'function') {
+    if (hcUi) {
+      ctx.fillStyle = 'rgba(2, 6, 18, 0.98)';
+    } else if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(x, y, x, y + h);
       grad.addColorStop(0, UI_PALETTE.panelTop);
       grad.addColorStop(0.55, UI_PALETTE.panelMid);
@@ -11784,8 +11799,8 @@ export class Renderer {
     } else {
       ctx.fillStyle = UI_PALETTE.panelMid;
     }
-    ctx.strokeStyle = UI_PALETTE.hairline;
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = hcUi ? '#e2e8f0' : UI_PALETTE.hairline;
+    ctx.lineWidth = hcUi ? 1.85 : 1.25;
     ctx.beginPath();
     this._drawRoundedRect(ctx, x, y, w, h, 16);
     ctx.fill();
@@ -11888,10 +11903,11 @@ export class Renderer {
       lineW = isHovered || isPressed ? 1.9 : 1.5;
       this._applyGlow(ctx, _hexToRgba(accent, 0.35), isHovered || isPressed ? 12 : 6);
     } else if (variant === 'off' || variant === 'tab_inactive' || variant === 'secondary') {
-      fillCol = isHovered || isPressed ? 'rgba(26, 38, 62, 0.88)' : 'rgba(12, 20, 38, 0.78)';
-      strokeCol = isPressed ? '#bae6fd' : isHovered ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.22)';
-      textCol = isHovered || isPressed ? '#f1f5f9' : '#94a3b8';
-      lineW = 1.1;
+      const hcBtn = Boolean(Storage.getHighContrastShots?.());
+      fillCol = isHovered || isPressed ? 'rgba(26, 38, 62, 0.92)' : (hcBtn ? 'rgba(8, 14, 28, 0.95)' : 'rgba(12, 20, 38, 0.78)');
+      strokeCol = isPressed ? '#bae6fd' : hcBtn ? '#cbd5e1' : isHovered ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.22)';
+      textCol = isHovered || isPressed || hcBtn ? '#f8fafc' : '#cbd5e1';
+      lineW = hcBtn ? 1.5 : 1.1;
     } else if (variant === 'gold') {
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x, y + h);

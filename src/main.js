@@ -51,7 +51,7 @@ const getInstalledAppVersion = () => {
         };
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return { versionCode: LOCAL_APP_VERSION_CODE, versionName: LOCAL_APP_VERSION_NAME };
 };
 
@@ -71,9 +71,9 @@ const notifyUpdateState = () => {
       currentVersion: installed.versionName,
       notes: manifestUpdateInfo?.notes || (swUpdateReady
         ? [
-            'Fresh gameplay & UI build downloaded',
-            'Tap RESTART & APPLY for instant update',
-          ]
+          'Fresh gameplay & UI build downloaded',
+          'Tap RESTART & APPLY for instant update',
+        ]
         : undefined),
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
       stage,
@@ -110,7 +110,7 @@ const checkServerVersionManifest = async () => {
         return;
       }
       if (!isNative) return;
-    } catch (_) {}
+    } catch (_) { }
   }
 };
 
@@ -650,6 +650,8 @@ function syncHudUI() {
 
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
+    document.body.classList.toggle('large-text-ui', Boolean(Storage.getLargeText?.()));
+    document.body.classList.toggle('high-contrast-ui', Boolean(Storage.getHighContrastShots?.()));
     if (document.body.dataset) document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
     document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && effectiveTouchVisible);
   }
@@ -708,7 +710,7 @@ const triggerAppUpdate = (fallbackUrl = '') => {
     try {
       window.__AETHER_NATIVE__.triggerAppUpdate(resolvedUrl);
       return;
-    } catch (_) {}
+    } catch (_) { }
   }
   const waitingWorker = pendingSwRegistration?.waiting;
   if (waitingWorker && typeof navigator !== 'undefined' && navigator.serviceWorker) {
@@ -722,7 +724,7 @@ const triggerAppUpdate = (fallbackUrl = '') => {
     game?.showToast?.('⬆ APPLYING UPDATE...', '#42ff9e', 2.0);
     return;
   }
-  pendingSwRegistration?.update?.().catch?.(() => {});
+  pendingSwRegistration?.update?.().catch?.(() => { });
   if (typeof window !== 'undefined') {
     window.location?.reload?.();
   }
@@ -750,7 +752,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener?.('aetherAppForeground', () => {
     try {
       window.__AETHER_NATIVE__?.checkForAppUpdate?.();
-    } catch (_) {}
+    } catch (_) { }
     checkServerVersionManifest();
   });
 }
@@ -767,6 +769,11 @@ game = new Game({
   onTriggerAppUpdate: triggerAppUpdate,
   isDomModalOpen,
   onCloseDomModals: closeDomModals,
+  onScreenReaderAnnounce: (msg) => {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById('srAnnouncer');
+    if (el) el.textContent = String(msg || '');
+  },
 });
 
 if (swUpdateReady || nativeUpdateReady || manifestUpdateInfo) {

@@ -24,7 +24,7 @@ for (const file of requiredFiles) {
   }
 }
 
-const noop = () => {};
+const noop = () => { };
 const mockCtx = {
   setTransform: noop, transform: noop, fillRect: noop, strokeRect: noop, clearRect: noop, rect: noop,
   beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, roundRect: noop,
@@ -680,7 +680,7 @@ let telegraphFired = false;
 const testCharger = new Enemy('charger', 400, 400, 1);
 testCharger.state = 'approach';
 testCharger.stateTimer = 0;
-testCharger.update(1 / 60, 400, 450, 1280, 720, () => {}, (e) => {
+testCharger.update(1 / 60, 400, 450, 1280, 720, () => { }, (e) => {
   telegraphFired = true;
 });
 if (!telegraphFired || testCharger.state !== 'telegraph') {
@@ -1980,7 +1980,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   const hvy = new Enemy('heavy', 200, 120, 4);
   hvy.fireTimer = 0.4;
-  hvy.update(0.05, game.player.x, game.player.y, 400, 600, () => {});
+  hvy.update(0.05, game.player.x, game.player.y, 400, 600, () => { });
   game.onEnemyHit(hvy);
   if (!hvy.preFireWarn || (hvy.hitFlash || 0) <= 0) {
     throw new Error('Expected heavy enemy preFireWarn=true and onEnemyHit to flash enemy');
@@ -1988,7 +1988,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   const eliteScout = new Enemy('scout', game.player.x, Math.max(40, game.player.y - 180), 3, { isElite: true });
   eliteScout.fireTimer = 0.45;
-  eliteScout.update(0.05, game.player.x, game.player.y, 400, 600, () => {});
+  eliteScout.update(0.05, game.player.x, game.player.y, 400, 600, () => { });
   if (!eliteScout.preFireWarn) {
     throw new Error('Expected elite scout with fireTimer <= 0.55 to set preFireWarn=true');
   }
@@ -2359,8 +2359,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   // Verify opposing Enemy flanking vectors (-1 vs +1 flankSide diverge instead of stacking dead-center)
   const fLeft = new EnemyClass('scout', 500, 200, 2, { flankSide: -1 });
   const fRight = new EnemyClass('scout', 500, 200, 2, { flankSide: 1 });
-  fLeft.update(0.05, 500, 440, 1000, 720, () => {});
-  fRight.update(0.05, 500, 440, 1000, 720, () => {});
+  fLeft.update(0.05, 500, 440, 1000, 720, () => { });
+  fRight.update(0.05, 500, 440, 1000, 720, () => { });
   if (!(fLeft.vx * fRight.vx < 0)) {
     throw new Error(`Expected opposing flankSide scouts to diverge horizontally, got vx=${fLeft.vx} vs ${fRight.vx}`);
   }
@@ -2807,12 +2807,12 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
       },
       getAttribute(k) { return attrs.get(k) ?? null; },
       removeAttribute(k) { attrs.delete(k); },
-      addEventListener() {},
-      dispatchEvent() {},
+      addEventListener() { },
+      dispatchEvent() { },
       appendChild(c) { children.push(c); return c; },
       append(...items) { items.forEach((it) => { if (it && typeof it === 'object') children.push(it); }); },
       replaceChildren(...items) { children.length = 0; items.forEach((it) => children.push(it)); },
-      remove() {},
+      remove() { },
       closest() { return null; },
       querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
       querySelectorAll(sel) {
@@ -2899,14 +2899,14 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
       AdMob: {
         requestConsentInfo: async () => ({ status: 'REQUIRED', isConsentFormAvailable: true }),
         showConsentForm: async () => { consentShown += 1; },
-        initialize: async () => {},
-        addListener: async () => ({ remove: async () => {} }),
-        prepareRewardVideoAd: async () => {},
+        initialize: async () => { },
+        addListener: async () => ({ remove: async () => { } }),
+        prepareRewardVideoAd: async () => { },
         showRewardVideoAd: async () => {
           rewardedShown += 1;
           return { type: 'scrap', amount: 1 };
         },
-        prepareInterstitial: async () => {},
+        prepareInterstitial: async () => { },
         showInterstitial: async () => { interstitialShown += 1; },
       },
     },
@@ -3749,7 +3749,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     { moveX: 1, moveY: 0, fireHeld: true, isFocused: false, isTiltActive: false, dashJustTriggered: false, useMouseAim: false },
     1280,
     720,
-    { onShoot: () => {}, onDash: () => {}, onAfterimage: () => {}, onMissile: () => {} }
+    { onShoot: () => { }, onDash: () => { }, onAfterimage: () => { }, onMissile: () => { } }
   );
   if (hero.bankAngle <= 0.01) {
     throw new Error(`Expected universal keyboard/touch strafing to bank ship right (bankAngle > 0.01), got ${hero.bankAngle}`);
@@ -4701,6 +4701,53 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (!cssPdfCheck.includes('scale(0.92)') || !cssPdfCheck.includes('min-width: 64px') || !cssPdfCheck.includes('opacity: 0.46') || !cssPdfCheck.includes('.controls-compact .mobile-action-cluster .mobile-dash-btn')) {
     throw new Error('Expected style.css to include PDF touch target (64px), pressed (0.92), idle stick (0.46), and compact cluster rules');
   }
+
+  // 13j. Accessibility Standards Audit: Reduced Motion Flash Clamping, 48px Utility/Autofire Targets, High Contrast HUD & ARIA Announcer
+  Storage.setReducedMotion?.(true);
+  game.startGame(false);
+  game.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
+  game.waveFlashAlpha = 0;
+  game.flashScreen('#ffffff', 0.14, 0.5);
+  game.triggerWaveCompletionFlash(5);
+  if ((game.screenFlash?.timer || 0) > 0 || (game.waveFlashAlpha || 0) > 0) {
+    throw new Error('Expected Reduced Motion ON to skip full-screen flashScreen & waveFlashAlpha');
+  }
+  Storage.setReducedMotion?.(false);
+
+  const srMessages = [];
+  const origSrCb = game.onScreenReaderAnnounce;
+  game.onScreenReaderAnnounce = (m) => srMessages.push(m);
+  game.state = 'PLAYING';
+  game.togglePause();
+  game.togglePause();
+  game.onScreenReaderAnnounce = origSrCb;
+  if (!srMessages.includes('Game paused') || !srMessages.includes('Game resumed')) {
+    throw new Error(`Expected screen reader announcements for pause/resume, got: ${JSON.stringify(srMessages)}`);
+  }
+
+  const idxHtmlA11y = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  if (!idxHtmlA11y.includes('id="srAnnouncer"') || !idxHtmlA11y.includes('aria-live="polite"')) {
+    throw new Error('Expected index.html to contain #srAnnouncer with aria-live="polite"');
+  }
+  if (!cssPdfCheck.includes('inset: -9px') || !cssPdfCheck.includes('min-width: 44px') || !cssPdfCheck.includes('.sr-only') || !cssPdfCheck.includes('body.large-text-ui')) {
+    throw new Error('Expected style.css to contain 48px+ utility hit padding, 44px auto-fire, .sr-only, and .large-text-ui rules');
+  }
+
+  Storage.setHighContrastShots?.(true);
+  Storage.setLargeText?.(true);
+  game.state = 'PAUSED';
+  game.pauseTab = 'audiovfx';
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer.buttons = [];
+  game.renderer._renderPausedOverlay(mockCtx, game);
+  for (const b of game.renderer.buttons) {
+    if (b.x < 0 || b.y < 0 || b.x + b.w > 390 || b.y + b.h > 844) {
+      throw new Error(`High-contrast + Large-text Pause button "${b.id}" clipped on 390x844: ${JSON.stringify(b)}`);
+    }
+  }
+  Storage.setHighContrastShots?.(false);
+  Storage.setLargeText?.(false);
 }
 
 game.analytics?.dispose?.();

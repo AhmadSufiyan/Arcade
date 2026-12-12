@@ -161,8 +161,25 @@ body {
 .top-icon-btn::after {
   content: '';
   position: absolute;
-  inset: -6px;
+  inset: -9px;
   border-radius: inherit;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+body.large-text-ui .touch-tutorial-card,
+body.large-text-ui .exit-confirm-card {
+  font-size: 1.18em;
 }
 
 .top-icon-btn:active {
@@ -980,13 +997,15 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Auto-Fire Lock-On Satellite above-left of Joystick */
+/* Auto-Fire Lock-On Satellite above-left of Joystick (44px min visual + ::after tap padding) */
 .mobile-autofire-btn {
   position: absolute;
   left: 4px;
   top: 4px;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
 }
 

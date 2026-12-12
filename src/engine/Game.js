@@ -111,6 +111,7 @@ export class Game {
     onTriggerAppUpdate,
     isDomModalOpen,
     onCloseDomModals,
+    onScreenReaderAnnounce,
   }) {
     this.renderer = renderer;
     this.input = input;
@@ -121,6 +122,8 @@ export class Game {
     this.onRequestExitConfirm = onRequestExitConfirm;
     this.onInstallPwa = onInstallPwa;
     this.onTriggerAppUpdate = onTriggerAppUpdate;
+    this.onScreenReaderAnnounce = onScreenReaderAnnounce;
+    this._lastSrAnnouncement = '';
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
@@ -1330,11 +1333,19 @@ export class Game {
     return true;
   }
 
+  announceA11y(text) {
+    const clean = String(text || '').trim();
+    if (!clean || clean === this._lastSrAnnouncement) return;
+    this._lastSrAnnouncement = clean;
+    this.onScreenReaderAnnounce?.(clean);
+  }
+
   togglePause() {
     if (this.state === 'PLAYING') {
       this.state = 'PAUSED';
       Storage.flushCombatStats?.();
       this._saveSession();
+      this.announceA11y('Game paused');
     } else if (this.state === 'PAUSED') {
       this.state = 'PLAYING';
       this.titleSubscreen = null;
@@ -1344,6 +1355,7 @@ export class Game {
         this._restoredPausedLaunchPending = false;
         this.sound?.playLoadingTransition?.({ resume: true, queueIfSuspended: true });
       }
+      this.announceA11y('Game resumed');
     }
     this._syncAudioState();
     this.onHudSync?.();
@@ -1543,6 +1555,7 @@ export class Game {
   }
 
   flashScreen(color = '#00f0ff', duration = 0.08, alpha = 0.24) {
+    if (Storage.getReducedMotion?.()) return;
     this.screenFlash = {
       timer: duration,
       maxTimer: Math.max(0.01, duration),
@@ -1555,6 +1568,10 @@ export class Game {
    * Full-screen neon wave completion flash (cyan normally, white every 5th milestone wave).
    */
   triggerWaveCompletionFlash(waveNumber = 1) {
+    if (Storage.getReducedMotion?.()) {
+      this.waveFlashAlpha = 0;
+      return;
+    }
     this.waveFlashAlpha = 0.75;
     this.waveFlashColor = waveNumber > 0 && waveNumber % 5 === 0 ? 'white' : 'cyan';
   }
@@ -6782,6 +6799,7 @@ export class Game {
     Storage.flushCombatStats?.();
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
+    this.announceA11y(`Signal lost. Score ${this.score || 0}, Wave ${this.waveManager?.wave || 1}`);
 
     // Settle run score & bonus salvage into persistent upgrade points cleanly before telemetry submission
     const scrapEarned = this._settleRunPoints?.() || 0;
