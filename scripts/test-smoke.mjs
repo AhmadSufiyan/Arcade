@@ -184,13 +184,21 @@ if (!detonated || pl.nukeCount !== 1 || !game.nuclearMissile) {
 if (game.nuclearMissile.vy >= 0 || game.nuclearMissile.age !== 0) {
   throw new Error('Expected nuclear missile to have upward velocity and initial zero age');
 }
-// Advance frames to simulate 0.22s charge until detonation
+// Advance frames to simulate 0.38s rocket ascent until detonation
+for (let i = 0; i < 10; i++) {
+  game._fixedUpdate(1 / 60);
+}
+if (!game.nuclearMissile || !Array.isArray(game.nuclearMissile.trail) || game.nuclearMissile.trail.length === 0) {
+  throw new Error('Expected nuclear missile to remain visible mid-ascent with exhaust trail puffs');
+}
+game.renderer._renderNuclearMissile(mockCtx, game.nuclearMissile);
 for (let i = 0; i < 16; i++) {
   game._fixedUpdate(1 / 60);
 }
 if (game.nuclearMissile !== null || !game.mushroomBlast) {
-  throw new Error('Expected nuclear missile to detonate into mushroom blast after 0.22s charge');
+  throw new Error('Expected nuclear missile to detonate into mushroom blast after 0.38s rocket ascent');
 }
+game.renderer._renderMushroomBlast(mockCtx, game.mushroomBlast);
 if ((game._atomParticlesUsed || 0) > 30) {
   throw new Error(`Expected Atom particle budget <= 30, got ${game._atomParticlesUsed}`);
 }

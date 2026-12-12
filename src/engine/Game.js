@@ -3789,14 +3789,28 @@ export class Game {
       this.lowHpAlarmTimer = 0;
     }
 
-    // Update Nuclear Missile Charge/Launch (0.00 - 0.22s)
+    // Update Nuclear Missile Rocket Flight & Exhaust Trail (0.00 - 0.38s)
     if (this.nuclearMissile) {
       const m = this.nuclearMissile;
       m.age += dt;
-      m.vy -= 140 * dt;
-      m.y += m.vy * dt;
+      const dur = Math.max(0.05, m.duration || 0.38);
+      const prog = Math.min(1, m.age / dur);
+      const eased = prog * prog * 0.45 + prog * 0.55;
+      const startY = typeof m.startY === 'number' ? m.startY : m.y;
+      const targetY = typeof m.targetY === 'number' ? m.targetY : startY - 180;
+      m.y = startY + (targetY - startY) * eased;
+      m.vy = -(Math.abs(startY - targetY) / dur) * (0.55 + 0.9 * prog);
+      if (!Array.isArray(m.trail)) m.trail = [];
+      m.trail.push({ x: m.x + (Math.random() - 0.5) * 3, y: m.y + 20, age: 0 });
+      if (m.trail.length > 10) m.trail.shift();
+      for (const tr of m.trail) tr.age += dt;
+      if (m._nextSparkAt === undefined) m._nextSparkAt = 0.05;
+      if (m.age >= m._nextSparkAt) {
+        m._nextSparkAt += 0.08;
+        this._spawnAtomBudgetParticles(m.x, m.y + 22, '#ff9f1c', 1, 150, 2.3);
+      }
 
-      if (m.age >= m.duration) {
+      if (m.age >= dur) {
         const bx = m.x;
         const by = m.y;
         this.nuclearMissile = null;
@@ -3811,9 +3825,9 @@ export class Game {
       const mb = this.mushroomBlast;
       mb.age += dt;
       mb.simAge += worldDt;
-      // Shockwave active 0.28s - 0.85s global (blast.age 0.06s - 0.63s, easeOutCubic, maxScale 1.75)
-      if (mb.age >= 0.06) {
-        const swProg = Math.min(1, (mb.age - 0.06) / 0.57);
+      // Shockwave active 0.04s - 0.45s post-ignition (easeOutCubic, maxScale 1.75)
+      if (mb.age >= 0.04) {
+        const swProg = Math.min(1, (mb.age - 0.04) / 0.41);
         const eased = 1 - Math.pow(1 - swProg, 3);
         mb.waveRadius = 18 + (mb.maxWaveRadius - 18) * eased;
         this._updateMushroomBlastWave();
@@ -6131,33 +6145,42 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 12, '-12 HP OVERCLOCK', '#ff5277', 1.15);
     }
 
-    // Launch distinct nuclear missile from spaceship in slow motion
+    // Launch distinct nuclear rocket from spaceship in slow motion
     const startX = this.player.x;
-    const startY = this.player.y - 18;
-    const targetY = Math.min(this.renderer.height * 0.42, 260);
+    const startY = this.player.y - 20;
+    const hSafe = Math.max(360, this.renderer?.height || 720);
+    const targetY = Math.min(hSafe * 0.34, Math.max(105, startY - 190));
+    const travelDist = Math.max(110, startY - targetY);
+    const flightDuration = 0.38;
     const wCol = this._getWeaponAccentColor();
 
     this.nuclearMissile = {
       x: startX,
       y: startY,
+      startX,
+      startY,
       targetY,
       vx: 0,
-      vy: -320,
+      vy: -(travelDist / flightDuration) * 0.55,
       age: 0,
-      duration: 0.22,
+      duration: flightDuration,
       weaponColor: wCol,
+      trail: [],
     };
 
-    // ATOM (1.30s total): 0.00-0.22s Cyan Charge + 1 ring (easeInOutSine), hard particle budget <= 30
+    // ATOM (1.43s total): 0.00-0.38s Rocket Ascent & Launch Roar -> Detonation Mushroom Blast
     this._atomParticlesUsed = 0;
-    this.atomChargeTimer = 0.22;
+    this.atomChargeTimer = flightDuration;
     this.atomChargeColor = wCol;
-    this.atomFiredFlashTimer = 0.35;
+    this.atomFiredFlashTimer = 0.45;
     this.player.activateAtomShield(this.player.atomShieldDuration || 1.65);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomCharge?.();
-    this.atomSlowMoTimer = 0.22;
-    this.particles.spawnPopup(startX, startY - 36, '⚛ CORE DISCHARGE ⚛', '#00E5FF', 1.5);
+    this.sound.playNukeLaunch?.(flightDuration);
+    this.atomSlowMoTimer = flightDuration;
+    this.particles.spawnShockwave(startX, startY, '#ffbe4d', 74, 2.2);
+    this.renderer.addShake(0, 1, 5);
+    this.particles.spawnPopup(startX, startY - 36, '☢ ATOM MISSILE LAUNCH ☢', '#ffbe4d', 1.5);
 
     if (this.onHudSync) this.onHudSync();
     return true;
@@ -6192,15 +6215,20 @@ export class Game {
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
-    // Ignition (0.22-0.32s) + Heavy Shake (0.30s) + Hit-Stop + Expanding Geometric Shockwave
-    this.nukeFlashTimer = 0.10;
-    this.atomShakeTimer = 0.30;
-    this.atomSlowMoTimer = 0.24;
-    this.chromaticTimer = 0.22;
+    // Ignition + Heavy Shake + Hit-Stop + Atomic Mushroom Detonation + Expanding Shockwave
+    this.nukeFlashTimer = 0.14;
+    this.atomShakeTimer = 0.42;
+    this.atomSlowMoTimer = 0.28;
+    this.chromaticTimer = 0.26;
     this.loop?.triggerHitStop?.(4);
-    this.flashScreen('#e0fbff', 0.10, 0.45);
+    this.flashScreen('#fff7ed', 0.14, 0.58);
     const wCol = this._getWeaponAccentColor();
     const radScale = this.player.atomRadiusMult || 1.0;
+    this.particles.spawnShockwave(blastX, blastY, '#ffffff', 220, 3.6);
+    this.particles.spawnShockwave(blastX, blastY, wCol, 155, 2.8);
+    this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.4);
+    this._spawnAtomBudgetParticles(blastX, blastY, '#ffd700', 6, 310, 2.8);
+    this._spawnAtomBudgetParticles(blastX, blastY, '#00E5FF', 4, 250, 2.4);
     this.atomResidualField = {
       x: blastX,
       y: blastY,
@@ -6215,13 +6243,13 @@ export class Game {
       y: blastY,
       age: 0,
       simAge: 0,
-      duration: 1.08, // + 0.22s charge = 1.30s total
+      duration: 1.05,
       weaponColor: wCol,
       maxHeight: Math.min(h * 0.72, blastY + 50),
       maxCapRadius: Math.max(w * 0.5, h * 0.42),
       waveRadius: 18,
       maxWaveRadius: Math.max(w, h) * 0.58 * 1.75 * radScale,
-      waveDuration: 0.57,
+      waveDuration: 0.45,
       bossHit: false,
       shockHit: true,
       machHit: true,
@@ -6642,8 +6670,8 @@ export class Game {
       }
     }
 
-    // Full blast wave extent sweep (b.age >= 0.62s -> 0.84s global end of Shockwave)
-    if (b.age >= 0.62) {
+    // Full blast wave extent sweep (b.age >= 0.44s)
+    if (b.age >= 0.44) {
       if (this.bossBombs) this.bossBombs.length = 0;
       if (this.boss && !b.bossHit) {
         b.bossHit = true;

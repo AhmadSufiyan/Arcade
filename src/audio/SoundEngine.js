@@ -998,50 +998,66 @@ export class SoundEngine {
   }
 
   /**
-   * Sound of nuclear missile rocket ignition and slow-motion launch from spaceship.
+   * Sound of nuclear missile rocket ignition, booster whistle, and exhaust roar from spaceship.
+   * @param {number} [flightDuration]
    */
-  playNukeLaunch() {
+  playNukeLaunch(flightDuration = 0.42) {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
+      const dur = Math.max(0.28, Math.min(1.4, Number(flightDuration) || 0.42));
 
-      // 1. Deep rocket thruster motor roar (sine + triangle low sweep)
+      // 1. Deep rocket thruster motor roar (sawtooth/triangle ascending sweep)
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       const filter = this.ctx.createBiquadFilter();
 
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(52, t);
-      osc.frequency.exponentialRampToValueAtTime(165, t + 1.2);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(68, t);
+      osc.frequency.exponentialRampToValueAtTime(240, t + dur);
 
-      // Sub punch thump on ignition
+      // 2. Crisp booster whistle / supersonic ascent sweep
+      const whistle = this.ctx.createOscillator();
+      const whistleGain = this.ctx.createGain();
+      whistle.type = 'sine';
+      whistle.frequency.setValueAtTime(320, t);
+      whistle.frequency.exponentialRampToValueAtTime(980, t + dur);
+      whistleGain.gain.setValueAtTime(0.001, t);
+      whistleGain.gain.linearRampToValueAtTime(0.18, t + 0.05);
+      whistleGain.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.08);
+      whistle.connect(whistleGain);
+      whistleGain.connect(this.masterGain);
+      whistle.start(t);
+      whistle.stop(t + dur + 0.1);
+
+      // 3. Sub punch thump on ignition
       const thump = this.ctx.createOscillator();
       const thumpGain = this.ctx.createGain();
       thump.type = 'sine';
-      thump.frequency.setValueAtTime(110, t);
-      thump.frequency.exponentialRampToValueAtTime(34, t + 0.28);
-      thumpGain.gain.setValueAtTime(0.38, t);
-      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      thump.frequency.setValueAtTime(135, t);
+      thump.frequency.exponentialRampToValueAtTime(36, t + 0.22);
+      thumpGain.gain.setValueAtTime(0.45, t);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       thump.connect(thumpGain);
       thumpGain.connect(this.masterGain);
       thump.start(t);
-      thump.stop(t + 0.32);
+      thump.stop(t + 0.26);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(180, t);
-      filter.frequency.linearRampToValueAtTime(360, t + 1.2);
+      filter.frequency.setValueAtTime(260, t);
+      filter.frequency.linearRampToValueAtTime(920, t + dur);
 
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.42, t + 0.15);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+      gain.gain.linearRampToValueAtTime(0.44, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.14);
 
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 1.65);
+      osc.stop(t + dur + 0.16);
 
-      // 2. High-pressure rocket nozzle exhaust hiss
+      // 4. High-pressure rocket nozzle exhaust whoosh
       if (this.noiseBuffer) {
         const noise = this.ctx.createBufferSource();
         noise.buffer = this.noiseBuffer;
@@ -1049,19 +1065,19 @@ export class SoundEngine {
         const nGain = this.ctx.createGain();
 
         nFilter.type = 'bandpass';
-        nFilter.frequency.setValueAtTime(420, t);
-        nFilter.frequency.linearRampToValueAtTime(780, t + 1.2);
-        nFilter.Q.value = 1.4;
+        nFilter.frequency.setValueAtTime(480, t);
+        nFilter.frequency.linearRampToValueAtTime(1450, t + dur);
+        nFilter.Q.value = 1.2;
 
         nGain.gain.setValueAtTime(0.001, t);
-        nGain.gain.linearRampToValueAtTime(0.32, t + 0.2);
-        nGain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+        nGain.gain.linearRampToValueAtTime(0.38, t + 0.04);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.12);
 
         noise.connect(nFilter);
         nFilter.connect(nGain);
         nGain.connect(this.masterGain);
         noise.start(t);
-        noise.stop(t + 1.55);
+        noise.stop(t + dur + 0.14);
       }
     } catch (_) {}
   }

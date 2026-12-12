@@ -1250,9 +1250,9 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 3b. ATOM Charge (0.00 - 0.22s): Cyan glow (#00E5FF) + 1 expanding ring (easeInOutSine)
+      // 3b. ATOM Launch Charge (0.00 - 0.38s): Cyan-gold glow + 1 expanding ring (easeInOutSine)
       if (game && (game.atomChargeTimer || 0) > 0) {
-        const chProg = 1 - Math.min(1, game.atomChargeTimer / 0.22);
+        const chProg = 1 - Math.min(1, game.atomChargeTimer / 0.38);
         const eased = -(Math.cos(Math.PI * chProg) - 1) / 2; // easeInOutSine
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -4771,10 +4771,59 @@ export class Renderer {
    * @param {object} m
    */
   _renderNuclearMissile(ctx, m) {
+    // 0. Dashed targeting laser & pulsing ground-zero detonation reticle at targetY
+    if (typeof m.targetY === 'number') {
+      const pulse = 0.65 + 0.35 * Math.sin(m.age * 26);
+      const tgtR = 16 + (1 - Math.min(1, m.age / Math.max(0.05, m.duration || 0.38))) * 18;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(255, 190, 77, ${(0.55 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      if (typeof ctx.setLineDash === 'function') {
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y - 26);
+        ctx.lineTo(m.x, m.targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = `rgba(255, 72, 48, ${(0.85 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x, m.targetY, tgtR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(m.x - tgtR - 5, m.targetY);
+      ctx.lineTo(m.x + tgtR + 5, m.targetY);
+      ctx.moveTo(m.x, m.targetY - tgtR - 5);
+      ctx.lineTo(m.x, m.targetY + tgtR + 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 0b. Glowing Rocket Exhaust Contrail Puffs
+    if (Array.isArray(m.trail) && m.trail.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < m.trail.length; i++) {
+        const tp = m.trail[i];
+        const frac = (i + 1) / m.trail.length;
+        const r = 3.5 + (1 - frac) * 7.5;
+        ctx.fillStyle = frac > 0.65
+          ? `rgba(255, 240, 160, ${(frac * 0.72).toFixed(2)})`
+          : `rgba(255, 115, 29, ${(frac * 0.55).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(tp.x, tp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(m.x, m.y);
+    ctx.scale(1.28, 1.28);
 
-    const wobble = Math.sin(m.age * 16) * 0.03;
+    const wobble = Math.sin(m.age * 22) * 0.035;
     ctx.rotate(wobble);
 
     const w = 15;
@@ -4784,29 +4833,41 @@ export class Renderer {
     // 1. Orange-Yellow Rocket Flame & Exhaust Plume
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const flameLen = 26 + Math.sin(m.age * 45) * 6 + Math.random() * 4;
-    const flameGrad = ctx.createLinearGradient(0, nozzleY, 0, nozzleY + flameLen);
-    flameGrad.addColorStop(0, '#ffffff');
-    flameGrad.addColorStop(0.24, '#ffe600'); // Radiant Yellow
-    flameGrad.addColorStop(0.68, '#ff6a00'); // Incandescent Orange
-    flameGrad.addColorStop(1, 'rgba(255, 60, 0, 0)');
+    const flameLen = 34 + Math.sin(m.age * 55) * 7 + Math.random() * 5;
+    if (typeof ctx.createLinearGradient === 'function') {
+      const flameGrad = ctx.createLinearGradient(0, nozzleY, 0, nozzleY + flameLen);
+      flameGrad.addColorStop(0, '#ffffff');
+      flameGrad.addColorStop(0.24, '#ffe600'); // Radiant Yellow
+      flameGrad.addColorStop(0.68, '#ff6a00'); // Incandescent Orange
+      flameGrad.addColorStop(1, 'rgba(255, 60, 0, 0)');
+      ctx.fillStyle = flameGrad;
+    } else {
+      ctx.fillStyle = '#ff9f1c';
+    }
 
-    ctx.fillStyle = flameGrad;
     ctx.beginPath();
     ctx.moveTo(-halfW * 0.75, nozzleY);
-    ctx.quadraticCurveTo(-halfW * 1.15, nozzleY + flameLen * 0.45, 0, nozzleY + flameLen);
-    ctx.quadraticCurveTo(halfW * 1.15, nozzleY + flameLen * 0.45, halfW * 0.75, nozzleY);
+    ctx.quadraticCurveTo(-halfW * 1.25, nozzleY + flameLen * 0.45, 0, nozzleY + flameLen);
+    ctx.quadraticCurveTo(halfW * 1.25, nozzleY + flameLen * 0.45, halfW * 0.75, nozzleY);
     ctx.closePath();
     ctx.fill();
 
     // Inner White-Yellow Rocket Core
     ctx.fillStyle = '#fffbc7';
     ctx.beginPath();
-    ctx.moveTo(-halfW * 0.45, nozzleY);
-    ctx.lineTo(0, nozzleY + flameLen * 0.52);
-    ctx.lineTo(halfW * 0.45, nozzleY);
+    ctx.moveTo(-halfW * 0.48, nozzleY);
+    ctx.lineTo(0, nozzleY + flameLen * 0.58);
+    ctx.lineTo(halfW * 0.48, nozzleY);
     ctx.closePath();
     ctx.fill();
+
+    // Supersonic Mach shock cone around nose tip
+    ctx.strokeStyle = 'rgba(224, 251, 255, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-halfW * 1.35, -14);
+    ctx.quadraticCurveTo(0, -48, halfW * 1.35, -14);
+    ctx.stroke();
     ctx.restore();
 
     // 2. Bottom Stage: Olive Green Fuselage & Guidance Delta Fins
@@ -4895,43 +4956,28 @@ export class Renderer {
   }
 
   _renderMushroomBlast(ctx, blast) {
-    // ATOM (1.30s Total): Ignition core pulse (0.22-0.45s) + 1 thin cyan-white shockwave ring (0.28-0.85s, Thickness 8px, Max Scale 1.75)
     const t = Math.min(1, Math.max(0, blast.age / Math.max(0.1, blast.duration)));
     if (t >= 1) return;
 
     const bx = blast.x;
     const by = blast.y;
+    const tintHex = blast.weaponColor || '#00E5FF';
 
     ctx.save();
 
-    // Brief central dark Void Core implosion sphere on detonation (age 0.00 - 0.24s)
-    if (blast.age < 0.24) {
-      const vp = blast.age / 0.24;
-      const voidR = 16 + Math.sin(vp * Math.PI) * 32;
-      ctx.save();
-      ctx.fillStyle = `rgba(2, 6, 18, ${(0.88 * (1 - vp)).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(bx, by, voidR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.9 * (1 - vp)).toFixed(2)})`;
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Subtle white-weapon-tinted ignition sphere on launch/detonation (age 0.00 - 0.30s)
-    if (blast.age < 0.30) {
-      const p = blast.age / 0.30;
-      const coreR = 24 + (1 - (1 - p) * (1 - p)) * 120;
-      const coreAlpha = Math.max(0, 1 - p);
-      const tintHex = blast.weaponColor || '#00E5FF';
+    // 1. Blinding Thermal Flash & Fireball Bloom (age 0.00 - 0.42s)
+    if (blast.age < 0.42) {
+      const p = blast.age / 0.42;
+      const coreR = 32 + (1 - Math.pow(1 - p, 2.2)) * 165;
+      const coreAlpha = Math.max(0, 1 - p * p);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       if (typeof ctx.createRadialGradient === 'function') {
         const g = ctx.createRadialGradient(bx, by, 4, bx, by, coreR);
-        g.addColorStop(0, `rgba(255, 255, 255, ${(0.88 * coreAlpha).toFixed(2)})`);
-        g.addColorStop(0.45, _hexToRgba(tintHex, 0.58 * coreAlpha));
-        g.addColorStop(0.8, `rgba(0, 229, 255, ${(0.35 * coreAlpha).toFixed(2)})`);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.96 * coreAlpha).toFixed(2)})`);
+        g.addColorStop(0.28, `rgba(254, 240, 138, ${(0.84 * coreAlpha).toFixed(2)})`);
+        g.addColorStop(0.58, `rgba(255, 115, 29, ${(0.56 * coreAlpha).toFixed(2)})`);
+        g.addColorStop(0.82, _hexToRgba(tintHex, 0.34 * coreAlpha));
         g.addColorStop(1, 'rgba(0, 229, 255, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -4941,32 +4987,89 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Primary Expanding Shockwave Ring + Secondary Harmonic Ring + Clear Perimeter Ticks & Geometric Shards
-    if (blast.age >= 0.06 && blast.age <= 0.72) {
-      const swP = Math.min(1, (blast.age - 0.06) / 0.62);
+    // 2. Iconic Rising Atomic Mushroom Cloud & Mach Condensation Collar (age 0.04 - duration)
+    if (blast.age >= 0.04) {
+      const mProg = Math.min(1, (blast.age - 0.04) / Math.max(0.2, blast.duration - 0.04));
+      const riseEase = 1 - Math.pow(1 - Math.min(1, mProg * 1.45), 2.5);
+      const fadeAlpha = mProg < 0.65 ? 1 : Math.max(0, 1 - (mProg - 0.65) / 0.35);
+      const stemH = 22 + riseEase * 96;
+      const capR = 26 + riseEase * 58;
+      const capY = by - stemH;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fadeAlpha * 0.92;
+
+      // Ground skirt thermal flash
+      this._drawFeatheredFirePlume(ctx, bx, by + 6, 36 + riseEase * 44, '#fff7ed', '#ff6a00', 0.45 * fadeAlpha);
+
+      // Rising plasma stem column
+      if (typeof ctx.createLinearGradient === 'function') {
+        const stemGrad = ctx.createLinearGradient(bx - 16, by, bx + 16, capY);
+        stemGrad.addColorStop(0, 'rgba(255, 120, 20, 0.72)');
+        stemGrad.addColorStop(0.5, 'rgba(255, 220, 110, 0.85)');
+        stemGrad.addColorStop(1, 'rgba(255, 255, 255, 0.78)');
+        ctx.fillStyle = stemGrad;
+      } else {
+        ctx.fillStyle = 'rgba(255, 180, 60, 0.75)';
+      }
+      const stemW = 11 + riseEase * 9;
+      ctx.beginPath();
+      ctx.moveTo(bx - stemW * 1.35, by + 4);
+      ctx.quadraticCurveTo(bx - stemW * 0.65, by - stemH * 0.5, bx - stemW * 0.9, capY + 6);
+      ctx.lineTo(bx + stemW * 0.9, capY + 6);
+      ctx.quadraticCurveTo(bx + stemW * 0.65, by - stemH * 0.5, bx + stemW * 1.35, by + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Toroidal Mach condensation collar around the stem
+      ctx.strokeStyle = `rgba(224, 251, 255, ${(0.68 * fadeAlpha).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(bx, by - stemH * 0.54, stemW * 2.15, 6.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Billowing mushroom cap lobes + incandescent core
+      this._drawFeatheredFirePlume(ctx, bx - capR * 0.38, capY + 6, capR * 0.72, '#fde047', '#ea580c', 0.85 * fadeAlpha);
+      this._drawFeatheredFirePlume(ctx, bx + capR * 0.38, capY + 6, capR * 0.72, '#fde047', '#ea580c', 0.85 * fadeAlpha);
+      this._drawFeatheredFirePlume(ctx, bx, capY - 6, capR * 0.95, '#ffffff', '#ff7b29', 0.95 * fadeAlpha);
+
+      // Weapon-tinted plasma rim arc over mushroom crown
+      ctx.strokeStyle = _hexToRgba(tintHex, 0.7 * fadeAlpha);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(bx, capY + 2, capR * 0.88, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // 3. Primary Expanding Shockwave Ring + Secondary Harmonic Ring + Clear Perimeter Ticks & Geometric Shards
+    if (blast.age >= 0.04 && blast.age <= 0.65) {
+      const swP = Math.min(1, (blast.age - 0.04) / 0.56);
       const ringAlpha = Math.max(0, 1 - swP * 0.85);
       const wr = blast.waveRadius || 20;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = ringAlpha;
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = swP < 0.25 ? '#ffffff' : '#00E5FF';
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = swP < 0.28 ? '#ffffff' : '#00E5FF';
       ctx.beginPath();
       ctx.arc(bx, by, wr, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Secondary inner pulse ring
-      ctx.lineWidth = 2.8;
-      ctx.strokeStyle = blast.weaponColor || '#ffd700';
+      // Secondary inner thermal shock ring
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#ffbe4d';
       ctx.beginPath();
-      ctx.arc(bx, by, Math.max(10, wr * 0.68), 0, Math.PI * 2);
+      ctx.arc(bx, by, Math.max(10, wr * 0.7), 0, Math.PI * 2);
       ctx.stroke();
 
       // Clear-radius dashed tactical ring along exact outer damage front
       if (typeof ctx.setLineDash === 'function') {
         ctx.setLineDash([12, 10]);
         ctx.lineWidth = 1.8;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
         ctx.beginPath();
         ctx.arc(bx, by, wr + 6, swP * 1.8, swP * 1.8 + Math.PI * 2);
         ctx.stroke();
