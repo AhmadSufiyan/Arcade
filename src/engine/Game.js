@@ -26,6 +26,7 @@ import { RewardSystem } from '../systems/RewardSystem.js';
 import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
 import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
 import { ENEMY_ROLE_INTROS } from '../data/waveConfigs.js';
+import { getSectorBriefing } from '../data/campaignLevels.js';
 
 /**
  * Central game coordinator and state machine:
@@ -251,6 +252,11 @@ export class Game {
     this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.comboPopScaleTimer = 0;
+    this.comboTierPulseTimer = 0;
+    this.perfectDodgeSlowMoTimer = 0;
+    this.combatQuietTimer = 1.5;
+    this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
@@ -511,6 +517,11 @@ export class Game {
     this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.comboPopScaleTimer = 0;
+    this.comboTierPulseTimer = 0;
+    this.perfectDodgeSlowMoTimer = 0;
+    this.combatQuietTimer = 1.5;
+    this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
@@ -614,7 +625,8 @@ export class Game {
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : 4.5;
-    this.moveGestureHintTimer = (isValid && (saved?.wave || 1) > 1) ? 0 : 6.5;
+    const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.());
+    this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
 
     this.input?.resetRunStartInput?.();
@@ -1480,6 +1492,11 @@ export class Game {
     this.damageDirectionIndicator = null;
     this.pickupEdgeGlow = { timer: 0, maxTimer: 0.55, color: '#38f2ff' };
     this.comboEdgeGlow = { timer: 0, maxTimer: 0.42, color: '#00f0ff', intensity: 0 };
+    this.comboPopScaleTimer = 0;
+    this.comboTierPulseTimer = 0;
+    this.perfectDodgeSlowMoTimer = 0;
+    this.combatQuietTimer = 1.5;
+    this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
@@ -1615,7 +1632,7 @@ export class Game {
       this.state === 'PLAYING' &&
       this.player &&
       this.player.hp > 0 &&
-      (this.player.hp / (this.player.maxHp || 100)) <= 0.30
+      (this.player.hp / (this.player.maxHp || 100)) < 0.40
     );
     this._lastMusicLowHp = lowHp;
     const bossOnScreen = this.state === 'PLAYING' && Boolean(this.boss);
@@ -1744,7 +1761,7 @@ export class Game {
     if (this.renderer.canvas?.style) {
       this.renderer.canvas.style.cursor =
         (this.state !== 'PLAYING' && hoverHit)
-        || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar'))
+        || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar' || hoverHit === 'dismiss_move_gesture'))
           ? 'pointer'
           : 'crosshair';
     }
@@ -1778,6 +1795,14 @@ export class Game {
       }
       if (this.state === 'PLAYING' && hitId === 'bottom_weapon_switch') {
         this.input.triggerWeaponSwitchAction();
+        return;
+      }
+      if (this.state === 'PLAYING' && hitId === 'dismiss_move_gesture') {
+        Storage.setHideMoveGesture?.(true);
+        this.moveGestureHintTimer = 0;
+        this.sound.playUiClick?.();
+        this.showToast('LAUNCH GUIDE HIDDEN (RE-ENABLE IN CONTROLS)', '#94a3b8', 2.0);
+        this.onHudSync?.();
         return;
       }
       if (hitId && hitId.startsWith('pause_tab_')) {
@@ -2289,6 +2314,19 @@ export class Game {
       if (hitId === 'cycle_touch_offset') {
         const nextOff = Storage.cycleTouchOffset?.() || 'std';
         this.showToast(`TOUCH POSITION: ${nextOff.toUpperCase()}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_move_guide') {
+        const nowHidden = Storage.toggleHideMoveGesture?.();
+        if (nowHidden) {
+          this.moveGestureHintTimer = 0;
+        } else if (this.state === 'PLAYING') {
+          this.moveGestureHintTimer = this.moveGestureMaxTimer || 6.5;
+        }
+        this.sound.playUiClick?.();
+        this.showToast(nowHidden ? 'LAUNCH GUIDE: OFF' : 'LAUNCH GUIDE: ON', nowHidden ? '#94a3b8' : '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -2844,8 +2882,29 @@ export class Game {
         this.damageDirectionIndicator = null;
       }
     }
-    // Low-HP warning heartbeat pulse shake when at <= 30% shield/hull integrity
-    if ((this.player.hp / (this.player.maxHp || 100)) <= 0.30 && this.state === 'PLAYING') {
+    // Combat UI Fading (Section 4 & 9): fade planet labels & non-critical flavor text to ~28% during active fights, restore smoothly after 1.15s clear
+    const inActiveCombat = (this.enemies && this.enemies.length > 0) || Boolean(this.boss);
+    if (inActiveCombat) {
+      this.combatQuietTimer = 0;
+      this.combatUiAlpha = Math.max(0.28, (this.combatUiAlpha ?? 1.0) - dt * 2.4);
+    } else {
+      this.combatQuietTimer = (this.combatQuietTimer || 0) + dt;
+      if (this.combatQuietTimer >= 1.15) {
+        this.combatUiAlpha = Math.min(1.0, (this.combatUiAlpha ?? 0.28) + dt * 1.4);
+      }
+    }
+    if ((this.comboPopScaleTimer || 0) > 0) {
+      this.comboPopScaleTimer = Math.max(0, this.comboPopScaleTimer - dt);
+    }
+    if ((this.comboTierPulseTimer || 0) > 0) {
+      this.comboTierPulseTimer = Math.max(0, this.comboTierPulseTimer - dt);
+    }
+    if ((this.perfectDodgeSlowMoTimer || 0) > 0) {
+      this.perfectDodgeSlowMoTimer = Math.max(0, this.perfectDodgeSlowMoTimer - dt);
+    }
+
+    // Low-HP warning heartbeat pulse shake when at < 40% shield/hull integrity
+    if ((this.player.hp / (this.player.maxHp || 100)) < 0.40 && this.state === 'PLAYING') {
       this.lowHpPulseTimer = (this.lowHpPulseTimer || 0) + dt;
       if (this.lowHpPulseTimer >= 0.7) {
         this.lowHpPulseTimer = 0;
@@ -3017,6 +3076,8 @@ export class Game {
       timeScale = 0.32;
     } else if (this.atomSlowMoTimer > 0) {
       timeScale = 0.32;
+    } else if ((this.perfectDodgeSlowMoTimer || 0) > 0) {
+      timeScale = 0.35;
     } else if ((this.lastStandTimer || 0) > 0) {
       timeScale = 0.25;
     }
@@ -3296,6 +3357,11 @@ export class Game {
             this.perfectDodgesThisRun = (this.perfectDodgesThisRun || 0) + 1;
             const bonus = 150 * (this.combo || 1);
             this.score += bonus;
+            this.perfectDodgeSlowMoTimer = 0.14;
+            this.flashScreen('#e0f7ff', 0.08, 0.24);
+            this.comboTimer = Math.min(this.comboMaxTime || 4.0, (this.comboTimer || 0) + 0.65);
+            this.comboPopScaleTimer = 0.24;
+            this.triggerHaptic(12);
             this.particles.spawnPopup(px, py - 38, `⚡ PERFECT DODGE +${bonus}`, '#38f2ff', 1.15);
             this.sound.playGraze?.();
             this.addStylePoints?.(6);
@@ -3440,7 +3506,7 @@ export class Game {
 
     // Low-health urgent warning alarm / cardiac heartbeat pulse + subtle shake + music muffle (<=30% HP)
     const hpRatio = this.player.hp > 0 ? this.player.hp / (this.player.maxHp || 100) : 0;
-    const isLowHp = hpRatio > 0 && hpRatio <= 0.30;
+    const isLowHp = hpRatio > 0 && hpRatio < 0.40;
     if (isLowHp !== Boolean(this._lastMusicLowHp)) {
       this._syncAudioState();
     }
@@ -3626,8 +3692,11 @@ export class Game {
           this.spawnSplitWarpPortals(w, h);
           const bossCfgCleared = this.waveManager.currentBossConfig;
           if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
+            const clearedBrief = getSectorBriefing(clearedCfg.id);
+            const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
             this.sectorClearModal = {
               sector: Math.round(clearedCfg.id / 10),
+              sectorName: clearedBrief?.sector?.name || '',
               level: clearedCfg.id,
               bossName: bossCfgCleared?.name || 'SECTOR BOSS',
               score: this.score || 0,
@@ -3635,6 +3704,8 @@ export class Game {
               kills: this.enemiesKilledThisRun || 0,
               rewardCredits: rew.credits || 0,
               unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
+              nextSectorName: nextBrief?.sector?.name || '',
+              nextTransmission: nextBrief?.transmission || '',
             };
           }
           if (clearedCfg.id >= 50) {
@@ -6287,6 +6358,9 @@ export class Game {
 
     if (e.isElite) {
       this.particles.spawnShockwave(e.x, e.y, '#facc15', 85, 2.8);
+      this.triggerHaptic(26);
+      this.comboTimer = Math.min(this.comboMaxTime || 4.0, (this.comboTimer || 0) + 0.55);
+      this.comboPopScaleTimer = 0.24;
       if (this.player.hasPerk('shield_leech')) {
         this.player.heal(15);
       }
@@ -6378,6 +6452,7 @@ export class Game {
     this.flashScreen('#ffffff', 0.14, 0.42);
     this.renderer.addShake(0, 1, 24);
     this.loop.triggerHitStop(5);
+    this.triggerHaptic([32, 20, 48]);
     this.sound.playExplosion(2.8);
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
@@ -6461,15 +6536,21 @@ export class Game {
   }
 
   _awardPoints(basePoints, x, y, popupScale = 1) {
+    const prevCombo = this.combo || 1;
+    const tierOf = (c) => (c >= 8 ? 4 : c >= 5 ? 3 : c >= 3 ? 2 : 1);
     this.combo = Math.min(16, this.combo + 1);
     this.waveComboPeak = Math.max(this.waveComboPeak || 1, this.combo);
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = this.comboMaxTime;
+    this.comboPopScaleTimer = 0.24;
+    if (tierOf(this.combo) > tierOf(prevCombo)) {
+      this.comboTierPulseTimer = 0.50;
+    }
     const styleInfo = this.addStylePoints(basePoints >= 250 ? 14 : 8);
 
-    const edgeColor = this.combo >= 10 ? '#ff2d95' : '#00f0ff';
-    const edgeIntensity = Math.min(1.0, this.combo / 15);
-    this.comboEdgeGlow = { timer: 0.4, maxTimer: 0.4, color: edgeColor, intensity: edgeIntensity };
+    const edgeColor = this.combo >= 8 ? '#ff3df2' : this.combo >= 5 ? '#ff3df2' : this.combo >= 3 ? '#ffd700' : '#38f2ff';
+    const edgeIntensity = this.combo >= 8 ? Math.min(1.0, 0.55 + this.combo / 24) : Math.min(0.65, this.combo / 15);
+    this.comboEdgeGlow = { timer: 0.42, maxTimer: 0.42, color: edgeColor, intensity: edgeIntensity };
 
     if (this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
       const highMilestone = this.combo >= 15;
@@ -6503,8 +6584,9 @@ export class Game {
       );
       this.renderer.addShake(0, 1, 7);
     }
-    if (this.combo >= 5 && (this.combo === 5 || this.combo === 8 || this.combo % 5 === 0)) {
-      this.triggerHaptic(18);
+    if (this.combo > prevCombo) {
+      const strong = this.combo === 5 || this.combo === 8 || this.combo % 5 === 0;
+      this.triggerHaptic(strong ? 18 : 10);
     }
 
     let gained = basePoints * (this.combo + (this.scoreMultiplierBonus || 0));

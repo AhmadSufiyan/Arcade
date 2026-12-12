@@ -165,16 +165,16 @@ export class SpaceBackground {
     this.effects.update(dt, this.velX, this.velY, fs, this.warpFactor, isBoosting);
   }
 
-  render(ctx) {
-    this.draw(ctx);
+  render(ctx, nameplateAlpha = 1.0) {
+    this.draw(ctx, nameplateAlpha);
   }
 
-  draw(ctx) {
+  draw(ctx, nameplateAlpha = 1.0) {
     const theme = this.nebula.currentTheme;
     const bossDark = this.effects.bossFactor || 0;
 
     this.nebula.render(ctx, bossDark);
-    this.planets.render(ctx, theme, bossDark);
+    this.planets.render(ctx, theme, bossDark, nameplateAlpha);
     this.asteroids.render(ctx, theme, bossDark);
     this.effects.renderPreStars(ctx, theme);
     this.starField.render(ctx, this.velX, this.velY, this.flightSpeed, this.warpFactor, bossDark);

@@ -1463,8 +1463,9 @@ if (!touchTexts.some((t) => t.includes('◀') && t.includes('▶'))) {
   throw new Error('Expected bottom weapon switcher bar to display touch chevrons ◀ ▶');
 }
 
-// Verify high combo (x5+) badge near Score, Boss Arrival Banner, Compact Controls Storage & Onboarding skip
+// Verify high combo (x5+) Tiered Combo Meter near Top Zone, Boss Arrival Banner, Compact Controls Storage & Onboarding skip
 game.combo = 6;
+game.comboTimer = 2.5;
 game.boss = { name: 'TITAN VANGUARD', hp: 500, maxHp: 1000, phase: 1 };
 game.bossArrivalTimer = 3.0;
 const hudSpecialTexts = [];
@@ -1475,8 +1476,9 @@ mockCtx.fillText = origFillHud;
 game.boss = null;
 game.bossArrivalTimer = 0;
 game.combo = 1;
-if (!hudSpecialTexts.some((t) => t.includes('🔥 x6'))) {
-  throw new Error('Expected high combo x5+ badge near Score capsule');
+game.comboTimer = 0;
+if (!hudSpecialTexts.some((t) => t.includes('x6')) || !hudSpecialTexts.some((t) => t.includes('C O M B O'))) {
+  throw new Error('Expected tiered Combo Meter (C O M B O / x6) in HUD');
 }
 if (!hudSpecialTexts.some((t) => t.includes('BOSS ENGAGED: TITAN VANGUARD'))) {
   throw new Error('Expected temporary Boss Spawn Banner when bossArrivalTimer > 0');
@@ -4406,6 +4408,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
 
   // 13e. Start-of-Run Hand-Drag & Joystick Onboarding Gesture
+  Storage.setHideMoveGesture?.(false);
   game.input.touchDragging = true;
   game.input.mouseDown = true;
   game.startGame(false);
@@ -4513,6 +4516,191 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected mandatory update modal to hide LATER button and require UPDATE NOW');
   }
   game.setAppUpdateAvailable(false);
+
+  // 13h. Sector Narrative Logs (P3.4) & Launch Guide "Don't Show" + Toggle (P2.3)
+  const { getSectorBriefing } = (await loadMod('src/data/campaignLevels.js')).namespace;
+  const b1 = getSectorBriefing(1);
+  const b51 = getSectorBriefing(51);
+  if (!b1?.transmission || !b1.sector?.name || b51.sector.sector !== 1) {
+    throw new Error(`Expected getSectorBriefing(1/51) to provide sector narrative log, got: ${JSON.stringify({ b1, b51 })}`);
+  }
+  // Verify Campaign Map renders sector transmission line cleanly on desktop
+  game.state = 'TITLE';
+  game.titleSubscreen = 'campaign';
+  game.campaignWorldView = 1;
+  game.campaignLevel = 1;
+  const mapTexts = [];
+  const origFT = mockCtx.fillText;
+  mockCtx.fillText = (txt, ...rest) => {
+    mapTexts.push(String(txt));
+    return origFT(txt, ...rest);
+  };
+  try {
+    game.renderer.width = 1280;
+    game.renderer.height = 720;
+    game.renderer.buttons = [];
+    game.renderer._renderCampaignSubscreen(mockCtx, game);
+  } finally {
+    mockCtx.fillText = origFT;
+  }
+  if (!mapTexts.some((t) => t.includes('OUTER FRONTIER:'))) {
+    throw new Error(`Expected World Map preview to show Outer Frontier narrative log, got: ${JSON.stringify(mapTexts)}`);
+  }
+  game.titleSubscreen = null;
+
+  // Verify dismiss_move_gesture hides launch guide persistently and Pause -> Controls toggle restores it
+  Storage.setHideMoveGesture?.(false);
+  game.startGame(false);
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer.buttons = [];
+  game.renderer._renderHUD(mockCtx, game);
+  const dismissBtn = game.renderer.buttons.find((b) => b.id === 'dismiss_move_gesture');
+  if (!dismissBtn) {
+    throw new Error('Expected launch gesture hint to render dismiss_move_gesture button');
+  }
+  game.input.mouseX = dismissBtn.x + dismissBtn.w / 2;
+  game.input.mouseY = dismissBtn.y + dismissBtn.h / 2;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (!Storage.getHideMoveGesture?.() || game.moveGestureHintTimer !== 0) {
+    throw new Error('Expected tapping dismiss_move_gesture to persist hide flag and clear moveGestureHintTimer');
+  }
+  game.startGame(false);
+  if (game.moveGestureHintTimer !== 0) {
+    throw new Error(`Expected dismissed launch guide to stay hidden on next run, got timer=${game.moveGestureHintTimer}`);
+  }
+  game.state = 'PAUSED';
+  game.pauseTab = 'controls';
+  game.renderer.width = 320;
+  game.renderer.height = 568;
+  game.renderer.buttons = [];
+  game.renderer._renderPausedOverlay(mockCtx, game);
+  const toggleGuideBtn = game.renderer.buttons.find((b) => b.id === 'toggle_move_guide');
+  if (!toggleGuideBtn) {
+    throw new Error('Expected Pause Controls tab to register toggle_move_guide');
+  }
+  if (toggleGuideBtn.x < 0 || toggleGuideBtn.x + toggleGuideBtn.w > 320 || toggleGuideBtn.y < 0 || toggleGuideBtn.y + toggleGuideBtn.h > 568) {
+    throw new Error(`Expected toggle_move_guide unclipped at 320x568, got ${JSON.stringify(toggleGuideBtn)}`);
+  }
+  game.input.mouseX = toggleGuideBtn.x + toggleGuideBtn.w / 2;
+  game.input.mouseY = toggleGuideBtn.y + toggleGuideBtn.h / 2;
+  game.input.pointerJustClicked = true;
+  game._handleGlobalInputs();
+  game.input.pointerJustClicked = false;
+  if (Storage.getHideMoveGesture?.()) {
+    throw new Error('Expected tapping toggle_move_guide in Controls to re-enable launch guide');
+  }
+  Storage.setHideMoveGesture?.(false);
+
+  // 13i. Consolidated PDF Document Audit: Combat UI Fading, Combo Tiers, <40% Low-Shield, Touch Targets, Game Over CTA
+  game.startGame(false);
+  game.enemies.push({ x: 100, y: 100, radius: 16, hp: 50, maxHp: 50, takeDamage: () => ({ killed: false }), update: noop, draw: noop, isBoss: false });
+  for (let s = 0; s < 10; s++) game._updatePlaying(0.05);
+  if ((game.combatUiAlpha ?? 1) >= 0.45) {
+    throw new Error(`Expected active enemies to fade combatUiAlpha below 0.45, got ${game.combatUiAlpha}`);
+  }
+  game.boss = null;
+  for (let s = 0; s < 45; s++) {
+    game.enemies.length = 0;
+    game.spawnPortals.length = 0;
+    game._updatePlaying(0.05);
+  }
+  if ((game.combatUiAlpha ?? 0) <= 0.85) {
+    throw new Error(`Expected clear screen >= 1.2s to restore combatUiAlpha > 0.85, got ${game.combatUiAlpha}`);
+  }
+
+  // Combo Meter Tiers + Spring Scale
+  game._awardPoints(100, 180, 220);
+  if ((game.comboPopScaleTimer || 0) <= 0 || game.combo < 2) {
+    throw new Error('Expected _awardPoints to increment combo and set comboPopScaleTimer');
+  }
+  const comboTexts = [];
+  const origFT2 = mockCtx.fillText;
+  mockCtx.fillText = (txt, ...rest) => {
+    comboTexts.push(String(txt));
+    return origFT2(txt, ...rest);
+  };
+  try {
+    game.renderer.width = 390;
+    game.renderer.height = 844;
+    for (const cVal of [2, 4, 6, 9]) {
+      game.combo = cVal;
+      game.comboTimer = 2.0;
+      game.renderer._drawComboMeter(mockCtx, game, 200, 52, 108, true, 1000);
+    }
+  } finally {
+    mockCtx.fillText = origFT2;
+  }
+  if (!comboTexts.includes('C O M B O') || !comboTexts.includes('x9')) {
+    throw new Error(`Expected _drawComboMeter to render COMBO label & x9 tier, got: ${JSON.stringify(comboTexts)}`);
+  }
+
+  // Low-Shield (<40%) Audio State & Vignette
+  game.player.maxHp = 100;
+  game.player.hp = 38;
+  game._syncAudioState();
+  if (!game._lastMusicLowHp) {
+    throw new Error('Expected <40% HP (38/100) to activate lowHp audio state');
+  }
+  let vignetteDraws = 0;
+  const origFillRect = mockCtx.fillRect;
+  mockCtx.fillRect = (...args) => {
+    vignetteDraws += 1;
+    return origFillRect(...args);
+  };
+  try {
+    game.renderer._renderLowHealthVignette(mockCtx, game);
+  } finally {
+    mockCtx.fillRect = origFillRect;
+  }
+  if (vignetteDraws === 0) {
+    throw new Error('Expected _renderLowHealthVignette to draw radial warning at 38% HP');
+  }
+
+  // Game Over Overlay: Dominant Play Again CTA & Prominent BEST COMBO across all 4 viewports
+  for (const vp of [{ w: 320, h: 568 }, { w: 390, h: 844 }, { w: 844, h: 390 }, { w: 1280, h: 720 }]) {
+    for (const enterInit of [false, true]) {
+      game.state = 'GAME_OVER';
+      game.deathSeqTimer = 0;
+      game.enteringInitials = enterInit;
+      game.maxCombo = 7;
+      game.score = 12400;
+      game.renderer.width = vp.w;
+      game.renderer.height = vp.h;
+      game.renderer.buttons = [];
+      const goTexts = [];
+      const origFT3 = mockCtx.fillText;
+      mockCtx.fillText = (txt, ...rest) => {
+        goTexts.push(String(txt));
+        return origFT3(txt, ...rest);
+      };
+      try {
+        game.renderer._renderGameOverOverlay(mockCtx, game);
+      } finally {
+        mockCtx.fillText = origFT3;
+      }
+      const retryBtn = game.renderer.buttons.find((b) => b.id === 'retry');
+      if (!retryBtn || retryBtn.w < Math.min(260, vp.w - 32)) {
+        throw new Error(`Expected wide dominant PLAY AGAIN button at ${vp.w}x${vp.h} (init=${enterInit}), got: ${JSON.stringify(retryBtn)}`);
+      }
+      for (const b of game.renderer.buttons) {
+        if (b.x < 0 || b.y < 0 || b.x + b.w > vp.w || b.y + b.h > vp.h) {
+          throw new Error(`Game Over button "${b.id}" clipped at ${vp.w}x${vp.h} (init=${enterInit}): ${JSON.stringify(b)}`);
+        }
+      }
+      if (!goTexts.some((t) => t.includes('BEST COMBO: x7'))) {
+        throw new Error(`Expected prominent BEST COMBO: x7 on Game Over (${vp.w}x${vp.h}), got: ${JSON.stringify(goTexts)}`);
+      }
+    }
+  }
+
+  // CSS Rules: scale(0.92), 64px min targets, 46% idle joystick, compact diamond cluster
+  const cssPdfCheck = fs.readFileSync(path.resolve('style.css'), 'utf8');
+  if (!cssPdfCheck.includes('scale(0.92)') || !cssPdfCheck.includes('min-width: 64px') || !cssPdfCheck.includes('opacity: 0.46') || !cssPdfCheck.includes('.controls-compact .mobile-action-cluster .mobile-dash-btn')) {
+    throw new Error('Expected style.css to include PDF touch target (64px), pressed (0.92), idle stick (0.46), and compact cluster rules');
+  }
 }
 
 game.analytics?.dispose?.();

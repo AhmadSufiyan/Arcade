@@ -647,7 +647,7 @@ export class PlanetRenderer {
     ctx.restore();
   }
 
-  _drawNameplate(ctx, p, spec, drawRadiusX, drawRadiusY, bossDarken) {
+  _drawNameplate(ctx, p, spec, drawRadiusX, drawRadiusY, bossDarken, nameplateAlpha = 1.0) {
     if (typeof ctx.fillText !== 'function') return;
     if (p.y + drawRadiusY < 12 || p.y - drawRadiusY > this.height - 8) return;
     const isNarrow = this.width < 540;
@@ -667,7 +667,8 @@ export class PlanetRenderer {
     const pillX = Math.max(8, Math.min(this.width - pillW - 8, p.x - pillW * 0.5));
     const pillCx = pillX + pillW * 0.5;
 
-    ctx.globalAlpha = Math.max(0.28, (1 - bossDarken * 0.6) * 0.9);
+    const combFade = Math.max(0.26, Math.min(1.0, Number(nameplateAlpha) || 1.0));
+    ctx.globalAlpha = Math.max(0.22, (1 - bossDarken * 0.6) * 0.9 * combFade);
 
     // Subtle HUD pointer line tying the telemetry badge directly to the planet sphere
     const rimY = p.y + drawRadiusY * 0.45;
@@ -708,7 +709,7 @@ export class PlanetRenderer {
     ctx.restore();
   }
 
-  render(ctx, theme, bossDarken = 0) {
+  render(ctx, theme, bossDarken = 0, nameplateAlpha = 1.0) {
     if (this.performanceMode || this.planets.length === 0) return;
     ctx.save();
     ctx.globalAlpha = Math.max(0.55, 1 - bossDarken * 0.25);
@@ -788,7 +789,7 @@ export class PlanetRenderer {
       }
 
       // Holographic telemetry nameplate right on the planet
-      this._drawNameplate(ctx, p, spec, drawRx, drawRy, bossDarken);
+      this._drawNameplate(ctx, p, spec, drawRx, drawRy, bossDarken, nameplateAlpha);
     }
 
     ctx.restore();

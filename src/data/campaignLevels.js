@@ -4,25 +4,154 @@
  */
 
 export const WORLDS = [
-  { world: 1, name: 'THE DRIFT PLAINS', subtitle: 'Outer Frontier & Orbital Ruins', accent: '#43eaff', bgTint: '#0d2c48', levels: [1, 10] },
-  { world: 2, name: 'THE VOID SPIRES', subtitle: 'Nebula Rift & Asteroid Channels', accent: '#818cf8', bgTint: '#1f1646', levels: [11, 20] },
-  { world: 3, name: 'THE NEBULA WASTES', subtitle: 'Shattered Moon & Deep Rift', accent: '#c084fc', bgTint: '#31124a', levels: [21, 30] },
-  { world: 4, name: 'THE CHRONO EXPANSE', subtitle: 'Quantum Forge & Solar Inferno', accent: '#fbbf24', bgTint: '#3b1d0e', levels: [31, 40] },
-  { world: 5, name: 'THE AETHER CORE', subtitle: 'AETHER Expanse & Final Citadel', accent: '#ff3df2', bgTint: '#2b0f3e', levels: [41, 50] },
+  {
+    world: 1,
+    name: 'THE DRIFT PLAINS',
+    subtitle: 'Outer Frontier & Orbital Ruins',
+    log: 'COMMS LOG: Outer beacons fell silent 48h ago. Sweep the debris belt and re-establish telemetry.',
+    accent: '#43eaff',
+    bgTint: '#0d2c48',
+    levels: [1, 10],
+  },
+  {
+    world: 2,
+    name: 'THE VOID SPIRES',
+    subtitle: 'Nebula Rift & Asteroid Channels',
+    log: 'COMMS LOG: Dark-matter spires distort long-range sensors. Expect stealth scouts and mining arrays.',
+    accent: '#818cf8',
+    bgTint: '#1f1646',
+    levels: [11, 20],
+  },
+  {
+    world: 3,
+    name: 'THE NEBULA WASTES',
+    subtitle: 'Shattered Moon & Deep Rift',
+    log: 'COMMS LOG: Ghost echoes haunt the shattered lunar arc. Watch for phase decoys and rift surges.',
+    accent: '#c084fc',
+    bgTint: '#31124a',
+    levels: [21, 30],
+  },
+  {
+    world: 4,
+    name: 'THE CHRONO EXPANSE',
+    subtitle: 'Quantum Forge & Solar Inferno',
+    log: 'COMMS LOG: Solar flarestorms supercharge enemy reactors. Keep thruster heat low and push inward.',
+    accent: '#fbbf24',
+    bgTint: '#3b1d0e',
+    levels: [31, 40],
+  },
+  {
+    world: 5,
+    name: 'THE AETHER CORE',
+    subtitle: 'AETHER Expanse & Final Citadel',
+    log: 'COMMS LOG: AETHER Prime controls the central lattice. Fleet signatures converging—break the core.',
+    accent: '#ff3df2',
+    bgTint: '#2b0f3e',
+    levels: [41, 50],
+  },
 ];
 
 export const SECTORS = [
-  { sector: 1, name: 'Outer Frontier', environment: 'outer-frontier', levels: [1, 5], boss: 'frontier_guardian' },
-  { sector: 2, name: 'Nebula Rift', environment: 'nebula-rift', levels: [6, 10], boss: 'rift_hunter' },
-  { sector: 3, name: 'Dead Zone', environment: 'dead-zone', levels: [11, 15], boss: 'void_colossus' },
-  { sector: 4, name: 'Alien Armada', environment: 'alien-armada', levels: [16, 20], boss: 'armada_commander' },
-  { sector: 5, name: 'Shattered Moon', environment: 'shattered-moon', levels: [21, 25], boss: 'moonbreaker' },
-  { sector: 6, name: 'Void Dimension', environment: 'void-dimension', levels: [26, 30], boss: 'dimension_breaker' },
-  { sector: 7, name: 'Bio-Mechanical Graveyard', environment: 'bio-graveyard', levels: [31, 35], boss: 'graveyard_engine' },
-  { sector: 8, name: 'Solar Inferno', environment: 'solar-inferno', levels: [36, 40], boss: 'solar_devourer' },
-  { sector: 9, name: 'AETHER Expanse', environment: 'aether-expanse', levels: [41, 45], boss: 'aether_warden' },
-  { sector: 10, name: 'AETHER Core', environment: 'aether-core', levels: [46, 50], boss: 'aether_prime' },
+  {
+    sector: 1,
+    name: 'Outer Frontier',
+    environment: 'outer-frontier',
+    levels: [1, 5],
+    boss: 'frontier_guardian',
+    log: 'Orbital relay offline — clear Frontier patrols and pierce the outer blockade.',
+  },
+  {
+    sector: 2,
+    name: 'Nebula Rift',
+    environment: 'nebula-rift',
+    levels: [6, 10],
+    boss: 'rift_hunter',
+    log: 'Dense ion clouds mask stealth wings — disrupt Rift Hunter tracking.',
+  },
+  {
+    sector: 3,
+    name: 'Dead Zone',
+    environment: 'dead-zone',
+    levels: [11, 15],
+    boss: 'void_colossus',
+    log: 'Derelict dreadnought hulls drift through gravity wells — break the barricade.',
+  },
+  {
+    sector: 4,
+    name: 'Alien Armada',
+    environment: 'alien-armada',
+    levels: [16, 20],
+    boss: 'armada_commander',
+    log: 'Forward strike fleets mobilize — intercept carriers before encirclement.',
+  },
+  {
+    sector: 5,
+    name: 'Shattered Moon',
+    environment: 'shattered-moon',
+    levels: [21, 25],
+    boss: 'moonbreaker',
+    log: 'Lunar fragments orbit an unstable core — watch for phase mirror decoys.',
+  },
+  {
+    sector: 6,
+    name: 'Void Dimension',
+    environment: 'void-dimension',
+    levels: [26, 30],
+    boss: 'dimension_breaker',
+    log: 'Subspace fractures distort targeting — hold steady against dimensional echoes.',
+  },
+  {
+    sector: 7,
+    name: 'Bio-Mechanical Graveyard',
+    environment: 'bio-graveyard',
+    levels: [31, 35],
+    boss: 'graveyard_engine',
+    log: 'Salvaged hulls fuse with hive drones — purge the Graveyard Engine.',
+  },
+  {
+    sector: 8,
+    name: 'Solar Inferno',
+    environment: 'solar-inferno',
+    levels: [36, 40],
+    boss: 'solar_devourer',
+    log: 'Corona plasma superheats hulls — weave through solar flare corridors.',
+  },
+  {
+    sector: 9,
+    name: 'AETHER Expanse',
+    environment: 'aether-expanse',
+    levels: [41, 45],
+    boss: 'aether_warden',
+    log: 'Quantum sentinels guard the inner ring — shatter AETHER Warden defenses.',
+  },
+  {
+    sector: 10,
+    name: 'AETHER Core',
+    environment: 'aether-core',
+    levels: [46, 50],
+    boss: 'aether_prime',
+    log: 'Final approach to AETHER Prime — end the invasion and liberate the core.',
+  },
 ];
+
+/**
+ * Returns structured narrative transmission metadata for a given wave or campaign level (1-50+).
+ * Cycles sector flavor gracefully in Endless waves beyond 50.
+ * @param {number} waveOrLevel
+ */
+export function getSectorBriefing(waveOrLevel = 1) {
+  const raw = Math.max(1, Math.floor(Number(waveOrLevel) || 1));
+  const wrappedLevel = ((raw - 1) % 50) + 1;
+  const worldObj = WORLDS.find((w) => wrappedLevel >= w.levels[0] && wrappedLevel <= w.levels[1]) || WORLDS[0];
+  const sectorObj = SECTORS.find((s) => wrappedLevel >= s.levels[0] && wrappedLevel <= s.levels[1]) || SECTORS[0];
+  return {
+    level: raw,
+    world: worldObj,
+    sector: sectorObj,
+    transmission: sectorObj.log || worldObj.log,
+    worldLog: worldObj.log,
+  };
+}
 
 const LEVEL_SPECS = [
   // Sector 1: Outer Frontier (L1-5)
@@ -132,6 +261,8 @@ export const CAMPAIGN_LEVELS = LEVEL_SPECS.map((spec) => {
     worldName: worldObj.name,
     sector: sectorObj.sector,
     sectorName: sectorObj.name,
+    sectorLog: sectorObj.log,
+    worldLog: worldObj.log,
     name: spec.name,
     environment: sectorObj.environment,
     difficulty: spec.diff,

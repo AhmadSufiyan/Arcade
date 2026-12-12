@@ -193,6 +193,7 @@ const input = new InputManager(canvas, () => sound.unlock());
 
 // Mobile Touch Control Elements
 const touchOverlay = document.getElementById('touchOverlay');
+const leftControlDeck = document.getElementById('leftControlDeck');
 const virtualJoystick = document.getElementById('virtualJoystick');
 const joystickBase = document.getElementById('joystickBase');
 const joystickKnob = document.getElementById('joystickKnob');
@@ -265,6 +266,12 @@ input.bindTouchControls({
   btnMobileTsar,
   btnMobileFire,
   dashBtn: document.getElementById('btnTouchDash'),
+  onButtonPress: () => {
+    sound.unlock?.();
+    if (Storage.getHapticsEnabled?.() !== false) {
+      sound.triggerHaptic?.('light');
+    }
+  },
 });
 
 // Robust detection for touch devices, mobile viewports, or coarse pointers
@@ -617,10 +624,18 @@ function syncHudUI() {
     if (touchOverlay.dataset) touchOverlay.dataset.touchOffset = touchOff;
     touchOverlay.setAttribute?.('data-touch-offset', touchOff);
     const curHand = Storage.getHandedness?.() || 'normal';
+    const isCompactCtrl = Boolean(Storage.getCompactControls?.());
+    const isOneThumb = Boolean(Storage.getOneThumbMode?.());
     touchOverlay.classList.toggle('controls-mirrored', curHand === 'mirrored');
-    touchOverlay.classList.toggle('controls-compact', Boolean(Storage.getCompactControls?.()));
+    touchOverlay.classList.toggle('controls-compact', isCompactCtrl);
     touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
-    touchOverlay.classList.toggle('one-thumb-mode', Boolean(Storage.getOneThumbMode?.()));
+    touchOverlay.classList.toggle('one-thumb-mode', isOneThumb);
+    if (btnMobileDash && mobileActionCluster && leftControlDeck) {
+      const targetParent = isCompactCtrl && !isOneThumb ? mobileActionCluster : leftControlDeck;
+      if (btnMobileDash.parentNode !== targetParent && typeof targetParent.appendChild === 'function') {
+        targetParent.appendChild(btnMobileDash);
+      }
+    }
     const stickMode = Storage.getJoystickMode?.() || 'fixed';
     touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
     touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
@@ -910,6 +925,9 @@ if (btnMobileAutoFire) {
     e.preventDefault();
     e.stopPropagation();
     sound.unlock();
+    if (Storage.getHapticsEnabled?.() !== false) {
+      sound.triggerHaptic?.('light');
+    }
     game.toggleAutoFire();
     btnMobileAutoFire.blur();
   });

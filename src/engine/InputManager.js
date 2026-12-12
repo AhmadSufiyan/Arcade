@@ -297,8 +297,10 @@ export class InputManager {
     const dashBtn = options.btnMobileDash || options.dashBtn;
     const atomBtn = options.btnMobileAtom;
     const tsarBtn = options.btnMobileTsar;
+    const onButtonPress = typeof options.onButtonPress === 'function' ? options.onButtonPress : null;
 
     const triggerPressPulse = (el) => {
+      onButtonPress?.(el);
       if (!el?.classList) return;
       el.classList.remove('just-pressed');
       // Force reflow so rapid taps replay animation cleanly
@@ -492,6 +494,7 @@ export class InputManager {
         this.touchFire = true;
         fireBtn.classList.add('active');
         fireBtn.setAttribute?.('aria-pressed', 'true');
+        onButtonPress?.(fireBtn);
       });
       const endFire = (e) => {
         if (e) e.stopPropagation();

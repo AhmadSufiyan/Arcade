@@ -1,6 +1,6 @@
 import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
-import { WORLDS, CAMPAIGN_LEVELS } from '../data/campaignLevels.js';
+import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
 
 const UI_FONTS = {
@@ -265,8 +265,8 @@ export class Renderer {
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // 1. Background parallax starfield & nebula
-    game.background.render(ctx);
+    // 1. Background parallax starfield & nebula (fades planet nameplates during combat)
+    game.background.render(ctx, game.state === 'PLAYING' ? (game.combatUiAlpha ?? 1.0) : 1.0);
 
     // 2. Apply Camera look-ahead, boost zoom-out & directional screen shake for world entities
     if (game.camera) {
@@ -600,6 +600,24 @@ export class Renderer {
       ctx.restore();
     }
     this._renderLowHealthVignette(ctx, game);
+    if (game.state === 'PLAYING' && (game.combo || 1) >= 8 && (game.comboTimer || 0) > 0) {
+      const hiPulse = 0.65 + 0.35 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.01);
+      const hiAlpha = Math.min(0.32, (0.14 + Math.min(8, game.combo - 7) * 0.02) * hiPulse);
+      ctx.save();
+      if (typeof ctx.createRadialGradient === 'function') {
+        const hg = ctx.createRadialGradient(
+          this.width * 0.5, this.height * 0.5, Math.min(this.width, this.height) * 0.38,
+          this.width * 0.5, this.height * 0.5, Math.max(this.width, this.height) * 0.72
+        );
+        hg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        hg.addColorStop(0.75, 'rgba(0, 0, 0, 0)');
+        hg.addColorStop(1, '#ff3df2');
+        ctx.globalAlpha = hiAlpha;
+        ctx.fillStyle = hg;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
+      ctx.restore();
+    }
     if (game.comboEdgeGlow && game.comboEdgeGlow.timer > 0) {
       const cRatio = Math.max(0, Math.min(1, game.comboEdgeGlow.timer / (game.comboEdgeGlow.maxTimer || 0.42)));
       const cAlpha = cRatio * (game.comboEdgeGlow.intensity || 0.45) * 0.42;
@@ -658,11 +676,11 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Low-HP Red Warning Radial Vignette (<= 30% shield/hull)
+    // Low-HP Red Warning Radial Vignette (< 40% shield/hull)
     if (game.state === 'PLAYING' && game.player) {
       const hpRatio = (game.player.hp || 0) / Math.max(1, game.player.maxHp || 100);
-      if (hpRatio <= 0.30) {
-        const intensity = Math.max(0.15, (0.30 - hpRatio) / 0.30);
+      if (hpRatio < 0.40) {
+        const intensity = Math.max(0.14, (0.40 - hpRatio) / 0.40);
         ctx.save();
         if (typeof ctx.createRadialGradient === 'function') {
           const vGrad = ctx.createRadialGradient(
@@ -1087,10 +1105,10 @@ export class Renderer {
     if (game.state !== 'PLAYING') return;
     const player = game.player;
     const hpRatio = player ? player.hp / (player.maxHp || 100) : 1;
-    if (!player || player.hp <= 0 || hpRatio > 0.35) return;
+    if (!player || player.hp <= 0 || hpRatio >= 0.40) return;
 
     ctx.save();
-    const dangerRatio = Math.min(1, (0.35 - hpRatio) / 0.35); // 0..1
+    const dangerRatio = Math.min(1, (0.40 - hpRatio) / 0.40); // 0..1
     const isCritical = hpRatio <= 0.18;
     const pulseSpeed = isCritical ? 0.012 : 0.007;
     const pulse = 0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed);
@@ -6162,7 +6180,7 @@ export class Renderer {
 
     const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
     const hpPct = Math.ceil(player.hp);
-    const lowShield = hpRatio <= 0.30;
+    const lowShield = hpRatio < 0.40;
     const nowMs = performance.now();
     const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
     const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
@@ -6384,34 +6402,24 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Top-Right Combo + Multiplier Cluster cleanly anchored right below Scoreboard Capsule
-    const row2Y = tlY + tlH + (compactHud ? 10 : 14);
+    // Top-Center Combo / Multiplier Meter + Right-Aligned Buff Pills
+    const hasActiveCombo = game.combo > 1 && (game.comboTimer || 0) > 0;
+    const meterW = isMobile ? Math.min(108, Math.max(88, Math.floor(this.width * 0.27))) : 122;
+    const meterCx = isMobile
+      ? Math.round(Math.min(this.width - 56 - meterW * 0.35, Math.max(tlX + tlW + meterW * 0.5 + 4, pillX + 26)))
+      : Math.round(Math.min(pillX - meterW * 0.5 - 12, Math.max(tlRightEdge + meterW * 0.5 + 12, this.width * 0.5 - 24)));
+    const meterTopY = tlY + tlH + (compactHud ? 8 : 11);
+    if (hasActiveCombo) {
+      this._drawComboMeter(ctx, game, meterCx, meterTopY, meterW, isMobile, nowMs);
+    }
+
+    const row2Y = hasActiveCombo && isMobile
+      ? tlY + tlH + (compactHud ? 46 : 50)
+      : tlY + tlH + (compactHud ? 10 : 14);
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
     const tempAlpha = highIntensity ? 0.8 : 0.9;
     let clusterRightX = pillX + pillW;
     let rightRowUsed = false;
-
-    if (game.combo > 1) {
-      const comboDanger = game.combo >= 8 && game.comboTimer > 0 && game.comboTimer <= 1.15;
-      const comboCol = comboDanger && isWarning ? '#fbbf24' : game.combo >= 10 ? '#ff2d95' : game.combo >= 5 ? '#ff3df2' : '#00f0ff';
-      const comboText = game.combo >= 5 ? `🔥 x${game.combo}` : (isMobile && highIntensity) ? `x${game.combo}` : `COMBO x${game.combo}`;
-      ctx.save();
-      if (game.combo >= 5) {
-        this._applyGlow(ctx, comboCol, Math.min(18, 6 + game.combo));
-      }
-      const wUsed = this._drawHudPill(
-        ctx,
-        clusterRightX,
-        row2Y,
-        comboText,
-        comboCol,
-        game.comboTimer / game.comboMaxTime,
-        tempAlpha
-      );
-      ctx.restore();
-      clusterRightX -= wUsed + 6;
-      rightRowUsed = true;
-    }
 
     const styleInfo = game.getStyleRankInfo?.();
     if (styleInfo && styleInfo.rank !== this._lastRenderedStyleRank) {
@@ -6909,8 +6917,11 @@ export class Renderer {
       const hasAnomaly = Boolean(waveManager.anomaly);
       const isBossW = Boolean(waveManager.isBossWave);
       const stageNum = waveManager.stage?.id || Math.max(1, Math.ceil((waveManager.wave || 1) / 10));
+      const isSectorEntry = ((waveManager.wave || 1) - 1) % 5 === 0;
+      const sectorBrief = isSectorEntry && !hasAnomaly ? getSectorBriefing(waveManager.wave || 1) : null;
+      const extraLogH = sectorBrief ? 16 : 0;
       const ribbonW = Math.min(this.width - 16, Math.floor(this.width * (0.44 + 0.52 * ease)));
-      const ribbonH = hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
+      const ribbonH = (hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66)) + extraLogH;
       const rx = cx - ribbonW / 2;
       const accentCol = isBossW ? '#ff385c' : '#38f2ff';
       const subCol = isBossW ? '#ffbe4d' : '#42ff9e';
@@ -6997,10 +7008,24 @@ export class Renderer {
           ribbonW - 24,
           { weight: 700, maxSize: 9 }
         );
+      } else if (sectorBrief) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.28, game.combatUiAlpha ?? 1.0);
+        ctx.fillStyle = '#7dd3fc';
+        this._drawFittedText(
+          ctx,
+          `📡 SECTOR ${sectorBrief.sector.sector} (${sectorBrief.sector.name.toUpperCase()}): ${sectorBrief.transmission}`,
+          cx,
+          by + (isMobile ? 61 : 67),
+          ribbonW - 28,
+          { weight: 600, maxSize: isMobile ? 8.4 : 9.4, fontType: 'body' }
+        );
+        ctx.restore();
       }
       ctx.restore();
     } else if (waveManager.anomaly && waveManager.anomalyAlertTimer > 0) {
       ctx.save();
+      ctx.globalAlpha = Math.max(0.26, game.combatUiAlpha ?? 1.0);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `700 9.5px ${UI_FONTS.mono}`;
@@ -7485,7 +7510,8 @@ export class Renderer {
     if (game.sectorClearModal && game.state === 'PLAYING') {
       const m = game.sectorClearModal;
       const panelW = Math.min(440, this.width - 28);
-      const panelH = Math.min(286, this.height - 80);
+      const hasNextLog = Boolean(m.nextTransmission) && (this.height - 72) >= 260;
+      const panelH = Math.min(hasNextLog ? 314 : 286, this.height - 72);
       const px = Math.floor(this.width / 2 - panelW / 2);
       const py = Math.floor(this.height / 2 - panelH / 2);
       const cxM = this.width / 2;
@@ -7534,11 +7560,27 @@ export class Renderer {
       }
 
       ctx.fillStyle = UI_PALETTE.emerald;
-      this._drawFittedText(ctx, `★ UNLOCKED: ${m.unlockText}`, cxM, py + 154, panelW - 28, {
+      this._drawFittedText(ctx, `★ UNLOCKED: ${m.unlockText}`, cxM, py + 150, panelW - 28, {
         weight: 800,
         maxSize: 11,
         fontType: 'display',
       });
+
+      if (hasNextLog) {
+        ctx.fillStyle = '#7dd3fc';
+        this._drawFittedText(
+          ctx,
+          `📡 NEXT (${(m.nextSectorName || '').toUpperCase()}): ${m.nextTransmission}`,
+          cxM,
+          py + 182,
+          panelW - 30,
+          {
+            weight: 600,
+            maxSize: 9.8,
+            fontType: 'body',
+          }
+        );
+      }
 
       const btnW = Math.floor((panelW - 40) / 2);
       const btnY = py + panelH - 52;
@@ -7547,6 +7589,98 @@ export class Renderer {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * Renders the persistent Top-Zone Combo / Multiplier Meter (Section 5 & 7 specs):
+   * COMBO label -> spring-scaled tier multiplier -> rounded thin timer bar.
+   */
+  _drawComboMeter(ctx, game, cx, topY, meterW, isMobile, nowMs) {
+    const combo = Math.max(1, game.combo || 1);
+    const maxT = Math.max(0.5, game.comboMaxTime || 4.0);
+    const timer = Math.max(0, game.comboTimer || 0);
+    if (combo <= 1 || timer <= 0) return;
+
+    const fadeAlpha = timer < 0.6 ? Math.max(0.05, timer / 0.6) : 1.0;
+    const popFrac = Math.max(0, Math.min(1, (game.comboPopScaleTimer || 0) / 0.24));
+    const springBoost = popFrac > 0 ? 1 + 0.16 * Math.sin(popFrac * Math.PI) : 1.0;
+    const tierPulseFrac = Math.max(0, Math.min(1, (game.comboTierPulseTimer || 0) / 0.5));
+
+    // Exact 4 PDF Tiers: x1-x2 Cyan, x3-x4 Gold, x5-x7 Hot Pink, x8+ White + Pink Edge
+    let numCol = '#38f2ff';
+    let barCol = '#38f2ff';
+    let glowBlur = 0;
+    let pinkEdge = false;
+    if (combo >= 8) {
+      numCol = '#ffffff';
+      barCol = '#ff6bff';
+      glowBlur = 14 + 6 * Math.sin(nowMs * 0.012);
+      pinkEdge = true;
+    } else if (combo >= 5) {
+      numCol = '#ff3df2';
+      barCol = '#ff3df2';
+      glowBlur = 10 + 5 * Math.sin(nowMs * 0.01);
+    } else if (combo >= 3) {
+      numCol = '#ffd700';
+      barCol = '#ffd700';
+      glowBlur = tierPulseFrac > 0 ? 10 * tierPulseFrac : 4;
+    }
+
+    const barW = Math.max(84, Math.min(130, meterW));
+    const barH = 3.6;
+    const barX = Math.round(cx - barW / 2);
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Subtle dark backing capsule so numbers pop cleanly against bright particles/stars
+    ctx.fillStyle = 'rgba(5, 11, 24, 0.56)';
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, barX - 6, topY - 2, barW + 12, isMobile ? 35 : 39, 9);
+    ctx.fill();
+
+    // 1) Uppercase COMBO label (10-12px, 70% opacity)
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha * 0.72;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `800 ${isMobile ? 9.5 : 11}px ${UI_FONTS.display}`;
+    ctx.fillText('C O M B O', cx, topY + (isMobile ? 4.5 : 5));
+    ctx.restore();
+
+    // 2) Large Tier-Colored Multiplier Number (spring overshoot on kill / multiplier up)
+    const numY = topY + (isMobile ? 18 : 20);
+    const numSize = (isMobile ? 19.5 : 23.5) * (1 + (tierPulseFrac * 0.08));
+    ctx.save();
+    ctx.translate(cx, numY);
+    ctx.scale(springBoost, springBoost);
+    if (glowBlur > 0) {
+      this._applyGlow(ctx, pinkEdge ? '#ff3df2' : numCol, glowBlur);
+    }
+    ctx.font = `900 ${numSize.toFixed(1)}px ${UI_FONTS.display}`;
+    if (pinkEdge && typeof ctx.strokeText === 'function') {
+      ctx.strokeStyle = '#ff3df2';
+      ctx.lineWidth = 2.6;
+      ctx.strokeText(`x${combo}`, 0, 0);
+    }
+    ctx.fillStyle = numCol;
+    ctx.fillText(`x${combo}`, 0, 0);
+    ctx.restore();
+
+    // 3) Thin Progress Bar (3.6px tall, rounded caps, tier color)
+    const barY = topY + (isMobile ? 28.5 : 32);
+    const fillRatio = Math.max(0.04, Math.min(1, timer / maxT));
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, barX, barY, barW, barH, 2);
+    ctx.fill();
+
+    ctx.fillStyle = barCol;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, barX, barY, Math.max(4, barW * fillRatio), barH, 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -7669,7 +7803,7 @@ export class Renderer {
     const preferredCardY = isShortLandscape
       ? Math.round(this.height * 0.42)
       : Math.max(bannerBottom + 10, Math.round(this.height * 0.45));
-    const cardY = Math.max(66, Math.min(shipTopLimit, preferredCardY));
+    const cardY = Math.max(72, Math.min(shipTopLimit, preferredCardY));
 
     ctx.fillStyle = 'rgba(7, 15, 34, 0.92)';
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.78)';
@@ -7678,6 +7812,30 @@ export class Renderer {
     this._drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 12);
     ctx.fill();
     ctx.stroke();
+
+    // Subtle docked "DON'T SHOW" dismiss pill at top-right of the guide card
+    const hideW = isMobile ? 84 : 92;
+    const hideH = 18;
+    const hideX = cardX + cardW - hideW - 6;
+    const hideY = Math.max(4, cardY - hideH + 3);
+    const hideHov = this.hoveredButtonId === 'dismiss_move_gesture';
+    const hidePressed = this.isButtonPressed('dismiss_move_gesture');
+    this.buttons.push({ id: 'dismiss_move_gesture', x: hideX, y: hideY, w: hideW, h: hideH });
+    ctx.fillStyle = hidePressed || hideHov ? 'rgba(30, 58, 108, 0.98)' : 'rgba(9, 19, 42, 0.96)';
+    ctx.strokeStyle = hideHov ? '#bae6fd' : 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, hideX, hideY, hideW, hideH, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = hideHov ? '#ffffff' : '#cbd5e1';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    this._drawFittedText(ctx, "✕ DON'T SHOW", hideX + hideW / 2, hideY + hideH / 2 + 0.5, hideW - 8, {
+      weight: 800,
+      maxSize: 8.2,
+      fontType: 'mono',
+    });
 
     // Left mini animated virtual joystick emblem
     const joyX = cardX + 26;
@@ -8910,6 +9068,7 @@ export class Renderer {
     const detY = gridTop + cellH * 2 + cellGap + 6;
     const detH = Math.max(28, footY - detY - 6);
     const selObj = CAMPAIGN_LEVELS[selectedLevel - 1] || CAMPAIGN_LEVELS[0];
+    const selBrief = getSectorBriefing(selectedLevel);
     const canPrestigeNow = Boolean(Storage.canPrestige?.());
     const presBtnW = canPrestigeNow ? Math.min(156, Math.floor(innerW * 0.42)) : 0;
     const detTextW = Math.max(80, innerW - 24 - (canPrestigeNow ? presBtnW + 8 : 0));
@@ -8921,6 +9080,7 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
+    const showLogLine = detH >= 64;
     ctx.textAlign = 'left';
     ctx.fillStyle = UI_PALETTE.textMain;
     const bossTag = selObj.boss ? `  •  BOSS: ${String(selObj.boss).toUpperCase()}` : '';
@@ -8928,10 +9088,21 @@ export class Renderer {
       ctx,
       `LV ${selObj.id}: ${selObj.name}${panelW >= 460 ? bossTag : ''}`,
       innerX + 12,
-      detY + detH * (detH < 42 ? 0.5 : 0.34),
+      detY + detH * (detH < 42 ? 0.5 : showLogLine ? 0.22 : 0.34),
       detTextW,
       { weight: 800, maxSize: isTinyH || panelW < 380 ? 10 : 12, fontType: 'display' }
     );
+    if (showLogLine) {
+      ctx.fillStyle = '#7dd3fc';
+      this._drawFittedText(
+        ctx,
+        `📡 ${selBrief.sector.name.toUpperCase()}: ${selBrief.transmission}`,
+        innerX + 12,
+        detY + detH * 0.50,
+        detTextW,
+        { weight: 600, maxSize: panelW < 380 ? 8.6 : 9.6, fontType: 'body' }
+      );
+    }
     if (detH >= 42) {
       ctx.fillStyle = UI_PALETTE.amber;
       const rew = selObj.rewards || {};
@@ -8940,7 +9111,7 @@ export class Renderer {
         ctx,
         `REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`,
         innerX + 12,
-        detY + detH * 0.72,
+        detY + detH * (showLogLine ? 0.78 : 0.72),
         detTextW,
         { weight: 600, maxSize: 10, fontType: 'body' }
       );
@@ -10764,6 +10935,8 @@ export class Renderer {
       const oneThumbText = oneThumbOn ? 'ONE-THUMB: ON' : 'ONE-THUMB: OFF';
       const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
       const aimText = `AIM: ${aimMode}${isTouchEnv ? '' : ' [C]'}`;
+      const guideVisible = !Storage.getHideMoveGesture?.();
+      const guideText = guideVisible ? 'LAUNCH GUIDE: ON' : 'LAUNCH GUIDE: OFF';
 
       const ctrlItems = [
         { id: 'toggle_hand', label: handText, color: curHand === 'mirrored' ? UI_PALETTE.cyan : '#94a3b8', variant: curHand === 'mirrored' ? 'active' : 'off' },
@@ -10788,6 +10961,7 @@ export class Renderer {
         { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
         { id: 'reset_hud_controls', label: 'RESET HUD DEFAULTS', color: UI_PALETTE.amber, variant: 'secondary' },
       ];
 
@@ -11023,25 +11197,35 @@ export class Renderer {
         panelW - 24,
         { weight: 800, maxSize: 14.5, fontType: 'mono' }
       );
-      curY += 18;
-      ctx.fillStyle = UI_PALETTE.textSub;
-      this._drawFittedText(ctx, `WAVE ${game.waveManager.wave}   •   MAX x${game.maxCombo}`, cx, curY, panelW - 24, {
-        weight: 700,
-        maxSize: 11,
-        fontType: 'mono',
+      curY += 17;
+      ctx.fillStyle = (game.maxCombo || 1) >= 5 ? '#ff3df2' : UI_PALETTE.amber;
+      this._drawFittedText(ctx, `WAVE ${game.waveManager.wave}   •   BEST COMBO: x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
+        weight: 800,
+        maxSize: 11.5,
+        fontType: 'display',
       });
-      curY += 18;
+      curY += 17;
     } else {
       ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.textMain;
       this._drawFittedText(
         ctx,
-        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  W${game.waveManager.wave}  •  MAX x${game.maxCombo}`,
+        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}`,
         cx,
         curY,
         panelW - 24,
         { weight: 700, maxSize: 12.2, fontType: 'mono' }
       );
-      curY += isShort ? 17 : 20;
+      curY += isShort ? 15 : 18;
+      ctx.fillStyle = (game.maxCombo || 1) >= 8 ? '#ffffff' : (game.maxCombo || 1) >= 5 ? '#ff3df2' : UI_PALETTE.amber;
+      this._drawFittedText(
+        ctx,
+        `BEST COMBO: x${game.maxCombo || 1}`,
+        cx,
+        curY,
+        panelW - 24,
+        { weight: 900, maxSize: isShort ? 12 : 13.5, fontType: 'display' }
+      );
+      curY += isShort ? 14 : 17;
     }
 
     // Compact Symmetrical 2-Card Run Telemetry Strip + MVK/Bomb Highlight & Optional 2.5s Mini-Replay
@@ -11187,53 +11371,55 @@ export class Renderer {
       curY += isShort ? 14 : 16;
     }
 
-    // 4. Interactive Buttons or Record Input
+    // 4. Interactive Buttons or Record Input ("PLAY AGAIN" always central & dominant)
     if (game.enteringInitials) {
-      ctx.font = `700 11.5px ${UI_FONTS.display}`;
+      ctx.font = `700 ${isShort ? 10.5 : 11.5}px ${UI_FONTS.display}`;
       ctx.fillStyle = UI_PALETTE.emerald;
       ctx.fillText('NEW TOP-5 RECORD! TAP SAVE RECORD:', cx, curY);
-      curY += 22;
+      curY += isShort ? 17 : 21;
 
-      ctx.font = `800 24px ${UI_FONTS.mono}`;
+      ctx.font = `800 ${isShort ? 20 : 23}px ${UI_FONTS.mono}`;
       ctx.fillStyle = '#ffffff';
       const display = (game.playerInitials || 'ACE').padEnd(3, '_').split('').join(' ');
       ctx.fillText(display, cx, curY);
-      curY += 26;
+      curY += isShort ? 20 : 24;
 
-      const saveGap = 8;
-      const rowW = Math.min(288, panelW - 32);
-      const saveW = Math.floor((rowW - saveGap) / 2);
-      const saveH = isShort ? 32 : 36;
+      const isTouchEnv = this._isTouchPlatform();
+      const rowW = Math.min(312, panelW - 28);
+      const retryH = isShort ? 32 : 40;
+      const saveH = isShort ? 24 : 28;
+      const saveW = Math.min(200, Math.floor(rowW * 0.68));
+      this._drawButton(
+        ctx,
+        'retry',
+        cx - rowW / 2,
+        curY,
+        rowW,
+        retryH,
+        isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)',
+        UI_PALETTE.cyan,
+        { variant: 'solid_cyan', fontSize: isShort ? 12.5 : 14, radius: 10 }
+      );
+      curY += retryH + (isShort ? 5 : 7);
       this._drawButton(
         ctx,
         'saveScore',
-        cx - rowW / 2,
+        cx - saveW / 2,
         curY,
         saveW,
         saveH,
         'SAVE RECORD',
         UI_PALETTE.emerald,
-        { variant: 'active', fontSize: 10.8, radius: 9 }
+        { variant: 'active', fontSize: 10, radius: 8 }
       );
-      this._drawButton(
-        ctx,
-        'retry',
-        cx - rowW / 2 + saveW + saveGap,
-        curY,
-        saveW,
-        saveH,
-        'PLAY AGAIN',
-        UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: 10.8, radius: 9 }
-      );
-      curY += saveH + (isShort ? 12 : 18);
+      curY += saveH + (isShort ? 8 : 12);
     } else {
       const isTouchEnv = this._isTouchPlatform();
-      const ctaW = Math.min(272, panelW - 36);
+      const ctaW = Math.min(312, panelW - 28);
       const canReviveAd = Boolean(game.monetization?.canShowRewarded?.('revive') && !game.revivedThisRun);
       const canDoubleAd = Boolean(game.monetization?.canShowRewarded?.('double_scrap') && !game.scrapDoubledThisRun && (game.lastScrapEarned || 0) > 0);
       if (canReviveAd || canDoubleAd) {
-        const adH = isShort ? 26 : 30;
+        const adH = isShort ? 26 : 29;
         const adGap = 8;
         if (canReviveAd && canDoubleAd) {
           const halfW = Math.floor((ctaW - adGap) / 2);
@@ -11247,7 +11433,7 @@ export class Renderer {
         curY += adH + 6;
       }
 
-      const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 32 : 38) : ((canReviveAd || canDoubleAd) ? 38 : 44);
+      const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 34 : 40) : ((canReviveAd || canDoubleAd) ? 42 : 48);
       const retryLabel = isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)';
 
       this._drawButton(
@@ -11259,47 +11445,49 @@ export class Renderer {
         retryH,
         retryLabel,
         UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: 14, radius: 10 }
+        { variant: 'solid_cyan', fontSize: 15, radius: 11 }
       );
       curY += retryH + (isShort ? 8 : 10);
 
+      const subW = Math.min(264, ctaW - 12);
       const subGap = 6;
-      const triW = Math.floor((ctaW - subGap * 2) / 3);
-      const subH = isTouchEnv ? (isShort ? 34 : 38) : (isShort ? 30 : 34);
+      const triW = Math.floor((subW - subGap * 2) / 3);
+      const subH = isTouchEnv ? (isShort ? 30 : 34) : (isShort ? 28 : 31);
+      const subX0 = cx - subW / 2;
       this._drawButton(
         ctx,
         'shareIntel',
-        cx - ctaW / 2,
+        subX0,
         curY,
         triW,
         subH,
         isTouchEnv ? 'SHARE' : 'SHARE SCORE',
         UI_PALETTE.cyan,
-        { variant: 'active', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
+        { variant: 'active', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
       );
       this._drawButton(
         ctx,
         'go_hangar',
-        cx - ctaW / 2 + triW + subGap,
+        subX0 + triW + subGap,
         curY,
         triW,
         subH,
         'HANGAR',
         UI_PALETTE.amber,
-        { variant: 'active', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
+        { variant: 'active', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
       );
       this._drawButton(
         ctx,
         'title',
-        cx - ctaW / 2 + (triW + subGap) * 2,
+        subX0 + (triW + subGap) * 2,
         curY,
-        ctaW - (triW + subGap) * 2,
+        subW - (triW + subGap) * 2,
         subH,
         'MENU',
         '#64748b',
-        { variant: 'off', fontSize: isTouchEnv ? 9.8 : 10.5, radius: 9 }
+        { variant: 'off', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
       );
-      curY += subH + (isShort ? 10 : 16);
+      curY += subH + (isShort ? 10 : 14);
     }
 
     // 4. Next Unlock / Pilot Goal Progress Bar + Responsive Leaderboard

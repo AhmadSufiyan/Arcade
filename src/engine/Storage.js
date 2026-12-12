@@ -951,9 +951,30 @@ export class Storage {
   static TEXT_SCALE_KEY = 'sog_large_text_v1';
   static MONO_AUDIO_KEY = 'sog_mono_audio_v1';
   static ROTATE_HINT_KEY = 'sog_rotate_hint_seen_v1';
+  static HIDE_MOVE_GESTURE_KEY = 'sog_hide_move_gesture_v1';
   static COLORBLIND_MODE_KEY = 'sog_colorblind_mode_v1';
   static RUN_STREAK_KEY = 'sog_run_streak_v1';
   static DISMISSED_UPDATE_KEY = 'sog_dismissed_update_ver_v1';
+
+  static getHideMoveGesture() {
+    try {
+      return localStorage.getItem(Storage.HIDE_MOVE_GESTURE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setHideMoveGesture(val) {
+    try {
+      localStorage.setItem(Storage.HIDE_MOVE_GESTURE_KEY, val ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  static toggleHideMoveGesture() {
+    const nextHide = !Storage.getHideMoveGesture();
+    Storage.setHideMoveGesture(nextHide);
+    return nextHide;
+  }
 
   static getDismissedUpdateVersion() {
     try {
