@@ -2,6 +2,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
+import { WarpCorridor } from '../systems/WarpCorridor.js';
 
 const UI_FONTS = {
   display: '"Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Segoe UI", system-ui, -apple-system, sans-serif',
@@ -288,6 +289,9 @@ export class Renderer {
     }
 
     // 3. World Entities
+    if (game.warpCorridor) {
+      this._renderWarpCorridor(ctx, game.warpCorridor, game);
+    }
     if (game.atomResidualField && game.atomResidualField.timer > 0) {
       const af = game.atomResidualField;
       const frac = Math.max(0, Math.min(1, af.timer / Math.max(0.1, af.maxTimer || 1.5)));
@@ -379,7 +383,7 @@ export class Renderer {
     if (game.bossBombs && game.bossBombs.length > 0) {
       this._renderBossBombs(ctx, game.bossBombs, game.player);
     }
-    if (game.state !== 'GAME_OVER') {
+    if (game.state !== 'GAME_OVER' && !game.warpCorridor) {
       this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId, game.shipIdentityId, game);
       this._renderAtomShield(ctx, game.player, game);
     }
@@ -5108,6 +5112,253 @@ export class Renderer {
     ctx.restore();
   }
 
+  _renderWarpCorridor(ctx, wc, game) {
+    if (!wc) return;
+    const w = this.width;
+    const h = this.height;
+    const camOff = (wc.playerLanePos || 0) * 0.35;
+    const farL = WarpCorridor.project(-1.55, 1.0, w, h, camOff);
+    const farR = WarpCorridor.project(1.55, 1.0, w, h, camOff);
+    const nearL = WarpCorridor.project(-1.55, 0.0, w, h, camOff);
+    const nearR = WarpCorridor.project(1.55, 0.0, w, h, camOff);
+
+    ctx.save();
+
+    // 1. Vanishing-point horizon warp glow
+    if (typeof ctx.createRadialGradient === 'function') {
+      const hg = ctx.createRadialGradient(farL.vpX, farL.vpY, 6, farL.vpX, farL.vpY, Math.min(w, h) * 0.42);
+      hg.addColorStop(0, 'rgba(224, 251, 255, 0.85)');
+      hg.addColorStop(0.22, 'rgba(56, 242, 255, 0.42)');
+      hg.addColorStop(0.55, 'rgba(168, 85, 247, 0.18)');
+      hg.addColorStop(1, 'rgba(5, 8, 22, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(farL.vpX, farL.vpY, Math.min(w, h) * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. 3D Perspective Track Trapezoid
+    ctx.fillStyle = 'rgba(6, 14, 34, 0.82)';
+    ctx.beginPath();
+    ctx.moveTo(farL.x, farL.y);
+    ctx.lineTo(farR.x, farR.y);
+    ctx.lineTo(nearR.x, nearR.y);
+    ctx.lineTo(nearL.x, nearL.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lane rails (-1.5, -0.5, +0.5, +1.5) converging to vanishing point
+    for (const edge of [-1.55, -0.5, 0.5, 1.55]) {
+      const fPt = WarpCorridor.project(edge, 1.0, w, h, camOff);
+      const nPt = WarpCorridor.project(edge, 0.0, w, h, camOff);
+      const isOuter = Math.abs(edge) > 1.0;
+      ctx.strokeStyle = isOuter ? 'rgba(56, 242, 255, 0.85)' : 'rgba(56, 242, 255, 0.32)';
+      ctx.lineWidth = isOuter ? 2.4 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(fPt.x, fPt.y);
+      ctx.lineTo(nPt.x, nPt.y);
+      ctx.stroke();
+    }
+
+    // Scrolling 3D floor cross-ribs & overhead warp tunnel arches
+    for (let k = 0; k < 9; k++) {
+      const z = (k + (1 - (wc.gridOffset || 0))) / 9;
+      if (z <= 0 || z > 1.02) continue;
+      const pL = WarpCorridor.project(-1.55, z, w, h, camOff);
+      const pR = WarpCorridor.project(1.55, z, w, h, camOff);
+      const alpha = Math.max(0.08, Math.min(0.65, (1 - z) * 0.72));
+      ctx.strokeStyle = `rgba(56, 242, 255, ${(alpha * 0.55).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.8, pL.persp * 2.2);
+      ctx.beginPath();
+      ctx.moveTo(pL.x, pL.y);
+      ctx.lineTo(pR.x, pR.y);
+      ctx.stroke();
+
+      // Overhead 3D tunnel rib arch
+      const archH = 128 * pL.persp;
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(alpha * 0.42).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.8, pL.persp * 2.0);
+      ctx.beginPath();
+      ctx.moveTo(pL.x, pL.y);
+      ctx.lineTo(pL.x + (pR.x - pL.x) * 0.14, pL.y - archH);
+      ctx.lineTo(pR.x - (pR.x - pL.x) * 0.14, pR.y - archH);
+      ctx.lineTo(pR.x, pR.y);
+      ctx.stroke();
+    }
+
+    // Active target lane highlight rail
+    const activeLaneL = WarpCorridor.project(wc.playerLane - 0.46, 1.0, w, h, camOff);
+    const activeLaneR = WarpCorridor.project(wc.playerLane + 0.46, 1.0, w, h, camOff);
+    const nearActL = WarpCorridor.project(wc.playerLane - 0.46, 0.0, w, h, camOff);
+    const nearActR = WarpCorridor.project(wc.playerLane + 0.46, 0.0, w, h, camOff);
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(activeLaneL.x, activeLaneL.y);
+    ctx.lineTo(activeLaneR.x, activeLaneR.y);
+    ctx.lineTo(nearActR.x, nearActR.y);
+    ctx.lineTo(nearActL.x, nearActL.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Back-to-Front Painter's Algorithm Draw for 3D Coins & Obstacles
+    const drawItems = [];
+    for (const c of wc.coins || []) {
+      if (!c.collected && c.z >= 0 && c.z <= 1.05) {
+        drawItems.push({ kind: 'coin', z: c.z, item: c });
+      }
+    }
+    for (const o of wc.obstacles || []) {
+      if (o.z >= 0 && o.z <= 1.05) {
+        drawItems.push({ kind: 'obstacle', z: o.z, item: o });
+      }
+    }
+    drawItems.sort((a, b) => b.z - a.z);
+
+    for (const entry of drawItems) {
+      if (entry.kind === 'coin') {
+        const c = entry.item;
+        const p = WarpCorridor.project(c.lane, c.z, w, h, camOff);
+        const r = Math.max(4, 16 * p.persp);
+        const spinW = Math.max(0.25, Math.abs(Math.cos(c.spin || 0)));
+        const cy = p.y - r * 1.15;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, r * 0.8, Math.max(2, r * 0.28), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = '#ffd700';
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = Math.max(1, 2 * p.persp);
+        ctx.beginPath();
+        ctx.ellipse(p.x, cy, r * spinW, r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const o = entry.item;
+        const p = WarpCorridor.project(o.lane, o.z, w, h, camOff);
+        if (o.kind === 'low_gate') {
+          const halfW = p.laneWidth * 0.44;
+          const beamH = Math.max(4, 18 * p.persp);
+          const beamY = p.y - beamH;
+          ctx.save();
+          // Floor warning strip
+          ctx.fillStyle = 'rgba(255, 56, 92, 0.25)';
+          ctx.fillRect(p.x - halfW, p.y - Math.max(2, 5 * p.persp), halfW * 2, Math.max(3, 7 * p.persp));
+          // Glowing laser hurdle bar
+          ctx.strokeStyle = '#ff385c';
+          ctx.lineWidth = Math.max(2.5, 8 * p.persp);
+          ctx.beginPath();
+          ctx.moveTo(p.x - halfW, beamY);
+          ctx.lineTo(p.x + halfW, beamY);
+          ctx.stroke();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = Math.max(1, 2.5 * p.persp);
+          ctx.beginPath();
+          ctx.moveTo(p.x - halfW, beamY);
+          ctx.lineTo(p.x + halfW, beamY);
+          ctx.stroke();
+          if (o.z < 0.56 && o.z > 0.14 && o.lane === 0) {
+            ctx.fillStyle = '#fef08a';
+            ctx.font = `900 ${Math.max(8, Math.round(12 * p.persp + 3))}px ${UI_FONTS.display}`;
+            ctx.textAlign = 'center';
+            ctx.fillText('▲ HOP', p.x, beamY - 12 * p.persp - 4);
+          }
+          ctx.restore();
+        } else {
+          // 3D Extruded Neon Monolith Pillar with perspective side toward vanishing point
+          const boxW = p.laneWidth * 0.68;
+          const boxH = Math.max(14, 118 * p.persp);
+          const bx = p.x - boxW / 2;
+          const by = p.y - boxH;
+          const dxVp = (p.vpX - p.x) * 0.14;
+          const dyVp = (p.vpY - p.y) * 0.08;
+
+          ctx.save();
+          // Perspective side face
+          ctx.fillStyle = '#581227';
+          ctx.beginPath();
+          if (p.x >= p.vpX) {
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + dxVp, by + dyVp);
+            ctx.lineTo(bx + dxVp, p.y + dyVp);
+            ctx.lineTo(bx, p.y);
+          } else {
+            ctx.moveTo(bx + boxW, by);
+            ctx.lineTo(bx + boxW + dxVp, by + dyVp);
+            ctx.lineTo(bx + boxW + dxVp, p.y + dyVp);
+            ctx.lineTo(bx + boxW, p.y);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // Perspective top cap
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + boxW, by);
+          ctx.lineTo(bx + boxW + dxVp, by + dyVp);
+          ctx.lineTo(bx + dxVp, by + dyVp);
+          ctx.closePath();
+          ctx.fill();
+
+          // Front monolith face
+          ctx.fillStyle = o.hit ? '#7f1d1d' : '#1e0b18';
+          ctx.strokeStyle = '#ff385c';
+          ctx.lineWidth = Math.max(1.2, 2.4 * p.persp);
+          ctx.fillRect(bx, by, boxW, boxH);
+          ctx.strokeRect(bx, by, boxW, boxH);
+
+          // Glowing hazard chevron on pillar face
+          ctx.strokeStyle = '#ffbe4d';
+          ctx.lineWidth = Math.max(1, 2 * p.persp);
+          ctx.beginPath();
+          ctx.moveTo(p.x - boxW * 0.25, by + boxH * 0.42);
+          ctx.lineTo(p.x, by + boxH * 0.28);
+          ctx.lineTo(p.x + boxW * 0.25, by + boxH * 0.42);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 4. Foreground 3D Player Interceptor Ship + Shadow + Boost-Hop Thruster
+    if (game.player) {
+      const sp = WarpCorridor.project(wc.playerLanePos, 0.09, w, h, camOff);
+      const hopPx = (wc.hopHeight || 0) * Math.min(72, h * 0.10);
+      const pal = SKIN_PALETTES[game.player.skin] || SKIN_PALETTES.cyan;
+
+      // Ground shadow shrinks as ship boosts upward
+      ctx.save();
+      const shadowScale = Math.max(0.45, 1 - (wc.hopHeight || 0) * 0.45);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 8, 22 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Ship hull rotated & scaled for 3D perspective
+      ctx.save();
+      ctx.translate(sp.x, sp.y - hopPx);
+      ctx.rotate(-Math.PI / 2 + (wc.bankAngle || 0) * 0.55);
+      const shipScale = 1.15 - (wc.hopHeight || 0) * 0.12;
+      ctx.scale(shipScale, shipScale);
+      if (wc.invulnTimer > 0 && Math.floor(Date.now() * 0.02) % 2 === 0) {
+        ctx.globalAlpha = 0.55;
+      }
+      this._drawArmoredFighter(ctx, pal.main, pal, 1.0, false, {
+        roll: wc.bankAngle || 0,
+        pitch: 0.25 + (wc.hopHeight || 0) * 0.25,
+        shipClass: game.shipIdentityId || 'interceptor',
+      });
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   _drawFeatheredFirePlume(ctx, cx, cy, r, innerColor, midColor, opacity) {
     if (r <= 1) return;
     const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
@@ -7177,6 +7428,45 @@ export class Renderer {
         );
         ctx.restore();
       }
+    }
+
+    // 7b. Active 3D Warp Corridor HUD Strip
+    if (game.warpCorridor && game.state === 'PLAYING') {
+      const wc = game.warpCorridor;
+      const bw = Math.min(340, this.width - 28);
+      const bx = (this.width - bw) / 2;
+      const by = Math.max(row2Y + row2Height + 8, tlY + tlH + 14 + killBarBottomOffset);
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 16, 36, 0.88)';
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, bx, by, bw, 40, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#38f2ff';
+      ctx.font = `900 10px ${UI_FONTS.display}`;
+      ctx.fillText(`⚡ 3D WARP CORRIDOR`, bx + 10, by + 13);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `800 9.5px ${UI_FONTS.mono}`;
+      ctx.fillText(`⬡${wc.scrapEarned}  •  STREAK x${wc.streak}  •  ${wc.remainingTime.toFixed(1)}s`, bx + bw - 10, by + 13);
+
+      const barW = bw - 20;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fillRect(bx + 10, by + 23, barW, 4);
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillRect(bx + 10, by + 23, Math.max(4, barW * (1 - wc.progress)), 4);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = `700 8.2px ${UI_FONTS.display}`;
+      ctx.fillText(isMobile ? 'DRAG / STICK: LANE  •  SWIPE UP / DASH: HOP' : '[A/D] OR [◀/▶] LANE  •  [W/▲/SHIFT] BOOST-HOP', this.width / 2, by + 33.5);
+      ctx.restore();
     }
 
     // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon

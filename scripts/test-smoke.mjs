@@ -4978,7 +4978,12 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.waveManager.wave !== 5) {
     throw new Error(`Expected TSAR Bomba wave clear on Wave 4 to advance to Wave 5, got Wave ${game.waveManager.wave}`);
   }
-  // Close wave choice offer if opened so subsequent simulation stays clean
+  // Entering Wave 5 triggers the 3D Warp Corridor lane-dodge sequence before Wave 5 combat
+  if (!game.warpCorridor) {
+    throw new Error('Expected advancing into Wave 5 to launch 3D Warp Corridor sequence');
+  }
+  // Close corridor & wave choice offer so 14b tests TSAR Bomba cleanly on Wave 5
+  game.warpCorridor = null;
   game.waveChoiceOffer = null;
 
   // 14b. TSAR Bomba on a boss wave before boss spawns (Wave 5) clears Wave 5 and advances to Wave 6
@@ -5141,6 +5146,60 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.player.nukeCount < 2 || game.player.atomCooldown > 0.6 || game.player.tsarBombaCount < 1) {
     throw new Error(`Expected Test Flight to auto-refill Atom/TSAR and cap cooldown <= 0.6s, got nuke=${game.player.nukeCount}, cd=${game.player.atomCooldown}, tsar=${game.player.tsarBombaCount}`);
   }
+}
+
+// 16. 3D Warp Corridor Lane-Dodge Sequence (Temple Run-style perspective projection, lane switch, Boost-Hop, coins, & rendering)
+{
+  const { WarpCorridor } = (await loadMod('src/systems/WarpCorridor.js')).namespace;
+
+  // 16a. 3D vanishing-point perspective narrows lanes and raises y toward horizon as z increases
+  const pNear = WarpCorridor.project(1, 0.05, 1280, 720, 0);
+  const pFar = WarpCorridor.project(1, 0.9, 1280, 720, 0);
+  if (pFar.persp >= pNear.persp || pFar.y >= pNear.y || pFar.x >= pNear.x) {
+    throw new Error(`Expected 3D perspective projection to converge toward horizon, got near=${JSON.stringify(pNear)}, far=${JSON.stringify(pFar)}`);
+  }
+
+  // 16b. Boost-Hop vaults over low_gate; coin collection awards scrap; pillar in same lane hits unless dodged
+  const wc = new WarpCorridor({ wave: 3, duration: 4.0 });
+  wc.obstacles = [{ id: 101, kind: 'low_gate', lane: 0, z: 0.14, hit: false, cleared: false }];
+  wc.coins = [{ id: 102, lane: 1, z: 0.28, collected: false, spin: 0 }];
+  wc.update(0.05, { hopPressed: true }, {});
+  for (let i = 0; i < 4; i++) wc.update(0.05, {}, {});
+  if (wc.hitsTaken !== 0 || wc.dodgedCount < 1 || wc.hopHeight <= 0) {
+    throw new Error(`Expected Boost-Hop to clear low_gate cleanly, got hits=${wc.hitsTaken}, dodged=${wc.dodgedCount}, hop=${wc.hopHeight}`);
+  }
+  wc.update(0.05, { stepRight: true }, {});
+  for (let i = 0; i < 4; i++) wc.update(0.05, {}, {});
+  if (wc.playerLane !== 1 || wc.coinsCollected < 1 || wc.scrapEarned < 25) {
+    throw new Error(`Expected lane shift right to collect coin (+25 scrap), got lane=${wc.playerLane}, coins=${wc.coinsCollected}, scrap=${wc.scrapEarned}`);
+  }
+
+  // 16c. Full Game integration: startWarpCorridor -> render 3D tunnel & HUD -> complete with Perfect Warp bonus
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.isTestFlight = false;
+  Storage.setAutoPickPerks(false);
+  const preScrap = game.bonusScrapEarned || 0;
+  game.startWarpCorridor({ wave: 3, duration: 1.0, deferWaveChoices: true });
+  if (!game.warpCorridor) {
+    throw new Error('Expected startWarpCorridor() to initialize active 3D corridor');
+  }
+  // Clear auto-spawned obstacles for deterministic Perfect Warp completion check after rendering one frame
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer.render(game, 60);
+  game.warpCorridor.obstacles = [];
+  for (let i = 0; i < 24; i++) {
+    game._fixedUpdate(0.05);
+  }
+  if (game.warpCorridor !== null) {
+    throw new Error('Expected 3D Warp Corridor to complete cleanly after duration');
+  }
+  if ((game.bonusScrapEarned || 0) < preScrap + 250 || !game.waveChoiceOffer) {
+    throw new Error(`Expected Perfect Warp completion to grant +250 scrap & open deferred wave choices, scrapDelta=${(game.bonusScrapEarned || 0) - preScrap}, offer=${Boolean(game.waveChoiceOffer)}`);
+  }
+  game.waveChoiceOffer = null;
+  Storage.setAutoPickPerks(true);
 }
 
 game.analytics?.dispose?.();

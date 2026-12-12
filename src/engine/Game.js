@@ -23,6 +23,7 @@ import { MonetizationManager } from './MonetizationManager.js';
 import { DifficultyDirector } from './DifficultyDirector.js';
 import { SpawnDirector } from '../systems/SpawnDirector.js';
 import { RewardSystem } from '../systems/RewardSystem.js';
+import { WarpCorridor } from '../systems/WarpCorridor.js';
 import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
 import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
 import { ENEMY_ROLE_INTROS } from '../data/waveConfigs.js';
@@ -197,6 +198,9 @@ export class Game {
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
     this.isTestFlight = false;
     this.grazeArcs = [];
     this.plasmaWakes = [];
@@ -287,6 +291,9 @@ export class Game {
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
     this.isTestFlight = false;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
@@ -556,6 +563,9 @@ export class Game {
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
     this.damageTakenThisRun = isValid && typeof saved.damageTakenThisRun === 'number' ? saved.damageTakenThisRun : 0;
     this.bonusScrapEarned = isValid && typeof saved.bonusScrapEarned === 'number' ? saved.bonusScrapEarned : 0;
@@ -621,6 +631,9 @@ export class Game {
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
     this.isTestFlight = false;
     this.coinsEarnedThisRun = 0;
     this.levelEnemiesTotal = 0;
@@ -1673,6 +1686,9 @@ export class Game {
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
     this.isTestFlight = false;
     this.nearMissCount = 0;
     this.damageTakenThisRun = 0;
@@ -3019,6 +3035,178 @@ export class Game {
     this.particles.update(dt);
   }
 
+  startWarpCorridor({ wave = this.waveManager?.wave || 1, duration = 8.5, deferWaveChoices = false } = {}) {
+    if (!this.player || !this.renderer) return null;
+    const w = this.renderer.width || 480;
+    const h = this.renderer.height || 800;
+    this.enemies.length = 0;
+    this.spawnPortals.length = 0;
+    this.dangerZones.length = 0;
+    this.bossBombs.length = 0;
+    this.powerUps.length = 0;
+    this.projectiles.clear();
+    this.warpCorridor = new WarpCorridor({ wave, duration, deferWaveChoices });
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.x = w * 0.5;
+    this.player.y = h * 0.80;
+    this.player.bankAngle = 0;
+    this.background?.triggerWarpSurge?.(2.0);
+    this.sound?.playDash?.();
+    this.flashScreen('#38f2ff', 0.12, 0.42);
+    this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚡ 3D WARP CORRIDOR! ⚡', '#38f2ff', 1.4);
+    this.onHudSync?.();
+    return this.warpCorridor;
+  }
+
+  _updateWarpCorridor(dt, w, h) {
+    const wc = this.warpCorridor;
+    if (!wc || !this.player) return;
+    if (this.sectorClearModal) {
+      this.background?.setFlightSpeed?.(1.4);
+      this.background?.update?.(dt * 0.3, 0, 60);
+      this.particles.update(dt * 0.3);
+      return;
+    }
+
+    if (this._warpHoldCooldown > 0) {
+      this._warpHoldCooldown = Math.max(0, this._warpHoldCooldown - dt);
+    }
+
+    const move = this.input.getMoveVector();
+    const touch = this.input.getTouchTarget(this.player.x, this.player.y, w, h);
+
+    let stepLeft = Boolean(this.input.wasPressed?.('ArrowLeft') || this.input.wasPressed?.('KeyA'));
+    let stepRight = Boolean(this.input.wasPressed?.('ArrowRight') || this.input.wasPressed?.('KeyD'));
+    let directLane = null;
+
+    if (touch.hasTouchTarget && typeof touch.targetX === 'number') {
+      const laneSpacing = Math.max(52, Math.min(w * 0.22, 115));
+      directLane = Math.max(-1, Math.min(1, Math.round((touch.targetX - w * 0.5) / laneSpacing)));
+    } else if (!stepLeft && !stepRight && Math.abs(move.x || 0) > 0.42 && this._warpHoldCooldown <= 0) {
+      if (move.x < 0) stepLeft = true;
+      else stepRight = true;
+      this._warpHoldCooldown = 0.18;
+    }
+
+    let swipeHop = false;
+    if (this.input.touchDragging && typeof this.input.touchStartClientY === 'number' && typeof this.input.touchCurrentClientY === 'number') {
+      if (!this._warpSwipeHopUsed && this.input.touchStartClientY - this.input.touchCurrentClientY > 36) {
+        swipeHop = true;
+        this._warpSwipeHopUsed = true;
+      }
+    } else {
+      this._warpSwipeHopUsed = false;
+    }
+
+    const hopPressed = Boolean(
+      this.input.wasPressed?.('ArrowUp') ||
+      this.input.wasPressed?.('KeyW') ||
+      this.input.wasPressed?.('Space') ||
+      this.input.wasDashPressed?.() ||
+      (move.y || 0) < -0.58 ||
+      swipeHop
+    );
+
+    const res = wc.update(
+      dt,
+      {
+        stepLeft,
+        stepRight,
+        directLane,
+        hopPressed,
+        isInvulnerable: Boolean(this.player.isInvulnerable),
+      },
+      {
+        onLaneChange: () => {
+          this.sound?.playUiClick?.();
+        },
+        onHop: () => {
+          this.sound?.playDash?.();
+          this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 46, 2.2);
+          this.particles.spawnSparks(this.player.x, this.player.y + 12, '#38f2ff', 6, 170, 1.8);
+        },
+        onCoin: () => {
+          this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 25;
+          Storage.addScrap?.(25);
+          this.score += 100 * Math.max(1, this.combo || 1);
+          if (this.sound?.playPowerUp) this.sound.playPowerUp(Math.min(6, (wc.streak || 0) + 1));
+          this.particles.spawnSparks(this.player.x, this.player.y - 8, '#ffd700', 5, 165, 1.8);
+          this.particles.spawnPopup(this.player.x, this.player.y - 28, '+25 ⬡', '#ffd700', 1.0);
+        },
+        onDodge: () => {
+          this.score += 50 * Math.max(1, this.combo || 1);
+          this.addStylePoints?.(4);
+        },
+        onHit: () => {
+          this.renderer.addShake(0, 1, 13);
+          this.flashScreen('#ff385c', 0.12, 0.38);
+          this.sound?.playExplosion?.(1.1);
+          this.triggerHaptic?.(28);
+          this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 10, 240, 2.2);
+          this.particles.spawnPopup(this.player.x, this.player.y - 30, '⚠ BARRIER HIT!', '#ff385c', 1.2);
+          if (this.player.hp > 5) {
+            this.player.hp = Math.max(5, this.player.hp - 10);
+          }
+          this.damageTakenThisRun = (this.damageTakenThisRun || 0) + 10;
+        },
+      }
+    );
+
+    const proj = WarpCorridor.project(wc.playerLanePos, 0.09, w, h, wc.playerLanePos * 0.35);
+    this.player.x = proj.x;
+    this.player.y = proj.y - wc.hopHeight * Math.min(72, h * 0.10);
+    this.player.bankAngle = wc.bankAngle;
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.05);
+
+    this.background?.setFlightSpeed?.(2.5 + wc.progress * 0.6);
+    this.background?.update?.(dt, -wc.playerLanePos * 75, 190);
+    this.particles.update(dt);
+    this.camera?.update?.(dt, { x: this.player.x, y: this.player.y, vx: wc.playerLanePos * 90, vy: -180, angle: -Math.PI / 2 }, 320);
+
+    if (res.done) {
+      this._finishWarpCorridor(res, wc.deferWaveChoices);
+    }
+  }
+
+  _finishWarpCorridor(res, deferWaveChoices = false) {
+    const w = this.renderer?.width || 480;
+    const h = this.renderer?.height || 800;
+    this.warpCorridor = null;
+    this._warpHoldCooldown = 0;
+    this._warpSwipeHopUsed = false;
+    this.player.bankAngle = 0;
+    this.player.x = w * 0.5;
+    this.player.y = Math.min(h - 92, h * 0.78);
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.6);
+    this.flashScreen('#38f2ff', 0.14, 0.45);
+    this.background?.triggerWarpSurge?.(1.6);
+
+    if (res.perfect) {
+      this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 250;
+      Storage.addScrap?.(250);
+      this.score += 500 * Math.max(1, this.combo || 1);
+      this.player.heal(15);
+      this.sound?.playWaveCleared?.();
+      this.particles.spawnPopup(this.player.x, this.player.y - 42, '★ PERFECT WARP! +250 ⬡ ★', '#42ff9e', 1.45);
+    } else {
+      this.particles.spawnPopup(
+        this.player.x,
+        this.player.y - 42,
+        `⚡ WARP COMPLETE (+${res.scrapEarned || 0} ⬡)`,
+        '#38f2ff',
+        1.3
+      );
+    }
+
+    if (deferWaveChoices && !this.sectorClearModal) {
+      this.openWaveChoices();
+    }
+    this.onHudSync?.();
+  }
+
   _updatePlaying(dt) {
     const w = this.renderer.width;
     const h = this.renderer.height;
@@ -3136,6 +3324,10 @@ export class Game {
     if ((this.milestoneUnlockBanner?.timer || 0) > 0) {
       this.milestoneUnlockBanner.timer = Math.max(0, this.milestoneUnlockBanner.timer - dt);
       if (this.milestoneUnlockBanner.timer <= 0) this.milestoneUnlockBanner = null;
+    }
+    if (this.warpCorridor) {
+      this._updateWarpCorridor(dt, w, h);
+      return;
     }
     if (this.phaseBlades && this.phaseBlades.length > 0) {
       for (let i = this.phaseBlades.length - 1; i >= 0; i--) {
@@ -4049,7 +4241,11 @@ export class Game {
           this.background.setWave?.(nextWave);
           this.checkWaveMilestone?.(nextWave);
           if (!this.sectorClearModal) {
-            this.openWaveChoices();
+            if (nextWave >= 5 && nextWave % 2 === 1 && !this.isTestFlight && this.gameMode !== 'boss_rush') {
+              this.startWarpCorridor({ wave: nextWave, duration: 8.5, deferWaveChoices: true });
+            } else {
+              this.openWaveChoices();
+            }
           }
           this._saveSession();
           this._syncAudioState();
@@ -4170,6 +4366,9 @@ export class Game {
         this.sound.playPowerUp?.(4);
         this.levelExtractPortal = null;
         this.overchargePortal = null;
+        if (!this.isTestFlight && !this.sectorClearModal) {
+          this.startWarpCorridor({ wave: this.waveManager?.wave || 1, duration: 7.0, deferWaveChoices: false });
+        }
       } else if (this.levelExtractPortal.timer <= 0) {
         this.levelExtractPortal = null;
       }
