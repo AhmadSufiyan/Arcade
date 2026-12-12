@@ -106,6 +106,9 @@ export class Player {
     this.atomCooldownReduction = 0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
+    this.atomShieldDuration = 1.65;
+    this.atomCooldownPenaltyMult = 1.0;
+    this.atomShieldFlashTimer = 0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
     this.overclockCoreRisk = false;
@@ -118,6 +121,14 @@ export class Player {
     this.emergencyRepairUsed = false;
     this.weaponOverclockWaves = 0;
     this.weaponOverclockBonus = 0;
+    this.phaseBladeActive = false;
+    this.overchargeMode = false;
+    this.overchargeChargeTimer = 0;
+    this.novaSeedActive = false;
+    this.ascensionUnlocked = false;
+    this.dashExtraGrace = 0;
+    this.extraSpreadShots = 0;
+    this.shieldLeechAmount = 0;
 
     this.atomShieldActive = false; // Impenetrable energy shield protecting player from Atom detonation
     this.atomShieldTimer = 0;
@@ -256,6 +267,7 @@ export class Player {
   getAtomCooldown(wave = 1) {
     let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.035 * wave);
     cd *= (1 - Math.min(0.65, this.atomCooldownReduction || 0));
+    cd *= (this.atomCooldownPenaltyMult || 1.0);
     return Math.max(11, cd);
   }
 
@@ -282,6 +294,8 @@ export class Player {
     this.heatBuildupMult = 1.0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
+    this.atomShieldDuration = 1.65;
+    this.atomCooldownPenaltyMult = 1.0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
 
@@ -324,14 +338,22 @@ export class Player {
     }
 
     if (this.hangarAtomCore === 'wide_burst') {
-      this.atomRadiusMult = 1.3;
-      this.atomDamageMult = 0.9;
+      this.atomRadiusMult = 1.35;
+      this.atomDamageMult = 0.92;
+      this.atomShieldDuration = 1.15;
+    } else if (this.hangarAtomCore === 'fortress_core') {
+      this.atomRadiusMult = 0.80;
+      this.atomDamageMult = 0.85;
+      this.atomShieldDuration = 2.80;
     } else if (this.hangarAtomCore === 'focused_singularity') {
       this.atomRadiusMult = 0.75;
       this.atomDamageMult = 1.55;
       this.atomPullEnemies = true;
     } else if (this.hangarAtomCore === 'chain_reaction') {
       this.atomChainReaction = true;
+    } else if (this.hangarAtomCore === 'overload_core') {
+      this.atomDamageMult = 1.65;
+      this.atomCooldownPenaltyMult = 1.35;
     }
   }
 
@@ -370,10 +392,12 @@ export class Player {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.dashGraceTimer > 0) this.dashGraceTimer = Math.max(0, this.dashGraceTimer - dt);
+    if (this.atomShieldFlashTimer > 0) this.atomShieldFlashTimer = Math.max(0, this.atomShieldFlashTimer - dt);
     if (this.atomShieldTimer > 0) {
       this.atomShieldTimer = Math.max(0, this.atomShieldTimer - dt);
       if (this.atomShieldTimer <= 0) {
         this.atomShieldActive = false;
+        callbacks.onAtomShieldExpire?.(this);
       }
     }
 
@@ -518,6 +542,9 @@ export class Player {
       if (this._afterimageTimer <= 0) {
         this._afterimageTimer = 0.028;
         callbacks.onAfterimage(this);
+        if (this.phaseBladeActive) {
+          callbacks.onPhaseBlade?.(this);
+        }
       }
     } else if (hasMove) {
       // Slight post-dash recovery damping for physical ship weight
@@ -636,7 +663,7 @@ export class Player {
     if (input.dashPressed && this.dashCooldown <= 0 && this.dashTimer <= 0 && (this.dashCharges ?? 0) > 0) {
       this.dashCharges = Math.max(0, (this.dashCharges || 1) - 1);
       this.dashTimer = Player.DASH_DURATION;
-      this.dashGraceTimer = Player.DASH_GRACE;
+      this.dashGraceTimer = Player.DASH_GRACE + (this.dashExtraGrace || 0);
       const cd = this.getDashCooldown(curWave);
       this.dashCooldownMax = cd;
       this.dashCooldown = cd;
@@ -744,6 +771,22 @@ export class Player {
       callbacks.onShoot(this._buildShotPattern(input.combo || 0));
     }
 
+    // Overcharge Charged Shot Mode (Wave 5 Milestone or Rare card): hold fire to charge a heavy blast
+    if (this.overchargeMode) {
+      if (input.fireHeld) {
+        this.overchargeChargeTimer = (this.overchargeChargeTimer || 0) + dt;
+        if (this.overchargeChargeTimer >= 2.0) {
+          this.overchargeChargeTimer = 0;
+          callbacks.onOverchargeBlast?.(this._buildOverchargeShot());
+        }
+      } else if ((this.overchargeChargeTimer || 0) >= 0.7) {
+        this.overchargeChargeTimer = 0;
+        callbacks.onOverchargeBlast?.(this._buildOverchargeShot());
+      } else {
+        this.overchargeChargeTimer = Math.max(0, (this.overchargeChargeTimer || 0) - dt * 2);
+      }
+    }
+
     // Homing missiles salvo while missile bonus is active
     if (input.fireHeld && this.missileTimer > 0 && this.missileCooldown <= 0) {
       this.missileCooldown = 0.36;
@@ -810,6 +853,25 @@ export class Player {
     return missiles;
   }
 
+  _buildOverchargeShot() {
+    const speed = 1040;
+    const damage = Math.round(58 * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale());
+    const a = this.angle;
+    return {
+      x: this.x + Math.cos(a) * 18,
+      y: this.y + Math.sin(a) * 18,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      angle: a,
+      speed,
+      damage,
+      radius: 10,
+      pierce: 3,
+      kind: 'laser',
+      color: '#ffd700',
+    };
+  }
+
   _buildShotPattern(combo = 0) {
     let mode = this.laserTimer > 0 ? 'laser' : this.weaponMode;
     if (mode === 'vulcan') mode = 'bullet';
@@ -821,7 +883,7 @@ export class Player {
     const isSeeker = mode === 'seeker';
     const kind = isRail ? 'laser' : isFlak ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
 
-    let baseCount = 1 + this.spreadTier; // 1..5
+    let baseCount = 1 + this.spreadTier + (this.extraSpreadShots || 0); // 1..7
     if (combo >= 20) {
       baseCount += 2;
     } else if (combo >= 10) {

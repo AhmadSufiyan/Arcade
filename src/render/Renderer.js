@@ -319,6 +319,26 @@ export class Renderer {
     if (game.mushroomBlast) {
       this._renderMushroomBlast(ctx, game.mushroomBlast);
     }
+    if (game.atomChainBlasts && game.atomChainBlasts.length > 0) {
+      for (const cb of game.atomChainBlasts) {
+        const p = Math.min(1, (cb.age || 0) / Math.max(0.05, cb.maxAge || 0.34));
+        const r = 12 + (cb.radius || 90) * (1 - (1 - p) * (1 - p));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.max(0, (1 - p) * 0.85);
+        ctx.strokeStyle = '#ff3df2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cb.x, cb.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cb.x, cb.y, r * 0.65, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (game.tsarBomba) {
       const tbStage = game.tsarBomba.stage;
       if (tbStage === 'release' || tbStage === 'flight') {
@@ -362,6 +382,27 @@ export class Renderer {
     if (game.state !== 'GAME_OVER') {
       this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId, game.shipIdentityId, game);
       this._renderAtomShield(ctx, game.player, game);
+    }
+    if (game.phaseBlades && game.phaseBlades.length > 0) {
+      for (const pb of game.phaseBlades) {
+        const alpha = Math.max(0.08, (pb.timer || 0) / Math.max(0.1, pb.maxTimer || 0.42));
+        ctx.save();
+        ctx.translate(pb.x, pb.y);
+        ctx.rotate(pb.angle || 0);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#ff3df2';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, pb.radius || 36, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, (pb.radius || 36) - 5, -Math.PI * 0.34, Math.PI * 0.34);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     if (game.plasmaWakes && game.plasmaWakes.length > 0) {
       for (const pw of game.plasmaWakes) {
@@ -1249,6 +1290,19 @@ export class Renderer {
         }
         ctx.restore();
       }
+      if (game && (game.waveChoiceAbsorb?.timer || 0) > 0) {
+        const ab = game.waveChoiceAbsorb;
+        const ap = Math.max(0, Math.min(1, ab.timer / Math.max(0.1, ab.maxTimer || 0.45)));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = ab.color || '#38f2ff';
+        ctx.globalAlpha = ap * 0.9;
+        ctx.lineWidth = 3.2 * ap + 1;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 16 + ap * 72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (game && (game.weaponSwitchFlashTimer || 0) > 0) {
         const wf = 1 - Math.min(1, game.weaponSwitchFlashTimer / 0.36);
         ctx.save();
@@ -1362,9 +1416,11 @@ export class Renderer {
       ];
       for (const n of nozzles) {
         const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
+        const isAsc = Boolean(player.ascensionUnlocked);
+        const isBlade = Boolean(player.phaseBladeActive && isDash);
         grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.28, isDash ? '#f472d0' : '#38f2ff');
-        grad.addColorStop(0.68, isDash ? '#9333ea' : '#0284c7');
+        grad.addColorStop(0.28, isBlade ? '#ffd700' : isAsc ? '#ffd700' : isDash ? '#f472d0' : '#38f2ff');
+        grad.addColorStop(0.68, isBlade ? '#ff3df2' : isAsc ? '#ff3df2' : isDash ? '#9333ea' : '#0284c7');
         grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1378,6 +1434,21 @@ export class Renderer {
         ctx.fillStyle = isDash ? 'rgba(255, 215, 255, 0.96)' : 'rgba(240, 252, 255, 0.98)';
         ctx.beginPath();
         ctx.ellipse(n.x - 2.0, n.y, 3.6, n.halfW * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (player.ascensionUnlocked) {
+        ctx.strokeStyle = 'rgba(255, 215, 0, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (player.overchargeMode && (player.overchargeChargeTimer || 0) > 0.25) {
+        const ch = Math.min(1, player.overchargeChargeTimer / 2.0);
+        ctx.fillStyle = `rgba(255, 215, 0, ${(0.35 + 0.55 * ch).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(17, 0, 2.5 + ch * 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -4532,7 +4603,8 @@ export class Renderer {
 
     const time = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const pulse = 0.5 + 0.5 * Math.sin(time * 8);
-    const shieldR = 36 + Math.sin(time * 6) * 1.6;
+    const hitFlash = Math.max(0, Math.min(1, (player.atomShieldFlashTimer || 0) / 0.22));
+    const shieldR = 36 + Math.sin(time * 6) * 1.6 + hitFlash * 4;
     const isDetonating = Boolean(
       game && (game.nukeFlashTimer > 0 || (game.mushroomBlast && game.mushroomBlast.age < 3.2))
     );
@@ -4568,12 +4640,20 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // 3. Primary Glowing Outer Barrier Perimeter
-    ctx.strokeStyle = isDetonating ? '#ffffff' : '#00ffff';
-    ctx.lineWidth = 2.4 + pulse * 1.2;
+    // 3. Primary Glowing Outer Barrier Perimeter (+ Absorption Flare when eating bullets)
+    ctx.strokeStyle = hitFlash > 0.1 || isDetonating ? '#ffffff' : '#00ffff';
+    ctx.lineWidth = 2.4 + pulse * 1.2 + hitFlash * 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
     ctx.stroke();
+
+    if (hitFlash > 0.05) {
+      ctx.strokeStyle = `rgba(255, 215, 0, ${(hitFlash * 0.9).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR + 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // 4. Secondary Counter-Rotating Dashed Deflector Ring
     ctx.save();
@@ -4812,6 +4892,21 @@ export class Renderer {
 
     ctx.save();
 
+    // Brief central dark Void Core implosion sphere on detonation (age 0.00 - 0.24s)
+    if (blast.age < 0.24) {
+      const vp = blast.age / 0.24;
+      const voidR = 16 + Math.sin(vp * Math.PI) * 32;
+      ctx.save();
+      ctx.fillStyle = `rgba(2, 6, 18, ${(0.88 * (1 - vp)).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, voidR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.9 * (1 - vp)).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Subtle white-weapon-tinted ignition sphere on launch/detonation (age 0.00 - 0.30s)
     if (blast.age < 0.30) {
       const p = blast.age / 0.30;
@@ -4834,9 +4929,9 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Single Active Shockwave Ring (global 0.28 - 0.85s -> blast.age 0.06 - 0.63s, Thickness 8px, Color #00E5FF / White)
-    if (blast.age >= 0.06 && blast.age <= 0.66) {
-      const swP = Math.min(1, (blast.age - 0.06) / 0.57);
+    // Primary Expanding Shockwave Ring + Secondary Harmonic Ring + Clear Perimeter Ticks & Geometric Shards
+    if (blast.age >= 0.06 && blast.age <= 0.72) {
+      const swP = Math.min(1, (blast.age - 0.06) / 0.62);
       const ringAlpha = Math.max(0, 1 - swP * 0.85);
       const wr = blast.waveRadius || 20;
       ctx.save();
@@ -4847,6 +4942,51 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(bx, by, wr, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Secondary inner pulse ring
+      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = blast.weaponColor || '#ffd700';
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(10, wr * 0.68), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Clear-radius dashed tactical ring along exact outer damage front
+      if (typeof ctx.setLineDash === 'function') {
+        ctx.setLineDash([12, 10]);
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(bx, by, wr + 6, swP * 1.8, swP * 1.8 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Geometric Hex/Triangle circuit shards expanding outward along the wave front
+      if (Array.isArray(blast.shards)) {
+        for (const sh of blast.shards) {
+          const sr = wr * (sh.speedMult || 0.85);
+          const sx = bx + Math.cos(sh.ang) * sr;
+          const sy = by + Math.sin(sh.ang) * sr;
+          const sz = Math.max(3, (sh.size || 8) * (1 - swP * 0.35));
+          const sides = sh.shape === 'tri' ? 3 : 6;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(sh.ang + swP * 2.4);
+          ctx.strokeStyle = sh.shape === 'tri' ? '#ffd700' : '#00E5FF';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let k = 0; k < sides; k++) {
+            const ka = (k / sides) * Math.PI * 2;
+            const kx = Math.cos(ka) * sz;
+            const ky = Math.sin(ka) * sz;
+            if (k === 0) ctx.moveTo(kx, ky);
+            else ctx.lineTo(kx, ky);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
       ctx.restore();
     }
 
@@ -7254,122 +7394,272 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Non-blocking 3-Card Mid-Run Tactical Upgrade Draft strip
+    // Milestone New Power Unlocked Banner (Waves 5, 10, 15, 20, 25, 30, 40)
+    if (game.state === 'PLAYING' && game.milestoneUnlockBanner && (game.milestoneUnlockBanner.timer || 0) > 0 && !game.waveChoiceOffer) {
+      const mb = game.milestoneUnlockBanner;
+      const mAlpha = Math.min(1, mb.timer * 1.4);
+      const mW = Math.min(this.width - 28, 360);
+      const mH = 42;
+      const mx = (this.width - mW) / 2;
+      const my = Math.max(82, Math.floor(this.height * 0.17));
+      ctx.save();
+      ctx.globalAlpha = mAlpha;
+      ctx.fillStyle = 'rgba(7, 15, 34, 0.94)';
+      ctx.strokeStyle = mb.color || '#ffd700';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, mx, my, mW, mH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = mb.color || '#ffd700';
+      this._drawFittedText(ctx, `★ NEW POWER: ${mb.title} (W${mb.wave})`, this.width / 2, my + 14, mW - 16, {
+        weight: 900,
+        maxSize: 11.5,
+        fontType: 'display',
+      });
+      ctx.fillStyle = '#e2e8f0';
+      this._drawFittedText(ctx, mb.desc || '', this.width / 2, my + 30, mW - 16, {
+        weight: 600,
+        maxSize: 9.2,
+        fontType: 'body',
+      });
+      ctx.restore();
+    }
+
+    // Dramatic Vertical 3-Card Power Choice Showcase (slow-mo vignette + glowing ship silhouette + rarity cards)
     if (game.state === 'PLAYING' && game.waveChoiceOffer && Array.isArray(game.waveChoiceOffer.choices)) {
       const offer = game.waveChoiceOffer;
       const choices = offer.choices;
-      const stripW = Math.min(this.width - 20, isMobile ? 356 : 560);
-      const cardGap = isMobile ? 6 : 10;
-      const cardW = Math.floor((stripW - cardGap * 2) / 3);
-      const cardH = isMobile ? 62 : 70;
-      const stripX = (this.width - stripW) / 2;
-      const offerAge = Math.max(0, (offer.maxTimer || 8.5) - (offer.timer || 0));
-      const enterFrac = Math.min(1, Math.max(0.15, offerAge / 0.22));
+      const isShortDraft = this.height < 520;
+      const offerAge = Math.max(0, offer.elapsed ?? ((offer.maxTimer || 8.5) - (offer.timer || 0)));
+      const enterFrac = Math.min(1, Math.max(0.18, offerAge / 0.36));
       const easeEnter = 1 - Math.pow(1 - enterFrac, 3);
-      const baseStripY = Math.max(94, Math.min(this.height * 0.62, this.height - (isMobile ? 210 : 148)));
-      const stripY = baseStripY + Math.round((1 - easeEnter) * 18);
+      const tProg = Math.max(0, Math.min(1, (offer.timer || 0) / Math.max(1, offer.maxTimer || 8.5)));
 
       ctx.save();
-      ctx.globalAlpha = Math.min(1, 0.25 + 0.75 * easeEnter);
+      // 1) Dark radial focus vignette over slowed battlefield
+      if (typeof ctx.createRadialGradient === 'function') {
+        const vg = ctx.createRadialGradient(
+          this.width / 2,
+          this.height * 0.28,
+          28,
+          this.width / 2,
+          this.height * 0.5,
+          Math.max(this.width, this.height) * 0.78
+        );
+        vg.addColorStop(0, `rgba(7, 15, 36, ${(0.72 * easeEnter).toFixed(2)})`);
+        vg.addColorStop(1, `rgba(2, 5, 14, ${(0.92 * easeEnter).toFixed(2)})`);
+        ctx.fillStyle = vg;
+      } else {
+        ctx.fillStyle = `rgba(3, 7, 19, ${(0.84 * easeEnter).toFixed(2)})`;
+      }
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      // 2) Glowing Hero Ship Silhouette in Upper-Center Arena
+      const shipCy = isShortDraft ? Math.max(78, this.height * 0.20) : Math.max(106, this.height * 0.22);
+      const shipPal = SKIN_PALETTES[player?.skin] || SKIN_PALETTES.cyan || { main: '#38f2ff', wing: '#0284c7', core: '#ffffff' };
+      const pulseAura = 0.75 + 0.25 * Math.sin(nowMs * 0.006);
+      ctx.save();
+      ctx.globalAlpha = easeEnter;
+      if (typeof ctx.createRadialGradient === 'function') {
+        const ag = ctx.createRadialGradient(this.width / 2, shipCy, 4, this.width / 2, shipCy, isShortDraft ? 36 : 52);
+        ag.addColorStop(0, `rgba(56, 242, 255, ${(0.42 * pulseAura).toFixed(2)})`);
+        ag.addColorStop(0.55, `rgba(168, 85, 247, ${(0.20 * pulseAura).toFixed(2)})`);
+        ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(this.width / 2, shipCy, isShortDraft ? 36 : 52, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.translate(this.width / 2, shipCy + Math.sin(nowMs * 0.004) * 3);
+      ctx.rotate(-Math.PI / 2);
+      this._drawArmoredFighter(ctx, shipPal.main || '#38f2ff', shipPal, isShortDraft ? 0.78 : 1.05, false, {
+        roll: Math.sin(nowMs * 0.003) * 0.14,
+        pitch: 0.12,
+        shipClass: game.shipIdentityId || 'interceptor',
+        bossStacks: player?.bossKillPowerStacks || 0,
+      });
+      ctx.restore();
+
+      // 3) Header Title ("CHOOSE YOUR UPGRADE")
+      const titleY = shipCy + (isShortDraft ? 30 : 44);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = UI_PALETTE.amber;
+      ctx.globalAlpha = easeEnter;
+      ctx.fillStyle = '#ffffff';
       this._drawFittedText(
         ctx,
-        `⚡ TACTICAL UPGRADE — TAP OR [1/2/3] (${Math.ceil(Math.max(0, offer.timer || 0))}s)`,
+        (game.waveManager?.isBossWave ? '★ POWER SPIKE ★' : '⚡ CHOOSE YOUR UPGRADE'),
         this.width / 2,
-        stripY - 12,
-        stripW,
-        { weight: 800, maxSize: isMobile ? 9.8 : 11.2, fontType: 'display' }
+        titleY,
+        this.width - 24,
+        { weight: 900, maxSize: isShortDraft ? 14 : 18, fontType: 'display' }
       );
 
-      const tProg = Math.max(0, Math.min(1, (offer.timer || 0) / Math.max(1, offer.maxTimer || 8.5)));
+      // 4) Three Tall Vertical Cards (Common Cyan / Rare Gold / Epic Hot Pink / Legendary White)
+      const stripW = Math.min(this.width - 18, isShortDraft ? 540 : 520);
+      const cardGap = isMobile ? 6 : 12;
+      const cardW = Math.floor((stripW - cardGap * 2) / 3);
+      const stripX = Math.floor((this.width - stripW) / 2);
+      const cardTopBase = titleY + (isShortDraft ? 18 : 26);
+      const bottomPad = isShortDraft ? 34 : 54;
+      const cardH = isShortDraft
+        ? Math.max(106, Math.min(144, this.height - cardTopBase - bottomPad))
+        : Math.max(142, Math.min(186, this.height - cardTopBase - bottomPad));
+      const rarityMap = {
+        common: { label: 'COMMON', col: '#38f2ff' },
+        rare: { label: 'RARE', col: '#ffd700' },
+        epic: { label: 'EPIC', col: '#ff3df2' },
+        legendary: { label: 'LEGENDARY', col: '#ffffff' },
+      };
+
       for (let i = 0; i < 3 && i < choices.length; i++) {
         const ch = choices[i];
+        const synUnlock = game.wouldUnlockSynergy?.(ch.id);
+        const rarityKey = ch.rarity || (ch.category === 'risk' ? 'epic' : ch.category === 'offense' ? 'rare' : 'common');
+        const rar = rarityMap[rarityKey] || rarityMap.common;
+        const accent = synUnlock?.color || ch.color || rar.col;
         const cxCard = stripX + i * (cardW + cardGap);
+        const slideY = Math.round((1 - easeEnter) * (24 + i * 8));
+        const cyCard = cardTopBase + slideY;
         const btnId = `wave_choice_${i}`;
-        this.buttons.push({ id: btnId, x: cxCard, y: stripY, w: cardW, h: cardH });
+        this.buttons.push({ id: btnId, x: cxCard, y: cyCard, w: cardW, h: cardH });
         const isHov = this.hoveredButtonId === btnId;
         const isPr = this.isButtonPressed(btnId);
-        const synUnlock = game.wouldUnlockSynergy?.(ch.id);
-        const accent = synUnlock?.color || ch.color || UI_PALETTE.cyan;
-        const catIcon = /shield|hull|heal|hp|leech|armor/i.test(`${ch.title} ${ch.desc}`)
-          ? '🛡'
-          : /dash|speed|magnet|cd|emp|cooldown/i.test(`${ch.title} ${ch.desc}`)
-            ? '⚡'
-            : '⚔';
+        const floatY = Math.sin(nowMs * 0.0045 + i * 1.4) * 2.0;
 
         ctx.save();
-        if (isPr) {
-          ctx.translate(cxCard + cardW / 2, stripY + cardH / 2);
-          ctx.scale(0.96, 0.96);
-          ctx.translate(-(cxCard + cardW / 2), -(stripY + cardH / 2));
+        if (isPr || isHov) {
+          const sc = isPr ? 0.96 : 1.04;
+          ctx.translate(cxCard + cardW / 2, cyCard + cardH / 2);
+          ctx.scale(sc, sc);
+          ctx.translate(-(cxCard + cardW / 2), -(cyCard + cardH / 2));
+        } else {
+          ctx.translate(0, floatY);
         }
 
         if (typeof ctx.createLinearGradient === 'function') {
-          const cg = ctx.createLinearGradient(cxCard, stripY, cxCard, stripY + cardH);
-          cg.addColorStop(0, _hexToRgba(accent, isHov || isPr ? 0.28 : 0.14));
-          cg.addColorStop(1, 'rgba(9, 17, 36, 0.94)');
+          const cg = ctx.createLinearGradient(cxCard, cyCard, cxCard, cyCard + cardH);
+          cg.addColorStop(0, _hexToRgba(rar.col, isHov || isPr ? 0.28 : 0.16));
+          cg.addColorStop(0.55, 'rgba(9, 17, 36, 0.94)');
+          cg.addColorStop(1, 'rgba(5, 10, 24, 0.97)');
           ctx.fillStyle = cg;
         } else {
-          ctx.fillStyle = isHov || isPr ? 'rgba(18, 44, 78, 0.95)' : UI_PALETTE.cardBg;
+          ctx.fillStyle = isHov || isPr ? 'rgba(18, 44, 78, 0.96)' : 'rgba(9, 17, 36, 0.95)';
         }
-        ctx.strokeStyle = isHov || isPr ? '#ffffff' : _hexToRgba(accent, 0.72);
-        ctx.lineWidth = isHov || isPr ? 1.8 : 1.25;
+        const legPulse = rarityKey === 'legendary' ? (0.65 + 0.35 * Math.sin(nowMs * 0.014)) : 1;
+        ctx.strokeStyle = isHov || isPr ? '#ffffff' : _hexToRgba(rar.col, (0.78 * legPulse));
+        ctx.lineWidth = isHov || isPr ? 2.2 : rarityKey === 'legendary' ? 2.0 : 1.4;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, cxCard, stripY, cardW, cardH, 10);
+        this._drawRoundedRect(ctx, cxCard, cyCard, cardW, cardH, 12);
         ctx.fill();
         ctx.stroke();
 
-        if (synUnlock) {
-          const synPulse = 0.4 + 0.4 * Math.sin(nowMs * 0.01);
-          ctx.strokeStyle = _hexToRgba(synUnlock.color || '#ffd700', synPulse);
-          ctx.lineWidth = 2.0;
-          ctx.beginPath();
-          this._drawRoundedRect(ctx, cxCard - 2, stripY - 2, cardW + 4, cardH + 4, 12);
-          ctx.stroke();
-        }
-
-        // Key / Slot accent pill bar
-        ctx.fillStyle = accent;
+        // Top rarity accent bar
+        ctx.fillStyle = rar.col;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, cxCard + 6, stripY + 6, cardW - 12, 3.2, 2);
+        this._drawRoundedRect(ctx, cxCard + 8, cyCard + 6, cardW - 16, 4, 2);
         ctx.fill();
 
-        // Category icon badge top-left
-        ctx.textAlign = 'left';
-        ctx.font = `700 ${cardW < 120 ? 9 : 11}px ${UI_FONTS.display}`;
-        ctx.fillStyle = accent;
-        ctx.fillText(catIcon, cxCard + 8, stripY + cardH * 0.40);
-
+        // Large centered Icon
+        const iconTxt = ch.icon || (/shield|hull|heal|hp|leech|armor/i.test(`${ch.title} ${ch.desc}`)
+          ? '🛡'
+          : /dash|speed|magnet|cd|emp|cooldown|blade/i.test(`${ch.title} ${ch.desc}`)
+            ? '⚡'
+            : '⚔');
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHov || isPr ? '#ffffff' : accent;
-        this._drawFittedText(ctx, `[${i + 1}] ${ch.title}`, cxCard + cardW / 2 + 5, stripY + cardH * 0.41, cardW - 24, {
-          weight: 800,
-          maxSize: cardW < 120 ? 8.8 : 10.8,
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = accent;
+        ctx.font = `900 ${isShortDraft ? 21 : cardW < 115 ? 24 : 28}px ${UI_FONTS.display}`;
+        ctx.fillText(iconTxt, cxCard + cardW / 2, cyCard + cardH * 0.28);
+
+        // Bold Power Name
+        ctx.fillStyle = '#ffffff';
+        this._drawFittedText(ctx, ch.title, cxCard + cardW / 2, cyCard + cardH * 0.49, cardW - 10, {
+          weight: 900,
+          maxSize: cardW < 110 ? 9.5 : 11.4,
           fontType: 'display',
         });
 
-        ctx.fillStyle = UI_PALETTE.textSub;
-        this._drawFittedText(ctx, ch.desc || '', cxCard + cardW / 2, stripY + cardH * (synUnlock ? 0.67 : 0.73), cardW - 12, {
+        // Concrete 1-line description (wrapped cleanly onto up to 2 short lines if needed)
+        ctx.fillStyle = '#cbd5e1';
+        this._drawFittedText(ctx, ch.desc || '', cxCard + cardW / 2, cyCard + cardH * 0.65, cardW - 10, {
           weight: 600,
-          maxSize: cardW < 120 ? 7.8 : 9.2,
+          maxSize: cardW < 110 ? 8.2 : 9.4,
           fontType: 'body',
         });
+
+        // Optional Synergy hint
         if (synUnlock) {
-          ctx.fillStyle = synUnlock.color;
-          ctx.font = `900 ${cardW < 120 ? 6.8 : 7.6}px ${UI_FONTS.mono}`;
-          ctx.fillText(`★ SYNERGY: ${synUnlock.short || 'UNLOCK'}`, cxCard + cardW / 2, stripY + cardH * 0.89);
+          ctx.fillStyle = synUnlock.color || '#ffd700';
+          this._drawFittedText(ctx, `★ ${synUnlock.short || 'SYNERGY'}`, cxCard + cardW / 2, cyCard + cardH * 0.77, cardW - 10, {
+            weight: 800,
+            maxSize: 7.8,
+            fontType: 'mono',
+          });
         }
+
+        // Bottom Rarity Tag Pill
+        const tagW = Math.min(cardW - 16, 76);
+        const tagH = isShortDraft ? 15 : 17;
+        const tagY = cyCard + cardH - tagH - 7;
+        ctx.fillStyle = _hexToRgba(rar.col, 0.18);
+        ctx.strokeStyle = _hexToRgba(rar.col, 0.72);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cxCard + (cardW - tagW) / 2, tagY, tagW, tagH, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = rar.col;
+        this._drawFittedText(ctx, `[${i + 1}] ${rar.label}`, cxCard + cardW / 2, tagY + tagH / 2 + 0.5, tagW - 6, {
+          weight: 800,
+          maxSize: 7.4,
+          fontType: 'mono',
+        });
         ctx.restore();
       }
 
-      // Thin countdown bar along bottom of strip
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      this._drawRoundedRect(ctx, stripX, stripY + cardH + 4, stripW, 3, 2);
+      // 5) Bottom prompt + optional 1x Reroll + countdown bar
+      const footBaseY = cardTopBase + cardH + (isShortDraft ? 12 : 16);
+      if (!offer.rerolled && footBaseY + 24 <= this.height - 4) {
+        const rrW = 92;
+        const rrH = isShortDraft ? 18 : 22;
+        const rrX = Math.floor(this.width / 2 - rrW / 2);
+        this._drawButton(ctx, 'wave_choice_reroll', rrX, footBaseY - 2, rrW, rrH, '🎲 REROLL', UI_PALETTE.amber, {
+          variant: 'active',
+          fontSize: 8.8,
+          radius: 999,
+        });
+        ctx.fillStyle = '#94a3b8';
+        this._drawFittedText(
+          ctx,
+          `TAP A CARD TO SELECT • ${Math.ceil(Math.max(0, offer.timer || 0))}s`,
+          this.width / 2,
+          footBaseY + rrH + 7,
+          stripW,
+          { weight: 700, maxSize: 8.6, fontType: 'mono' }
+        );
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        this._drawFittedText(
+          ctx,
+          `TAP A CARD TO SELECT (${Math.ceil(Math.max(0, offer.timer || 0))}s)`,
+          this.width / 2,
+          Math.min(this.height - 14, footBaseY + 4),
+          stripW,
+          { weight: 800, maxSize: 9.2, fontType: 'display' }
+        );
+      }
+
+      const barW = Math.min(280, stripW);
+      const barY = Math.min(this.height - 6, cardTopBase + cardH + 5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, barW, 3, 2);
       ctx.fill();
       ctx.fillStyle = UI_PALETTE.amber;
-      this._drawRoundedRect(ctx, stripX, stripY + cardH + 4, stripW * tProg, 3, 2);
+      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, Math.max(4, barW * tProg), 3, 2);
       ctx.fill();
       ctx.restore();
     }

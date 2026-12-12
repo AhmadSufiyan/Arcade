@@ -4748,6 +4748,178 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   Storage.setHighContrastShots?.(false);
   Storage.setLargeText?.(false);
+
+  // 13k. Power Progression Layers, Rarity Choice Cards, Dramatic Power Choice Showcase & Signature Milestones
+  Storage.setAutoPickPerks(false);
+  game.startGame(false);
+  for (const [cat, items] of Object.entries(game.constructor.WAVE_CHOICE_POOL)) {
+    for (const item of items) {
+      if (!['common', 'rare', 'epic', 'legendary'].includes(item.rarity) || !item.icon) {
+        throw new Error(`Wave choice card ${cat}/${item.id} missing rarity or icon: ${JSON.stringify(item)}`);
+      }
+    }
+  }
+  const powerOffer = game.openWaveChoices();
+  if (!powerOffer || powerOffer.choices.length !== 3 || powerOffer.rerolled !== false) {
+    throw new Error('Expected openWaveChoices() to populate 3-card offer with rerolled=false');
+  }
+  for (const vp of [{ w: 320, h: 568 }, { w: 390, h: 844 }, { w: 844, h: 390 }, { w: 1280, h: 720 }]) {
+    game.state = 'PLAYING';
+    game.renderer.width = vp.w;
+    game.renderer.height = vp.h;
+    game.renderer.buttons = [];
+    const choiceTexts = [];
+    const origFTC = mockCtx.fillText;
+    mockCtx.fillText = (txt, ...rest) => {
+      choiceTexts.push(String(txt));
+      return origFTC(txt, ...rest);
+    };
+    try {
+      game.renderer._renderHUD(mockCtx, game, 60);
+    } finally {
+      mockCtx.fillText = origFTC;
+    }
+    const cards = [0, 1, 2].map((i) => game.renderer.buttons.find((b) => b.id === `wave_choice_${i}`));
+    const rerollBtn = game.renderer.buttons.find((b) => b.id === 'wave_choice_reroll');
+    if (cards.some((c) => !c) || !rerollBtn) {
+      throw new Error(`Expected 3 power cards + reroll button at ${vp.w}x${vp.h}`);
+    }
+    const minCardH = vp.h < 520 ? 104 : 140;
+    for (const c of cards) {
+      if (c.h < minCardH || c.x < 0 || c.y < 0 || c.x + c.w > vp.w || c.y + c.h > vp.h) {
+        throw new Error(`Power card clipped or too small (<${minCardH}) at ${vp.w}x${vp.h}: ${JSON.stringify(c)}`);
+      }
+    }
+    if (!choiceTexts.some((t) => t.includes('CHOOSE YOUR UPGRADE') || t.includes('POWER SPIKE'))) {
+      throw new Error(`Expected dramatic upgrade title at ${vp.w}x${vp.h}, got: ${JSON.stringify(choiceTexts)}`);
+    }
+  }
+  const rrOffer = game.rerollWaveChoices();
+  if (!rrOffer?.rerolled || rrOffer.choices.length !== 3) {
+    throw new Error('Expected rerollWaveChoices() to refresh 3 cards once');
+  }
+  if (game.rerollWaveChoices() !== null) {
+    throw new Error('Expected second rerollWaveChoices() on same offer to be blocked');
+  }
+  game.selectWaveChoice(0);
+  if (game.waveChoiceOffer !== null || (game.player.invulnTimer || 0) < 0.9 || !game.waveChoiceAbsorb) {
+    throw new Error('Expected selectWaveChoice to clear offer, grant >= 0.9s resume invuln, and trigger absorb VFX');
+  }
+  game.waveChoiceAbsorb = null;
+  Storage.setAutoPickPerks(true);
+
+  // Signature Powers + Wave Milestones (W5 Overcharge, W20 Phase Blade, W30 Nova Burst, W40 Ascension)
+  game.startGame(false);
+  const m5 = game.checkWaveMilestone(5);
+  const m20 = game.checkWaveMilestone(20);
+  const m30 = game.checkWaveMilestone(30);
+  const m40 = game.checkWaveMilestone(40);
+  if (!m5 || !game.player.overchargeMode || !m20 || !game.player.phaseBladeActive || !m30 || !game.player.novaSeedActive || !m40 || !game.player.ascensionUnlocked) {
+    throw new Error('Expected wave milestones 5/20/30/40 to unlock Overcharge, Phase Blade, Nova Burst & Ascension');
+  }
+  // Phase Blade spawns cutting blade arcs on dash
+  game.player.dashCooldown = 0;
+  game.player.dashTimer = 0.12;
+  game.player._afterimageTimer = 0;
+  game.input.dashJustTriggered = true;
+  game._updatePlaying(0.05);
+  if (!Array.isArray(game.phaseBlades) || game.phaseBlades.length === 0) {
+    throw new Error('Expected active Phase Blade dash to spawn phaseBlades wake');
+  }
+  // Overcharge charged shot release after sustained firing
+  game.player.overchargeChargeTimer = 1.98;
+  const projCountBefore = game.projectiles.active.length;
+  game.input.keysDown.add('Space');
+  game.input.mouseDown = true;
+  game._updatePlaying(0.05);
+  game.input.keysDown.delete('Space');
+  game.input.mouseDown = false;
+  // Trigger direct overcharge callback verification on Player
+  let overchargeShotFired = null;
+  game.player.overchargeMode = true;
+  game.player.overchargeChargeTimer = 1.98;
+  game.player.update(0.05, { moveX: 0, moveY: 0, fireHeld: true, isFocused: false, isTiltActive: false, dashPressed: false, useMouseAim: false }, 1280, 720, {
+    onShoot: noop, onDash: noop, onAfterimage: noop,
+    onOverchargeBlast: (s) => { overchargeShotFired = s; },
+  });
+  if (!overchargeShotFired || overchargeShotFired.damage < 40) {
+    throw new Error(`Expected Overcharge Mode to fire heavy blast projectile after 2.0s charge, got: ${JSON.stringify(overchargeShotFired)}`);
+  }
+  // Nova Burst triggers at Combo 8 with Nova Seed unlocked
+  game.combo = 7;
+  let novaDamaged = false;
+  game.enemies.push({ x: game.player.x + 20, y: game.player.y, radius: 14, hp: 500, maxHp: 500, takeDamage: () => { novaDamaged = true; return { killed: false }; }, update: noop, draw: noop });
+  game._awardPoints(100, game.player.x, game.player.y);
+  if (game.combo !== 8 || !novaDamaged) {
+    throw new Error(`Expected Nova Seed to damage nearby foes on hitting combo 8, combo=${game.combo}, hit=${novaDamaged}`);
+  }
+
+  // 13l. Atom Feel Upgrades: Shards/Void Blast, xN Clear Refund, Shield Intercept & Expiry Pulse, Fortress & Overload Cores
+  game.startGame(false);
+  game.player.applyHangarLoadout({ weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'fortress_core' });
+  if (game.player.atomShieldDuration !== 2.8 || game.player.atomRadiusMult !== 0.8) {
+    throw new Error(`Expected fortress_core to set 2.8s shield & 0.8 rad, got dur=${game.player.atomShieldDuration}, rad=${game.player.atomRadiusMult}`);
+  }
+  game.player.applyHangarLoadout({ weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'overload_core' });
+  if (game.player.atomDamageMult !== 1.65 || game.player.atomCooldownPenaltyMult !== 1.35) {
+    throw new Error(`Expected overload_core to set 1.65x dmg & 1.35x CD, got dmg=${game.player.atomDamageMult}, cd=${game.player.atomCooldownPenaltyMult}`);
+  }
+  game.player.applyHangarLoadout({ weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'wide_burst' });
+  game._triggerAtomicBomb(300, 320);
+  if (!Array.isArray(game.mushroomBlast?.shards) || game.mushroomBlast.shards.length < 10 || game.atomShakeTimer < 0.3) {
+    throw new Error('Expected _triggerAtomicBomb to populate geometric shards and >= 0.30s heavy shake');
+  }
+  game.renderer._renderMushroomBlast(mockCtx, game.mushroomBlast);
+  // x8 Atom Clear bonus & cooldown refund
+  const scorePreAtomClear = game.score;
+  game.player.atomCooldown = 4.0;
+  game.player.atomRegenTimer = 0;
+  game._currentAtomKills = 8;
+  game.mushroomBlast.age = game.mushroomBlast.duration;
+  game._updatePlaying(0.05);
+  if (game.score <= scorePreAtomClear || game.player.atomCooldown >= 3.0 || game.player.atomRegenTimer <= 0) {
+    throw new Error(`Expected 8-kill Atom clear to award bonus score & cooldown refund, cd=${game.player.atomCooldown}, regen=${game.player.atomRegenTimer}`);
+  }
+  // Shield projectile absorption at 28px dome, followed by expiry pulse shockwave
+  game.player.atomShieldTimer = 0.5;
+  game.player.atomShieldFlashTimer = 0;
+  const enemyProj = game.projectiles.acquire();
+  enemyProj.isPlayer = false;
+  enemyProj.x = game.player.x + 28;
+  enemyProj.y = game.player.y;
+  enemyProj.vx = -40;
+  enemyProj.vy = 0;
+  enemyProj.radius = 4;
+  enemyProj.life = 1.0;
+  game._updatePlaying(0.05);
+  if ((game.player.atomShieldFlashTimer || 0) <= 0) {
+    throw new Error(`Expected active Atom dome to absorb bullet at 28px and trigger flash, got ${game.player.atomShieldFlashTimer}`);
+  }
+  game.player.atomShieldTimer = 0.04;
+  let pulseHit = false;
+  game.enemies.length = 0;
+  game.enemies.push({ x: game.player.x + 60, y: game.player.y, radius: 14, hp: 500, maxHp: 500, takeDamage: () => { pulseHit = true; return { killed: false }; }, update: noop, draw: noop });
+  game._updatePlaying(0.05);
+  if (!pulseHit) {
+    throw new Error('Expected Atom shield expiry to trigger secondary defensive pulse shockwave');
+  }
+  // Verify Hangar atomCore tab (6 cores) renders unclipped on 390x844 & 1280x720
+  game.state = 'TITLE';
+  game.titleSubscreen = 'hangar';
+  game.hangarTab = 'atomCore';
+  for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 720 }]) {
+    game.renderer.width = vp.w;
+    game.renderer.height = vp.h;
+    game.renderer.buttons = [];
+    game.renderer._renderHangarSubscreen(mockCtx, game);
+    for (const coreId of ['standard_atom', 'wide_burst', 'fortress_core', 'overload_core']) {
+      const btn = game.renderer.buttons.find((b) => b.id === `hangar_card_${coreId}`);
+      if (!btn || btn.x < 0 || btn.y < 0 || btn.x + btn.w > vp.w || btn.y + btn.h > vp.h) {
+        throw new Error(`Atom core card ${coreId} missing or clipped at ${vp.w}x${vp.h}: ${JSON.stringify(btn)}`);
+      }
+    }
+  }
+  game.titleSubscreen = null;
 }
 
 game.analytics?.dispose?.();

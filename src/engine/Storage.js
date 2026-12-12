@@ -1346,9 +1346,11 @@ export class Storage {
     ],
     atomCore: [
       { id: 'standard_atom', name: 'STANDARD CORE', cost: 0, benefit: 'Default Atom Charge', effect: 'Balanced blast radius & dmg', stats: '100% RAD · 100% DMG', flavor: 'Regulation orbital fusion payload.', accent: '#ff2d95' },
-      { id: 'wide_burst', name: 'WIDE BURST', cost: 10000, benefit: '+30% Radius, -10% Dmg', effect: 'Sweeps wider bullet fields', stats: '+30% RAD · -10% DMG', flavor: 'Dispersion warhead engineered for massive screen-clearing coverage.', accent: '#ff2d95' },
+      { id: 'wide_burst', name: 'WIDE BLAST', cost: 10000, benefit: '+35% Radius, -0.5s Shield', effect: 'Sweeps wider bullet fields', stats: '+35% RAD · -0.5s SHLD', flavor: 'Dispersion warhead engineered for massive screen-clearing coverage.', accent: '#ff2d95' },
+      { id: 'fortress_core', name: 'FORTRESS CORE', cost: 11500, benefit: '2.8s Shield + Pulse, -20% Rad', effect: 'Extended dome + expiry burst', stats: '2.8s SHIELD · -20% RAD', flavor: 'Heavy containment barrier absorbs volleys then erupts outward.', accent: '#38f2ff' },
       { id: 'focused_singularity', name: 'SINGULARITY', cost: 13500, benefit: '+55% Dmg + Pulls In', effect: 'Smaller radius, crushes cores', stats: '-25% RAD · +55% DMG', flavor: 'Micro-gravity implosion yanks scattered hostiles into ground zero.', accent: '#ff2d95' },
-      { id: 'chain_reaction', name: 'CHAIN REACTION', cost: 16000, benefit: '40% Mini-Blasts', effect: 'Atom kills chain-detonate', stats: '40% CHAIN BLASTS', flavor: 'Unstable fission shrapnel cascades across clustered formations.', accent: '#ff2d95' },
+      { id: 'chain_reaction', name: 'CHAIN REACTION', cost: 14500, benefit: '45% Chain Mini-Blasts', effect: 'Atom kills chain-detonate', stats: '45% CHAIN BLASTS', flavor: 'Unstable fission shrapnel cascades across clustered formations.', accent: '#ff2d95' },
+      { id: 'overload_core', name: 'OVERLOAD CORE', cost: 16500, benefit: '+65% Blast DMG, +35% CD', effect: 'Maximum detonation punch', stats: '+65% DMG · +35% CD', flavor: 'Supercritical warhead trades recharge speed for raw annihilation.', accent: '#ff385c' },
     ],
   };
 
@@ -1616,8 +1618,10 @@ export class Storage {
     heat_sink: 'Pair w/ Heavy Cannon or Twin Linked sustained fire',
     standard_atom: 'All-purpose tactical screen clear & boss shield break',
     wide_burst: 'Pair w/ Spread Shot when crowded by fast swarms',
+    fortress_core: 'Pair w/ Glass Protocol or Tank Hull for deep boss defense',
     focused_singularity: 'Pair w/ Rail Lance to stack pulled elites in 1 line',
     chain_reaction: 'Pair w/ Combo Stabilizer for cascading nuke chains',
+    overload_core: 'Pair w/ Threat Scanner or Capacitor Dash for burst clears',
   };
 
   static MODULE_STAT_VECTORS = {
@@ -1631,9 +1635,11 @@ export class Storage {
     blink: { dmg: 100, rate: 84, util: 135 },
     capacitor_dash: { dmg: 105, rate: 92, util: 145 },
     standard_atom: { dmg: 100, rate: 100, util: 100 },
-    wide_burst: { dmg: 90, rate: 100, util: 130 },
+    wide_burst: { dmg: 92, rate: 100, util: 135 },
+    fortress_core: { dmg: 85, rate: 100, util: 150 },
     focused_singularity: { dmg: 155, rate: 100, util: 115 },
-    chain_reaction: { dmg: 125, rate: 105, util: 140 },
+    chain_reaction: { dmg: 125, rate: 105, util: 145 },
+    overload_core: { dmg: 165, rate: 74, util: 95 },
   };
 
   static getModuleComparison(cat, modId, loadout = null) {

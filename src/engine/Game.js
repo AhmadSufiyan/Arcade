@@ -200,6 +200,10 @@ export class Game {
     this.isTestFlight = false;
     this.grazeArcs = [];
     this.plasmaWakes = [];
+    this.phaseBlades = [];
+    this.atomChainBlasts = [];
+    this.unlockedMilestones = new Set();
+    this.milestoneUnlockBanner = null;
     this.activeSynergies = new Set();
     this.pickedWaveUpgradeIds = new Set();
 
@@ -288,6 +292,10 @@ export class Game {
     this.bonusScrapEarned = 0;
     this.grazeArcs = [];
     this.plasmaWakes = [];
+    this.phaseBlades = [];
+    this.atomChainBlasts = [];
+    this.unlockedMilestones = new Set();
+    this.milestoneUnlockBanner = null;
     this.activeSynergies = new Set();
     this.pickedWaveUpgradeIds = new Set();
     this.envHazards = [];
@@ -304,6 +312,7 @@ export class Game {
     this.dangerZones = [];
     this.bossBombs = [];
     this.waveChoiceOffer = null;
+    this.waveChoiceAbsorb = null;
     this.lastWaveChoiceIds = [];
     this.waveEnemySpeedMult = 1.0;
     this.scoreMultiplierBonus = 0;
@@ -572,6 +581,7 @@ export class Game {
     this.dangerZones.length = 0;
     this.bossBombs.length = 0;
     this.waveChoiceOffer = null;
+    this.waveChoiceAbsorb = null;
     this.lastWaveChoiceIds = [];
     this.waveEnemySpeedMult = 1.0;
     this.scoreMultiplierBonus = 0;
@@ -616,6 +626,10 @@ export class Game {
     this.levelOrbsCollected = 0;
     this.grazeArcs = [];
     this.plasmaWakes = [];
+    this.phaseBlades = [];
+    this.atomChainBlasts = [];
+    this.unlockedMilestones = new Set();
+    this.milestoneUnlockBanner = null;
     this.activeSynergies = new Set();
     this.pickedWaveUpgradeIds = new Set();
     this.shipTrailId = Storage.getShipTrail?.() || 'ion_cyan';
@@ -944,41 +958,48 @@ export class Game {
 
   static WAVE_CHOICE_POOL = {
     repair: [
-      { id: 'minor_repair', title: 'MINOR REPAIR', desc: '+22 HP Hull Patch', color: '#42ff9e' },
-      { id: 'full_check', title: 'FULL SYSTEM CHECK', desc: '+40 HP, +10% Foe Spd', color: '#42ff9e' },
-      { id: 'emergency_patch', title: 'EMERGENCY PATCH', desc: '+15 HP & +1 Dash', color: '#42ff9e' },
+      { id: 'minor_repair', rarity: 'common', icon: '✚', title: 'MINOR REPAIR', desc: '+22 HP Hull Patch', color: '#42ff9e' },
+      { id: 'full_check', rarity: 'rare', icon: '⚙', title: 'SYSTEM CHECK', desc: '+40 HP, +10% Foe Spd', color: '#42ff9e' },
+      { id: 'emergency_patch', rarity: 'rare', icon: '🛡', title: 'EMERGENCY PATCH', desc: '+15 HP & +1 Dash', color: '#ffd700' },
+      { id: 'shield_leech_card', rarity: 'rare', icon: '🩸', title: 'SHIELD LEECH', desc: '+12 Shield on Elite kill', color: '#ffd700' },
     ],
     offense: [
-      { id: 'weapon_overclock', title: 'WEAPON OVERCLOCK', desc: '+18% Dmg (2 Waves)', color: '#ffbe4d' },
-      { id: 'rapid_fire', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffbe4d' },
-      { id: 'piercing_rounds', title: 'PIERCING ROUNDS', desc: '+1 Bullet Penetration', color: '#ffbe4d' },
-      { id: 'wingman_drone', title: 'ESCORT DRONE', desc: '+1 Orbiting Defense Drone', color: '#38bdf8' },
+      { id: 'split_core', rarity: 'common', icon: '⑂', title: 'SPLIT CORE', desc: '+2 Projectiles per shot', color: '#38f2ff' },
+      { id: 'weapon_overclock', rarity: 'rare', icon: '🔥', title: 'OVERCLOCK', desc: '+18% Damage (2 Waves)', color: '#ffd700' },
+      { id: 'overcharge_shot', rarity: 'rare', icon: '☄', title: 'OVERCHARGE BLAST', desc: 'Hold fire for heavy blast', color: '#ffd700' },
+      { id: 'rapid_fire', rarity: 'rare', icon: '⚡', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffd700' },
+      { id: 'piercing_rounds', rarity: 'rare', icon: '➔', title: 'PIERCE CORE', desc: '+1 Bullet Penetration', color: '#ffd700' },
+      { id: 'wingman_drone', rarity: 'epic', icon: '🛸', title: 'ESCORT DRONE', desc: '+1 Orbiting Defense Drone', color: '#ff3df2' },
     ],
     defense: [
-      { id: 'shield_capacitor', title: 'SHIELD CAPACITOR', desc: '+15 Max Shield Layer', color: '#38bdf8' },
-      { id: 'phase_stabilizer', title: 'PHASE STABILIZER', desc: '-15% Dash Cooldown', color: '#38bdf8' },
-      { id: 'reactive_armor', title: 'REACTIVE ARMOR', desc: '-20% Collision Dmg', color: '#38bdf8' },
+      { id: 'shield_capacitor', rarity: 'common', icon: '💠', title: 'SHIELD CAP', desc: '+15 Max Shield Layer', color: '#38f2ff' },
+      { id: 'phase_stabilizer', rarity: 'common', icon: '🌀', title: 'PHASE STABILIZER', desc: '-15% Dash Cooldown', color: '#38f2ff' },
+      { id: 'reactive_armor', rarity: 'common', icon: '🛡', title: 'REACTIVE ARMOR', desc: '-20% Collision Dmg', color: '#38f2ff' },
+      { id: 'phase_blade', rarity: 'rare', icon: '⚔', title: 'PHASE BLADE', desc: 'Dash cuts foes in wake', color: '#ffd700' },
+      { id: 'afterimage_surge', rarity: 'epic', icon: '👻', title: 'AFTERIMAGE', desc: 'Dash unleashes EMP pulse', color: '#ff3df2' },
     ],
     utility: [
-      { id: 'orb_magnet', title: 'ORB MAGNET', desc: '+40% Pickup Pull', color: '#a78bfa' },
-      { id: 'combo_keeper', title: 'COMBO KEEPER', desc: '-40% Combo Decay', color: '#a78bfa' },
-      { id: 'scanner_boost', title: 'SCANNER BOOST', desc: 'Elite Lock +20% Pts', color: '#a78bfa' },
+      { id: 'orb_magnet', rarity: 'common', icon: '🧲', title: 'ORB MAGNET', desc: '+40% Pickup Pull', color: '#38f2ff' },
+      { id: 'combo_keeper', rarity: 'rare', icon: '⛓', title: 'COMBO KEEPER', desc: '-40% Combo Decay', color: '#ffd700' },
+      { id: 'scanner_boost', rarity: 'rare', icon: '🎯', title: 'SCANNER BOOST', desc: 'Elite Lock +20% Pts', color: '#ffd700' },
+      { id: 'nova_seed', rarity: 'epic', icon: '💥', title: 'NOVA SEED', desc: 'Combo x8+ triggers Nova', color: '#ff3df2' },
     ],
     risk: [
-      { id: 'glass_protocol', title: 'GLASS PROTOCOL', desc: '+35% Dmg, -25% Max HP', color: '#ff5277' },
-      { id: 'overclock_core', title: 'OVERCLOCK CORE', desc: '-30% Atom CD, -12 HP', color: '#ff5277' },
-      { id: 'swarm_attract', title: 'SWARM ATTRACT', desc: '+2x Combo, +25% Spawns', color: '#ff5277' },
+      { id: 'glass_protocol', rarity: 'epic', icon: '💎', title: 'GLASS PROTOCOL', desc: '+35% Dmg, -25% Max HP', color: '#ff3df2' },
+      { id: 'overclock_core', rarity: 'epic', icon: '☢', title: 'OVERCLOCK CORE', desc: '-30% Atom CD, -12 HP', color: '#ff3df2' },
+      { id: 'swarm_attract', rarity: 'epic', icon: '🔥', title: 'SWARM ATTRACT', desc: '+2x Combo, +25% Spawns', color: '#ff3df2' },
+      { id: 'ascension_core', rarity: 'legendary', icon: '🌟', title: 'ASCENSION', desc: '+28% Pwr, +15% Rate & Aura', color: '#ffffff' },
     ],
   };
 
   generateWaveChoices(wave = 1) {
     const w = Math.max(1, wave || 1);
     const pool = [
-      { type: 'repair', weight: Math.max(0.2, 1.4 - 0.06 * w) },
-      { type: 'offense', weight: 1.0 + 0.03 * w + (w >= 10 ? 0.3 : 0) },
+      { type: 'repair', weight: Math.max(0.25, 1.35 - 0.05 * w) },
+      { type: 'offense', weight: 1.05 + 0.03 * w + (w >= 10 ? 0.3 : 0) },
       { type: 'defense', weight: 1.1 },
-      { type: 'utility', weight: 0.9 + 0.02 * w },
-      { type: 'risk', weight: 0.5 + 0.04 * w + (w >= 10 ? 0.4 : 0) },
+      { type: 'utility', weight: 0.95 + 0.02 * w },
+      { type: 'risk', weight: 0.5 + 0.04 * w + (w >= 10 ? 0.35 : 0) },
     ];
 
     const chosenTypes = [];
@@ -998,22 +1019,27 @@ export class Game {
     }
 
     const prevIds = new Set(this.lastWaveChoiceIds || []);
+    const pickedSet = this.pickedWaveUpgradeIds || new Set();
     const choices = chosenTypes.map((cat) => {
-      const list = Game.WAVE_CHOICE_POOL[cat];
-      const filtered = list.filter((opt) => !prevIds.has(opt.id));
-      const candidates = filtered.length > 0 ? filtered : list;
+      const baseList = Game.WAVE_CHOICE_POOL[cat];
+      const eligible = baseList.filter((opt) => (opt.rarity !== 'legendary' || w >= 10) && !(opt.id === 'ascension_core' && pickedSet.has('ascension_core')));
+      const poolList = eligible.length > 0 ? eligible : baseList;
+      const filtered = poolList.filter((opt) => !prevIds.has(opt.id));
+      const candidates = filtered.length > 0 ? filtered : poolList;
       const opt = candidates[Math.floor(Math.random() * candidates.length)];
       return { ...opt, category: cat };
     });
 
-    // High-skill Skip / Bank 1500 score option replaces 3rd card ~30% of waves from Wave 2+
-    if (w >= 2 && Math.random() < 0.3 && !prevIds.has('bank_score')) {
+    // High-skill Skip / Bank 1500 score option replaces 3rd card ~22% of waves from Wave 2+
+    if (w >= 2 && Math.random() < 0.22 && !prevIds.has('bank_score')) {
       choices[2] = {
         id: 'bank_score',
+        rarity: 'common',
+        icon: '⬡',
         category: 'skip',
         title: 'BANK +1,500 PTS',
         desc: 'Skip Upgrade for Score',
-        color: '#fde047',
+        color: '#38f2ff',
       };
     }
 
@@ -1037,8 +1063,38 @@ export class Game {
       return picked || null;
     }
 
-    // Non-blocking 3-Card Tactical Draft strip between waves (keys [1][2][3] or tap card)
-    this.waveChoiceOffer = { choices, timer: 8.5, maxTimer: 8.5 };
+    // Non-blocking 3-Card Power Choice Showcase between waves (keys [1][2][3] or tap card)
+    this.waveChoiceOffer = {
+      choices,
+      timer: 8.5,
+      maxTimer: 8.5,
+      elapsed: 0,
+      rerolled: false,
+      wave: this.waveManager?.wave || 1,
+    };
+    if (this.player) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
+    }
+    this.renderer?.addShake?.(0, 1, 5);
+    this.sound?.playWeaponSwitch?.('laser');
+    this.announceA11y?.('Power upgrade available. Choose a card.');
+    this.onHudSync?.();
+    return this.waveChoiceOffer;
+  }
+
+  rerollWaveChoices() {
+    if (!this.waveChoiceOffer || this.waveChoiceOffer.rerolled) return null;
+    const choices = this.generateWaveChoices(this.waveManager?.wave || 1);
+    this.waveChoiceOffer = {
+      choices,
+      timer: 8.5,
+      maxTimer: 8.5,
+      elapsed: 0.25,
+      rerolled: true,
+      wave: this.waveManager?.wave || 1,
+    };
+    this.sound?.playUiClick?.();
+    this.triggerHaptic?.(12);
     this.onHudSync?.();
     return this.waveChoiceOffer;
   }
@@ -1048,6 +1104,17 @@ export class Game {
     const picked = this.waveChoiceOffer.choices[index];
     this.waveChoiceOffer = null;
     if (!picked) return null;
+    if (this.player) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
+    }
+    if (!silent && this.player) {
+      const col = picked.color || '#38f2ff';
+      this.waveChoiceAbsorb = { timer: 0.45, maxTimer: 0.45, color: col, title: picked.title };
+      this.particles?.spawnShockwave?.(this.player.x, this.player.y, col, 95, 2.8);
+      this.particles?.spawnSparks?.(this.player.x, this.player.y, col, 14, 240, 2.2);
+      this.flashScreen?.(col, 0.08, 0.22);
+      this.triggerHaptic?.(16);
+    }
     return this._applyWaveUpgrade(picked, silent);
   }
 
@@ -1107,6 +1174,22 @@ export class Game {
         this.waveManager.tuning.spawnRate *= 1.25;
         this.waveManager.tuning.spawnInterval = 1 / this.waveManager.tuning.spawnRate;
       }
+    } else if (picked.id === 'split_core') {
+      pl.extraSpreadShots = Math.min(3, (pl.extraSpreadShots || 0) + 2);
+    } else if (picked.id === 'phase_blade') {
+      pl.phaseBladeActive = true;
+    } else if (picked.id === 'overcharge_shot') {
+      pl.overchargeMode = true;
+    } else if (picked.id === 'shield_leech_card') {
+      pl.shieldLeechAmount = (pl.shieldLeechAmount || 0) + 12;
+    } else if (picked.id === 'nova_seed') {
+      pl.novaSeedActive = true;
+    } else if (picked.id === 'afterimage_surge') {
+      pl.addPerk?.('dash_emp');
+    } else if (picked.id === 'ascension_core') {
+      pl.ascensionUnlocked = true;
+      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.28) * 100) / 100);
+      pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.15;
     } else if (picked.id === 'bank_score') {
       this.score += 1500;
     }
@@ -1118,6 +1201,61 @@ export class Game {
     this._evaluateSynergies(silent);
     this.onHudSync?.();
     return picked;
+  }
+
+  /**
+   * Grants major Wave Milestone Powers at Waves 5, 10, 15, 20, 25, 30, 40.
+   * @param {number} wave
+   */
+  checkWaveMilestone(wave = 1) {
+    const w = Math.floor(Number(wave) || 1);
+    if (!this.unlockedMilestones) this.unlockedMilestones = new Set();
+    if (this.unlockedMilestones.has(w)) return null;
+    const pl = this.player;
+    if (!pl) return null;
+
+    let unlocked = null;
+    if (w === 5) {
+      pl.overchargeMode = true;
+      unlocked = { wave: 5, title: 'OVERCHARGE MODE', desc: 'Hold fire to charge heavy piercing blasts', color: '#ffd700' };
+    } else if (w === 10) {
+      pl.extraDashCharge = Math.max(pl.extraDashCharge || 0, 1);
+      pl.dashExtraGrace = Math.max(pl.dashExtraGrace || 0, 0.14);
+      pl.dashMaxCharges = pl.getMaxDashCharges?.(w) || 4;
+      pl.dashCharges = pl.dashMaxCharges;
+      unlocked = { wave: 10, title: 'SECOND DASH SURGE', desc: '+1 Dash Charge & extended phase invuln', color: '#38f2ff' };
+    } else if (w === 15) {
+      pl.nukeCount = Math.min(3, (pl.nukeCount || 0) + 1);
+      if ((pl.tsarBombaCount || 0) < 1) pl.tsarBombaCount = 1;
+      unlocked = { wave: 15, title: 'ORDNANCE SURGE', desc: '+1 Atom Bomb & Tsar readiness online', color: '#ffbe4d' };
+    } else if (w === 20) {
+      pl.phaseBladeActive = true;
+      unlocked = { wave: 20, title: 'PHASE BLADE', desc: 'Dash carves a cutting energy wake', color: '#ff3df2' };
+    } else if (w === 25) {
+      if ((pl.wingmanDrones || 0) < 2) {
+        pl.wingmanDrones = (pl.wingmanDrones || 0) + 1;
+      } else {
+        pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.15;
+      }
+      unlocked = { wave: 25, title: 'DRONE COMPANION', desc: 'Autonomous escort drone deployed', color: '#38bdf8' };
+    } else if (w === 30) {
+      pl.novaSeedActive = true;
+      unlocked = { wave: 30, title: 'ULTIMATE: NOVA BURST', desc: 'Combo x8+ triggers radial Nova blasts', color: '#ff3df2' };
+    } else if (w === 40) {
+      pl.ascensionUnlocked = true;
+      pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.25) * 100) / 100);
+      pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.15;
+      unlocked = { wave: 40, title: 'ASCENSION FORM', desc: '+25% Power, +15% Rate & Golden Aura', color: '#ffd700' };
+    }
+
+    if (!unlocked) return null;
+    this.unlockedMilestones.add(w);
+    this.milestoneUnlockBanner = { ...unlocked, timer: 3.2, maxTimer: 3.2 };
+    this.particles?.spawnShockwave?.(pl.x, pl.y, unlocked.color, 130, 3.0);
+    this.sound?.playHyperOverdrive?.();
+    this.announceA11y?.(`New power unlocked: ${unlocked.title}`);
+    this.onHudSync?.();
+    return unlocked;
   }
 
   _computeSynergyStates(extraPickId = null) {
@@ -1283,13 +1421,13 @@ export class Game {
       })),
       boss: this.boss
         ? {
-            bossType: this.boss.bossType,
-            hp: this.boss.hp,
-            maxHp: this.boss.maxHp,
-            phase: this.boss.phase,
-            x: this.boss.x,
-            y: this.boss.y,
-          }
+          bossType: this.boss.bossType,
+          hp: this.boss.hp,
+          maxHp: this.boss.maxHp,
+          phase: this.boss.phase,
+          x: this.boss.x,
+          y: this.boss.y,
+        }
         : null,
     };
   }
@@ -1537,6 +1675,10 @@ export class Game {
     this.bonusScrapEarned = 0;
     this.grazeArcs = [];
     this.plasmaWakes = [];
+    this.phaseBlades = [];
+    this.atomChainBlasts = [];
+    this.unlockedMilestones = new Set();
+    this.milestoneUnlockBanner = null;
     this.activeSynergies = new Set();
     this.pickedWaveUpgradeIds = new Set();
     this.envHazards = [];
@@ -1778,7 +1920,7 @@ export class Game {
     if (this.renderer.canvas?.style) {
       this.renderer.canvas.style.cursor =
         (this.state !== 'PLAYING' && hoverHit)
-        || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar' || hoverHit === 'dismiss_move_gesture'))
+          || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar' || hoverHit === 'dismiss_move_gesture'))
           ? 'pointer'
           : 'crosshair';
     }
@@ -1824,6 +1966,10 @@ export class Game {
       }
       if (hitId && hitId.startsWith('pause_tab_')) {
         this.pauseTab = hitId.replace('pause_tab_', '');
+        return;
+      }
+      if (this.state === 'PLAYING' && hitId === 'wave_choice_reroll') {
+        this.rerollWaveChoices?.();
         return;
       }
       if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
@@ -2486,11 +2632,11 @@ export class Game {
             url: shareUrl,
           }).catch(() => {
             if (navigator.clipboard?.writeText) {
-              navigator.clipboard.writeText(challenge).catch(() => {});
+              navigator.clipboard.writeText(challenge).catch(() => { });
             }
           });
         } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(challenge).catch(() => {});
+          navigator.clipboard.writeText(challenge).catch(() => { });
         }
 
         this.showToast('📋 CHALLENGE COPIED / SHARED!', '#42ff9e', 1.8);
@@ -2817,8 +2963,8 @@ export class Game {
             });
           }
         },
-        onDash: () => {},
-        onAfterimage: () => {},
+        onDash: () => { },
+        onAfterimage: () => { },
       }
     );
 
@@ -2830,7 +2976,7 @@ export class Game {
     }
 
     for (const e of this.enemies) {
-      e.update(dt, this.player.x, this.player.y, w, h, () => {});
+      e.update(dt, this.player.x, this.player.y, w, h, () => { });
     }
 
     this.projectiles.update((p) => updateProjectile(p, dt, w, h));
@@ -2873,7 +3019,7 @@ export class Game {
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
     }
-    const nextCinematicDim = Boolean(this.tsarBomba || this.bossArrivalTimer > 1.2);
+    const nextCinematicDim = Boolean(this.tsarBomba || this.bossArrivalTimer > 1.2 || this.waveChoiceOffer);
     if (nextCinematicDim !== Boolean(this.cinematicDimActive)) {
       this.cinematicDimActive = nextCinematicDim;
       this.onHudSync?.();
@@ -2963,6 +3109,37 @@ export class Game {
       }
       if (this.waveCompleteBanner.elapsed >= this.waveCompleteBanner.duration) {
         this.waveCompleteBanner = null;
+      }
+    }
+    if ((this.milestoneUnlockBanner?.timer || 0) > 0) {
+      this.milestoneUnlockBanner.timer = Math.max(0, this.milestoneUnlockBanner.timer - dt);
+      if (this.milestoneUnlockBanner.timer <= 0) this.milestoneUnlockBanner = null;
+    }
+    if (this.phaseBlades && this.phaseBlades.length > 0) {
+      for (let i = this.phaseBlades.length - 1; i >= 0; i--) {
+        const pb = this.phaseBlades[i];
+        pb.timer -= dt;
+        if (pb.timer <= 0) {
+          this.phaseBlades.splice(i, 1);
+          continue;
+        }
+        const hitR = pb.radius || 38;
+        for (let j = this.enemies.length - 1; j >= 0; j--) {
+          const e = this.enemies[j];
+          if (pb.hitSet.has(e)) continue;
+          if (distSq(pb.x, pb.y, e.x, e.y) <= (hitR + (e.radius || 14)) ** 2) {
+            pb.hitSet.add(e);
+            const res = e.takeDamage(pb.damage, pb.angle);
+            this.particles.spawnSparks(e.x, e.y, '#ffd700', 7, 210, 1.8);
+            if (res.killed || (typeof res === 'boolean' && res)) {
+              this._handleEnemyKilled(j, true);
+            }
+          }
+        }
+        if (this.boss && !pb.hitSet.has(this.boss) && distSq(pb.x, pb.y, this.boss.x, this.boss.y) <= (hitR + (this.boss.radius || 36)) ** 2) {
+          pb.hitSet.add(this.boss);
+          this._damageBossCore(pb.damage);
+        }
       }
     }
     if (this.dashSpeedLinesTimer > 0) {
@@ -3095,6 +3272,9 @@ export class Game {
       timeScale = 0.32;
     } else if ((this.perfectDodgeSlowMoTimer || 0) > 0) {
       timeScale = 0.35;
+    } else if (this.waveChoiceOffer) {
+      timeScale = 0.12;
+      if (this.player) this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.35);
     } else if ((this.lastStandTimer || 0) > 0) {
       timeScale = 0.25;
     }
@@ -3123,7 +3303,7 @@ export class Game {
     }
 
     // Player update
-    const isDrafting = this.state === 'PERK_DRAFT';
+    const isDrafting = this.state === 'PERK_DRAFT' || Boolean(this.waveChoiceOffer);
     const move = isDrafting ? { moveX: 0, moveY: 0, hasMove: false } : this.input.getMoveVector();
     const aim = isDrafting ? { aimAngle: this.player.angle, fireHeld: false, hasAim: false } : this.input.getAimState(this.player.x, this.player.y);
     const touch = isDrafting ? { hasTouchTarget: false } : this.input.getTouchTarget(this.player.x, this.player.y, w, h);
@@ -3408,8 +3588,29 @@ export class Game {
           }
           this.onHudSync?.();
         },
+        onAtomShieldExpire: (pl) => {
+          const pulseR = 125;
+          this.particles.spawnShockwave(pl.x, pl.y, '#00E5FF', pulseR, 2.5);
+          this.particles.spawnSparks(pl.x, pl.y, '#ffd700', 10, 210, 1.9);
+          this.sound.playShieldDeflect?.();
+          for (const p of this.projectiles.active) {
+            if (!p.isPlayer && p.life > 0 && distSq(pl.x, pl.y, p.x, p.y) <= pulseR * pulseR) {
+              p.life = 0;
+            }
+          }
+          const pulseDmg = Math.round(45 * (pl.powerMultiplier || 1) * (pl.getBossPowerScale?.() || 1));
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const foe = this.enemies[i];
+            if (distSq(pl.x, pl.y, foe.x, foe.y) <= (pulseR + (foe.radius || 14)) ** 2) {
+              const res = foe.takeDamage(pulseDmg);
+              if (res.killed || (typeof res === 'boolean' && res)) {
+                this._handleEnemyKilled(i, true);
+              }
+            }
+          }
+        },
         onAfterimage: (pl) => {
-          this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, '#38f2ff');
+          this.particles.spawnAfterimage(pl.x, pl.y, pl.angle, pl.ascensionUnlocked ? '#ffd700' : '#38f2ff');
           if (pl.hangarDash === 'afterimage') {
             for (let i = this.enemies.length - 1; i >= 0; i--) {
               const e = this.enemies[i];
@@ -3422,6 +3623,33 @@ export class Game {
               }
             }
           }
+        },
+        onPhaseBlade: (pl) => {
+          if (!this.phaseBlades) this.phaseBlades = [];
+          if (this.phaseBlades.length >= 10) this.phaseBlades.shift();
+          this.phaseBlades.push({
+            x: pl.x,
+            y: pl.y,
+            angle: Math.atan2(pl.dashDirY || -1, pl.dashDirX || 0),
+            radius: 38,
+            damage: Math.round(72 * (pl.powerMultiplier || 1) * (pl.getBossPowerScale?.() || 1)),
+            timer: 0.42,
+            maxTimer: 0.42,
+            hitSet: new Set(),
+          });
+        },
+        onOverchargeBlast: (shot) => {
+          if (!shot) return;
+          const p = this.projectiles.acquire();
+          initProjectile(p, {
+            ...shot,
+            maxLife: 1.8,
+            isPlayer: true,
+          });
+          this.particles.spawnShockwave(shot.x, shot.y, '#ffd700', 44, 2.2);
+          this.particles.spawnSparks(shot.x, shot.y, '#ffd700', 8, 220, 1.8);
+          this.sound.playRailShot?.(2);
+          this.renderer.addShake(-Math.cos(shot.angle), -Math.sin(shot.angle), 4.2);
         },
         onDroneShoot: (droneCount, orbitAngle) => {
           const targetAngle = this._getTargetEnemyAngle();
@@ -3572,17 +3800,41 @@ export class Game {
         this.mushroomBlast = null;
         this.nuclearMissile = null;
         this.player.atomShieldActive = false;
-        this.player.atomShieldTimer = 0.5;
+        const shieldRem = Math.max(0.45, (this.player.atomShieldDuration || 1.65) - mb.duration);
+        this.player.atomShieldTimer = Math.max(this.player.atomShieldTimer || 0, shieldRem);
         this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.25);
         const aKills = this._currentAtomKills || 0;
-        if (aKills >= 5) {
-          this.score += 400;
+        if (aKills >= 4) {
+          const clearBonus = aKills * 120 * Math.max(1, this.combo || 1);
+          this.score += clearBonus;
           this.player.weaponHeat = 0;
           this.player.isOverheated = false;
           this.player.refundDashCooldown?.(1.5);
-          this.particles.spawnPopup(this.player.x, this.player.y - 44, `⚛ CHAIN ${aKills} WIPED • HEAT RESET +400`, '#00E5FF', 1.25);
+          this.particles.spawnPopup(
+            this.player.x,
+            this.player.y - 46,
+            `⚛ x${aKills} ATOM CLEAR! +${clearBonus.toLocaleString('en-IN')}`,
+            '#ffd700',
+            1.55
+          );
+          if (aKills >= 6) {
+            const cdRefund = Math.min(2.5, aKills * 0.25);
+            if ((this.player.atomCooldown || 0) > 0) {
+              this.player.atomCooldown = Math.max(0.5, this.player.atomCooldown - cdRefund);
+            }
+            this.player.atomRegenTimer = (this.player.atomRegenTimer || 0) + Math.min(6, aKills * 0.45);
+            this.particles.spawnPopup(this.player.x, this.player.y - 68, '⚛ COOLDOWN REFUNDED', '#00E5FF', 1.15);
+          }
         } else if (aKills >= 1) {
-          this.particles.spawnPopup(this.player.x, this.player.y - 40, `⚛ ATOM: ${aKills} CLEARED`, '#00E5FF', 1.1);
+          this.particles.spawnPopup(this.player.x, this.player.y - 40, `⚛ ATOM: ${aKills} CLEARED`, '#00E5FF', 1.15);
+        }
+      }
+    }
+    if (this.atomChainBlasts && this.atomChainBlasts.length > 0) {
+      for (let i = this.atomChainBlasts.length - 1; i >= 0; i--) {
+        this.atomChainBlasts[i].age += dt;
+        if (this.atomChainBlasts[i].age >= this.atomChainBlasts[i].maxAge) {
+          this.atomChainBlasts.splice(i, 1);
         }
       }
     }
@@ -3655,122 +3907,123 @@ export class Game {
       }
       const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
       this.waveManager.update(
-      worldDt,
-      this.enemies.length + this.spawnPortals.length,
-      Boolean(this.boss),
-      (entry) => this._spawnWaveEntry(entry, w, h),
-      (nextWave, healBonus = 0) => {
-        if (healBonus > 0) {
-          this.player.heal(healBonus);
-        }
-        if (!this.damageTakenThisWave) {
-          this.perfectWavesThisRun = (this.perfectWavesThisRun || 0) + 1;
-          this.particles.spawnPopup(this.player.x, this.player.y - 56, '★ PERFECT WAVE (+40 SCRAP) ★', '#38f2ff', 1.25);
-        }
-        this.damageTakenThisWave = false;
-        this.waveEnemySpeedMult = this.overchargeNextWave ? 1.15 : 1.0;
-        this.overchargeNextWave = false;
-        if (this.player.weaponOverclockWaves > 0) {
-          this.player.weaponOverclockWaves -= 1;
-          if (this.player.weaponOverclockWaves === 0 && this.player.weaponOverclockBonus > 0) {
-            this.player.powerMultiplier = Math.max(1.0, Math.round((this.player.powerMultiplier - this.player.weaponOverclockBonus) * 100) / 100);
-            this.player.weaponOverclockBonus = 0;
+        worldDt,
+        this.enemies.length + this.spawnPortals.length,
+        Boolean(this.boss),
+        (entry) => this._spawnWaveEntry(entry, w, h),
+        (nextWave, healBonus = 0) => {
+          if (healBonus > 0) {
+            this.player.heal(healBonus);
           }
-        }
-        this.sound.playWaveCleared?.();
-        // Assign a random perk + open non-blocking 3-card between-wave decision banner
-        const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
-        const comboPeak = this.waveComboPeak || this.combo || 1;
-        this.waveStartScore = this.score;
-        this.waveComboPeak = 1;
-        if (nextWave >= 15) {
-          // Relative shield capacity & hull stabilization boost for late-game waves (15+, 25+)
-          this.player.maxHp = Math.min(200, (this.player.maxHp || 100) + 4);
-          this.player.heal(10);
-        }
-        if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
-          const clearedCfg = this.waveManager.currentLevelConfig;
-          const rew = RewardSystem.claimLevelRewards(clearedCfg, {
-            noDamage: !this.damageTakenThisWave,
-            maxCombo: this.maxCombo || 1,
+          if (!this.damageTakenThisWave) {
+            this.perfectWavesThisRun = (this.perfectWavesThisRun || 0) + 1;
+            this.particles.spawnPopup(this.player.x, this.player.y - 56, '★ PERFECT WAVE (+40 SCRAP) ★', '#38f2ff', 1.25);
+          }
+          this.damageTakenThisWave = false;
+          this.waveEnemySpeedMult = this.overchargeNextWave ? 1.15 : 1.0;
+          this.overchargeNextWave = false;
+          if (this.player.weaponOverclockWaves > 0) {
+            this.player.weaponOverclockWaves -= 1;
+            if (this.player.weaponOverclockWaves === 0 && this.player.weaponOverclockBonus > 0) {
+              this.player.powerMultiplier = Math.max(1.0, Math.round((this.player.powerMultiplier - this.player.weaponOverclockBonus) * 100) / 100);
+              this.player.weaponOverclockBonus = 0;
+            }
+          }
+          this.sound.playWaveCleared?.();
+          // Assign a random perk + open non-blocking 3-card between-wave decision banner
+          const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
+          const comboPeak = this.waveComboPeak || this.combo || 1;
+          this.waveStartScore = this.score;
+          this.waveComboPeak = 1;
+          if (nextWave >= 15) {
+            // Relative shield capacity & hull stabilization boost for late-game waves (15+, 25+)
+            this.player.maxHp = Math.min(200, (this.player.maxHp || 100) + 4);
+            this.player.heal(10);
+          }
+          if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
+            const clearedCfg = this.waveManager.currentLevelConfig;
+            const rew = RewardSystem.claimLevelRewards(clearedCfg, {
+              noDamage: !this.damageTakenThisWave,
+              maxCombo: this.maxCombo || 1,
+            });
+            if (rew.credits > 0) {
+              this.bonusScrapEarned = (this.bonusScrapEarned || 0) + rew.credits;
+              const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
+              const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
+              this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
+            }
+            if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
+              const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
+              this.showToast(`BADGE UNLOCKED: ${achNames}`, '#facc15', 2.6);
+            } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
+              this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
+            }
+            this.spawnSplitWarpPortals(w, h);
+            const bossCfgCleared = this.waveManager.currentBossConfig;
+            if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
+              const clearedBrief = getSectorBriefing(clearedCfg.id);
+              const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
+              this.sectorClearModal = {
+                sector: Math.round(clearedCfg.id / 10),
+                sectorName: clearedBrief?.sector?.name || '',
+                level: clearedCfg.id,
+                bossName: bossCfgCleared?.name || 'SECTOR BOSS',
+                score: this.score || 0,
+                nearMisses: this.nearMissCount || 0,
+                kills: this.enemiesKilledThisRun || 0,
+                rewardCredits: rew.credits || 0,
+                unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
+                nextSectorName: nextBrief?.sector?.name || '',
+                nextTransmission: nextBrief?.transmission || '',
+              };
+            }
+            if (clearedCfg.id >= 50) {
+              this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
+              this.gameMode = 'endless';
+              this.waveManager.setRunConfig?.(this.difficultyMode, 'endless');
+            } else {
+              this.campaignLevel = Math.min(50, nextWave);
+              Storage.setSelectedLevel?.(this.campaignLevel);
+            }
+          }
+          if (this.gameMode !== 'campaign' && this.bossKillsThisRun > 0 && nextWave > 1 && (nextWave - 1) % 5 === 0) {
+            this.spawnSplitWarpPortals(w, h);
+          }
+          this.grantRandomPerk();
+          this.player.resetWaveOrdnance?.(nextWave);
+          this.onHudSync?.();
+          this.waveManager.startWave(nextWave, {
+            comboPeak,
+            scoreThisWave,
+            combo: this.combo,
+            hpRatio: this.player.hp / (this.player.maxHp || 100),
+            damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
           });
-          if (rew.credits > 0) {
-            this.bonusScrapEarned = (this.bonusScrapEarned || 0) + rew.credits;
-            const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
-            const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
-            this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
+          this.waveDisplayProgress = 0;
+          this.killProgressPulse = 0;
+          this._waveCompletionTriggeredForWave = 0;
+          this._syncLevelObjectiveTotals();
+          this.background.setWave?.(nextWave);
+          this.checkWaveMilestone?.(nextWave);
+          if (!this.sectorClearModal) {
+            this.openWaveChoices();
           }
-          if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
-            const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
-            this.showToast(`BADGE UNLOCKED: ${achNames}`, '#facc15', 2.6);
-          } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
-            this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
-          }
-          this.spawnSplitWarpPortals(w, h);
-          const bossCfgCleared = this.waveManager.currentBossConfig;
-          if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
-            const clearedBrief = getSectorBriefing(clearedCfg.id);
-            const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
-            this.sectorClearModal = {
-              sector: Math.round(clearedCfg.id / 10),
-              sectorName: clearedBrief?.sector?.name || '',
-              level: clearedCfg.id,
-              bossName: bossCfgCleared?.name || 'SECTOR BOSS',
-              score: this.score || 0,
-              nearMisses: this.nearMissCount || 0,
-              kills: this.enemiesKilledThisRun || 0,
-              rewardCredits: rew.credits || 0,
-              unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
-              nextSectorName: nextBrief?.sector?.name || '',
-              nextTransmission: nextBrief?.transmission || '',
-            };
-          }
-          if (clearedCfg.id >= 50) {
-            this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
-            this.gameMode = 'endless';
-            this.waveManager.setRunConfig?.(this.difficultyMode, 'endless');
-          } else {
-            this.campaignLevel = Math.min(50, nextWave);
-            Storage.setSelectedLevel?.(this.campaignLevel);
+          this._saveSession();
+          this._syncAudioState();
+          Storage.recordCareerProgress?.(
+            nextWave - 1,
+            this.enemiesKilledThisRun || 0,
+            this.bossKillsThisRun || 0
+          );
+          const xpEarned = 250 + (nextWave - 1) * 100;
+          Storage.addPilotXp?.(xpEarned);
+          if (nextWave > 1 && !this.tutorialCompleted) {
+            Storage.setTutorialCompleted?.(true);
+            this.tutorialCompleted = true;
+            this.activeTutorialHint = null;
           }
         }
-        if (this.gameMode !== 'campaign' && this.bossKillsThisRun > 0 && nextWave > 1 && (nextWave - 1) % 5 === 0) {
-          this.spawnSplitWarpPortals(w, h);
-        }
-        this.grantRandomPerk();
-        this.player.resetWaveOrdnance?.(nextWave);
-        this.onHudSync?.();
-        this.waveManager.startWave(nextWave, {
-          comboPeak,
-          scoreThisWave,
-          combo: this.combo,
-          hpRatio: this.player.hp / (this.player.maxHp || 100),
-          damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
-        });
-        this.waveDisplayProgress = 0;
-        this.killProgressPulse = 0;
-        this._waveCompletionTriggeredForWave = 0;
-        this._syncLevelObjectiveTotals();
-        this.background.setWave?.(nextWave);
-        if (!this.sectorClearModal) {
-          this.openWaveChoices();
-        }
-        this._saveSession();
-        this._syncAudioState();
-        Storage.recordCareerProgress?.(
-          nextWave - 1,
-          this.enemiesKilledThisRun || 0,
-          this.bossKillsThisRun || 0
-        );
-        const xpEarned = 250 + (nextWave - 1) * 100;
-        Storage.addPilotXp?.(xpEarned);
-        if (nextWave > 1 && !this.tutorialCompleted) {
-          Storage.setTutorialCompleted?.(true);
-          this.tutorialCompleted = true;
-          this.activeTutorialHint = null;
-        }
-      }
-    );
+      );
       if (!hadClearedBanner && this.waveManager.waveClearedData) {
         // Sweep dropped shields/coins cleanly into the ship during wave intermission
         this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
@@ -3827,11 +4080,16 @@ export class Game {
       }
     }
 
+    if (this.waveChoiceAbsorb && this.waveChoiceAbsorb.timer > 0) {
+      this.waveChoiceAbsorb.timer = Math.max(0, this.waveChoiceAbsorb.timer - dt);
+      if (this.waveChoiceAbsorb.timer <= 0) this.waveChoiceAbsorb = null;
+    }
     // Non-blocking Between-Wave Choice timer countdown
     if (this.waveChoiceOffer) {
+      this.waveChoiceOffer.elapsed = (this.waveChoiceOffer.elapsed || 0) + dt;
       this.waveChoiceOffer.timer -= dt;
       if (this.waveChoiceOffer.timer <= 0) {
-        // Default to weapon upgrade if ignored so player never loses flow
+        // Default to middle card if ignored so player never loses flow
         this.selectWaveChoice(1);
       }
     }
@@ -4344,7 +4602,7 @@ export class Game {
       const bossCfg = entry.bossId
         ? getBossConfigById(entry.bossId)
         : this.waveManager.currentBossConfig ||
-          (this.gameMode === 'boss_rush' ? BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length] : null);
+        (this.gameMode === 'boss_rush' ? BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length] : null);
       this.boss = new Boss(w, this.waveManager.wave, null, {
         bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
@@ -4828,11 +5086,14 @@ export class Game {
         }
         if (!absorbed) {
           const dSq = distSq(p.x, p.y, pl.x, pl.y);
-          const hitR = p.radius + (pl.hitboxRadius || 5.5);
+          const hasAtomDome = Boolean(pl.atomShieldActive || pl.atomShieldTimer > 0);
+          const hitR = hasAtomDome ? Math.max(p.radius + (pl.hitboxRadius || 5.5), 38 + p.radius) : p.radius + (pl.hitboxRadius || 5.5);
           if (dSq <= hitR * hitR) {
             p.life = 0;
-            if (pl.atomShieldActive || pl.atomShieldTimer > 0) {
-              this.particles.spawnSparks(p.x, p.y, '#00ffff', 6, 160, 1.6);
+            if (hasAtomDome) {
+              pl.atomShieldFlashTimer = 0.22;
+              this.particles.spawnSparks(p.x, p.y, '#00ffff', 7, 190, 1.8);
+              this.particles.spawnSparks(p.x, p.y, '#ffd700', 3, 130, 1.4);
               this.sound.playShieldDeflect?.();
               continue;
             }
@@ -5739,8 +6000,8 @@ export class Game {
       const wpLaser = this.boss?.getWeakPointWorldPos?.();
       const hitWpLaser = Boolean(
         wpLaser &&
-          wpLaser.active &&
-          pointToSegDistSq(wpLaser.x, wpLaser.y, startX, startY, endX, endY) <= (beamRadius + wpLaser.radius) ** 2
+        wpLaser.active &&
+        pointToSegDistSq(wpLaser.x, wpLaser.y, startX, startY, endX, endY) <= (beamRadius + wpLaser.radius) ** 2
       );
       if (this.boss && (hitWpLaser || pointToSegDistSq(this.boss.x, this.boss.y, startX, startY, endX, endY) <= (beamRadius + this.boss.radius) ** 2)) {
         if (emitSparks) this.particles.spawnSparks(hitWpLaser ? wpLaser.x : this.boss.x, hitWpLaser ? wpLaser.y : this.boss.y, hitWpLaser ? '#ffd700' : '#00ffe5', 4, 160);
@@ -5854,11 +6115,11 @@ export class Game {
     this.atomChargeTimer = 0.22;
     this.atomChargeColor = wCol;
     this.atomFiredFlashTimer = 0.35;
-    this.player.activateAtomShield(1.65);
+    this.player.activateAtomShield(this.player.atomShieldDuration || 1.65);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomCharge?.();
     this.atomSlowMoTimer = 0.22;
-    this.particles.spawnPopup(startX, startY - 34, 'ATOM DEPLOYED', '#00E5FF', 1.35);
+    this.particles.spawnPopup(startX, startY - 36, '⚛ CORE DISCHARGE ⚛', '#00E5FF', 1.5);
 
     if (this.onHudSync) this.onHudSync();
     return true;
@@ -5889,24 +6150,25 @@ export class Game {
     const blastX = customX !== null ? customX : this.player.x;
     const blastY = customY !== null ? customY : this.player.y;
 
-    this.player.activateAtomShield(1.45);
+    this.player.activateAtomShield(this.player.atomShieldDuration || 1.65);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
-    // Ignition (0.22-0.32s) + Shake (0.30 for 0.25s) + Shockwave (0.28-0.85s) + Residual Tint (0.70-1.30s)
+    // Ignition (0.22-0.32s) + Heavy Shake (0.30s) + Hit-Stop + Expanding Geometric Shockwave
     this.nukeFlashTimer = 0.10;
-    this.atomShakeTimer = 0.25;
-    this.atomSlowMoTimer = 0.20;
-    this.chromaticTimer = 0.18;
-    this.loop?.triggerHitStop?.(2);
-    this.flashScreen('#ffffff', 0.10, 0.45);
+    this.atomShakeTimer = 0.30;
+    this.atomSlowMoTimer = 0.24;
+    this.chromaticTimer = 0.22;
+    this.loop?.triggerHitStop?.(4);
+    this.flashScreen('#e0fbff', 0.10, 0.45);
     const wCol = this._getWeaponAccentColor();
+    const radScale = this.player.atomRadiusMult || 1.0;
     this.atomResidualField = {
       x: blastX,
       y: blastY,
-      radius: 175,
-      timer: 0.65,
-      maxTimer: 0.65,
+      radius: Math.round(175 * radScale),
+      timer: 0.72,
+      maxTimer: 0.72,
       tickTimer: 0.15,
       color: wCol,
     };
@@ -5920,11 +6182,17 @@ export class Game {
       maxHeight: Math.min(h * 0.72, blastY + 50),
       maxCapRadius: Math.max(w * 0.5, h * 0.42),
       waveRadius: 18,
-      maxWaveRadius: Math.max(w, h) * 0.55 * 1.75,
+      maxWaveRadius: Math.max(w, h) * 0.58 * 1.75 * radScale,
       waveDuration: 0.57,
       bossHit: false,
       shockHit: true,
       machHit: true,
+      shards: Array.from({ length: 14 }, (_, idx) => ({
+        ang: (idx / 14) * Math.PI * 2 + (idx % 2) * 0.14,
+        shape: idx % 2 === 0 ? 'hex' : 'tri',
+        speedMult: 0.72 + (idx % 3) * 0.22,
+        size: 7 + (idx % 3) * 3,
+      })),
     };
   }
 
@@ -6240,8 +6508,25 @@ export class Game {
         this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
         this._spawnAtomBudgetParticles(e.x, e.y, '#00E5FF', 2, 230, 2.2);
         this._spawnAtomBudgetParticles(e.x, e.y, '#ffffff', 1, 190, 1.8);
-        if (this.player.atomChainReaction && Math.random() < 0.4) {
+        if (this.player.atomChainReaction && Math.random() < 0.45) {
           this.score += 120;
+          const chainR = 92;
+          const chainDmg = Math.round(55 * (this.player.powerMultiplier || 1) * (this.player.atomDamageMult || 1));
+          if (!this.atomChainBlasts) this.atomChainBlasts = [];
+          if (this.atomChainBlasts.length < 8) {
+            this.atomChainBlasts.push({ x: e.x, y: e.y, radius: chainR, age: 0, maxAge: 0.34 });
+          }
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            if (j === i) continue;
+            const other = this.enemies[j];
+            if (other && distSq(e.x, e.y, other.x, other.y) <= chainR * chainR) {
+              const cres = other.takeDamage(chainDmg);
+              if (cres.killed || (typeof cres === 'boolean' && cres)) {
+                this._handleEnemyKilled(j, false);
+                if (j < i) i -= 1;
+              }
+            }
+          }
         }
         this.sound.playExplosion(0.85);
         this._handleEnemyKilled(i, false);
@@ -6380,6 +6665,9 @@ export class Game {
       this.comboPopScaleTimer = 0.24;
       if (this.player.hasPerk('shield_leech')) {
         this.player.heal(15);
+      }
+      if ((this.player.shieldLeechAmount || 0) > 0) {
+        this.player.heal(this.player.shieldLeechAmount);
       }
     }
 
@@ -6606,6 +6894,42 @@ export class Game {
       this.triggerHaptic(strong ? 18 : 10);
     }
 
+    // Nova Burst (Nova Seed / Wave 30 Milestone): combo milestone at x8+ triggers radial Nova blast
+    if (this.player?.novaSeedActive && !this._insideNovaBurst && (this.combo === 8 || this.combo === 12 || this.combo === 16) && this.combo > prevCombo) {
+      this._insideNovaBurst = true;
+      try {
+        const px = this.player.x;
+        const py = this.player.y;
+        const novaR = 230;
+        const novaDmg = Math.round(105 * (this.player.powerMultiplier || 1) * (this.player.getBossPowerScale?.() || 1));
+        this.particles.spawnShockwave(px, py, '#ff3df2', novaR, 3.6);
+        this.particles.spawnShockwave(px, py, '#ffd700', Math.round(novaR * 0.72), 2.8);
+        this.particles.spawnPopup(px, py - 54, '💥 NOVA BURST! 💥', '#ff3df2', 1.45);
+        this.flashScreen('#ff3df2', 0.10, 0.25);
+        this.renderer.addShake(0, 1, 9);
+        this.sound.playExplosion?.(2.0);
+        for (const p of this.projectiles.active) {
+          if (!p.isPlayer && p.life > 0 && distSq(px, py, p.x, p.y) <= novaR * novaR) {
+            p.life = 0;
+          }
+        }
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const foe = this.enemies[i];
+          if (distSq(px, py, foe.x, foe.y) <= novaR * novaR) {
+            const res = foe.takeDamage(novaDmg);
+            if (res.killed || (typeof res === 'boolean' && res)) {
+              this._handleEnemyKilled(i, true);
+            }
+          }
+        }
+        if (this.boss && distSq(px, py, this.boss.x, this.boss.y) <= novaR * novaR) {
+          this._damageBossCore(novaDmg);
+        }
+      } finally {
+        this._insideNovaBurst = false;
+      }
+    }
+
     let gained = basePoints * (this.combo + (this.scoreMultiplierBonus || 0));
     if (this.player.scoreMultiplier && this.player.scoreMultiplier > 1) {
       gained = Math.round(gained * this.player.scoreMultiplier);
@@ -6640,7 +6964,7 @@ export class Game {
     ) {
       try {
         navigator.vibrate(pattern);
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
