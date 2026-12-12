@@ -206,9 +206,10 @@ if (game.player.hp !== initialHp) {
   throw new Error('Expected player to be completely protected from damage under Atom Shield');
 }
 
-// Verify regular Atom Bomb eliminates Boss immediately + shatters shields, clears Doomsday bombs & wipes all regular villains/portals
+// Verify regular Atom Bomb shatters Boss shields & deals heavy core chunk damage (while wiping all regular villains/portals)
 game.boss = new Boss(1280, 10, 'dreadnought');
 game.boss.entering = false;
+const bossMaxHpBeforeAtom = game.boss.maxHp;
 game.enemies = [
   new Enemy('splitter', 640, 200, 3),
   new Enemy('carrier', 600, 220, 4),
@@ -217,6 +218,31 @@ game.enemies = [
 game.spawnPortals = [{ x: 640, y: 150, timer: 0.8 }];
 
 // Advance frames to let the blast shockwave expand across the entire arena (0.28 - 0.85s)
+for (let i = 0; i < 55; i++) {
+  game._fixedUpdate(1 / 60);
+}
+
+if (!game.boss) {
+  throw new Error('Expected single Atom Bomb blast NOT to one-shot a full-HP Dreadnought Boss');
+}
+if ((game.boss.activeShieldCount || 0) !== 0 || game.boss.hp >= bossMaxHpBeforeAtom * 0.72 || (game.boss.staggerTimer || 0) <= 0) {
+  throw new Error(`Expected Atom Bomb to shatter Boss shields, stagger, and cut HP heavily, got shields=${game.boss.activeShieldCount}, hp=${game.boss.hp}/${bossMaxHpBeforeAtom}, stagger=${game.boss.staggerTimer}`);
+}
+if (game.enemies.length !== 0) {
+  throw new Error(`Expected all villains (including splitter and carrier) to be wiped out by Atom, got ${game.enemies.length}`);
+}
+if (game.spawnPortals.length !== 0) {
+  throw new Error(`Expected spawn portals to be vaporized by Atom, got ${game.spawnPortals.length}`);
+}
+
+// Clean up mushroom blast and verify Atom DOES finish off a weakened Boss cleanly
+game.mushroomBlast = null;
+game.player.atomShieldActive = false;
+game.player.atomShieldTimer = 0;
+game.player.nukeCount = 1;
+game.player.atomCooldown = 0;
+game.boss.hp = Math.round(bossMaxHpBeforeAtom * 0.15);
+game.detonateAtomicBomb();
 let sawBossEliminatedBanner = false;
 for (let i = 0; i < 55; i++) {
   game._fixedUpdate(1 / 60);
@@ -224,18 +250,8 @@ for (let i = 0; i < 55; i++) {
     sawBossEliminatedBanner = true;
   }
 }
-
-if (game.boss !== null) {
-  throw new Error('Expected single Atom Bomb blast to eliminate the Boss immediately');
-}
-if (!sawBossEliminatedBanner) {
-  throw new Error('Expected waveCompleteBanner.bossEliminated to be shown after Boss elimination');
-}
-if (game.enemies.length !== 0) {
-  throw new Error(`Expected all villains (including splitter and carrier) to be wiped out by Atom, got ${game.enemies.length}`);
-}
-if (game.spawnPortals.length !== 0) {
-  throw new Error(`Expected spawn portals to be vaporized by Atom, got ${game.spawnPortals.length}`);
+if (game.boss !== null || !sawBossEliminatedBanner) {
+  throw new Error(`Expected Atom Bomb to eliminate a weakened Boss (<30% HP) and trigger bossEliminated banner, got boss=${Boolean(game.boss)}, banner=${sawBossEliminatedBanner}`);
 }
 
 // Clean up mushroom blast for subsequent tests
@@ -1664,7 +1680,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.renderer.render(game, 60);
 
-  // Advance past 2.10s total duration to wake-up (no blackout delay), wipe out enemies, and land on Wave 12 (10 + 2)
+  // Advance past 2.10s total duration to wake-up (no blackout delay, no wave skipping), wipe out enemies
   for (let i = 0; i < 20; i++) game._fixedUpdate(0.05);
   if (game.tsarBomba !== null) {
     throw new Error('Expected Tsar Bomba sequence to complete cleanly at 2.10s without blackout delay');
@@ -1672,8 +1688,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (game.enemies.length !== 0 || game.boss !== null) {
     throw new Error('Expected ALL enemies and boss to be wiped out on Tsar Bomba completion');
   }
-  if (game.waveManager.wave !== 12) {
-    throw new Error(`Expected Tsar Bomba wake-up to land on wave + 2 (12), got ${game.waveManager.wave}`);
+  if (game.waveManager.wave !== 10) {
+    throw new Error(`Expected Tsar Bomba wake-up NOT to skip waves (stay on 10 before normal transition), got ${game.waveManager.wave}`);
   }
   if ((game.tsarImpactBannerTimer || 0) <= 0 && (game.tsarWakeFlash || 0) <= 0) {
     throw new Error('Expected TSAR impact banner / wake state on completion');
@@ -3160,7 +3176,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error(`Expected Boss Bomb direct hit to trigger instant GAME_OVER, got state=${game.state}, hp=${game.player.hp}`);
   }
 
-  // Verify Bomb eliminates Boss immediately, grants +2% Hero Bullets & Ship Firepower per Boss kill, shows BOSS ENEMY ELIMINATED, and advances to next level
+  // Verify TSAR Bomba eliminates full-HP Boss immediately, grants +2% Hero Bullets & Ship Firepower per Boss kill, shows BOSS ENEMY ELIMINATED, and advances to next wave (no skip)
   game.startGame();
   if (Math.abs((game.player.getBossPowerScale?.() || 1) - 1.0) > 0.001) {
     throw new Error(`Expected initial getBossPowerScale() to be 1.0, got ${game.player.getBossPowerScale?.()}`);
@@ -3169,7 +3185,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.waveManager._bossSpawned = true;
   game._spawnWaveEntry({ type: 'boss' }, 1280, 720);
   game.boss.entering = false;
-  game.detonateAtomicBomb();
+  game.player.tsarBombaCount = 1;
+  game.detonateTsarBomba();
   let sawElimBanner = false;
   for (let i = 0; i < 360; i++) {
     game._fixedUpdate(1 / 60);
@@ -3177,7 +3194,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     if (game.waveManager.wave >= 4) break;
   }
   if (game.boss !== null || game.waveManager.wave !== 4 || !sawElimBanner) {
-    throw new Error(`Expected Atom Bomb to eliminate W3 Boss, show BOSS ENEMY ELIMINATED, and advance to wave 4, got wave=${game.waveManager.wave}, boss=${Boolean(game.boss)}, sawElimBanner=${sawElimBanner}`);
+    throw new Error(`Expected TSAR Bomba to eliminate W3 Boss, show BOSS ENEMY ELIMINATED, and advance to wave 4 (no skip), got wave=${game.waveManager.wave}, boss=${Boolean(game.boss)}, sawElimBanner=${sawElimBanner}`);
   }
   if (Math.abs((game.player.getBossPowerScale?.() || 1) - 1.02) > 0.001) {
     throw new Error(`Expected +2% Hero Firepower boost (1.02) after 1 Boss kill, got ${game.player.getBossPowerScale?.()}`);

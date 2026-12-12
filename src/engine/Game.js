@@ -6404,12 +6404,16 @@ export class Game {
     if (this.boss && !tb.bossHit) {
       if (distSq(this.boss.x, this.boss.y, tb.x, tb.y) <= (r + this.boss.radius) ** 2) {
         tb.bossHit = true;
+        if (this.bossBombs) this.bossBombs.length = 0;
         for (const node of this.boss.shieldNodes || []) {
           node.alive = false;
           node.hp = 0;
         }
-        this.boss.hp = Math.max(0, (this.boss.hp || 0) - tsarDamage);
+        this.boss.isPhased = false;
+        this.bossArrivalTimer = 0;
+        this.boss.hp = 0;
         this._spawnTsarBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 8, 320, 3.0);
+        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '☢ BOSS ENEMY ELIMINATED ☢', '#ffd700', 1.85);
         this._bossKilledByAtom = true;
         this._handleBossKilled();
       }
@@ -6418,8 +6422,6 @@ export class Game {
 
   _completeTsarBombaWakeUp() {
     const tb = this.tsarBomba;
-    const launchWave = tb?.launchWave || this.waveManager.wave || 1;
-    const targetWave = launchWave + 2;
 
     this.tsarBomba = null;
     this.player._bombBayOpen = false;
@@ -6431,6 +6433,7 @@ export class Game {
     // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
     this.neutralizeBossBombsInRadius(tb?.x || 0, tb?.y || 0, Infinity, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
     if (this.boss) {
+      this._bossKilledByAtom = true;
       this._handleBossKilled();
     }
     while (this.enemies.length > 0) {
@@ -6453,23 +6456,41 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 62, `☢ TITAN WIPE (${tKills}) +500!`, '#ffbe4d', 1.3);
     }
 
-    // Jump cleanly to Wave + 2
-    const scoreThisWave = Math.max(0, this.score - (this.waveStartScore || 0));
-    const comboPeak = this.waveComboPeak || this.combo || 1;
-    this.waveStartScore = this.score;
-    this.waveComboPeak = 1;
-    this.grantRandomPerk();
-    this.player.resetWaveOrdnance?.(targetWave);
-    this.waveManager.startWave(targetWave, {
-      comboPeak,
-      scoreThisWave,
-      combo: this.combo,
-    });
+    // Resume normal wave progression without skipping any waves
     this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.35);
-    this.background.setWave?.(targetWave);
     this._syncAudioState();
-    this.particles.spawnPopup(this.player.x, this.player.y - 42, `WAVE ${targetWave} (+2 WARP)`, '#ffffff', 1.7);
     this.onHudSync?.();
+  }
+
+  _applyAtomBossHit() {
+    if (!this.boss) return;
+    const bx = this.boss.x;
+    const by = this.boss.y;
+    if (this.bossBombs) this.bossBombs.length = 0;
+    for (const node of this.boss.shieldNodes || []) {
+      node.alive = false;
+      node.hp = 0;
+    }
+    this.boss.isPhased = false;
+    this.bossArrivalTimer = 0;
+    this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 1.4);
+    this.boss.triggerWeakPoint?.(3.0);
+    this._spawnAtomBudgetParticles(bx, by, '#ffffff', 6, 260, 2.8);
+
+    // Atom Bomb breaks shields and deals heavy % core damage (TSAR Bomba remains the instant Boss eliminator)
+    const wave = this.waveManager?.wave || 1;
+    const rawAtomDmg = this.player.getAtomDamage?.(wave) || 85;
+    const bossHpPctDmg = Math.round((this.boss.maxHp || 4500) * 0.34 * (this.player.atomDamageMult || 1.0));
+    const atomBossDamage = Math.max(rawAtomDmg * 6, bossHpPctDmg);
+
+    this._bossKilledByAtom = true;
+    this._damageBossCore(atomBossDamage, { hitX: bx, hitY: by });
+    if (this.boss) {
+      this._bossKilledByAtom = false;
+      this.particles.spawnPopup(bx, by - 58, '⚛ SHIELD SHATTERED · CORE HIT! ⚛', '#00E5FF', 1.45);
+    } else {
+      this.particles.spawnPopup(bx, by - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
+    }
   }
 
   _updateMushroomBlastWave() {
@@ -6539,22 +6560,11 @@ export class Game {
       }
     }
 
-    // Immediately eliminate the Boss & shatter shields when struck by Atom Bomb blast wave (single shockwave rule)
+    // Shatter Boss shields & deal heavy core damage when struck by Atom Bomb blast wave
     if (this.boss && !b.bossHit) {
       if (distSq(this.boss.x, this.boss.y, b.x, b.y) <= (r + this.boss.radius) ** 2) {
         b.bossHit = true;
-        if (this.bossBombs) this.bossBombs.length = 0;
-        for (const node of this.boss.shieldNodes || []) {
-          node.alive = false;
-          node.hp = 0;
-        }
-        this.boss.isPhased = false;
-        this.bossArrivalTimer = 0;
-        this._spawnAtomBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 6, 260, 2.8);
-        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
-        this.boss.hp = 0;
-        this._bossKilledByAtom = true;
-        this._handleBossKilled();
+        this._applyAtomBossHit();
       }
     }
 
@@ -6563,17 +6573,7 @@ export class Game {
       if (this.bossBombs) this.bossBombs.length = 0;
       if (this.boss && !b.bossHit) {
         b.bossHit = true;
-        for (const node of this.boss.shieldNodes || []) {
-          node.alive = false;
-          node.hp = 0;
-        }
-        this.boss.isPhased = false;
-        this.bossArrivalTimer = 0;
-        this._spawnAtomBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 6, 260, 2.8);
-        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
-        this.boss.hp = 0;
-        this._bossKilledByAtom = true;
-        this._handleBossKilled();
+        this._applyAtomBossHit();
       }
       while (this.enemies.length > 0) {
         this._handleEnemyKilled(this.enemies.length - 1, false);
