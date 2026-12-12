@@ -1177,8 +1177,7 @@ export class Player {
 }
 
 function lerpAngle(current, target, t) {
-  let diff = target - current;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (!Number.isFinite(current) || !Number.isFinite(target)) return Number.isFinite(target) ? target : -Math.PI / 2;
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
   return current + diff * t;
 }

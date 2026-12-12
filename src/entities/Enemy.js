@@ -347,9 +347,8 @@ export class Enemy {
       return { killed: false, shieldDeflected: true, shieldBroke: false };
     }
     // If shielded (or Elite Destroyer) and energy barrier is active, check if hit is in frontal arc
-    if ((this.type === 'shielded' || (this.type === 'heavy' && this.isElite)) && this.shieldHp > 0 && hitAngle !== null) {
-      let angleDiff = Math.abs(hitAngle - this.angle);
-      while (angleDiff > Math.PI) angleDiff = Math.abs(angleDiff - Math.PI * 2);
+    if ((this.type === 'shielded' || (this.type === 'heavy' && this.isElite)) && this.shieldHp > 0 && hitAngle !== null && Number.isFinite(hitAngle) && Number.isFinite(this.angle)) {
+      const angleDiff = Math.abs(Math.atan2(Math.sin(hitAngle - this.angle), Math.cos(hitAngle - this.angle)));
       // Frontal shield covers ~150 degrees (0.82 rad from nose)
       if (angleDiff > Math.PI * 0.45) {
         // Frontal hit: energy barrier absorbs damage

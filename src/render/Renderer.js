@@ -246,7 +246,9 @@ export class Renderer {
    * @returns {string|null} button id if hit
    */
   hitTestButton(x, y) {
-    for (const btn of this.buttons) {
+    // Check top-most drawn buttons first so modals/Pause overlays always override underlying HUD pills
+    for (let i = this.buttons.length - 1; i >= 0; i--) {
+      const btn = this.buttons[i];
       if (
         x >= btn.x &&
         x <= btn.x + btn.w &&
@@ -801,13 +803,17 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 5. Diegetic HUD & State Overlays (screen-space)
-    if (game.state === 'PLAYING' || game.state === 'PAUSED') {
-      if (game.state === 'PLAYING') {
-        this._renderCinematicLetterbox(ctx, game);
+    try {
+      if (game.state === 'PLAYING' || game.state === 'PAUSED') {
+        if (game.state === 'PLAYING') {
+          this._renderCinematicLetterbox(ctx, game);
+        }
+        this._renderOffscreenThreats(ctx, game);
+        this._renderHUD(ctx, game, fps);
       }
-      this._renderOffscreenThreats(ctx, game);
-      this._renderHUD(ctx, game, fps);
+    } catch (hudErr) {
+      console.error('HUD render error:', hudErr);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
 
     const curOverlayKey = `${game.state}|${game.titleSubscreen || ''}|${game.pauseTab || ''}`;
@@ -825,14 +831,17 @@ export class Renderer {
     if (game.state !== 'PLAYING') {
       ctx.save();
       ctx.globalAlpha = this._overlayFade ?? 1;
-      if (game.state === 'TITLE') {
-        this._renderTitleOverlay(ctx, game);
-      } else if (game.state === 'PAUSED') {
-        this._renderPausedOverlay(ctx, game);
-      } else if (game.state === 'GAME_OVER') {
-        this._renderGameOverOverlay(ctx, game);
+      try {
+        if (game.state === 'TITLE') {
+          this._renderTitleOverlay(ctx, game);
+        } else if (game.state === 'PAUSED') {
+          this._renderPausedOverlay(ctx, game);
+        } else if (game.state === 'GAME_OVER') {
+          this._renderGameOverOverlay(ctx, game);
+        }
+      } finally {
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // Always render active Toast banner & Tap Ripples on top (unless Showcase Update Modal holds focus)
@@ -7064,6 +7073,8 @@ export class Renderer {
 
     // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
     const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
+    const curWave = waveManager.wave || 1;
+    const waveAtomBudgetOk = curWave > 10 || ((player.atomWaveUsed || 0) + (player.nukeCount || 0) < 2);
     const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
     if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
@@ -7072,24 +7083,24 @@ export class Renderer {
       const readyFlash = (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0;
       const atomCol = atomReady
         ? (hasActiveBossBomb ? (bombFlash > 0.45 ? '#ff385c' : '#ffd700') : (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c'))
-        : showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0
+        : !waveAtomBudgetOk && (player.atomRegenTimer || 0) <= 0
           ? '#64748b'
           : '#94a3b8';
-      const cycle = player.getAtomCooldown?.(waveManager.wave || 1) || 18;
+      const cycle = player.getAtomCooldown?.(curWave) || 18;
       const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
       const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
       const cdProgress = player.nukeCount > 0
         ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, (player.atomCooldown || 0) / cdMax)))
-        : (showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0)
-          ? 0
-          : Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)));
+        : waveAtomBudgetOk
+          ? Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)))
+          : 0;
       const atomText = atomReady
         ? (hasActiveBossBomb ? `⚛ COUNTER (x${player.nukeCount})` : `⚛ x${player.nukeCount}`)
         : player.nukeCount > 0
           ? `⚛ x${player.nukeCount} (${Math.max(1, Math.ceil(waitSec))}s)`
-          : (showDepletedDesktopAtom && (player.atomRegenTimer || 0) <= 0)
-            ? '⚛ 0/2'
-            : `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`;
+          : waveAtomBudgetOk
+            ? `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`
+            : '⚛ 0/2';
 
       ctx.save();
       if (atomReady) {

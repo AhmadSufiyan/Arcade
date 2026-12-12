@@ -45,9 +45,8 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
     const target = findNearestTarget(p.x, p.y, enemies, boss);
     if (target) {
       const desired = Math.atan2(target.y - p.y, target.x - p.x);
-      let diff = desired - p.angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const rawDiff = desired - p.angle;
+      const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
       const maxTurn = (p.kind === 'seeker' ? 4.4 : 7.4) * dt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
@@ -57,9 +56,8 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
     const elapsed = p.maxLife - p.life;
     if (elapsed >= p.homingDelay && elapsed <= p.homingDelay + p.homingWindow) {
       const desired = Math.atan2(player.y - p.y, player.x - p.x);
-      let diff = desired - p.angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const rawDiff = desired - p.angle;
+      const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
       const maxTurn = (p.homingTurnRate || 2.1) * dt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;

@@ -775,9 +775,8 @@ export class InputManager {
       if (dist > 360) continue;
 
       const toEnemy = Math.atan2(dy, dx);
-      let diff = toEnemy - angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const rawDiff = toEnemy - angle;
+      const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
       const absDiff = Math.abs(diff);
 
       if (absDiff < bestDiff && dist < bestDist) {
@@ -789,9 +788,8 @@ export class InputManager {
 
     if (targetAngle !== null) {
       // Gentle 35% gimbal assist magnetic pull towards target
-      let diff = targetAngle - angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const rawDiff = targetAngle - angle;
+      const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
       return angle + diff * 0.35;
     }
     return angle;

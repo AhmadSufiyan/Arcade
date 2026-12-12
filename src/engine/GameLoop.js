@@ -47,11 +47,31 @@ export class GameLoop {
   }
 
   start() {
-    if (this._running) return;
+    if (this._running) {
+      this.ensureRunning();
+      return;
+    }
     this._running = true;
     this._lastTime = performance.now();
     this._accumulator = 0;
     this._rafId = requestAnimationFrame(this._tick);
+  }
+
+  resetTiming() {
+    this._lastTime = performance.now();
+    this._accumulator = 0;
+    this._hitStopFrames = 0;
+  }
+
+  ensureRunning() {
+    if (!this._running) {
+      this.start();
+      return;
+    }
+    if (!this._rafId) {
+      this._lastTime = performance.now();
+      this._rafId = requestAnimationFrame(this._tick);
+    }
   }
 
   stop() {
@@ -63,7 +83,11 @@ export class GameLoop {
   }
 
   _tick(now) {
-    if (!this._running) return;
+    if (!this._running) {
+      this._rafId = 0;
+      return;
+    }
+    this._rafId = 0;
 
     const rawDt = Math.max(0, (now - this._lastTime) / 1000);
     if (this.targetFps <= 30 && rawDt < 1 / 32) {
@@ -71,6 +95,11 @@ export class GameLoop {
       return;
     }
     this._lastTime = now;
+    // Reset stale timing state cleanly after long background/resume pauses
+    if (rawDt > 0.25) {
+      this._accumulator = 0;
+      this._hitStopFrames = 0;
+    }
     const frameDt = Math.min(rawDt, GameLoop.MAX_FRAME_DT);
 
     this._accumulator += frameDt;
@@ -101,23 +130,37 @@ export class GameLoop {
       }
     }
 
-    try {
-      const fixedDt = GameLoop.FIXED_DT;
-      while (this._accumulator >= fixedDt) {
+    const fixedDt = GameLoop.FIXED_DT;
+    let steps = 0;
+    while (this._accumulator >= fixedDt && steps < 4) {
+      steps += 1;
+      try {
         if (this._hitStopFrames > 0) {
           this._hitStopFrames -= 1;
         } else {
           this.onFixedUpdate(fixedDt);
         }
         this._accumulator -= fixedDt;
+      } catch (err) {
+        console.error('Runtime error in game fixed update:', err);
+        this._accumulator = 0;
+        this._hitStopFrames = 0;
+        break;
       }
-
-      const alpha = this._accumulator / fixedDt;
-      this.onRender(alpha, this.fps);
-    } catch (err) {
-      console.error('Runtime error in game loop tick:', err);
+    }
+    if (steps >= 4) {
+      this._accumulator = Math.min(this._accumulator, fixedDt);
     }
 
-    this._rafId = requestAnimationFrame(this._tick);
+    try {
+      const alpha = Math.max(0, Math.min(1, this._accumulator / fixedDt));
+      this.onRender(alpha, this.fps);
+    } catch (err) {
+      console.error('Runtime error in game render:', err);
+    }
+
+    if (this._running) {
+      this._rafId = requestAnimationFrame(this._tick);
+    }
   }
 }

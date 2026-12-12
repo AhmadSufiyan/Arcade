@@ -5220,4 +5220,154 @@ game.sound?.dispose?.();
   globalThis.navigator = savedNav;
 }
 
+// Regression tests: Crimson Overcharge Portal, Mid-Loop Wave-Complete Enemy Drain, Pause/Resume & GameLoop Recovery
+{
+  const { GameLoop } = (await loadMod('src/engine/GameLoop.js')).namespace;
+  let throwOnce = true;
+  let renders = 0;
+  const testLoop = new GameLoop(
+    () => {
+      if (throwOnce) {
+        throwOnce = false;
+        throw new Error('simulated tick crash');
+      }
+    },
+    () => {
+      renders += 1;
+    }
+  );
+  testLoop._running = true;
+  testLoop._lastTime = 0;
+  testLoop._tick(100);
+  if (renders !== 1 || testLoop._accumulator !== 0) {
+    throw new Error(`Expected GameLoop to recover cleanly after fixedUpdate error and still render, renders=${renders}, acc=${testLoop._accumulator}`);
+  }
+  testLoop.stop();
+
+  const { Game: TestGame } = (await loadMod('src/engine/Game.js')).namespace;
+  const { Renderer: TestRenderer } = (await loadMod('src/render/Renderer.js')).namespace;
+  const { InputManager: TestInput } = (await loadMod('src/engine/InputManager.js')).namespace;
+  const { SoundEngine: TestSound } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+  const tCanvas = mockEl();
+  const tRend = new TestRenderer(tCanvas);
+  const tInp = new TestInput(tCanvas, noop);
+  const tSnd = new TestSound(true, 0);
+  const tGame = new TestGame({ renderer: tRend, input: tInp, sound: tSnd, onHudSync: noop });
+  tGame.startGame(false);
+
+  // 1) Crimson Overcharge Rift portal must queue a valid Enemy portal and advance without throwing
+  tGame.spawnSplitWarpPortals(480, 800);
+  tGame.player.x = tGame.overchargePortal.x;
+  tGame.player.y = tGame.overchargePortal.y;
+  for (let i = 0; i < 85; i++) {
+    tGame._fixedUpdate(1 / 60);
+    tRend.render(tGame, 60);
+  }
+  if (!tGame.spawnPortals.every((p) => Boolean(p?.enemyData?.type))) {
+    throw new Error('Expected every queued spawnPortal to include valid enemyData');
+  }
+
+  // 2) Killing final quota enemy mid-loop must not crash subsequent iterations
+  tGame.startGame(false);
+  tGame.waveManager.currentWaveKills = Math.max(0, (tGame.waveManager.currentWaveQuota || 10) - 1);
+  const m1 = new Enemy('mine_layer', 240, 220, 5);
+  m1.detonatesOnDeath = true;
+  m1.hp = 1;
+  const m2 = new Enemy('swarmer', 250, 220, 5);
+  m2.hp = 1;
+  tGame.enemies.push(m1, m2);
+  tGame.plasmaWakes = [{ x: 240, y: 220, timer: 0, damage: 600 }];
+  tGame._fixedUpdate(1 / 60);
+
+  // 3) Pause / Resume idempotence, canvas resume click, and top-most hitTestButton order
+  tGame.startGame(false);
+  if (!tGame.pauseGame() || tGame.state !== 'PAUSED') {
+    throw new Error(`Expected pauseGame() to transition PLAYING -> PAUSED, got ${tGame.state}`);
+  }
+  tRend.render(tGame, 60);
+  const resumeBtn = tRend.buttons.find((b) => b.id === 'resume');
+  if (!resumeBtn) {
+    throw new Error('Expected PAUSED overlay to render clickable resume button');
+  }
+  // Ensure top-most button wins over any earlier button at the same coordinates
+  tRend.buttons.unshift({ id: 'underneath_hud', x: resumeBtn.x, y: resumeBtn.y, w: resumeBtn.w, h: resumeBtn.h });
+  const hitTop = tRend.hitTestButton(resumeBtn.x + resumeBtn.w / 2, resumeBtn.y + resumeBtn.h / 2);
+  if (hitTop !== 'resume') {
+    throw new Error(`Expected top-most resume button to win hitTestButton, got ${hitTop}`);
+  }
+  tInp.mouseX = resumeBtn.x + resumeBtn.w / 2;
+  tInp.mouseY = resumeBtn.y + resumeBtn.h / 2;
+  tInp.pointerJustClicked = true;
+  tGame._fixedUpdate(1 / 60);
+  if (tGame.state !== 'PLAYING') {
+    throw new Error(`Expected clicking PAUSED resume button to return state to PLAYING, got ${tGame.state}`);
+  }
+  if (!tGame.togglePause() || tGame.state !== 'PAUSED' || !tGame.resumeGame() || tGame.state !== 'PLAYING') {
+    throw new Error(`Expected togglePause/resumeGame cycle to restore PLAYING cleanly, got ${tGame.state}`);
+  }
+
+  // 4) TSAR Bomba on a non-Boss wave clears current wave (all enemies) and moves directly to next wave (wave + 1)
+  tGame.startGame(false);
+  tGame.waveManager.startWave(1);
+  tGame.enemies.push(new Enemy('scout', 220, 200, 1), new Enemy('swarmer', 300, 200, 1));
+  tGame.player.tsarBombaCount = 1;
+  if (!tGame.detonateTsarBomba()) {
+    throw new Error('Expected TSAR Bomba to launch cleanly on Wave 1');
+  }
+  for (let i = 0; i < 240; i++) {
+    tGame._fixedUpdate(1 / 60);
+    if (tGame.waveManager.wave >= 2) break;
+  }
+  if (tGame.waveManager.wave !== 2 || tGame.enemies.length !== 0) {
+    throw new Error(`Expected TSAR Bomba on Wave 1 to clear enemies and move to Wave 2, got wave=${tGame.waveManager.wave}, enemies=${tGame.enemies.length}`);
+  }
+
+  // 5) Atom Bomb Boss % scaling: 50% on early Boss (Wave 3) -> decreases on later stages (Wave 40)
+  tGame.startGame(false);
+  tGame.player.hangarAtomCore = 'standard_atom';
+  tGame.player.atomDamageMult = 1.0;
+  tGame.waveManager.startWave(3);
+  tGame.boss = new Boss(1280, 3, 'fractal_warden');
+  tGame.boss.entering = false;
+  const w3MaxHp = tGame.boss.maxHp;
+  tGame._applyAtomBossHit();
+  const w3PctCut = (w3MaxHp - tGame.boss.hp) / w3MaxHp;
+  if (Math.abs(w3PctCut - 0.50) > 0.02) {
+    throw new Error(`Expected Wave 3 Atom Boss hit to cut ~50% HP, got ${(w3PctCut * 100).toFixed(1)}%`);
+  }
+  tGame.waveManager.startWave(40);
+  tGame.boss = new Boss(1280, 40, 'dreadnought');
+  tGame.boss.entering = false;
+  const w40MaxHp = tGame.boss.maxHp;
+  tGame._applyAtomBossHit();
+  const w40PctCut = (w40MaxHp - tGame.boss.hp) / w40MaxHp;
+  if (w40PctCut >= 0.35 || w40PctCut < 0.20) {
+    throw new Error(`Expected Wave 40 Atom Boss hit to taper smoothly (~26%), got ${(w40PctCut * 100).toFixed(1)}%`);
+  }
+
+  // 6) Atom Count check across Waves 1-10: starts at 2, decrements strictly on fire, no phantom regen above 2/wave
+  tGame.startGame(false);
+  if (tGame.player.nukeCount !== 2 || tGame.player.atomWaveUsed !== 0) {
+    throw new Error(`Expected Wave 1 Atom start count 2 / used 0, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+  }
+  tGame.detonateAtomicBomb();
+  if (tGame.player.nukeCount !== 1 || tGame.player.atomWaveUsed !== 1) {
+    throw new Error(`Expected after 1 Atom fire: count=1, used=1, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+  }
+  tGame.player.atomCooldown = 0;
+  tGame.nuclearMissile = null;
+  tGame.mushroomBlast = null;
+  tGame.detonateAtomicBomb();
+  if (tGame.player.nukeCount !== 0 || tGame.player.atomWaveUsed !== 2) {
+    throw new Error(`Expected after 2 Atom fires: count=0, used=2, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+  }
+  tGame.player.update(25.0, { moveX: 0, moveY: 0, fireHeld: false, dashPressed: false, hasMove: false, hasTouchTarget: false, wave: 1 }, 480, 800, { onShoot: noop, onDash: noop, onAfterimage: noop, onMissile: noop });
+  if (tGame.player.nukeCount !== 0 || tGame.player.atomRegenTimer !== 0) {
+    throw new Error(`Expected Wave 1 Atom cap (2/wave) to prevent phantom regen above 2, got count=${tGame.player.nukeCount}, regen=${tGame.player.atomRegenTimer}`);
+  }
+
+  tGame.analytics?.dispose?.();
+  tGame.sound?.dispose?.();
+}
+
 console.log('ALL SMOKE TESTS PASSED');

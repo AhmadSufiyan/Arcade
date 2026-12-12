@@ -940,11 +940,22 @@ if (btnMobileAutoFire) {
 }
 
 if (btnPause) {
-  btnPause.addEventListener('click', () => {
+  let lastPauseTapAt = 0;
+  const triggerPauseTap = (e) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastPauseTapAt < 260) return;
+    lastPauseTapAt = now;
+    e?.preventDefault?.();
     sound.unlock();
     game.togglePause();
     btnPause.blur();
+  };
+  btnPause.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') {
+      triggerPauseTap(e);
+    }
   });
+  btnPause.addEventListener('click', triggerPauseTap);
 }
 
 if (btnMute) {
