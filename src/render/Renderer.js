@@ -646,6 +646,7 @@ export class Renderer {
       ctx.restore();
     }
     this._renderLowHealthVignette(ctx, game);
+    this._renderOffscreenThreatChevrons(ctx, game);
     if (game.state === 'PLAYING' && (game.combo || 1) >= 8 && (game.comboTimer || 0) > 0) {
       const hiPulse = 0.65 + 0.35 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.01);
       const hiAlpha = Math.min(0.32, (0.14 + Math.min(8, game.combo - 7) * 0.02) * hiPulse);
@@ -1163,6 +1164,149 @@ export class Renderer {
       ? `RIFT +ATOM +80⬡ (${portal.timer.toFixed(1)}s)`
       : `WARP +150 (${portal.timer.toFixed(1)}s)`;
     ctx.fillText(label, 0, -portal.radius - 11);
+    ctx.restore();
+  }
+
+  /**
+   * Renders unique vector silhouette overlays and a 0.65s wind-up telegraph ring
+   * tailored to each of the 50 catalog bosses.
+   */
+  _renderCatalog50BossCrest(ctx, boss) {
+    const cfg = boss.bossConfig;
+    if (!cfg) return;
+    const powers = Array.isArray(cfg.powers) ? cfg.powers : [];
+    const col = cfg.color || boss.accentColor || '#38f2ff';
+    const r = (boss.radius || 42) + 12;
+    const age = boss.age || 0;
+
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    // Pre-fire 0.65s charge-up telegraph warning ring before next catalog power burst
+    if (!boss.entering && (boss._catalogPowerTimer ?? 99) < 0.65 && (boss._catalogPowerTimer ?? 99) > 0) {
+      const chargeProg = 1 - (boss._catalogPowerTimer / 0.65);
+      ctx.strokeStyle = '#ffbe4d';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6 - chargeProg * 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeProg);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = _hexToRgba(col, 0.62);
+    ctx.fillStyle = _hexToRgba(col, 0.22);
+    ctx.lineWidth = 1.6;
+
+    if (powers.some((p) => p.includes('Ring') || p.includes('ring') || p.includes('Pulse'))) {
+      // Saturn-style dual tilted orbital rings
+      ctx.save();
+      ctx.rotate(Math.sin(age * 0.8) * 0.28);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.45, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (powers.some((p) => p.includes('pull') || p.includes('Gravity') || p.includes('accretion'))) {
+      // Singularity event-horizon shadow + swirling dashes
+      ctx.fillStyle = 'rgba(2, 4, 14, 0.52)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(-age * 1.4);
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else if (powers.some((p) => p.includes('Crystal') || p.includes('Prism') || p.includes('splitting') || p.includes('rainbow'))) {
+      // Prismatic crystalline diamond crown
+      const facets = 6;
+      for (let i = 0; i < facets; i++) {
+        const a = age * 0.45 + (i * Math.PI * 2) / facets;
+        const px = Math.cos(a) * (r * 1.15);
+        const py = Math.sin(a) * (r * 1.15);
+        ctx.beginPath();
+        ctx.moveTo(px, py - 6);
+        ctx.lineTo(px + 5, py);
+        ctx.lineTo(px, py + 6);
+        ctx.lineTo(px - 5, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (powers.some((p) => p.includes('Rock') || p.includes('Escort') || p.includes('minion') || p.includes('Head'))) {
+      // Orbiting satellite pods / hydra nodes
+      const count = (cfg.tier || 1) >= 3 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const a = age * 1.1 + (i * Math.PI * 2) / count;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 1.22, Math.sin(a) * r * 1.22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if ((cfg.tier || 1) >= 5) {
+      // Crown spires for Galaxy Sovereign / The Final Signal
+      for (let s = -1; s <= 1; s++) {
+        const sx = s * 18;
+        ctx.beginPath();
+        ctx.moveTo(sx - 6, -r * 0.72);
+        ctx.lineTo(sx, -r * 1.12 - (s === 0 ? 8 : 0));
+        ctx.lineTo(sx + 6, -r * 0.72);
+        ctx.stroke();
+      }
+    } else {
+      // Sharp geometric vanguard fins
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, -4);
+      ctx.lineTo(-r * 0.85, -18);
+      ctx.moveTo(r * 1.25, -4);
+      ctx.lineTo(r * 0.85, -18);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders directional edge warning chevrons for off-screen enemies or locking snipers.
+   */
+  _renderOffscreenThreatChevrons(ctx, game) {
+    if (game.state !== 'PLAYING' || !Array.isArray(game.enemies) || game.enemies.length === 0) return;
+    const w = this.width;
+    const h = this.height;
+    const pad = 16;
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const pulse = 0.55 + 0.45 * Math.sin(nowSec * 12);
+
+    ctx.save();
+    let drawn = 0;
+    for (const e of game.enemies) {
+      if (!e || e.dead) continue;
+      const isOffscreen = e.x < 4 || e.x > w - 4 || e.y < -12 || e.y > h - 4;
+      const isChargingSniper = (e.type === 'sniper' || e.type === 'rail') && (e.aimTimer || 0) > 0;
+      if (!isOffscreen && !isChargingSniper) continue;
+      if (drawn >= 6) break;
+
+      const ex = Math.max(pad, Math.min(w - pad, e.x));
+      const ey = Math.max(pad + 26, Math.min(h - pad - 24, e.y));
+      const ang = Math.atan2(e.y - h * 0.5, e.x - w * 0.5);
+      const col = isChargingSniper ? '#ff385c' : e.isElite ? '#ffbe4d' : '#fb7185';
+
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(ang);
+      ctx.globalAlpha = 0.72 + 0.25 * pulse;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-4, -5);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      drawn++;
+    }
     ctx.restore();
   }
 
@@ -3229,6 +3373,11 @@ export class Renderer {
         ctx.setLineDash([]);
       }
       ctx.restore();
+    }
+
+    // 2d. Signature Silhouette Crests & 0.65s Charge Telegraph for 50-Boss Catalog Roster
+    if (boss.bossConfig?.catalog50) {
+      this._renderCatalog50BossCrest(ctx, boss);
     }
 
     // 3. Dispatch to Specific Boss Archetype Hull Renderer
@@ -6529,6 +6678,26 @@ export class Renderer {
         ctx.fill();
       }
       ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+
+    if (game.state === 'PLAYING' && Storage.getShowFps?.()) {
+      ctx.save();
+      const fpsVal = this.lastFps ?? 60;
+      const fpsX = isMobile ? this.width - 62 : tlX;
+      const fpsY = isMobile ? tlY + tlH + 26 : tlY + tlH + 5;
+      ctx.fillStyle = 'rgba(7, 15, 32, 0.80)';
+      ctx.strokeStyle = fpsVal >= 50 ? 'rgba(66, 255, 158, 0.48)' : 'rgba(255, 190, 77, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, fpsX, fpsY, 52, 15, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+      ctx.fillStyle = fpsVal >= 50 ? '#42ff9e' : '#ffbe4d';
+      ctx.fillText(`${fpsVal} FPS`, fpsX + 26, fpsY + 7.8);
       ctx.restore();
     }
 
@@ -9893,9 +10062,14 @@ export class Renderer {
       ctx.fillStyle = UI_PALETTE.amber;
       const rew = selObj.rewards || {};
       const milTag = rew.milestone ? `  •  UNLOCK: ${rew.milestone}` : '';
+      const totalStars = Storage.getTotalCampaignStars?.() || 0;
+      const nextStarMs = (Storage.STAR_MILESTONES || []).find((m) => totalStars < m.stars);
+      const starGoalTxt = nextStarMs
+        ? `★${totalStars}/${nextStarMs.stars} → ${nextStarMs.name.split(' ')[0]}`
+        : `★${totalStars}/150 MASTERED`;
       this._drawFittedText(
         ctx,
-        `REWARD: +${rew.firstClearCredits || 40} CREDITS${milTag}  •  SHIP: ${shipCfg.tradeoff}`,
+        `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ <=1 HIT  •  ${starGoalTxt}`,
         innerX + 12,
         detY + detH * (showLogLine ? 0.78 : 0.72),
         detTextW,
@@ -10145,14 +10319,16 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
+      const isBossCodex = selEntry.category === 'boss';
+      const dossierTextW = isBossCodex ? Math.max(110, innerW - 116) : innerW - 24;
       ctx.textAlign = 'left';
       ctx.fillStyle = UI_PALETTE.amber;
       this._drawFittedText(
         ctx,
-        `${selEntry.name.toUpperCase()}  •  THREAT: ${selEntry.threat}  •  ${selEntry.category === 'boss' ? 'DEFEATED' : 'KILLS'}: ${selKills}`,
+        `${selEntry.name.toUpperCase()}  •  THREAT: ${selEntry.threat}  •  ${isBossCodex ? 'DEFEATED' : 'KILLS'}: ${selKills}`,
         innerX + 12,
         dossierY + (isTinyH ? 13 : 18),
-        innerW - 24,
+        dossierTextW,
         { weight: 800, maxSize: isTinyH ? 9.2 : 11.2, fontType: 'display' }
       );
       ctx.fillStyle = tokenUnlocked ? UI_PALETTE.textMain : UI_PALETTE.textMuted;
@@ -10161,9 +10337,24 @@ export class Renderer {
         tokenUnlocked ? selEntry.tactic : `Clear Campaign Sectors or destroy 1x ${selEntry.name} to decrypt counter-tactics.`,
         innerX + 12,
         dossierY + (isTinyH ? 29 : 39),
-        innerW - 24,
+        dossierTextW,
         { weight: 600, maxSize: isTinyH ? 8.2 : 10, fontType: 'body' }
       );
+      if (isBossCodex) {
+        const pBtnW = Math.min(92, Math.floor(innerW * 0.25));
+        const pBtnH = isTinyH ? 26 : 32;
+        this._drawButton(
+          ctx,
+          'practice_codex_boss',
+          innerX + innerW - pBtnW - 8,
+          dossierY + Math.floor((dossierH - pBtnH) / 2),
+          pBtnW,
+          pBtnH,
+          '⚡ PRACTICE',
+          UI_PALETTE.amber,
+          { variant: 'gold', fontSize: isTinyH ? 8.2 : 9.4, radius: 8 }
+        );
+      }
 
       ctx.restore();
       return;
@@ -12020,6 +12211,7 @@ export class Renderer {
       const monoText = monoOn ? 'AUDIO: MONO' : 'AUDIO: STEREO';
       const autoPick = Storage.getAutoPickPerks?.() || false;
       const autoPickText = autoPick ? 'AUTO-DRAFT: ON' : 'AUTO-DRAFT: OFF';
+      const showFps = Boolean(Storage.getShowFps?.());
 
       const avItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
@@ -12028,6 +12220,7 @@ export class Renderer {
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
+        { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
         { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
         { id: 'cycle_colorblind', label: cbText, color: cbMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: cbMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.cyan : '#64748b', variant: hapticsOn ? 'active' : 'off' },

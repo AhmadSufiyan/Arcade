@@ -316,6 +316,10 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  duckMusic(duckFactor = 0.42, durationSec = 0.55) {
+    this._duckMusic(duckFactor, durationSec);
+  }
+
   /**
    * Initializes the continuous jet fighter thruster sound engine:
    * - High turbine compressor whine (Oscillator)

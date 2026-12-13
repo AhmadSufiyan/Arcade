@@ -492,6 +492,7 @@ export class Game {
       }
     }
     this._runPointsSettled = false;
+    this.isBossPractice = Boolean(options?.bossPractice);
     this.revivedThisRun = false;
     this.scrapDoubledThisRun = false;
     const saved = resume ? (this.suspendedRun || Storage.getActiveSession()) : null;
@@ -2258,6 +2259,10 @@ export class Game {
         this.sound.playUiClick?.();
         return;
       }
+      if (hitId === 'practice_codex_boss') {
+        this.startBossPractice(this.selectedCodexId || 'rift_sentinel');
+        return;
+      }
       if (hitId && hitId.startsWith('claim_bounty_')) {
         const bId = hitId.replace('claim_bounty_', '');
         const res = Storage.claimDailyBounty?.(bId);
@@ -2658,6 +2663,14 @@ export class Game {
         const nextHap = Storage.toggleHapticsEnabled?.();
         this.showToast(`HAPTICS: ${nextHap ? 'ON' : 'OFF'}`, nextHap ? '#42ff9e' : '#94a3b8');
         if (nextHap) this.triggerHaptic(18);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_show_fps') {
+        const nextFps = Storage.toggleShowFps?.();
+        this.sound.playUiClick?.();
+        this.showToast(`FPS COUNTER HUD: ${nextFps ? 'ON' : 'OFF'}`, nextFps ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -4623,7 +4636,15 @@ export class Game {
       this.envHazardCooldown = (this.envHazardCooldown ?? (lvlHazards.length > 0 || isHazardWave ? 7.5 : 14)) - dt * (isHazardWave ? 1.65 : 1.0);
       if (this.envHazardCooldown <= 0 && this.envHazards.length < 2) {
         this.envHazardCooldown = (lvlHazards.length > 0 ? 9.5 : 14) + Math.random() * 5;
-        const rawPool = lvlHazards.length > 0 ? lvlHazards : ['meteor', 'crystal_meteor', 'scan_beam', 'gravity_pulse'];
+        const worldTier = Math.min(5, Math.max(1, this.campaignLevel ? Math.ceil(this.campaignLevel / 10) : Math.ceil(wave / 6)));
+        const worldPools = {
+          1: ['meteor', 'crystal_meteor'],
+          2: ['crystal_meteor', 'meteor', 'scan_beam'],
+          3: ['scan_beam', 'crystal_meteor', 'gravity_pulse'],
+          4: ['scan_beam', 'gravity_pulse', 'crystal_meteor'],
+          5: ['gravity_pulse', 'scan_beam', 'crystal_meteor'],
+        };
+        const rawPool = lvlHazards.length > 0 ? lvlHazards : (worldPools[worldTier] || worldPools[2]);
         const picked = rawPool[Math.floor(Math.random() * rawPool.length)];
         const kind =
           picked === 'crystal_meteor'
@@ -4804,6 +4825,7 @@ export class Game {
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
         isBossRush: this.gameMode === 'boss_rush',
       });
+      Storage.recordBossEncounter?.(bossCfg?.id || this.boss.bossType);
       this._clearNonBossEnemiesForBoss();
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
       this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
@@ -5345,8 +5367,11 @@ export class Game {
               }
             }
             if ((pl.weaponHeat || 0) > 0) {
-              pl.weaponHeat = Math.max(0, pl.weaponHeat - 4.5);
+              pl.weaponHeat = Math.max(0, pl.weaponHeat - 6.0);
               if (pl.isOverheated && pl.weaponHeat <= 35) pl.isOverheated = false;
+            }
+            if (this.nearMissCount % 3 === 0) {
+              this.addTsarChargeProgress?.(1);
             }
             const grazePts = Math.max(25, 50 * this.combo);
             this.score += grazePts;
@@ -7521,6 +7546,47 @@ export class Game {
       this.checkPendingAppUpdateModal?.();
     }
     this.onHudSync?.();
+  }
+
+  /**
+   * Launches a standalone Boss Practice duel for any Codex or Catalog-50 boss.
+   */
+  startBossPractice(bossKey = 'rift_sentinel') {
+    const codexToBoss = {
+      rift_sentinel: { type: 'fractal_warden', wave: 3 },
+      chrono_warden: { type: 'vesper', wave: 5 },
+      nebula_colossus: { type: 'helix', wave: 7 },
+      aether_devourer: { type: 'oblivion_rail', wave: 10 },
+      drift_overseer: { type: 'dreadnought', wave: 20 },
+    };
+    const mapped = codexToBoss[bossKey];
+    const catCfg = !mapped ? (getBossConfigById(bossKey) || getCatalogBossById(bossKey)) : null;
+    const waveNum = mapped?.wave || catCfg?.level || catCfg?.unlockWave || 5;
+
+    this.startGame(false, false, false, { bossPractice: true });
+    this.waveManager.startWave(waveNum);
+    this.waveManager._spawnQueue = [];
+    this.waveManager._bossSpawned = true;
+    this.enemies.length = 0;
+    this.spawnPortals.length = 0;
+
+    const w = this.renderer?.width || 640;
+    this.boss = new Boss(w, waveNum, mapped?.type || null, {
+      bossConfig: catCfg,
+      difficulty: 1.0,
+      isBossRush: true,
+    });
+    this.boss.entering = false;
+    this.boss.y = this.boss.targetY;
+    this.boss.age = Math.max(this.boss.age || 0, 3.0);
+    if (this.player) {
+      this.player.nukeCount = Math.max(1, this.player.nukeCount || 0);
+    }
+    this.bossArrivalTimer = 1.5;
+    Storage.recordBossEncounter?.(catCfg?.id || this.boss.bossType);
+    this.showToast?.(`⚔ PRACTICE DUEL: ${this.boss.name}`, '#ffbe4d', 2.4);
+    this.onHudSync?.();
+    return this.boss;
   }
 
   /**

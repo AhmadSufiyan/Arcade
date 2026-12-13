@@ -4236,6 +4236,21 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.returnToTitle();
 
+  // Boss Practice Duel, FPS HUD toggle, Star Milestones, Music Ducking & Offscreen Chevrons
+  const wasFps = Storage.getShowFps();
+  if (Storage.toggleShowFps() === wasFps || Storage.getShowFps() === wasFps) {
+    throw new Error('Expected Storage.toggleShowFps to toggle boolean preference');
+  }
+  Storage.setShowFps(wasFps);
+  const practiceBoss = game.startBossPractice('rift_sentinel');
+  if (game.state !== 'PLAYING' || !practiceBoss || !game.boss || !Storage.getEncounteredBosses().includes(practiceBoss.bossType)) {
+    throw new Error('Expected startBossPractice("rift_sentinel") to launch playable Boss Practice duel and record encounter');
+  }
+  game.enemies.push({ x: -30, y: 120, type: 'sniper', aimTimer: 0.5, dead: false });
+  game.renderer._renderOffscreenThreatChevrons(mockCtx, game);
+  game.sound?.duckMusic?.(0.4, 0.5);
+  game.returnToTitle();
+
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
   game.startGame();
   let hudSyncCount = 0;

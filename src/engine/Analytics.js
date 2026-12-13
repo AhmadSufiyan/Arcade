@@ -9,9 +9,14 @@ export class Analytics {
   static TOTAL_VISITS_KEY = 'aether_total_visits_v1';
 
   constructor() {
+    let savedOverride = '';
+    try {
+      savedOverride = typeof localStorage !== 'undefined' ? (localStorage.getItem('aether_api_url_override') || '') : '';
+    } catch (_) { }
     const metaApi =
       (typeof document !== 'undefined' && document.querySelector?.('meta[name="aether-api-url"]')?.getAttribute('content')) ||
       (typeof window !== 'undefined' && window.__AETHER_API_URL__) ||
+      savedOverride ||
       '';
     this.apiEndpoint = (metaApi && metaApi.trim()) || 'api/track.php';
     this.visitorId = '';

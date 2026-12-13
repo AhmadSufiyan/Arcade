@@ -770,6 +770,49 @@ export class Storage {
     return next;
   }
 
+  static getShowFps() {
+    try {
+      return localStorage.getItem('aether_drift_show_fps_v1') === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setShowFps(enabled) {
+    try {
+      localStorage.setItem('aether_drift_show_fps_v1', enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleShowFps() {
+    const next = !Storage.getShowFps();
+    Storage.setShowFps(next);
+    return next;
+  }
+
+  static getEncounteredBosses() {
+    try {
+      const raw = localStorage.getItem('aether_drift_encountered_bosses_v1');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static recordBossEncounter(bossKey) {
+    if (!bossKey) return [];
+    const clean = String(bossKey).trim();
+    const list = Storage.getEncounteredBosses();
+    if (!list.includes(clean)) {
+      list.push(clean);
+      try {
+        localStorage.setItem('aether_drift_encountered_bosses_v1', JSON.stringify(list));
+      } catch (_) { }
+    }
+    return list;
+  }
+
   static getJoystickDeadzone() {
     try {
       const val = parseInt(localStorage.getItem(Storage.JOYSTICK_DEADZONE_KEY), 10);
@@ -2118,7 +2161,35 @@ export class Storage {
       newlyCompletedSector = true;
     }
     Storage.saveCampaignProgress(cur);
-    return { ...cur, newlyCompletedSector };
+    const newlyUnlockedMilestones = Storage.checkStarMilestones?.() || [];
+    return { ...cur, newlyCompletedSector, newlyUnlockedMilestones };
+  }
+
+  static STAR_MILESTONES = [
+    { stars: 30, trailId: 'solar_amber', name: 'SOLAR FLARE TRAIL' },
+    { stars: 75, trailId: 'crimson_nova', name: 'CRIMSON NOVA TRAIL' },
+    { stars: 120, trailId: 'aether_prism', name: 'AETHER PRISM TRAIL' },
+  ];
+
+  static getTotalCampaignStars() {
+    let sum = 0;
+    for (let w = 1; w <= 5; w++) {
+      sum += Storage.getWorldStarSummary(w).earned || 0;
+    }
+    return sum;
+  }
+
+  static checkStarMilestones() {
+    const total = Storage.getTotalCampaignStars();
+    const curTrails = Storage.getTrailUnlocks();
+    const newlyUnlocked = [];
+    for (const ms of Storage.STAR_MILESTONES) {
+      if (total >= ms.stars && !curTrails.includes(ms.trailId)) {
+        Storage.unlockShipTrail?.(ms.trailId, 0);
+        newlyUnlocked.push(ms);
+      }
+    }
+    return newlyUnlocked;
   }
 
   static getWorldStarSummary(worldNum = 1) {
