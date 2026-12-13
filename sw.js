@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v130';
+const CACHE_NAME = 'aether-drift-v131';
 const ASSETS = [
   './',
   './index.html',
@@ -81,7 +81,7 @@ self.addEventListener('activate', (event) => {
 
 // Network-First with Cache Fallback for public game assets only (never cache admin/API endpoints)
 self.addEventListener('message', (event) => {
-  if (event?.data?.type === 'SKIP_WAITING') {
+  if (event?.data === 'SKIP_WAITING' || event?.data?.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });

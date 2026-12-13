@@ -933,9 +933,22 @@ export class Game {
 
     const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
     const canAutoPrompt = this.appUpdateMandatory || (!ver || dismissedVer !== ver);
-    if ((this.state === 'TITLE' || this.appUpdateMandatory) && (!wasAvailable || versionChanged) && canAutoPrompt) {
+    if ((this.state === 'TITLE' || this.state === 'GAME_OVER' || this.appUpdateMandatory) && (!wasAvailable || versionChanged) && canAutoPrompt) {
       this.appUpdateModalOpen = true;
     }
+  }
+
+  /**
+   * Reveals any queued update notification once the player leaves active combat (TITLE or GAME_OVER).
+   */
+  checkPendingAppUpdateModal() {
+    if (!this.appUpdateAvailable) return false;
+    if (this.state !== 'TITLE' && this.state !== 'GAME_OVER' && !this.appUpdateMandatory) return false;
+    const ver = String(this.appUpdateVersion || '').trim();
+    const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
+    if (!this.appUpdateMandatory && ver && dismissedVer === ver) return false;
+    this.appUpdateModalOpen = true;
+    return true;
   }
 
   grantRandomPerk() {
@@ -1624,6 +1637,7 @@ export class Game {
     if (!fromTestFlight) Storage.clearActiveSession();
     this._setupTitleDemo();
     this._syncAudioState();
+    this.checkPendingAppUpdateModal?.();
     this.onHudSync?.();
   }
 
@@ -1941,6 +1955,11 @@ export class Game {
         return;
       }
       if (this.input.wasPausePressed()) {
+        if (this.appUpdateModalOpen && this.appUpdateAvailable && !this.appUpdateMandatory && this.input.wasPressed('Escape')) {
+          this.appUpdateModalOpen = false;
+          Storage.setDismissedUpdateVersion?.(this.appUpdateVersion);
+          return;
+        }
         if (this.state === 'PLAYING' || this.state === 'PAUSED') {
           this.togglePause();
           return;
@@ -2931,6 +2950,9 @@ export class Game {
 
       // Mobile friendly: Tapping anywhere on Game Over (auto-saving any pending Top-5 initials) restarts immediately
       if (this.state === 'GAME_OVER') {
+        if (this.appUpdateModalOpen && this.appUpdateAvailable) {
+          return;
+        }
         if (this.enteringInitials) {
           this._commitInitials();
         }
@@ -7474,6 +7496,9 @@ export class Game {
     this.enteringInitials = Storage.isHighScore(this.score, activeDiff);
     this.playerInitials = '';
     this._syncAudioState();
+    if (!this.enteringInitials) {
+      this.checkPendingAppUpdateModal?.();
+    }
     this.onHudSync?.();
   }
 

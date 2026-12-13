@@ -4163,6 +4163,42 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     throw new Error('Expected __AETHER_UPDATE_EVENT__("installed") to clear game.appUpdateAvailable and modal');
   }
 
+  // Gameplay-aware queueing: update arriving mid-run stays hidden during combat, reveals on GAME_OVER & returnToTitle
+  game.startGame();
+  storageMap.delete(Storage.DISMISSED_UPDATE_KEY);
+  game.setAppUpdateAvailable(true, '1.2.2', {
+    currentVersion: '1.2.1',
+    stage: 'ready',
+    notes: ['50 Unique Bosses', 'Cyberpunk Update Modal'],
+  });
+  if (game.appUpdateModalOpen) {
+    throw new Error('Expected non-mandatory update arriving during PLAYING to queue silently without interrupting combat');
+  }
+  game.state = 'GAME_OVER';
+  game.enteringInitials = false;
+  game.checkPendingAppUpdateModal();
+  if (!game.appUpdateModalOpen) {
+    throw new Error('Expected queued update modal to reveal automatically once run ends (GAME_OVER)');
+  }
+  game.renderer.width = 390;
+  game.renderer.height = 844;
+  game.renderer.buttons = [];
+  game.renderer._renderGameOverOverlay(game.renderer.ctx, game);
+  if (!game.renderer.buttons.some((b) => b.id === 'update_sog_confirm')) {
+    throw new Error('Expected GAME_OVER overlay to render update_sog_confirm button when queued update modal opens');
+  }
+  // Background tap outside modal buttons on GAME_OVER must not restart over the Update Modal
+  game.input.mouseX = 4;
+  game.input.mouseY = 4;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  if (game.state !== 'GAME_OVER' || !game.appUpdateModalOpen) {
+    throw new Error('Expected background tap on GAME_OVER not to restart while Update Modal is open');
+  }
+  game.setAppUpdateAvailable(false);
+  game.returnToTitle();
+
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
   game.startGame();
   let hudSyncCount = 0;

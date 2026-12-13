@@ -58,7 +58,7 @@ const notifyUpdateState = () => {
   const ready = Boolean(swUpdateReady || nativeUpdateReady || manifestUpdateInfo);
   if (game && typeof game.setAppUpdateAvailable === 'function') {
     const installed = getInstalledAppVersion();
-    const detail = manifestUpdateInfo?.versionName || nativeUpdateDetail || '';
+    const detail = manifestUpdateInfo?.versionName || nativeUpdateDetail || (swUpdateReady ? installed.versionName : '');
     const stage = swUpdateReady || nativeUpdateStage === 'downloaded'
       ? 'ready'
       : nativeUpdateStage === 'downloading'
@@ -70,8 +70,9 @@ const notifyUpdateState = () => {
       currentVersion: installed.versionName,
       notes: manifestUpdateInfo?.notes || (swUpdateReady
         ? [
-          'Fresh gameplay & UI build downloaded',
-          'Tap RESTART & APPLY for instant update',
+          '50 Unique Bosses & enemy attack patterns',
+          'Improved bullet, explosion & ability sounds',
+          'Tap UPDATE NOW to apply instant patch',
         ]
         : undefined),
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
@@ -133,12 +134,22 @@ const watchServiceWorkerReg = (reg) => {
 };
 
 // Register PWA Service Worker for offline mobile & web play (skip in native Capacitor apps to avoid WebView intercept conflicts)
+let swControllerKnown = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
+let swReloading = false;
 if (
   typeof navigator !== 'undefined' &&
   'serviceWorker' in navigator &&
   !window.Capacitor?.isNativePlatform?.() &&
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
+  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+    if (swReloading || !swControllerKnown) {
+      swControllerKnown = true;
+      return;
+    }
+    swReloading = true;
+    window.location?.reload?.();
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
@@ -149,6 +160,11 @@ if (
       .catch(() => { });
     checkServerVersionManifest();
   });
+  const periodicUpdateTimer = setInterval(() => {
+    pendingSwRegistration?.update?.().catch?.(() => { });
+    checkServerVersionManifest();
+  }, 30 * 60 * 1000);
+  periodicUpdateTimer?.unref?.();
   if (typeof document !== 'undefined') {
     document.addEventListener?.('visibilitychange', () => {
       if (!document.hidden) {
@@ -713,14 +729,9 @@ const triggerAppUpdate = (fallbackUrl = '') => {
   }
   const waitingWorker = pendingSwRegistration?.waiting;
   if (waitingWorker && typeof navigator !== 'undefined' && navigator.serviceWorker) {
-    let reloading = false;
-    navigator.serviceWorker.addEventListener?.('controllerchange', () => {
-      if (reloading) return;
-      reloading = true;
-      window.location?.reload?.();
-    });
+    swControllerKnown = true;
     waitingWorker.postMessage?.({ type: 'SKIP_WAITING' });
-    game?.showToast?.('⬆ APPLYING UPDATE...', '#42ff9e', 2.0);
+    game?.showToast?.('⬆ APPLYING SYSTEM UPDATE...', '#00e5ff', 2.0);
     return;
   }
   pendingSwRegistration?.update?.().catch?.(() => { });
