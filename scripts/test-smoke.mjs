@@ -5220,6 +5220,64 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.gameMode = 'standard';
   game.difficultyMode = 'normal';
+
+  // 16c. Verify Hangar DPS/Survivability ratings, Death counter-tips, Planetary Danmaku patterns, Dash cancel & Safe window
+  const ratings = Storage.getBuildRatings(null, 'interceptor');
+  if (!ratings || ratings.powerScore <= 0 || ratings.estDps <= 0 || ratings.survivability <= 0 || !ratings.recommended) {
+    throw new Error(`Expected valid Storage.getBuildRatings output, got ${JSON.stringify(ratings)}`);
+  }
+  Storage.setLastDeathSource('CHARGER DOCKING RAM');
+  const lastDeath = Storage.getLastDeathInfo();
+  if (!lastDeath || !lastDeath.tip.includes('Phase Dash')) {
+    throw new Error(`Expected Storage.getLastDeathInfo counter-tip, got ${JSON.stringify(lastDeath)}`);
+  }
+
+  const firedBolts = [];
+  const jupArt = new Enemy('artillery', 600, 140, 15);
+  jupArt.fireTimer = 0.01;
+  jupArt.update(0.05, 600, 500, 1280, 720, (o) => firedBolts.push(o));
+  const satHeavy = new Enemy('heavy', 600, 140, 24);
+  satHeavy.ringTimer = 0.01;
+  satHeavy.update(0.05, 600, 500, 1280, 720, (o) => firedBolts.push(o));
+  const nepArt = new Enemy('artillery', 600, 140, 32);
+  nepArt.fireTimer = 0.01;
+  nepArt.update(0.05, 600, 500, 1280, 720, (o) => firedBolts.push(o));
+  if (!firedBolts.some((b) => b.kind === 'orb' && b.color === '#fbbf24') || !firedBolts.some((b) => b.kind === 'crystal' && b.color === '#67e8f9')) {
+    throw new Error('Expected Planetary Danmaku signatures (Jupiter spiral orb + Neptune ice crystal)');
+  }
+
+  game.startGame(false);
+  game.state = 'PLAYING';
+  game.player.isDashing = true;
+  game.player.atomShieldActive = false;
+  game.player.atomShieldTimer = 0;
+  game.projectiles.clear();
+  const enemyBolt = game.projectiles.acquire();
+  Object.assign(enemyBolt, { x: game.player.x + 12, y: game.player.y, vx: -50, vy: 0, isPlayer: false, damage: 10, color: '#ff385c', kind: 'plasma', radius: 5, life: 2, maxLife: 2 });
+  game.particles.clear();
+  game._resolveCollisions();
+  if (enemyBolt.life > 0 || !game.particles.popups.active.some((p) => String(p.text).includes('CANCEL +'))) {
+    throw new Error('Expected Phase Dash to cancel nearby enemy projectile and award CANCEL score popup');
+  }
+  game.player.isDashing = false;
+  game.player.nukeCount = 1;
+  game.player.atomCooldown = 0;
+  game.detonateAtomicBomb();
+  for (let i = 0; i < 15; i++) game._fixedUpdate(0.05);
+  if ((game._abilitySafeWindowTimer || 0) <= 0) {
+    throw new Error('Expected Atom detonation to activate post-ability _abilitySafeWindowTimer breathing room');
+  }
+  game.returnToTitle();
+
+  // 16d. Verify SoundEngine pro-audio methods & hit hierarchy execute cleanly
+  game.sound.playMachineGun(1, { isFirstShot: true, pan: 0.25 });
+  game.sound.playLaser(1, { isFirstShot: true, pan: -0.25 });
+  game.sound.playShotgun(1, { pan: 0.1 });
+  game.sound.playRailShot(1, { pan: -0.1 });
+  game.sound.playSeekerShot(1, { pan: 0.2 });
+  game.sound.playCritHit(true);
+  game.sound.playEnemyShot('plasma', -0.4);
+  game.sound.playMenuHover?.();
 }
 
 game.analytics?.dispose?.();

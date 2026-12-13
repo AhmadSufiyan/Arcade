@@ -7904,15 +7904,34 @@ export class Renderer {
       }
       ctx.restore();
 
+      const weaponOrder = ['bullet', 'laser', 'shotgun', 'seeker'];
+      const curIdxW = Math.max(0, weaponOrder.indexOf(player.weaponMode || 'bullet'));
+      const prevWKey = weaponOrder[(curIdxW - 1 + weaponOrder.length) % weaponOrder.length];
+      const nextWKey = weaponOrder[(curIdxW + 1) % weaponOrder.length];
+      const shortNames = { bullet: 'BLT', laser: 'LSR', shotgun: 'SHT', seeker: 'SKR' };
       const weaponTag = (player.weaponMode || 'bullet').toUpperCase();
-      const plateLabel = isTouchEnv || isMobile
-        ? `◀ ${weaponTag} ▶`
-        : `◀ ${weaponTag} [Q] ▶`;
+      const plateLabel = plateW >= 158 && !game.boss
+        ? `${shortNames[prevWKey]} ◀ ${weaponTag}${isTouchEnv || isMobile ? '' : ' [Q]'} ▶ ${shortNames[nextWKey]}`
+        : isTouchEnv || isMobile
+          ? `◀ ${weaponTag} ▶`
+          : `◀ ${weaponTag} [Q] ▶`;
+
+      if (plateW >= 158 && !game.boss) {
+        // Prev/Next weapon accent indicator dots on flanking edges
+        ctx.fillStyle = wAccentMap[prevWKey] || '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(px + 25, py + plateH / 2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = wAccentMap[nextWKey] || '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(px + plateW - 12, py + plateH / 2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isHovered || isPressed || flashFrac > 0.4 ? '#ffffff' : weaponAccent;
-      this._drawFittedText(ctx, plateLabel, this.width / 2 + 5, py + plateH / 2 - 0.5, plateW - 30, {
+      this._drawFittedText(ctx, plateLabel, this.width / 2 + 4, py + plateH / 2 - 0.5, plateW - (plateW >= 158 && !game.boss ? 46 : 30), {
         weight: 800,
         maxSize: plateW < 110 ? 8.5 : isMobile ? 9.5 : 10.5,
       });
@@ -10765,6 +10784,30 @@ export class Renderer {
         ctx.restore();
       }
 
+      // Power Score, Est DPS, Survivability Badge & Playstyle Recommendation inside CAD Preview
+      const buildRatings = Storage.getBuildRatings?.(loadout, game.shipIdentityId || 'interceptor') || null;
+      if (buildRatings) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 15, 32, 0.88)';
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.38)';
+        ctx.lineWidth = 1;
+        this._drawRoundedRect(ctx, centerX + 8, bodyTop + 32, Math.min(208, centerW - 102), 18, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = UI_PALETTE.cyanBright;
+        this._drawFittedText(
+          ctx,
+          `PWR ${buildRatings.powerScore}  •  ${buildRatings.estDps} DPS  •  ${buildRatings.survivability} SURV`,
+          centerX + 14,
+          bodyTop + 41,
+          Math.min(196, centerW - 114),
+          { weight: 800, maxSize: 8.0, fontType: 'mono' }
+        );
+        ctx.restore();
+      }
+
       // 3 compact visual stat bars (DMG / HULL / SPD) inside CAD Viewport
       const shipClassCfg = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
       const bars = [
@@ -10807,6 +10850,22 @@ export class Renderer {
       this._drawButton(ctx, 'hangar_cycle_class', centerX + 8, bodyTop + 6, clsBtnW, 22, `CLASS:${shipClassCfg.name.slice(0, 6)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.5, radius: 9 });
       this._drawButton(ctx, 'hangar_preview_fire', centerX + 8 + clsBtnW + topBtnGap, bodyTop + 6, fireBtnW, 22, '⚡ TEST', UI_PALETTE.amber, { variant: 'gold', fontSize: 8.5, radius: 9 });
       this._drawButton(ctx, 'hangar_cycle_skin', centerX + centerW - skinBtnW - 8, bodyTop + 6, skinBtnW, 22, `SKIN:${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.5, radius: 9 });
+
+      const recUp = Storage.getBuildRatings?.(loadout, game.shipIdentityId || 'interceptor')?.recommended;
+      if (recUp && !isStoreTab && bodyTop + prevH - 58 >= bodyTop + 54) {
+        const recW = Math.min(190, centerW - 20);
+        this._drawButton(
+          ctx,
+          'hangar_select_recommended',
+          centerX + centerW - recW - 10,
+          bodyTop + 54,
+          recW,
+          19,
+          `★ REC (${recUp.playstyle}): ${recUp.name}`,
+          recUp.affordable ? UI_PALETTE.emerald : UI_PALETTE.amber,
+          { variant: recUp.affordable ? 'active' : 'gold', fontSize: 7.5, radius: 6 }
+        );
+      }
 
       // Loadout strip directly under ship inside preview box
       const wName = (catalog.weapons.find((m) => m.id === loadout.weapon) || catalog.weapons[0])?.name || 'STANDARD';
@@ -11764,6 +11823,17 @@ export class Renderer {
         fontType: 'mono',
       });
       curY += 11;
+
+      const lastDeath = !isTitleSettings ? Storage.getLastDeathInfo?.() : null;
+      if (lastDeath?.tip && curY + rowH + 22 <= bodyMaxY) {
+        ctx.fillStyle = UI_PALETTE.amber;
+        this._drawFittedText(ctx, `TIP (LAST LOSS): ${lastDeath.tip}`, rightPaneCx, curY + 5, contentW - 8, {
+          weight: 600,
+          maxSize: panelW < 360 ? 7.8 : 8.6,
+          fontType: 'body',
+        });
+        curY += 13;
+      }
 
       // Weapon & Auto-Fire Quick Controls strictly clamped above footerY
       const halfW = Math.floor((contentW - 6) / 2);

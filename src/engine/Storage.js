@@ -1338,7 +1338,7 @@ export class Storage {
       { id: 'capacitor_dash', name: 'CAPACITOR DASH', cost: 14000, benefit: '+1 Max Charge, +10% CD', effect: 'Extra charge in reserve', stats: '+1 CHARGE · +10% CD', flavor: 'Dual-bank reserve cells for emergency consecutive evades.', accent: '#bf5fff' },
     ],
     passives: [
-      { id: 'orb_attractor', name: 'ORB ATTRACTOR', cost: 6000, benefit: '+45% Magnet Range', effect: 'Pulls drops from further away', stats: '+45% PICKUP PULL', flavor: 'Tuned tractor field sweeps loose salvage safely into your hull.', accent: '#60a5fa' },
+      { id: 'orb_attractor', name: 'ORB ATTRACTOR', cost: 6000, benefit: '+45% Magnet Range', effect: 'Pulls scrap & health orbs safely from afar', stats: '+45% PICKUP PULL', flavor: 'Tuned tractor field sweeps scrap & repair orbs 2.4x further so you stay clear of bullet lanes.', accent: '#60a5fa' },
       { id: 'combo_stabilizer', name: 'COMBO STABILIZER', cost: 8000, benefit: '+35% Combo Duration', effect: 'Combo timer decays slower', stats: '+35% COMBO HOLD', flavor: 'Tactical telemetry buffer preserves kill chains between spawns.', accent: '#60a5fa' },
       { id: 'emergency_repair', name: 'EMERGENCY REPAIR', cost: 10000, benefit: 'Auto +30 HP @ 15%', effect: 'Once per run life saver', stats: '1X AUTO +30 HP', flavor: 'Reserve nanite canister fires automatically at critical hull integrity.', accent: '#60a5fa' },
       { id: 'threat_scanner', name: 'THREAT SCANNER', cost: 9000, benefit: 'Elite Target Locks', effect: 'Highlights elites & +20% pts', stats: 'ELITE WARN · +20% PTS', flavor: 'Predictive threat-radar tags high-value vanguard hulls early.', accent: '#60a5fa' },
@@ -1681,6 +1681,93 @@ export class Storage {
       curVec,
       nextVec,
     };
+  }
+
+  static LAST_DEATH_TIP_KEY = 'aether_drift_last_death_v1';
+
+  static getDeathCounterTip(source = '') {
+    const src = String(source || '').toUpperCase();
+    if (!src) return '';
+    if (src.includes('BOMB')) return 'Fire Atom [SPACE] or crit shots to shatter falling Boss Bombs.';
+    if (src.includes('CHARGER')) return 'Watch red charge lines — Phase Dash [SHIFT] sideways just before impact.';
+    if (src.includes('SNIPER') || src.includes('LASER') || src.includes('BEAM')) return 'Hold lateral movement until beam lock freezes, then Dash out of line.';
+    if (src.includes('MINES') || src.includes('MINE')) return 'Keep moving vertically and clear mine layers with Spread or Atom.';
+    if (src.includes('BOSS') || src.includes('TITAN') || src.includes('DREADNOUGHT')) return 'Save 1 Atom charge for phase transitions and watch exposed weak points.';
+    return 'Phase Dash grants brief invulnerability and cancels nearby bullets.';
+  }
+
+  static setLastDeathSource(source) {
+    if (!source) return;
+    try {
+      localStorage.setItem(Storage.LAST_DEATH_TIP_KEY, String(source).slice(0, 64));
+    } catch (_) { }
+  }
+
+  static getLastDeathInfo() {
+    try {
+      const source = localStorage.getItem(Storage.LAST_DEATH_TIP_KEY) || '';
+      if (!source) return null;
+      return { source, tip: Storage.getDeathCounterTip(source) };
+    } catch {
+      return null;
+    }
+  }
+
+  static getBuildRatings(loadout = null, shipIdentityId = 'interceptor') {
+    const activeL = loadout || Storage.getHangarLoadout();
+    const unlocks = new Set(Storage.getHangarUnlocks());
+    const scrap = Storage.getScrap();
+    const wVec = Storage.MODULE_STAT_VECTORS[activeL.weapon || 'standard'] || { dmg: 100, rate: 100, util: 100 };
+    const dVec = Storage.MODULE_STAT_VECTORS[activeL.dash || 'standard_phase'] || { dmg: 100, rate: 100, util: 100 };
+    const aVec = Storage.MODULE_STAT_VECTORS[activeL.atomCore || 'standard_atom'] || { dmg: 100, rate: 100, util: 100 };
+    const shipBonus = shipIdentityId === 'striker'
+      ? { dps: 1.16, surv: 0.92 }
+      : shipIdentityId === 'tank'
+        ? { dps: 0.94, surv: 1.32 }
+        : shipIdentityId === 'phantom'
+          ? { dps: 1.04, surv: 1.14 }
+          : { dps: 1.0, surv: 1.0 };
+    const passCount = Array.isArray(activeL.passives) ? activeL.passives.length : 0;
+    const hasEmRepair = Array.isArray(activeL.passives) && activeL.passives.includes('emergency_repair');
+    const estDps = Math.round(140 * (wVec.dmg / 100) * (0.65 + (wVec.rate / 100) * 0.35) * shipBonus.dps * (1 + passCount * 0.05));
+    const survivability = Math.round(100 * shipBonus.surv * (0.8 + (dVec.util / 100) * 0.14 + (aVec.util / 100) * 0.06) + (hasEmRepair ? 30 : 0));
+    const powerScore = Math.round(estDps * 4.2 + survivability * 3.1 + (aVec.dmg - 100) * 3.5);
+
+    const tele = Storage.getBalanceTelemetry();
+    const avgDmg = tele.runs > 0 ? tele.totalDamageTaken / tele.runs : 80;
+    const preferSurvival = avgDmg >= 110 || (tele.runs > 0 && tele.totalDashUses / tele.runs < 4);
+    const survivalQueue = [
+      { cat: 'passives', id: 'orb_attractor', reason: 'Safely pulls distant scrap & repair orbs' },
+      { cat: 'dash', id: 'capacitor_dash', reason: 'Extra Phase Dash bank for bullet cages' },
+      { cat: 'passives', id: 'emergency_repair', reason: 'Auto +30 HP recovery at critical hull' },
+      { cat: 'atomCore', id: 'fortress_core', reason: 'Extended Atom containment dome shield' },
+    ];
+    const offenseQueue = [
+      { cat: 'weapons', id: 'twin_linked', reason: 'Rapid dual-stream DPS upgrade' },
+      { cat: 'passives', id: 'orb_attractor', reason: 'Faster salvage sustains combo chains' },
+      { cat: 'weapons', id: 'rail_lance', reason: 'High-penetration boss breaker' },
+      { cat: 'dash', id: 'afterimage', reason: 'Adds explosive Dash damage wakes' },
+    ];
+    const queue = preferSurvival ? [...survivalQueue, ...offenseQueue] : [...offenseQueue, ...survivalQueue];
+    let recommended = null;
+    for (const q of queue) {
+      if (unlocks.has(q.id)) continue;
+      const list = Storage.HANGAR_CATALOG[q.cat] || [];
+      const mod = list.find((m) => m.id === q.id);
+      if (mod) {
+        recommended = {
+          cat: q.cat,
+          id: q.id,
+          name: mod.name,
+          cost: mod.cost || 0,
+          affordable: scrap >= (mod.cost || 0),
+          playstyle: preferSurvival ? 'SURVIVAL' : 'AGGRESSIVE',
+          reason: q.reason,
+        };
+        break;
+      }
+    }
+    return { powerScore, estDps, survivability, recommended };
   }
 
   static getHangarUnlocks() {

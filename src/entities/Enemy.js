@@ -377,6 +377,14 @@ export class Enemy {
     this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
+    // Record delayed player position snapshot (~0.5s memory trail) for Wave 8+ memory danmaku patterns
+    this._memSampleTimer = (this._memSampleTimer || 0) - dt;
+    if (this._memSampleTimer <= 0) {
+      this._memSampleTimer = 0.25;
+      this._memPos = this._memPrevPos || { x: playerX, y: playerY };
+      this._memPrevPos = { x: playerX, y: playerY };
+    }
+
     const dx = playerX - this.x;
     const dy = playerY - this.y;
     const dist = Math.max(0.001, Math.hypot(dx, dy));
@@ -447,24 +455,66 @@ export class Enemy {
         this.preFireWarn = false;
         this.fireTimer = this.fireCooldown || 2.5;
         this._cycleCount = (this._cycleCount || 0) + 1;
-        // Alternate tight 10-way spiral wall and telegraphed danger-zone orbital strike
+        // Planetary Danmaku Patterns: Jupiter Storm Spirals (W11-20), Neptune Ice Lattice (W31+)
+        const eWave = this.waveTier || this.opts?.wave || 1;
         const spokes = Math.max(6, Math.min(14, 5 + (this.projectilesPerAttack || 1)));
         const baseRot = this.ringRot;
         const spokeSpd = this.boltSpeed || 170;
-        for (let s = 0; s < spokes; s++) {
-          const spokeAngle = baseRot + (s / spokes) * Math.PI * 2;
-          onFire({
-            x: this.x + Math.cos(spokeAngle) * (this.radius + 4),
-            y: this.y + Math.sin(spokeAngle) * (this.radius + 4),
-            vx: Math.cos(spokeAngle) * spokeSpd,
-            vy: Math.sin(spokeAngle) * spokeSpd,
-            isPlayer: false,
-            damage: this.boltDamage || 14,
-            color: '#38bdf8',
-            kind: 'orb',
-            radius: 5.5,
-            maxLife: 4.0,
-          });
+        if (eWave >= 31) {
+          // Neptune Ice Crystal Lattice: 8-way diamond lattice with staggered inner/outer waves
+          for (let s = 0; s < 8; s++) {
+            const ang = baseRot + (s / 8) * Math.PI * 2;
+            const iceSpd = s % 2 === 0 ? spokeSpd * 1.18 : spokeSpd * 0.78;
+            onFire({
+              x: this.x + Math.cos(ang) * (this.radius + 4),
+              y: this.y + Math.sin(ang) * (this.radius + 4),
+              vx: Math.cos(ang) * iceSpd,
+              vy: Math.sin(ang) * iceSpd,
+              isPlayer: false,
+              damage: this.boltDamage || 15,
+              color: '#67e8f9',
+              kind: 'crystal',
+              radius: 5.2,
+              maxLife: 4.2,
+            });
+          }
+        } else if (eWave >= 11 && eWave <= 20) {
+          // Jupiter Storm 2-Arm Spiral: counter-alternating twin-spiral burst
+          const spinSign = this._cycleCount % 2 === 0 ? 1 : -1;
+          for (let arm = 0; arm < 2; arm++) {
+            for (let k = 0; k < 3; k++) {
+              const ang = baseRot * spinSign + arm * Math.PI + k * 0.28 * spinSign;
+              const armSpd = spokeSpd * (0.86 + k * 0.14);
+              onFire({
+                x: this.x + Math.cos(ang) * (this.radius + 4),
+                y: this.y + Math.sin(ang) * (this.radius + 4),
+                vx: Math.cos(ang) * armSpd,
+                vy: Math.sin(ang) * armSpd,
+                isPlayer: false,
+                damage: this.boltDamage || 14,
+                color: '#fbbf24',
+                kind: 'orb',
+                radius: 5.5,
+                maxLife: 4.0,
+              });
+            }
+          }
+        } else {
+          for (let s = 0; s < spokes; s++) {
+            const spokeAngle = baseRot + (s / spokes) * Math.PI * 2;
+            onFire({
+              x: this.x + Math.cos(spokeAngle) * (this.radius + 4),
+              y: this.y + Math.sin(spokeAngle) * (this.radius + 4),
+              vx: Math.cos(spokeAngle) * spokeSpd,
+              vy: Math.sin(spokeAngle) * spokeSpd,
+              isPlayer: false,
+              damage: this.boltDamage || 14,
+              color: '#38bdf8',
+              kind: 'orb',
+              radius: 5.5,
+              maxLife: 4.0,
+            });
+          }
         }
         if (this._cycleCount % 2 === 1 || Math.random() < (this.complexPatternChance || 0.13)) {
           onFire({
@@ -785,6 +835,23 @@ export class Enemy {
             radius: 6,
             maxLife: 3.2,
           });
+          // Wave 8+ / Elite Memory-Echo Shot: targets where player stood ~0.5s prior
+          const sniperWave = this.waveTier || this.opts?.wave || 1;
+          if ((sniperWave >= 8 || this.isElite) && this._memPos) {
+            const memAngle = Math.atan2(this._memPos.y - this.y, this._memPos.x - this.x);
+            onFire({
+              x: this.x + Math.cos(memAngle) * (this.radius + 6),
+              y: this.y + Math.sin(memAngle) * (this.radius + 6),
+              vx: Math.cos(memAngle) * 320,
+              vy: Math.sin(memAngle) * 320,
+              isPlayer: false,
+              damage: 18,
+              color: '#ffbe4d',
+              kind: 'plasma',
+              radius: 5.5,
+              maxLife: 3.4,
+            });
+          }
           this.state = 'cooldown';
           this.stateTimer = 1.6 + Math.random() * 0.6;
         }
@@ -990,12 +1057,16 @@ export class Enemy {
         }
       }
 
-      // Heavy Cruiser Support Ring pattern
+      // Heavy Cruiser Support Ring / Saturn Ring Barrier (W21+ adds 3-slot safe-lane corridor)
       this.ringTimer -= dt;
       if (this.ringTimer <= 0) {
         this.ringTimer = 3.6;
-        const count = 10;
+        const hWave = this.waveTier || this.opts?.wave || 1;
+        const isSaturnBarrier = hWave >= 21 && hWave <= 30;
+        const count = isSaturnBarrier ? 12 : 10;
+        const safeGapBase = Math.floor((Math.atan2(dy, dx) / (Math.PI * 2)) * count);
         for (let i = 0; i < count; i++) {
+          if (isSaturnBarrier && ((i - safeGapBase + count) % count) <= 2) continue;
           const a = (i * Math.PI * 2) / count;
           onFire({
             x: this.x + Math.cos(a) * (this.radius + 6),
@@ -1004,7 +1075,7 @@ export class Enemy {
             vy: Math.sin(a) * 175,
             isPlayer: false,
             damage: 15,
-            color: '#c084fc',
+            color: isSaturnBarrier ? '#fbbf24' : '#c084fc',
             kind: 'plasma',
             radius: 5.5,
             maxLife: 3.2,

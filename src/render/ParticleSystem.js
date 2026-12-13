@@ -636,8 +636,7 @@ export class ParticleSystem {
     for (const pop of this.popups.active) {
       const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
       ctx.globalAlpha = alpha;
-      ctx.font = `700 ${Math.round(13 * pop.scale)}px "JetBrains Mono", Consolas, monospace`;
-      ctx.fillStyle = pop.color;
+      ctx.font = `800 ${Math.round(13.5 * pop.scale)}px "JetBrains Mono", Consolas, monospace`;
       let drawX = pop.x;
       let drawY = pop.y;
       if (vw > 0 && vh > 0) {
@@ -646,6 +645,16 @@ export class ParticleSystem {
         const maxY = inBottomCorner ? Math.max(topSafe + 40, vh - botSafe) : Math.max(topSafe + 40, vh - 56);
         drawY = Math.max(topSafe, Math.min(maxY, drawY));
       }
+      if (typeof ctx.strokeText === 'function') {
+        ctx.strokeStyle = 'rgba(2, 6, 18, 0.92)';
+        ctx.lineWidth = Math.max(2.5, Math.round(3.2 * pop.scale));
+        ctx.lineJoin = 'round';
+        ctx.strokeText(pop.text, drawX, drawY);
+      } else {
+        ctx.fillStyle = 'rgba(2, 6, 18, 0.85)';
+        ctx.fillText(pop.text, drawX + 1, drawY + 1.5);
+      }
+      ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, drawX, drawY);
     }
     ctx.restore();

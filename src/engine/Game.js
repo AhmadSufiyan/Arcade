@@ -532,6 +532,9 @@ export class Game {
     this.atomChargeTimer = 0;
     this.atomFiredFlashTimer = 0;
     this.atomResidualField = null;
+    this._abilitySafeWindowTimer = 0;
+    this._isOnboardingRun = ((Storage.getCareerStats?.()?.totalRuns || 0) <= 1);
+    this._runTipsShown = new Set();
     this.chromaticTimer = 0;
     this.weaponSwitchFlashTimer = 0;
     this.dashReadyFlashTimer = 0;
@@ -1678,6 +1681,9 @@ export class Game {
     this.atomChargeTimer = 0;
     this.atomFiredFlashTimer = 0;
     this.atomResidualField = null;
+    this._abilitySafeWindowTimer = 0;
+    this._isOnboardingRun = ((Storage.getCareerStats?.()?.totalRuns || 0) <= 1);
+    this._runTipsShown = new Set();
     this.chromaticTimer = 0;
     this.weaponSwitchFlashTimer = 0;
     this.dashReadyFlashTimer = 0;
@@ -2812,6 +2818,16 @@ export class Game {
         if (list.length > 0) this.hangarSelectedId = list[0].id;
         return;
       }
+      if (hitId === 'hangar_select_recommended') {
+        const ratings = Storage.getBuildRatings?.(null, this.shipIdentityId || 'interceptor');
+        if (ratings?.recommended) {
+          this.hangarTab = ratings.recommended.cat || 'weapons';
+          this.hangarSelectedId = ratings.recommended.id;
+          this.hangarConfirmId = null;
+          this.hangarReplacePassivePrompt = null;
+        }
+        return;
+      }
       if (hitId && hitId.startsWith('hangar_card_')) {
         this.hangarSelectedId = hitId.replace('hangar_card_', '');
         this.hangarConfirmId = null;
@@ -3383,6 +3399,9 @@ export class Game {
     if (this.player) {
       this.player._comboDanger = Boolean(this.combo >= 8 && this.comboTimer > 0 && this.comboTimer <= 1.15);
     }
+    if (this._abilitySafeWindowTimer > 0) {
+      this._abilitySafeWindowTimer = Math.max(0, this._abilitySafeWindowTimer - worldDt);
+    }
     if (this.combo > 1) {
       this.comboTimer -= worldDt * (this.player.comboDecayMult || 1.0);
       if (this.comboTimer <= 0) {
@@ -3553,22 +3572,26 @@ export class Game {
         onShoot: (shots) => {
           const firstShot = shots[0];
           if (!firstShot) return;
+          const nowShotMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const isBurstStart = !this._lastPlayerShotMs || (nowShotMs - this._lastPlayerShotMs) > 220;
+          this._lastPlayerShotMs = nowShotMs;
+          const shotPan = Math.max(-0.5, Math.min(0.5, ((this.player.x / Math.max(1, w)) - 0.5) * 0.75));
           if (firstShot.kind === 'laser') {
             if (this.sound.playRailShot) {
-              this.sound.playRailShot(this.player.overdriveTier);
+              this.sound.playRailShot(this.player.overdriveTier, { pan: shotPan });
             } else {
-              this.sound.playLaser(this.player.overdriveTier);
+              this.sound.playLaser(this.player.overdriveTier, { isFirstShot: isBurstStart, pan: shotPan });
             }
           } else if (firstShot.kind === 'shotgun') {
-            this.sound.playShotgun?.(this.player.overdriveTier);
+            this.sound.playShotgun?.(this.player.overdriveTier, { pan: shotPan });
           } else if (firstShot.kind === 'seeker') {
             if (this.sound.playSeekerShot) {
-              this.sound.playSeekerShot(this.player.overdriveTier);
+              this.sound.playSeekerShot(this.player.overdriveTier, { pan: shotPan });
             } else {
-              this.sound.playLaser(this.player.overdriveTier);
+              this.sound.playLaser(this.player.overdriveTier, { isFirstShot: isBurstStart, pan: shotPan });
             }
           } else {
-            this.sound.playMachineGun(this.player.overdriveTier);
+            this.sound.playMachineGun(this.player.overdriveTier, { isFirstShot: isBurstStart, pan: shotPan });
           }
 
           for (const s of shots) {
@@ -4290,7 +4313,8 @@ export class Game {
 
     // Update Enemies (aggression scales progressively with high combo, risk modifiers & Commander buff aura)
     const comboAggr = 1 + Math.min(0.28, Math.max(0, (this.combo || 1) - 2) * 0.025);
-    const enemyDt = worldDt * comboAggr * (this.waveEnemySpeedMult || 1.0);
+    const safeBrake = (this._abilitySafeWindowTimer || 0) > 0 ? 0.45 : 1.0;
+    const enemyDt = worldDt * comboAggr * (this.waveEnemySpeedMult || 1.0) * safeBrake;
     if (!this._commanderScratch) this._commanderScratch = [];
     this._commanderScratch.length = 0;
     for (let ci = 0; ci < this.enemies.length; ci++) {
@@ -4356,6 +4380,8 @@ export class Game {
           }
           const p = this.projectiles.acquire();
           initProjectile(p, projOpts);
+          const ePan = Math.max(-0.8, Math.min(0.8, ((projOpts.x / Math.max(1, w)) - 0.5) * 1.4));
+          this.sound.playEnemyShot?.(projOpts.kind || 'plasma', ePan);
         },
         (enemy) => {
           this.sound.playTelegraphWarning?.(enemy.type);
@@ -5211,6 +5237,15 @@ export class Game {
         }
         if (!absorbed) {
           const dSq = distSq(p.x, p.y, pl.x, pl.y);
+          if (pl.isDashing && dSq <= 36 * 36) {
+            p.life = 0;
+            const cancelPts = 15 * Math.max(1, this.combo || 1);
+            this.score += cancelPts;
+            this.addStylePoints?.(4);
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 160, 1.5);
+            this.particles.spawnPopup(p.x, p.y - 16, `CANCEL +${cancelPts}`, '#7df9ff', 0.9);
+            continue;
+          }
           const hasAtomDome = Boolean(pl.atomShieldActive || pl.atomShieldTimer > 0);
           const hitR = hasAtomDome ? Math.max(p.radius + (pl.hitboxRadius || 5.5), 38 + p.radius) : p.radius + (pl.hitboxRadius || 5.5);
           if (dSq <= hitR * hitR) {
@@ -5235,6 +5270,10 @@ export class Game {
             // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat
             p.grazed = true;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
+            if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('dash_bullets')) {
+              this._runTipsShown.add('dash_bullets');
+              this.showToast?.('TIP: PHASE DASH [SHIFT / DOUBLE-TAP] CANCELS BULLETS!', '#67e8f9', 2.4);
+            }
             const hasMagHarvest = Boolean(this.activeSynergies?.has('MAGNETIC_HARVEST'));
             pl.refundDashCooldown?.(hasMagHarvest ? 0.75 : 0.55);
             if (!this.grazeArcs) this.grazeArcs = [];
@@ -5611,6 +5650,10 @@ export class Game {
           ? '💣 VORTEX BOMB — DODGE OR ATOM!'
           : '💣 INCOMING BOMB — DODGE OR USE ATOM!';
       this.particles.spawnPopup(startX, startY - 26, bombPopup, '#ff385c', 1.45);
+      if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('atom_bomb')) {
+        this._runTipsShown.add('atom_bomb');
+        this.showToast?.('TIP: FIRE ATOM [SPACE] TO SHATTER FALLING BOSS BOMBS!', '#fbbf24', 2.6);
+      }
       this.onHudSync?.();
     }
   }
@@ -5879,6 +5922,7 @@ export class Game {
     }
     if (isCritHit && (!this._lastBossCritAt || now - this._lastBossCritAt > 320)) {
       this._lastBossCritAt = now;
+      this.sound.playCritHit?.(isWeakPoint);
       this.particles.spawnPopup(
         opts?.hitX ?? this.boss.x + (Math.random() - 0.5) * 34,
         (opts?.hitY ?? this.boss.y - (this.boss.radius || 38) * 0.7) - 10,
@@ -6305,6 +6349,7 @@ export class Game {
     this.atomSlowMoTimer = 0.28;
     this.chromaticTimer = 0.26;
     this.loop?.triggerHitStop?.(4);
+    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 1.6);
     this.flashScreen('#fff7ed', 0.14, 0.58);
     const wCol = this._getWeaponAccentColor();
     const radScale = this.player.atomRadiusMult || 1.0;
@@ -6623,6 +6668,7 @@ export class Game {
     this.tsarBomba = null;
     this.player.atomShieldActive = false;
     this.player.atomShieldTimer = 1.6;
+    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 2.0);
     this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.0);
     this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
     const tKills = this._currentTsarKills || 0;
@@ -7071,8 +7117,13 @@ export class Game {
     const edgeIntensity = this.combo >= 8 ? Math.min(1.0, 0.55 + this.combo / 24) : Math.min(0.65, this.combo / 15);
     this.comboEdgeGlow = { timer: 0.42, maxTimer: 0.42, color: edgeColor, intensity: edgeIntensity };
 
-    if (this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
+    if (this.combo === 3 || this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
       const highMilestone = this.combo >= 15;
+      if (this.combo === 3 && this.combo > prevCombo) {
+        this.flashScreen('#ffd700', 0.06, 0.18);
+        this.particles.spawnSparks(this.player.x, this.player.y, '#ffd700', 8, 175, 1.8);
+        this.perfectDodgeSlowMoTimer = Math.max(this.perfectDodgeSlowMoTimer || 0, 0.06);
+      }
       this.particles.spawnPopup(
         this.player.x,
         this.player.y - 46,
@@ -7338,6 +7389,7 @@ export class Game {
     Storage.flushCombatStats?.();
     Storage.clearActiveSession();
     this.terminatedBy = this.lastDamageSource || 'HOSTILE COMBAT';
+    Storage.setLastDeathSource?.(this.terminatedBy);
     this.announceA11y(`Signal lost. Score ${this.score || 0}, Wave ${this.waveManager?.wave || 1}`);
 
     // Settle run score & bonus salvage into persistent upgrade points cleanly before telemetry submission
