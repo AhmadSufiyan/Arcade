@@ -6130,7 +6130,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawHeartHealthMeter(ctx, x, y, barW, barH, ratio, valueLabel, isLow = false, lowPulse = 0) {
+  _drawHeartHealthMeter(ctx, x, y, barW, barH, ratio, valueLabel, isLow = false, lowPulse = 0, isDamaged = false) {
     ctx.save();
     const heartCount = 5;
     const isTight = barW < 142;
@@ -6139,7 +6139,11 @@ export class Renderer {
     const startX = x + heartSize + 2;
     const centerY = y + barH * 0.54;
     const clamped = Math.max(0, Math.min(1, ratio));
-    const beatScale = isLow ? 1 + 0.14 * lowPulse : 1 + 0.04 * Math.sin(Date.now() * 0.006);
+    const beatScale = isDamaged
+      ? 1.18
+      : isLow
+        ? 1 + 0.14 * lowPulse
+        : 1 + 0.04 * Math.sin(Date.now() * 0.006);
 
     const traceHeartPath = (cx, cy, s) => {
       ctx.beginPath();
@@ -6153,7 +6157,7 @@ export class Renderer {
       const segStart = i / heartCount;
       const segFill = Math.max(0, Math.min(1, (clamped - segStart) * heartCount));
       const hx = startX + i * heartGap;
-      const activeScale = segFill > 0 ? beatScale : 0.94;
+      const activeScale = segFill > 0 ? beatScale : (isDamaged ? 1.06 : 0.94);
 
       ctx.save();
       ctx.translate(hx, centerY);
@@ -6161,10 +6165,10 @@ export class Renderer {
 
       // Empty glass heart backing socket
       traceHeartPath(0, 0, heartSize);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillStyle = isDamaged ? 'rgba(127, 29, 29, 0.95)' : 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = segFill > 0 ? (isLow ? '#ff1e42' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = isLow && segFill > 0 ? 1.8 : 1.4;
+      ctx.strokeStyle = isDamaged ? '#ffffff' : segFill > 0 ? (isLow ? '#ff1e42' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = isDamaged ? 2.1 : isLow && segFill > 0 ? 1.8 : 1.4;
       ctx.stroke();
 
       // Clipped glowing Crimson-Rose Life Fill inside heart shape
@@ -6531,7 +6535,8 @@ export class Renderer {
     // Heart-Shaped Health Meter Row inside Survival Capsule
     const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
-    this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse);
+    const isDamagedFlash = (player.hitFlash || 0) > 0;
+    this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash);
 
     // 2. TOP-RIGHT UNIFIED SCOREBOARD CAPSULE (Wave Chip + Single-Line Fitted Score + Bottom Progress Rail)
     const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
@@ -10563,6 +10568,11 @@ export class Renderer {
       ? (Storage.STORE_CATALOG || []).filter((m) => m.kind !== 'ad' || game.monetization?.isAdSupported?.())
       : (catalog[activeTab] || []);
     const selectedMod = modules.find((m) => m.id === game.hangarSelectedId) || modules[0];
+    const hoveredMod = this.hoveredButtonId?.startsWith?.('hangar_card_')
+      ? modules.find((m) => `hangar_card_${m.id}` === this.hoveredButtonId)
+      : null;
+    const detailMod = hoveredMod || selectedMod;
+    const isHoverComparing = Boolean(hoveredMod && hoveredMod.id !== selectedMod?.id);
 
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 17, 0.86)';
@@ -10748,11 +10758,24 @@ export class Renderer {
       ctx.stroke();
 
       const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0012;
-      const shipRot = -Math.PI * 0.34 + Math.sin(nowOrb) * 0.14;
+      const mxPrev = game.input?.mouseX ?? -1;
+      const myPrev = game.input?.mouseY ?? -1;
+      const isPreviewHovered = mxPrev >= centerX && mxPrev <= centerX + centerW && myPrev >= bodyTop && myPrev <= bodyTop + prevH;
+      const hoverYaw = isPreviewHovered ? ((mxPrev - (centerX + centerW * 0.5)) / Math.max(40, centerW * 0.5)) * 0.35 : 0;
+      const shipRot = -Math.PI * 0.34 + Math.sin(nowOrb) * 0.14 + hoverYaw;
       const hangarPal = SKIN_PALETTES[game.player?.skin] || SKIN_PALETTES.cyan;
       const skCol = hangarPal.main;
       const shipCx = centerX + centerW * 0.5;
       const shipCy = bodyTop + prevH * 0.43;
+      if (isPreviewHovered) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.38)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(shipCx, shipCy, 42 + Math.sin(nowOrb * 3) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       // Subtle studio floor shadow & reflection below 3/4 isometric B-2
       ctx.save();
       ctx.globalAlpha = 0.2;
@@ -11034,26 +11057,32 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      if (selectedMod) {
+      if (detailMod) {
         const isUnl = isStoreTab
-          ? (selectedMod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
-          : unlocked.includes(selectedMod.id);
-        const isEq = isEquippedMod(activeTab, selectedMod.id);
-        const comp = Storage.getModuleComparison?.(activeTab, selectedMod.id, loadout) || {
+          ? (detailMod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(detailMod.id);
+        const isEq = isEquippedMod(activeTab, detailMod.id);
+        const comp = Storage.getModuleComparison?.(activeTab, detailMod.id, loadout) || {
           diffText: '',
           diffColor: '#38f2ff',
           synergyTip: '',
         };
+        if (isHoverComparing) {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = UI_PALETTE.amber;
+          ctx.font = `800 7.2px ${UI_FONTS.mono}`;
+          ctx.fillText('QUICK COMPARE (HOVER)', detailX + detailW / 2, bodyTop + 9);
+        }
         ctx.textAlign = 'center';
         ctx.fillStyle = tabColor;
-        this._drawFittedText(ctx, selectedMod.name, detailX + detailW / 2, bodyTop + 22, detailW - 20, {
+        this._drawFittedText(ctx, detailMod.name, detailX + detailW / 2, bodyTop + 22, detailW - 20, {
           weight: 800,
           maxSize: 13.5,
           fontType: 'display',
         });
 
         ctx.fillStyle = UI_PALETTE.emerald;
-        this._drawFittedText(ctx, selectedMod.stats, detailX + detailW / 2, bodyTop + 44, detailW - 20, {
+        this._drawFittedText(ctx, detailMod.stats, detailX + detailW / 2, bodyTop + 44, detailW - 20, {
           weight: 700,
           maxSize: 10.2,
           fontType: 'mono',
@@ -11069,7 +11098,7 @@ export class Renderer {
         }
 
         ctx.fillStyle = UI_PALETTE.textMain;
-        this._drawFittedText(ctx, selectedMod.effect, detailX + detailW / 2, bodyTop + 80, detailW - 20, {
+        this._drawFittedText(ctx, detailMod.effect, detailX + detailW / 2, bodyTop + 80, detailW - 20, {
           weight: 600,
           maxSize: 9.6,
           fontType: 'body',
@@ -11115,11 +11144,11 @@ export class Renderer {
         }
 
         // Wrap flavor text cleanly without intruding on bottom action button
-        const maxFlavY = bodyTop + bodyH - (isStoreTab || game.hangarReplacePassivePrompt === selectedMod.id ? 88 : 54);
+        const maxFlavY = bodyTop + bodyH - (isStoreTab || game.hangarReplacePassivePrompt === detailMod.id ? 88 : 54);
         ctx.textAlign = 'center';
         ctx.fillStyle = UI_PALETTE.textMuted;
         ctx.font = `500 9.0px ${UI_FONTS.body}`;
-        const words = (selectedMod.flavor || '').split(' ');
+        const words = (detailMod.flavor || '').split(' ');
         let line = '';
         let ly = nextDescY + 4;
         for (const wd of words) {
@@ -11134,7 +11163,7 @@ export class Renderer {
         }
         if (line && ly <= maxFlavY) ctx.fillText(line, detailX + detailW / 2, ly);
 
-        if (game.hangarReplacePassivePrompt === selectedMod.id) {
+        if (game.hangarReplacePassivePrompt === detailMod.id) {
           ctx.fillStyle = UI_PALETTE.amber;
           ctx.font = `700 10px ${UI_FONTS.display}`;
           ctx.fillText('REPLACE PASSIVE SLOT:', detailX + detailW / 2, bodyTop + bodyH - 96);
@@ -11145,21 +11174,28 @@ export class Renderer {
           this._drawButton(ctx, 'iap_restore', detailX + 12, bodyTop + bodyH - 72, detailW - 24, 24, 'RESTORE PURCHASES', UI_PALETTE.textMuted, { variant: 'secondary', radius: 8 });
           const actLabel = isEq
             ? '✓ VIP ACTIVE'
-            : selectedMod.kind === 'ad'
+            : detailMod.kind === 'ad'
               ? 'WATCH AD (+500)'
-              : `BUY ${selectedMod.priceLabel || ''}`;
-          const actCol = isEq ? UI_PALETTE.emerald : (selectedMod.accent || UI_PALETTE.amber);
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: 'active', radius: 9 });
+              : `BUY ${detailMod.priceLabel || ''}`;
+          const actCol = isEq ? UI_PALETTE.emerald : (detailMod.accent || UI_PALETTE.amber);
+          this._drawButton(ctx, `hangar_action_${detailMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: 'active', radius: 9 });
         } else {
+          const nextLocked = modules.filter((m) => (m.cost || 0) > 0 && !unlocked.includes(m.id)).slice(0, 2);
+          if (nextLocked.length > 0 && bodyTop + bodyH - 60 > ly + 10) {
+            ctx.textAlign = 'center';
+            ctx.fillStyle = UI_PALETTE.cyan;
+            const nextTxt = `NEXT: ${nextLocked.map((m) => `${m.name.split(' ')[0]} ⬡${m.cost}`).join(' • ')}`;
+            this._drawFittedText(ctx, nextTxt, detailX + detailW / 2, bodyTop + bodyH - 54, detailW - 18, { weight: 700, maxSize: 7.8, fontType: 'mono' });
+          }
           const actLabel = isEq
             ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED')
             : isUnl
               ? 'EQUIP MODULE'
-              : game.hangarConfirmId === selectedMod.id
-                ? `CONFIRM ⬡ ${selectedMod.cost}?`
-                : `UNLOCK ⬡ ${selectedMod.cost.toLocaleString('en-IN')}`;
-          const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : (scrap >= selectedMod.cost ? UI_PALETTE.amber : UI_PALETTE.coral);
-          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 9 });
+              : game.hangarConfirmId === detailMod.id
+                ? `CONFIRM ⬡ ${detailMod.cost}?`
+                : `UNLOCK ⬡ ${detailMod.cost.toLocaleString('en-IN')}`;
+          const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : (scrap >= detailMod.cost ? UI_PALETTE.amber : UI_PALETTE.coral);
+          this._drawButton(ctx, `hangar_action_${detailMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 9 });
         }
       }
     } else {
@@ -12040,7 +12076,18 @@ export class Renderer {
       const triY = footerY + footerResH + 5;
       this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#64748b', { variant: 'off', radius: 8 });
       this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, footerTriH, 'RESTART', '#64748b', { variant: 'off', radius: 8 });
-      this._drawButton(ctx, 'title', contentX + (triW + triGap) * 2, triY, triW, footerTriH, 'MAIN MENU', '#64748b', { variant: 'off', radius: 8 });
+      const confirmAbandon = (game._abandonConfirmUntil || 0) > Date.now();
+      this._drawButton(
+        ctx,
+        'title',
+        contentX + (triW + triGap) * 2,
+        triY,
+        triW,
+        footerTriH,
+        confirmAbandon ? 'ABANDON?' : 'MAIN MENU',
+        confirmAbandon ? '#ff385c' : '#64748b',
+        { variant: confirmAbandon ? 'active' : 'off', radius: 8 }
+      );
     }
 
     if (game.appUpdateModalOpen && game.appUpdateAvailable) {
@@ -12146,34 +12193,44 @@ export class Renderer {
     });
     ctx.shadowBlur = 0;
 
-    // 2. Terminated by summary
-    let curY = topY + (isShort ? 46 : 60);
+    // 2. Terminated by summary + icon + 1-sentence tactical tip
+    const deathTipInfo = game.getDeathTacticalTip?.(game.terminatedBy) || { icon: '🛸', tip: '' };
+    let curY = topY + (isShort ? 44 : 56);
     ctx.fillStyle = '#fda4af';
-    this._drawFittedText(ctx, `TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 24, {
+    this._drawFittedText(ctx, `${deathTipInfo.icon} TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 24, {
       weight: 700,
-      maxSize: 11.5,
+      maxSize: 11.2,
       fontType: 'display',
     });
+    if (!isShort && deathTipInfo.tip) {
+      curY += 15;
+      ctx.fillStyle = '#7df9ff';
+      this._drawFittedText(ctx, deathTipInfo.tip, cx, curY, panelW - 30, {
+        weight: 600,
+        maxSize: 9.2,
+        fontType: 'body',
+      });
+    }
 
     // 3. Score & Best Score Readout + NEW PERSONAL BEST Ribbon
     const topRecord = game.highScores?.[0]?.score || 0;
     const bestScore = Math.max(game.score || 0, topRecord);
     const isNewBest = game.score > 0 && game.score >= bestScore;
-    curY += isShort ? 20 : 26;
+    curY += isShort ? 18 : 20;
     if (isNewBest && !isShort) {
       ctx.save();
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
-      ctx.strokeStyle = UI_PALETTE.emerald;
-      ctx.lineWidth = 1;
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.24)';
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, cx - 82, curY - 10, 164, 17, 8);
+      this._drawRoundedRect(ctx, cx - 96, curY - 10, 192, 18, 9);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = UI_PALETTE.emerald;
-      ctx.font = `800 9px ${UI_FONTS.display}`;
-      ctx.fillText('★ NEW PERSONAL BEST! ★', cx, curY - 1);
+      ctx.font = `900 9.6px ${UI_FONTS.display}`;
+      ctx.fillText('★ NEW GALACTIC RECORD! ★', cx, curY - 0.5);
       ctx.restore();
-      curY += 17;
+      curY += 18;
     }
 
     if (panelW < 360) {

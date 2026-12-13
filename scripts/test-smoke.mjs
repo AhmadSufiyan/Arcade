@@ -4194,6 +4194,48 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.setAppUpdateAvailable(false);
   game.returnToTitle();
 
+  // Death tactical tips, Pause 2-tap Abandon Run confirmation, and Legend fast-fade after Dash
+  const bombTip = game.getDeathTacticalTip('BOSS DOOMSDAY BOMB');
+  const sniperTip = game.getDeathTacticalTip('SNIPER LASER');
+  if (!bombTip?.icon || !bombTip?.tip || bombTip.tip === sniperTip.tip) {
+    throw new Error('Expected distinct icon + tactical tip for different death causes');
+  }
+  game.startGame();
+  game.pauseGame();
+  game.renderer.width = 1280;
+  game.renderer.height = 720;
+  game.renderer.buttons = [];
+  game.renderer._renderPausedOverlay(game.renderer.ctx, game);
+  const titleBtn1 = game.renderer.buttons.find((b) => b.id === 'title');
+  game.input.mouseX = titleBtn1.x + 8;
+  game.input.mouseY = titleBtn1.y + 8;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  if (game.state !== 'PAUSED' || !(game._abandonConfirmUntil > Date.now())) {
+    throw new Error('Expected first Pause Exit tap to arm 2-tap Abandon Run confirmation while staying PAUSED');
+  }
+  game.renderer.buttons = [];
+  game.renderer._renderPausedOverlay(game.renderer.ctx, game);
+  const titleBtn2 = game.renderer.buttons.find((b) => b.id === 'title');
+  game.input.mouseX = titleBtn2.x + 8;
+  game.input.mouseY = titleBtn2.y + 8;
+  game.input.pointerJustClicked = true;
+  game._fixedUpdate(0.016);
+  game.input.pointerJustClicked = false;
+  if (game.state !== 'TITLE') {
+    throw new Error(`Expected second Pause Abandon tap to return to TITLE, got ${game.state}`);
+  }
+  game.startGame();
+  game.moveGestureHintTimer = 0;
+  game.desktopControlsTimer = 10.0;
+  game.dashUsesThisRun = 1;
+  game._updatePlaying(0.016);
+  if (game.desktopControlsTimer > 1.2) {
+    throw new Error(`Expected desktopControlsTimer to fast-fade <= 1.2s after first Dash/Atom, got ${game.desktopControlsTimer}`);
+  }
+  game.returnToTitle();
+
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
   game.startGame();
   let hudSyncCount = 0;

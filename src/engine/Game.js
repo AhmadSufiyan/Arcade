@@ -309,6 +309,8 @@ export class Game {
     this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
+    this._lastSrAnnouncement = '';
+    this._abandonConfirmUntil = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._laserSparkTimer = 0;
@@ -580,6 +582,8 @@ export class Game {
     this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
+    this._lastSrAnnouncement = '';
+    this._abandonConfirmUntil = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this.player._bombBayOpen = false;
@@ -1518,6 +1522,7 @@ export class Game {
   pauseGame() {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
+    this._abandonConfirmUntil = 0;
     this.input?.resetRunStartInput?.();
     Storage.flushCombatStats?.();
     this._saveSession();
@@ -1530,6 +1535,7 @@ export class Game {
   resumeGame() {
     if (this.state !== 'PAUSED') return false;
     this.state = 'PLAYING';
+    this._abandonConfirmUntil = 0;
     this.titleSubscreen = null;
     this.input?.resetRunStartInput?.();
     this.loop?.resetTiming?.();
@@ -1630,6 +1636,8 @@ export class Game {
       this.suspendedRun = null;
     }
     this.state = 'TITLE';
+    this._abandonConfirmUntil = 0;
+    this._lastSrAnnouncement = '';
     this.titleSubscreen = fromTestFlight ? 'hangar' : null;
     this.titleQuickLoadoutOpen = false;
     this.titleModeSelectOpen = false;
@@ -1753,6 +1761,8 @@ export class Game {
     this.bossKillSeqTimer = 0;
     this.scrapCountAnimTimer = 0;
     this._lastMusicLowHp = false;
+    this._lastSrAnnouncement = '';
+    this._abandonConfirmUntil = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this.player._bombBayOpen = false;
@@ -2124,6 +2134,13 @@ export class Game {
       }
       if (hitId === 'title') {
         const wasGameOver = this.state === 'GAME_OVER';
+        if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
+          this._abandonConfirmUntil = Date.now() + 3500;
+          this.sound.playUiClick?.();
+          this.showToast?.('TAP ABANDON AGAIN TO EXIT RUN', '#ffbe4d', 2.2);
+          return;
+        }
+        this._abandonConfirmUntil = 0;
         const lastWave = this.waveManager?.wave || 1;
         this.returnToTitle();
         if (wasGameOver) {
@@ -3557,6 +3574,9 @@ export class Game {
     }
 
     if (this.moveGestureHintTimer <= 0) {
+      if ((this.dashUsesThisRun || 0) > 0 || (this.atomUsesThisRun || 0) > 0) {
+        this.desktopControlsTimer = Math.min(this.desktopControlsTimer, 1.2);
+      }
       if (move.hasMove || this.input.isFireHeld()) {
         this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt * 2.5);
       } else {
@@ -7154,10 +7174,11 @@ export class Game {
 
     if (this.combo === 3 || this.combo === 5 || this.combo === 10 || this.combo === 15 || this.combo === 20) {
       const highMilestone = this.combo >= 15;
-      if (this.combo === 3 && this.combo > prevCombo) {
-        this.flashScreen('#ffd700', 0.06, 0.18);
-        this.particles.spawnSparks(this.player.x, this.player.y, '#ffd700', 8, 175, 1.8);
-        this.perfectDodgeSlowMoTimer = Math.max(this.perfectDodgeSlowMoTimer || 0, 0.06);
+      if (this.combo >= 3 && this.combo > prevCombo) {
+        this.flashScreen(this.combo >= 10 ? '#ff3df2' : '#ffd700', this.combo >= 10 ? 0.09 : 0.06, 0.20);
+        this.particles.spawnSparks(this.player.x, this.player.y, highMilestone ? '#ff3df2' : '#ffd700', highMilestone ? 12 : 8, 190, 1.9);
+        this.perfectDodgeSlowMoTimer = Math.max(this.perfectDodgeSlowMoTimer || 0, this.combo === 3 ? 0.07 : 0.09);
+        this.camera?.addShake?.(0.18);
       }
       this.particles.spawnPopup(
         this.player.x,
@@ -7500,6 +7521,29 @@ export class Game {
       this.checkPendingAppUpdateModal?.();
     }
     this.onHudSync?.();
+  }
+
+  /**
+   * Returns a concise icon + 1-sentence tactical tip tailored to the cause of death.
+   */
+  getDeathTacticalTip(source = '') {
+    const s = String(source || this.terminatedBy || '').toUpperCase();
+    if (s.includes('BOMB')) {
+      return { icon: '💣', tip: 'TIP: Save an Atom [Space] or Tsar [T] to shatter Boss Doomsday Bombs.' };
+    }
+    if (s.includes('SNIPER') || s.includes('RAIL') || s.includes('BEAM') || s.includes('LASER')) {
+      return { icon: '⚡', tip: 'TIP: Phase Dash [Shift] perpendicular as soon as sniper sights lock on.' };
+    }
+    if (s.includes('VOLATILE') || s.includes('MINE') || s.includes('BOMBER')) {
+      return { icon: '💥', tip: 'TIP: Keep mid-range spacing so volatile blasts never catch your hull.' };
+    }
+    if (s.includes('CHARGER') || s.includes('RAM') || s.includes('BRUISER')) {
+      return { icon: '🛡', tip: 'TIP: Bait rushers sideways, then Dash straight through them for bonus charges.' };
+    }
+    if (s.includes('BOSS')) {
+      return { icon: '☠', tip: 'TIP: Watch glowing phase telegraphs and save Atom charges for Pressure Spikes.' };
+    }
+    return { icon: '🛸', tip: 'TIP: Dash through dense bullet walls cleanly instead of cornering yourself.' };
   }
 
   /**
