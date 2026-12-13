@@ -8883,11 +8883,8 @@ export class Renderer {
         ctx.fillText(dk.l, kx + kw + 4, dkY + 0.5);
       }
       ctx.restore();
-      if (game.appUpdateAvailable) {
-        this._drawUpdateBadgePill(ctx, dockX + dockW - 108, brandY + 2, 100, 21, game);
-      }
       if (game.pwaInstallAvailable) {
-        const instX = game.appUpdateAvailable ? dockX + dockW - 212 : dockX + dockW - 106;
+        const instX = dockX + dockW - 106;
         this._drawButton(ctx, 'install_pwa', instX, brandY + 2, 98, 21, '📲 INSTALL APP', UI_PALETTE.cyan, {
           variant: 'active',
           fontSize: 8.4,
@@ -8905,9 +8902,6 @@ export class Renderer {
       const topY = safeTop + Math.floor((availH - panelH) / 2);
 
       this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
-      if (game.appUpdateAvailable) {
-        this._drawUpdateBadgePill(ctx, leftX + panelW - 108, topY + 10, 94, 20, game);
-      }
 
       const colW = Math.floor((panelW - 44) / 2);
       const lColX = leftX + 16;
@@ -9028,11 +9022,8 @@ export class Renderer {
         colW - 8,
         { weight: 700, maxSize: 9.5, fontType: 'display' }
       );
-      if (game.appUpdateAvailable) {
-        this._drawUpdateBadgePill(ctx, cx + colW / 2 - 96, startY + 18, 96, 20, game);
-      }
       if (game.pwaInstallAvailable) {
-        const pInstX = game.appUpdateAvailable ? cx - colW / 2 : cx + colW / 2 - 84;
+        const pInstX = cx + colW / 2 - 84;
         this._drawButton(ctx, 'install_pwa', pInstX, startY + 18, 84, 19, '📲 INSTALL', UI_PALETTE.cyan, {
           variant: 'active',
           fontSize: 8.0,
@@ -9291,31 +9282,6 @@ export class Renderer {
       this._renderAppUpdateModal(ctx, game);
     }
 
-    ctx.restore();
-  }
-
-  /**
-   * Pulsing update notification badge pill that opens the showcase Update modal.
-   */
-  _drawUpdateBadgePill(ctx, x, y, w, h, game) {
-    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
-    const pulse = 0.55 + 0.45 * Math.sin(nowSec * 5.2);
-    const verTxt = game.appUpdateVersion && /^[0-9]/.test(game.appUpdateVersion) ? `⬆ v${game.appUpdateVersion}` : '⬆ UPDATE';
-    this._drawButton(ctx, 'update_sog', x, y, w, h, verTxt, UI_PALETTE.emerald, {
-      variant: 'active',
-      fontSize: 8.4,
-      radius: 10,
-    });
-    ctx.save();
-    ctx.strokeStyle = `rgba(66, 255, 158, ${(0.45 + 0.45 * pulse).toFixed(2)})`;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, x - 1.5, y - 1.5, w + 3, h + 3, 11);
-    ctx.stroke();
-    ctx.fillStyle = '#ffbe4d';
-    ctx.beginPath();
-    ctx.arc(x + w - 4, y + 4, 3.2 + pulse * 0.8, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 
@@ -11597,9 +11563,6 @@ export class Renderer {
       : Math.min(this.height - safeTop - 8, isLandscapeShort ? 330 : isShort ? 404 : 448);
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 8 - panelH) / 2));
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH);
-    if (game.appUpdateAvailable) {
-      this._drawUpdateBadgePill(ctx, cx + panelW / 2 - 104, topY + 10, 90, 20, game);
-    }
 
     // Pre-compute bottom footer anchor so body rows always stay strictly above footer
     const footerResH = isTitleSettings ? (isShort ? 29 : 34) : (panelH < 280 ? 23 : isShort ? 27 : 31);

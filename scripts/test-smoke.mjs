@@ -4108,7 +4108,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
       throw new Error(`Expected update modal buttons inside ${vw}x${vh}, got confirm=${JSON.stringify(confirmBtn)}, later=${JSON.stringify(laterBtn)}`);
     }
   }
-  // Clicking LATER closes modal & exposes pulsing update_sog pill on Title & Pause
+  // Clicking LATER closes popup modal & keeps menu free of any update button
   const laterBtn = game.renderer.buttons.find((b) => b.id === 'update_sog_later');
   game.input.mouseX = laterBtn.x + 10;
   game.input.mouseY = laterBtn.y + 10;
@@ -4123,25 +4123,20 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     game.renderer.height = vh;
     game.renderer.buttons = [];
     game.renderer._renderTitleOverlay(game.renderer.ctx, game);
-    const upBtn = game.renderer.buttons.find((b) => b.id === 'update_sog');
-    if (!upBtn || upBtn.x < 0 || upBtn.y < 0 || upBtn.x + upBtn.w > vw || upBtn.y + upBtn.h > vh) {
-      throw new Error(`Expected update_sog badge inside ${vw}x${vh} Title layout, got ${JSON.stringify(upBtn)}`);
+    if (game.renderer.buttons.some((b) => b.id === 'update_sog')) {
+      throw new Error(`Expected no update_sog menu button inside ${vw}x${vh} Title layout`);
     }
   }
   game.renderer.buttons = [];
   game.renderer._renderPausedOverlay(game.renderer.ctx, game);
-  const pauseUpBtn = game.renderer.buttons.find((b) => b.id === 'update_sog');
-  if (!pauseUpBtn) {
-    throw new Error('Expected Pause overlay to include update_sog badge when an update is pending');
+  if (game.renderer.buttons.some((b) => b.id === 'update_sog')) {
+    throw new Error('Expected Pause overlay not to show any update_sog menu button');
   }
-  // Clicking update_sog reopens showcase modal; clicking update_sog_confirm calls onTriggerAppUpdate
-  game.input.mouseX = pauseUpBtn.x + 10;
-  game.input.mouseY = pauseUpBtn.y + 10;
-  game.input.pointerJustClicked = true;
-  game._fixedUpdate(0.016);
-  game.input.pointerJustClicked = false;
+  // Popup opens only when update is available & clicking update_sog_confirm invokes onTriggerAppUpdate
+  storageMap.delete(Storage.DISMISSED_UPDATE_KEY);
+  game.checkPendingAppUpdateModal();
   if (!game.appUpdateModalOpen) {
-    throw new Error('Expected clicking update_sog badge to open appUpdateModalOpen');
+    throw new Error('Expected popup modal to open when update is available');
   }
   game.renderer.buttons = [];
   game.renderer._renderTitleOverlay(game.renderer.ctx, game);
