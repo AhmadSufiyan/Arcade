@@ -25,6 +25,7 @@ import { SpawnDirector } from '../systems/SpawnDirector.js';
 import { RewardSystem } from '../systems/RewardSystem.js';
 import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
 import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
+import { getCatalogBossById, getCatalogBossForWave } from '../data/bossCatalog50.js';
 import { ENEMY_ROLE_INTROS } from '../data/waveConfigs.js';
 import { getSectorBriefing } from '../data/campaignLevels.js';
 
@@ -4749,9 +4750,11 @@ export class Game {
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
       const bossCfg = entry.bossId
-        ? getBossConfigById(entry.bossId)
+        ? (getBossConfigById(entry.bossId) || getCatalogBossById(entry.bossId))
         : this.waveManager.currentBossConfig ||
-        (this.gameMode === 'boss_rush' ? BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length] : null);
+        (this.gameMode !== 'campaign'
+          ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
+          : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
       this.boss = new Boss(w, this.waveManager.wave, null, {
         bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
@@ -5577,6 +5580,16 @@ export class Game {
         color: '#a855f7',
       });
       this.sound.playTelegraphWarning?.('sniper');
+    } else if (evt.type === 'boss_gravity_pull') {
+      if (this.player) {
+        const dx = (evt.x ?? this.player.x) - this.player.x;
+        const dy = (evt.y ?? this.player.y) - this.player.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const pull = Math.min(260, evt.strength || 150);
+        this.player.vx += (dx / dist) * pull;
+        this.player.vy += (dy / dist) * pull;
+        this.particles.spawnShockwave(evt.x ?? this.player.x, evt.y ?? this.player.y, '#7c3aed', 90, 2.5);
+      }
     } else if (evt.type === 'boss_thermal_zone') {
       const rw = Math.max(320, this.renderer.width || 640);
       const rh = Math.max(240, this.renderer.height || 480);

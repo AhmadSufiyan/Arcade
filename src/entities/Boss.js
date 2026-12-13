@@ -1,4 +1,5 @@
 import { getWaveTuning } from '../engine/WaveManager.js';
+import { BossPatterns } from '../systems/BossPatterns.js';
 
 /**
  * Multi-Phase Boss Suite for Aether Drift:
@@ -74,6 +75,10 @@ export class Boss {
     this._phase3SummonDone = false;
     this._phase4OverdriveTriggered = false;
     this._bossSignatureTimer = 4.8;
+    this._catalogPowerTimer = 2.4;
+    this._catalogPowerIndex = 0;
+    this._playerHistory = [];
+    this._historySampleTimer = 0;
     this.hoverPhase = 0;
 
     // Signature Fruit-Ninja Doomsday Bombs: aggressive bombing (3 bombs W1-W7, 4 bombs W8+)
@@ -104,6 +109,9 @@ export class Boss {
       this.accentColor = this.bossConfig.accentColor || this.accentColor;
       this.visualTheme = this.bossConfig.visualTheme || this.visualTheme;
       this.signatureMechanic = this.bossConfig.signatureMechanic || '';
+      if (this.bossConfig.catalog50 && this.bossConfig.phases) {
+        this.maxPhases = Math.max(this.maxPhases, this.bossConfig.phases);
+      }
       if (this.bossConfig.hpScale && this.bossConfig.hpScale !== 1) {
         this.maxHp = Math.round(this.maxHp * this.bossConfig.hpScale);
         this.hp = this.maxHp;
@@ -510,7 +518,11 @@ export class Boss {
     const oldPhase = this.phase;
     const hpRatio = this.hp / Math.max(1, this.maxHp);
 
-    if (hpRatio < 0.148) {
+    if (this.bossConfig?.catalog50 && (this.bossConfig.phases || 0) > 4) {
+      const totalP = this.bossConfig.phases;
+      const dynPhase = Math.min(totalP, Math.max(1, 1 + Math.floor((1 - hpRatio) * totalP)));
+      this.phase = Math.max(this.phase, dynPhase);
+    } else if (hpRatio < 0.148) {
       this.phase = 4;
     } else if (hpRatio <= 0.40) {
       this.phase = 3;
@@ -576,6 +588,14 @@ export class Boss {
     // Update shared residual hazards & weak-point/flank-pod timers even during stagger
     this._updateCommonHazards(dt, onFire);
     this._updateSubPartsAndWeakPoint(dt, playerX, playerY, onFire);
+
+    // Sample player trail for adaptive 50-Boss prediction
+    this._historySampleTimer += dt;
+    if (this._historySampleTimer >= 0.12) {
+      this._historySampleTimer = 0;
+      this._playerHistory.push({ x: playerX, y: playerY, t: this.age });
+      if (this._playerHistory.length > 24) this._playerHistory.shift();
+    }
 
     // Entrance animation: float down smoothly to targetY
     if (this.entering) {
@@ -698,6 +718,14 @@ export class Boss {
         } else {
           this._bossSignatureTimer = 99;
         }
+      }
+    }
+    if (this.bossConfig?.catalog50 && Array.isArray(this.bossConfig.powers) && this.bossConfig.powers.length > 0) {
+      this._catalogPowerTimer -= dt;
+      if (this._catalogPowerTimer <= 0) {
+        const tierFactor = Math.max(0.55, 1 - (this.phase - 1) * 0.11);
+        this._catalogPowerTimer = 2.6 * tierFactor;
+        BossPatterns.dispatchBossPowers(this, playerX, playerY, width, height, onFire, onSummon, onEvent);
       }
     }
     const phaseDt = dt * 2.75 * (this.phase >= 4 ? 1.6 : this.phase === 3 ? 1.38 : 1.2);

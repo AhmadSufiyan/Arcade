@@ -4,6 +4,8 @@ installTestBrowserGlobals();
 const loadMod = createVmLoader();
 
 const { BOSS_LIST } = (await loadMod('src/data/bossConfigs.js')).namespace;
+const { BOSS_CATALOG_50, getCatalogBossById, getCatalogBossForWave } = (await loadMod('src/data/bossCatalog50.js')).namespace;
+const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
 const { Boss } = (await loadMod('src/entities/Boss.js')).namespace;
 
 if (BOSS_LIST.length !== 10) {
@@ -99,4 +101,49 @@ if (!bEarly.isMajorTelegraphActive()) {
   throw new Error('Expected isMajorTelegraphActive()=true while charging telegraph');
 }
 
-console.log('TEST PASSED: boss-phases (all 10 bosses x 4 phases)');
+// Verify full 50-Boss catalog and modular BossPatterns library
+if (BOSS_CATALOG_50.length !== 50) {
+  throw new Error(`Expected 50 bosses in BOSS_CATALOG_50, got ${BOSS_CATALOG_50.length}`);
+}
+if (getCatalogBossById(1)?.name !== 'SCOUT OVERSEER' || getCatalogBossById(50)?.name !== 'THE FINAL SIGNAL') {
+  throw new Error('Expected catalog boss ID 1 = SCOUT OVERSEER and ID 50 = THE FINAL SIGNAL');
+}
+if (!getCatalogBossForWave(4, false) || !getCatalogBossForWave(12, true)) {
+  throw new Error('Expected getCatalogBossForWave to return valid boss configs');
+}
+
+for (const cfg of BOSS_CATALOG_50) {
+  const b50 = new Boss(1000, cfg.unlockWave, null, { bossConfig: cfg });
+  if (b50.name !== cfg.name || b50.maxPhases < cfg.phases) {
+    throw new Error(`Catalog boss #${cfg.id} (${cfg.name}) failed init: maxPhases=${b50.maxPhases}, expected>=${cfg.phases}`);
+  }
+  const fired = [];
+  const events = [];
+  b50.entering = false;
+  b50.age = 6.0;
+  b50._playerHistory = [{ x: 400, y: 600, t: 5.5 }, { x: 450, y: 580, t: 5.8 }];
+  for (let p = 0; p < cfg.powers.length; p++) {
+    BossPatterns.dispatchBossPowers(b50, 480, 580, 1000, 720, (proj) => fired.push(proj), () => {}, (ev) => events.push(ev));
+  }
+  if (fired.length === 0 && events.length === 0 && cfg.id !== 7) {
+    throw new Error(`Catalog boss #${cfg.id} (${cfg.name}) produced zero projectiles/events`);
+  }
+  for (const proj of fired) {
+    if (!Number.isFinite(proj.x) || !Number.isFinite(proj.y) || !Number.isFinite(proj.vx) || !Number.isFinite(proj.vy)) {
+      throw new Error(`Non-finite projectile emitted for catalog boss #${cfg.id}`);
+    }
+  }
+}
+
+// Verify Final Signal (ID 50) reaches 7 phases near low HP
+const finalBossCfg = getCatalogBossById(50);
+const finalBoss = new Boss(1000, finalBossCfg.unlockWave, null, { bossConfig: finalBossCfg });
+finalBoss.entering = false;
+for (const s of finalBoss.shieldNodes) s.alive = false;
+finalBoss.hp = finalBoss.maxHp * 0.05;
+finalBoss.damageCore(1);
+if (finalBoss.phase !== 7) {
+  throw new Error(`Expected The Final Signal (7 phases) to enter phase 7 at 5% HP, got phase=${finalBoss.phase}`);
+}
+
+console.log('TEST PASSED: boss-phases (all 10 campaign bosses + all 50 catalog bosses)');

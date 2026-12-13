@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v129';
+const CACHE_NAME = 'aether-drift-v130';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './src/error-handler.js',
   './src/main.js',
   './src/data/bossConfigs.js',
+  './src/data/bossCatalog50.js',
   './src/data/campaignLevels.js',
   './src/data/enemyConfigs.js',
   './src/data/rewardConfigs.js',
@@ -33,6 +34,7 @@ const ASSETS = [
   './src/engine/ThreatBudget.js',
   './src/engine/WaveManager.js',
   './src/systems/EnemyPatterns.js',
+  './src/systems/BossPatterns.js',
   './src/systems/RewardSystem.js',
   './src/systems/SpawnDirector.js',
   './src/entities/Player.js',
