@@ -382,6 +382,19 @@ export class Renderer {
       this._renderBossBombs(ctx, game.bossBombs, game.player);
     }
     if (game.state !== 'GAME_OVER') {
+      if (game.state === 'PLAYING' && (game.flowStateTimer || 0) > 0 && game.player) {
+        const fPulse = 1 + 0.04 * Math.sin(performance.now() * 0.008);
+        const fAlpha = Math.min(1, game.flowStateTimer / 0.2) * 0.26;
+        ctx.save();
+        ctx.strokeStyle = `rgba(0, 229, 255, ${fAlpha.toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(game.player.x, game.player.y, 200 * fPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId, game.shipIdentityId, game);
       this._renderAtomShield(ctx, game.player, game);
     }
@@ -647,6 +660,14 @@ export class Renderer {
     }
     this._renderLowHealthVignette(ctx, game);
     this._renderOffscreenThreatChevrons(ctx, game);
+    if (game.state === 'PLAYING' && (game.dashBulletTimeTimer || 0) > 0 && !rmFlash) {
+      const btAlpha = Math.min(0.28, (game.dashBulletTimeTimer / 0.35) * 0.28);
+      ctx.save();
+      ctx.strokeStyle = `rgba(0, 229, 255, ${btAlpha.toFixed(2)})`;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(2.5, 2.5, this.width - 5, this.height - 5);
+      ctx.restore();
+    }
     if (game.state === 'PLAYING' && (game.combo || 1) >= 8 && (game.comboTimer || 0) > 0) {
       const hiPulse = 0.65 + 0.35 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.01);
       const hiAlpha = Math.min(0.32, (0.14 + Math.min(8, game.combo - 7) * 0.02) * hiPulse);
@@ -5663,6 +5684,28 @@ export class Renderer {
     const vhCull = this.height + 40;
     for (const p of projectiles) {
       if (p.x < -40 || p.x > vwCull || p.y < -40 || p.y > vhCull) continue;
+      if (!p.isPlayer && (p.trailStrength || 0) > 0.12 && !this.performanceMode) {
+        const ts = p.trailStrength || 0;
+        const isFastZone = (p.timeScale || 1) > 1.15;
+        const tAngle = Math.atan2(p.vy || 0, p.vx || 0);
+        const tLen = 12 + 18 * ts;
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.55, 0.25 + ts * 0.35);
+        ctx.strokeStyle = isFastZone ? '#ff4466' : '#00E5FF';
+        ctx.lineWidth = Math.max(1.5, (p.radius || 5) * 0.65);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - Math.cos(tAngle) * tLen, p.y - Math.sin(tAngle) * tLen);
+        ctx.stroke();
+        if (!isFastZone && (p.tintStrength || 0) > 0.25) {
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = '#00E5FF';
+          ctx.beginPath();
+          ctx.arc(p.x - Math.cos(tAngle) * 5, p.y - Math.sin(tAngle) * 5, p.radius || 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       if (highContrastShots && !p.isPlayer) {
         ctx.save();
         ctx.globalCompositeOperation = 'source-over';

@@ -266,6 +266,11 @@ export class Game {
     this.comboPopScaleTimer = 0;
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
+    this.flowStateTimer = 0;
+    this._flowSparkAccum = 0;
+    this.dashBulletTimeTimer = 0;
+    this.atomSlowZoneTimer = 0;
+    this._atomSlowOrigin = null;
     this.combatQuietTimer = 1.5;
     this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -550,6 +555,11 @@ export class Game {
     this.comboPopScaleTimer = 0;
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
+    this.flowStateTimer = 0;
+    this._flowSparkAccum = 0;
+    this.dashBulletTimeTimer = 0;
+    this.atomSlowZoneTimer = 0;
+    this._atomSlowOrigin = null;
     this.combatQuietTimer = 1.5;
     this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -1749,6 +1759,11 @@ export class Game {
     this.comboPopScaleTimer = 0;
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
+    this.flowStateTimer = 0;
+    this._flowSparkAccum = 0;
+    this.dashBulletTimeTimer = 0;
+    this.atomSlowZoneTimer = 0;
+    this._atomSlowOrigin = null;
     this.combatQuietTimer = 1.5;
     this.combatUiAlpha = 1.0;
     this.screenFlash = { timer: 0, maxTimer: 0.08, color: '#00f0ff', alpha: 0 };
@@ -3477,6 +3492,23 @@ export class Game {
     const worldDt = dt * timeScale;
     const playerDt = dt;
 
+    if ((this.flowStateTimer || 0) > 0) {
+      this.flowStateTimer = Math.max(0, this.flowStateTimer - playerDt);
+      this._flowSparkAccum = (this._flowSparkAccum || 0) + playerDt;
+      if (this._flowSparkAccum >= 0.125 && this.player) {
+        this._flowSparkAccum = 0;
+        this.particles.spawnFlowOrbitSpark?.(this.player.x, this.player.y);
+      }
+    } else {
+      this._flowSparkAccum = 0;
+    }
+    if ((this.dashBulletTimeTimer || 0) > 0) {
+      this.dashBulletTimeTimer = Math.max(0, this.dashBulletTimeTimer - playerDt);
+    }
+    if ((this.atomSlowZoneTimer || 0) > 0) {
+      this.atomSlowZoneTimer = Math.max(0, this.atomSlowZoneTimer - playerDt);
+    }
+
     // Combo decay timer (Combo Stabilizer / Combo Keeper slows decay)
     this.comboTimer = Math.max(0, this.comboTimer || 0);
     if (this.player) {
@@ -3721,15 +3753,18 @@ export class Game {
           this.sound.playDash();
           this.triggerHaptic(16);
           this.createSpeedLines(0.25);
-          this.flashScreen('#00f0ff', 0.08, 0.22);
+          this.flashScreen('#00E5FF', 0.08, 0.22);
+          this.dashBulletTimeTimer = 0.35;
+          this.chromaticTimer = Math.max(this.chromaticTimer || 0, 0.28);
           this.particles.spawnShockwave(
             this.player.x,
             this.player.y,
-            '#38f2ff',
-            54,
-            2.4
+            '#00E5FF',
+            90,
+            3.0
           );
-          this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 12, 290, 2.8);
+          this.particles.spawnDashSlashSparks?.(this.player.x, this.player.y, this.player.dashDirX || 0, this.player.dashDirY || -1);
+          this.particles.spawnSparks(this.player.x, this.player.y, '#7DF9FF', 8, 220, 2.2);
           this.renderer.addShake(
             -this.player.dashDirX,
             -this.player.dashDirY,
@@ -4524,8 +4559,61 @@ export class Game {
       }
     }
 
-    // Update Projectiles (passes targets for homing missiles & delayed homing enemy bolts)
+    // Update Projectiles (with dynamic Flow/Dash/Atom/TSAR/Zone timeScale interpolation)
+    const flowOn = (this.flowStateTimer || 0) > 0;
+    const dashSlowOn = (this.dashBulletTimeTimer || 0) > 0;
+    const atomZoneOn = (this.atomSlowZoneTimer || 0) > 0 && this._atomSlowOrigin;
+    const tsarSlowOn = Boolean(this.tsarBomba && this.tsarBomba.stage === 'blast');
+    const plX = this.player?.x || 0;
+    const plY = this.player?.y || 0;
+    const lerpRate = Math.min(1, playerDt * 12);
+
     this.projectiles.update((p) => {
+      if (!p.isPlayer) {
+        let targetTs = 1.0;
+        let targetTrail = 0;
+        let targetTint = 0;
+        if (tsarSlowOn) {
+          const dSqT = distSq(p.x, p.y, this.tsarBomba.x, this.tsarBomba.y);
+          const tr = Math.max(320, (this.tsarBomba.waveRadius || 200) + 140);
+          if (dSqT <= tr * tr) {
+            targetTs = 0.30;
+            targetTrail = 1.0;
+            targetTint = 0.9;
+          }
+        } else if (dashSlowOn) {
+          targetTs = 0.52;
+          targetTrail = 0.85;
+          targetTint = 0.7;
+        } else if (atomZoneOn && distSq(p.x, p.y, this._atomSlowOrigin.x, this._atomSlowOrigin.y) <= 130 * 130) {
+          targetTs = 0.40;
+          targetTrail = 0.7;
+          targetTint = 0.75;
+        } else if (flowOn && distSq(p.x, p.y, plX, plY) <= 200 * 200) {
+          targetTs = 0.74;
+          targetTrail = 0.55;
+          targetTint = 0.5;
+          if (!p._flowSparked) {
+            p._flowSparked = true;
+            this.particles.spawnSparks(p.x, p.y, '#00E5FF', 2, 70, 1.4);
+          }
+        } else if (this.envHazards && this.envHazards.length > 0) {
+          for (const hz of this.envHazards) {
+            if (hz.kind === 'gravity_pulse' && hz.warnTimer <= 0 && distSq(p.x, p.y, hz.x, hz.y) <= hz.radius * hz.radius) {
+              targetTs = hz.pullOut ? 1.42 : 0.50;
+              targetTrail = hz.pullOut ? 0.8 : 0.6;
+              targetTint = hz.pullOut ? 0 : 0.6;
+              break;
+            }
+          }
+        }
+        if ((p.accelRate || 0) > 15 && targetTs >= 0.99) {
+          targetTrail = Math.max(targetTrail, 0.5);
+        }
+        p.timeScale = (p.timeScale ?? 1.0) + (targetTs - (p.timeScale ?? 1.0)) * lerpRate;
+        p.trailStrength = (p.trailStrength ?? 0) + (targetTrail - (p.trailStrength ?? 0)) * lerpRate;
+        p.tintStrength = (p.tintStrength ?? 0) + (targetTint - (p.tintStrength ?? 0)) * lerpRate;
+      }
       const alive = updateProjectile(p, worldDt, w, h, this.enemies, this.boss, this.player);
       if (alive && p.kind === 'missile' && Math.random() < 0.6) {
         this.particles.spawnSparks(p.x, p.y, '#ff7b29', 1, 55, 1.8);
@@ -5371,6 +5459,7 @@ export class Game {
             // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat
             p.grazed = true;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
+            this.flowStateTimer = Math.max(this.flowStateTimer || 0, 3.6);
             if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('dash_bullets')) {
               this._runTipsShown.add('dash_bullets');
               this.showToast?.('TIP: PHASE DASH [SHIFT / DOUBLE-TAP] CANCELS BULLETS!', '#67e8f9', 2.4);
@@ -6418,6 +6507,14 @@ export class Game {
     this.atomChargeTimer = flightDuration;
     this.atomChargeColor = wCol;
     this.atomFiredFlashTimer = 0.45;
+    this.atomSlowZoneTimer = 0.65;
+    this._atomSlowOrigin = { x: startX, y: startY };
+    for (const p of this.projectiles.active) {
+      if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, startX, startY) <= 125 * 125) {
+        p.life = 0;
+        this.particles.spawnBulletShatter?.(p.x, p.y);
+      }
+    }
     this.player.activateAtomShield((this.player.atomShieldDuration || 1.65) + (atomEvo.shieldBonus || 0));
     if ((atomEvo.overdriveInvuln || 0) > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, atomEvo.overdriveInvuln);

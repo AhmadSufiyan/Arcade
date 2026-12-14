@@ -105,6 +105,78 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * Flow State continuous orbital sparks (2.5-3.5px, #00E5FF / #FFFFFF).
+   */
+  spawnFlowOrbitSpark(x, y) {
+    const p = this.particles.acquire();
+    const orbitAng = Math.random() * Math.PI * 2;
+    const rad = 28 + Math.random() * 14;
+    const tangSpeed = 18 + Math.random() * 14;
+    p.x = x + Math.cos(orbitAng) * rad;
+    p.y = y + Math.sin(orbitAng) * rad;
+    p.vx = -Math.sin(orbitAng) * tangSpeed;
+    p.vy = Math.cos(orbitAng) * tangSpeed;
+    p.size = 2.5 + Math.random();
+    p.maxLife = 0.45 + Math.random() * 0.25;
+    p.life = p.maxLife;
+    p.color = Math.random() < 0.35 ? '#ffffff' : '#00E5FF';
+    p.drag = 1.6;
+    p.kind = 'spark';
+    p.angle = orbitAng;
+    p.spin = 0;
+  }
+
+  /**
+   * Phase Dash perpendicular cyan slash burst (14-18 particles, #7DF9FF).
+   */
+  spawnDashSlashSparks(x, y, dirX = 0, dirY = -1) {
+    const count = this.performanceMode ? 8 : 15;
+    const perpX = -dirY;
+    const perpY = dirX;
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const sign = i % 2 === 0 ? 1 : -1;
+      const spd = 40 + Math.random() * 45;
+      p.x = x + (Math.random() - 0.5) * 16;
+      p.y = y + (Math.random() - 0.5) * 16;
+      p.vx = perpX * sign * spd + (Math.random() - 0.5) * 20;
+      p.vy = perpY * sign * spd + (Math.random() - 0.5) * 20;
+      p.size = 4 + Math.random() * 2;
+      p.maxLife = 0.30 + Math.random() * 0.15;
+      p.life = p.maxLife;
+      p.color = '#7DF9FF';
+      p.drag = 3.2;
+      p.kind = 'spark';
+      p.angle = Math.atan2(p.vy, p.vx);
+      p.spin = 0;
+    }
+  }
+
+  /**
+   * Atom bullet shatter particles (5-6 cyan/white shards, fast drag).
+   */
+  spawnBulletShatter(x, y) {
+    const count = this.performanceMode ? 3 : 6;
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const spd = 70 + Math.random() * 70;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = Math.sin(ang) * spd;
+      p.size = 3 + Math.random() * 1.5;
+      p.maxLife = 0.30 + Math.random() * 0.18;
+      p.life = p.maxLife;
+      p.color = i % 2 === 0 ? '#00E5FF' : '#ffffff';
+      p.drag = 5.2;
+      p.kind = 'shard';
+      p.angle = ang;
+      p.spin = (Math.random() - 0.5) * 6;
+    }
+  }
+
   spawnMuzzleFlash(x, y, angle) {
     const flashCount = this.performanceMode ? 1 : 3;
     for (let i = 0; i < flashCount; i++) {

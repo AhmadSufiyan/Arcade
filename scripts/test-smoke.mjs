@@ -4291,6 +4291,28 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.nuclearMissile = null;
   game.mushroomBlast = null;
+
+  // Enemy Bullet Time Effects (Flow Bubble, Dash Slow-Mo, Atom Shatter + Local Slow, Particles)
+  const { initProjectile: initBulletTimeProj } = (await loadMod('src/entities/Projectile.js')).namespace;
+  game.startGame();
+  game.state = 'PLAYING';
+  const btNear = game.projectiles.acquire();
+  initBulletTimeProj(btNear, { x: game.player.x + 80, y: game.player.y, vx: 0, vy: 100, isPlayer: false, kind: 'plasma', maxLife: 5.0 });
+  const btFar = game.projectiles.acquire();
+  initBulletTimeProj(btFar, { x: game.player.x + 360, y: 120, vx: 0, vy: 100, isPlayer: false, kind: 'plasma', maxLife: 5.0 });
+  game.flowStateTimer = 3.5;
+  for (let s = 0; s < 10; s++) game._updatePlaying(0.03);
+  if ((btNear.timeScale ?? 1) >= 0.85 || (btNear.trailStrength ?? 0) <= 0.2 || (btFar.timeScale ?? 1) < 0.95) {
+    throw new Error(`Expected Flow Bubble to slow near bullet only: near=${btNear.timeScale}, trail=${btNear.trailStrength}, far=${btFar.timeScale}`);
+  }
+  game.dashBulletTimeTimer = 0.35;
+  for (let s = 0; s < 8; s++) game._updatePlaying(0.03);
+  if ((btFar.timeScale ?? 1) >= 0.72) {
+    throw new Error(`Expected Dash Bullet Time to slow global bullets cleanly, got far.timeScale=${btFar.timeScale}`);
+  }
+  game.particles.spawnFlowOrbitSpark?.(game.player.x, game.player.y);
+  game.particles.spawnDashSlashSparks?.(game.player.x, game.player.y, 0, -1);
+  game.particles.spawnBulletShatter?.(game.player.x + 40, game.player.y);
   game.returnToTitle();
 
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering

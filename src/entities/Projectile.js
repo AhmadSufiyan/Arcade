@@ -16,6 +16,10 @@ export function createProjectile() {
     isPlayer: true,
     color: '#38f2ff',
     kind: 'bullet', // 'bullet' | 'laser' | 'missile' | 'plasma' | 'spiral'
+    timeScale: 1.0,
+    trailStrength: 0,
+    tintStrength: 0,
+    accelRate: 0,
   };
 }
 
@@ -38,16 +42,30 @@ export function initProjectile(p, opts) {
   p.homingDelay = opts.homingDelay ?? 0.45;
   p.homingWindow = opts.homingWindow ?? 1.15;
   p.homingTurnRate = opts.homingTurnRate ?? 2.1;
+  p.timeScale = opts.timeScale ?? 1.0;
+  p.trailStrength = 0;
+  p.tintStrength = 0;
+  p.accelRate = opts.accelRate ?? 0;
+  p._flowSparked = false;
 }
 
 export function updateProjectile(p, dt, width, height, enemies = null, boss = null, player = null) {
+  const effDt = !p.isPlayer ? dt * Math.max(0.15, Math.min(2.0, p.timeScale ?? 1.0)) : dt;
+  if (!p.isPlayer && p.accelRate) {
+    const curSpd = Math.hypot(p.vx, p.vy) || 1;
+    const nextSpd = Math.max(60, Math.min(560, curSpd + p.accelRate * effDt));
+    const scale = nextSpd / curSpd;
+    p.vx *= scale;
+    p.vy *= scale;
+    p.speed = nextSpd;
+  }
   if ((p.kind === 'missile' || p.kind === 'seeker') && p.isPlayer) {
     const target = findNearestTarget(p.x, p.y, enemies, boss);
     if (target) {
       const desired = Math.atan2(target.y - p.y, target.x - p.x);
       const rawDiff = desired - p.angle;
       const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
-      const maxTurn = (p.kind === 'seeker' ? 4.4 : 7.4) * dt;
+      const maxTurn = (p.kind === 'seeker' ? 4.4 : 7.4) * effDt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
       p.vy = Math.sin(p.angle) * p.speed;
@@ -58,16 +76,16 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
       const desired = Math.atan2(player.y - p.y, player.x - p.x);
       const rawDiff = desired - p.angle;
       const diff = Number.isFinite(rawDiff) ? Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff)) : 0;
-      const maxTurn = (p.homingTurnRate || 2.1) * dt;
+      const maxTurn = (p.homingTurnRate || 2.1) * effDt;
       p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
       p.vx = Math.cos(p.angle) * p.speed;
       p.vy = Math.sin(p.angle) * p.speed;
     }
   }
 
-  p.x += p.vx * dt;
-  p.y += p.vy * dt;
-  p.life -= dt;
+  p.x += p.vx * effDt;
+  p.y += p.vy * effDt;
+  p.life -= effDt;
   const pad = 64;
   if (
     p.life <= 0 ||
