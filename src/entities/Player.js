@@ -80,12 +80,17 @@ export class Player {
     this.dashDirY = -1;
     this._afterimageTimer = 0;
 
-    // Atom (Clear) Charges & Cooldown Scaling (2 per wave through Wave 10)
-    this.nukeCount = 2; // Wave starts with 2 charges through Wave 10
+    // Atom (Clear) Charges & Cooldown Scaling (starts at 2, evolves up to 5 at W8/W18/W28)
+    this.nukeCount = 2;
     this.atomMaxCharges = Player.ATOM_MAX_CHARGES;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
     this.atomWaveUsed = 0;
+
+    // Life & Armor Evolution runtime timers
+    this._waveRegenTimer = 0;
+    this._emergencyShieldUsedWave = 0;
+    this._lastHpMult = 1.0;
 
     // Tsar Bomba superweapon (1 charge through Wave 10, unlocked/recharged at boss milestones)
     this.tsarBombaCount = 1;
@@ -212,17 +217,103 @@ export class Player {
    * Waves 1-10 grant strictly 2 Atom Bombs per wave (no mid-wave excess).
    * @param {number} wave
    */
+  static ATOM_EVOLUTIONS = [
+    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 1.0, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + single missile' },
+    { minWave: 5, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 2, shieldBonus: 0.55, radiusMult: 1.08, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield lasts longer + 2 missiles' },
+    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.70, radiusMult: 1.14, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
+    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 3, shieldBonus: 0.85, radiusMult: 1.24, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '3 missiles + wider shield' },
+    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 1.0, radiusMult: 1.32, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Shield + instant blast on cast' },
+    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.25, radiusMult: 1.45, pulseClear: true, novaBlast: true, overdriveInvuln: 0.8, desc: '0.8s invuln + heavy screen clear' },
+  ];
+
+  static TSAR_EVOLUTIONS = [
+    { minWave: 1, tier: 1, name: 'BASIC TSAR', short: 'TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Large explosion' },
+    { minWave: 6, tier: 2, name: 'TSAR MK.II', short: 'MK.II', radiusMult: 1.18, dmgMult: 1.25, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Bigger radius + more damage' },
+    { minWave: 12, tier: 3, name: 'TSAR CHAIN', short: 'CHAIN', radiusMult: 1.24, dmgMult: 1.35, chainBlasts: 4, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Explosion + chain blasts' },
+    { minWave: 18, tier: 4, name: 'TSAR SHOCKWAVE', short: 'SHOCK', radiusMult: 1.34, dmgMult: 1.50, chainBlasts: 5, shockwaveClear: true, slowMoBonus: 0.12, screenWide: false, desc: 'Wide bullet clear + heavy dmg' },
+    { minWave: 25, tier: 5, name: 'TSAR DOMINATOR', short: 'DOMINATOR', radiusMult: 1.46, dmgMult: 1.75, chainBlasts: 6, shockwaveClear: true, slowMoBonus: 0.32, slowMoBonusActive: true, screenWide: false, desc: 'Very large clear + slow-mo' },
+    { minWave: 35, tier: 6, name: 'TSAR APOCALYPSE', short: 'APOC', radiusMult: 1.65, dmgMult: 2.2, chainBlasts: 8, shockwaveClear: true, slowMoBonus: 0.45, screenWide: true, desc: 'Screen-wide clear + heavy boss dmg' },
+  ];
+
+  getAtomEvolution(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    let evo = Player.ATOM_EVOLUTIONS[0];
+    for (const e of Player.ATOM_EVOLUTIONS) {
+      if (w >= e.minWave) evo = e;
+    }
+    return evo;
+  }
+
+  getMaxAtomCharges(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    let cap = Player.ATOM_MAX_CHARGES;
+    if (w >= 8) cap += 1;
+    if (w >= 18) cap += 1;
+    if (w >= 28) cap += 1;
+    return cap;
+  }
+
+  getTsarEvolution(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    let evo = Player.TSAR_EVOLUTIONS[0];
+    for (const e of Player.TSAR_EVOLUTIONS) {
+      if (w >= e.minWave) evo = e;
+    }
+    return evo;
+  }
+
+  getTsarChargeTarget(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    if (w <= 5) return 100;
+    return Math.max(45, 100 - Math.floor((w - 3) / 3) * 5);
+  }
+
+  getLifeProgression(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    if (w >= 36) return { hearts: 8, hpMult: 1.6, dmgRes: 0.22, regenInterval: 4.0, dashShield: true, emergencyShield: true, armorLevel: 4 };
+    if (w >= 25) return { hearts: w >= 30 ? 8 : 7, hpMult: w >= 30 ? 1.6 : 1.4, dmgRes: 0.18, regenInterval: 5.5, dashShield: true, emergencyShield: false, armorLevel: 3 };
+    if (w >= 19) return { hearts: 7, hpMult: 1.4, dmgRes: 0.15, regenInterval: 7.5, dashShield: true, emergencyShield: false, armorLevel: 2 };
+    if (w >= 13) return { hearts: 6, hpMult: 1.2, dmgRes: 0.12, regenInterval: 8.5, dashShield: true, emergencyShield: false, armorLevel: 2 };
+    if (w >= 9) return { hearts: 6, hpMult: 1.2, dmgRes: 0.10, regenInterval: 12.0, dashShield: false, emergencyShield: false, armorLevel: 1 };
+    if (w >= 5) return { hearts: 5, hpMult: 1.0, dmgRes: 0.10, regenInterval: 0, dashShield: false, emergencyShield: false, armorLevel: 1 };
+    return { hearts: 5, hpMult: 1.0, dmgRes: 0, regenInterval: 0, dashShield: false, emergencyShield: false, armorLevel: 0 };
+  }
+
+  syncWaveLifeProgression(wave = 1) {
+    const prog = this.getLifeProgression(wave);
+    this.atomMaxCharges = this.getMaxAtomCharges(wave);
+    this.heartCount = prog.hearts;
+    this.armorLevel = prog.armorLevel;
+    const prevMult = this._lastHpMult || 1.0;
+    if (prog.hpMult > prevMult && this.maxHp > 0) {
+      const baseMax = this.maxHp / prevMult;
+      const nextMax = Math.round(baseMax * prog.hpMult);
+      const gain = Math.max(0, nextMax - this.maxHp);
+      this.maxHp = nextMax;
+      this.hp = Math.min(this.maxHp, (this.hp || 0) + gain);
+      this._lastHpMult = prog.hpMult;
+    }
+    return prog;
+  }
+
   resetWaveOrdnance(wave = 1) {
     const w = Math.max(1, Number(wave) || 1);
     this.currentWave = w;
     this.atomWaveUsed = 0;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
-    if (w <= 10) {
-      this.nukeCount = 2;
+    this._emergencyShieldUsedWave = 0;
+    this.syncWaveLifeProgression(w);
+    const baseline = Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
+    if (w <= 7) {
+      this.nukeCount = Math.min(2, Math.max(2, this.nukeCount || 0));
     } else {
-      // Waves 11+: guarantee at least 2 baseline Atoms while preserving any surplus collected above 2
-      this.nukeCount = Math.max(2, this.nukeCount || 0);
+      // Waves 8+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
+      this.nukeCount = Math.min(this.atomMaxCharges, Math.max(baseline, this.nukeCount || 0));
+    }
+    // Gentle between-wave hull buffer heal (Wave 2+ stability) so Wave 2 pressure doesn't starve the pilot
+    if (w >= 2 && this.hp > 0 && this.hp < this.maxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + 12);
     }
   }
 
@@ -436,8 +527,20 @@ export class Player {
     }
     const curWave = Math.max(1, input.wave || 1);
     this.currentWave = curWave;
+    const lifeProg = this.syncWaveLifeProgression(curWave);
     this.dashMaxCharges = this.getMaxDashCharges(curWave);
     if (this.dashCharges > this.dashMaxCharges) this.dashCharges = this.dashMaxCharges;
+
+    // Wave-based passive HP regeneration (W9+: 1 HP every 12s -> stronger in later waves)
+    if (lifeProg.regenInterval > 0 && this.hp > 0 && this.hp < this.maxHp) {
+      this._waveRegenTimer = (this._waveRegenTimer || 0) + dt;
+      if (this._waveRegenTimer >= lifeProg.regenInterval) {
+        this._waveRegenTimer -= lifeProg.regenInterval;
+        this.hp = Math.min(this.maxHp, this.hp + Math.max(1, Math.round((this.maxHp || 100) * 0.02)));
+      }
+    } else {
+      this._waveRegenTimer = 0;
+    }
 
     if (this.dashRecoveryTimer > 0) this.dashRecoveryTimer = Math.max(0, this.dashRecoveryTimer - dt);
     // Desperation mode: if HP <= 30, dash cooldown recovers 25% faster for urgent survival evasion
@@ -471,13 +574,15 @@ export class Player {
         callbacks.onAtomCooldownReady?.();
       }
     }
-    const waveAtomBudgetOk = curWave > 10 || ((this.atomWaveUsed || 0) + (this.nukeCount || 0) < 2);
-    if (waveAtomBudgetOk && (this.nukeCount || 0) < (this.atomMaxCharges || Player.ATOM_MAX_CHARGES)) {
+    const waveAtomBudgetOk = curWave >= 8 || ((this.atomWaveUsed || 0) + (this.nukeCount || 0) < 2);
+    const maxAtomCap = this.atomMaxCharges || this.getMaxAtomCharges(curWave);
+    if (waveAtomBudgetOk && (this.nukeCount || 0) < maxAtomCap) {
       const atomCycle = this.getAtomCooldown(curWave);
-      this.atomRegenTimer = (this.atomRegenTimer || 0) + dt;
+      const comboRateMult = (input.combo || 1) >= 5 ? 1.45 : 1.0;
+      this.atomRegenTimer = (this.atomRegenTimer || 0) + dt * comboRateMult;
       if (this.atomRegenTimer >= atomCycle) {
         this.atomRegenTimer -= atomCycle;
-        this.nukeCount = Math.min(this.atomMaxCharges || Player.ATOM_MAX_CHARGES, (this.nukeCount || 0) + 1);
+        this.nukeCount = Math.min(maxAtomCap, (this.nukeCount || 0) + 1);
         this.atomCooldown = 0;
         callbacks.onAtomRecharged?.();
       }
@@ -688,12 +793,15 @@ export class Player {
       this.vx = this.dashDirX * dashSpd;
       this.vy = this.dashDirY * dashSpd;
 
-      // Roguelite Perks on Dash
+      // Roguelite Perks & Wave Armor Shield on Dash
       if (this.hasPerk('overcharge')) {
         this.overchargeTimer = 4.0;
       }
       if (this.hasPerk('dash_emp')) {
         this.empTriggered = true;
+      }
+      if (this.getLifeProgression(curWave).dashShield) {
+        this.activateAtomShield(0.32);
       }
 
       callbacks.onDash();
@@ -1020,7 +1128,11 @@ export class Player {
     if ((this.collisionDamageMult || 1.0) !== 1.0 && arguments[1] === true) {
       effDamage = Math.max(1, Math.round(effDamage * this.collisionDamageMult));
     }
-    // Relative late-wave hull armor scaling so wave 25+ hits stay survivable
+    // Wave Armor Damage Resistance (W5+: +10% up to +22%) + Late-Wave Armor Scaling
+    const lifeProg = this.getLifeProgression(this.currentWave || 1);
+    if (lifeProg.dmgRes > 0) {
+      effDamage = Math.max(1, Math.round(effDamage * (1 - lifeProg.dmgRes)));
+    }
     if ((this.currentWave || 1) > 12) {
       const waveArmor = 1 / (1 + ((this.currentWave || 1) - 12) * 0.035);
       effDamage = Math.max(1, Math.round(effDamage * waveArmor));
@@ -1028,6 +1140,20 @@ export class Player {
     this.hp = Math.max(0, this.hp - effDamage);
     this.invulnTimer = Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
+
+    // Late-game W36+ Emergency Shield when HP drops below 20% (once per wave)
+    if (
+      this.hp > 0 &&
+      this.hp < this.maxHp * 0.20 &&
+      lifeProg.emergencyShield &&
+      this._emergencyShieldUsedWave !== (this.currentWave || 1)
+    ) {
+      this._emergencyShieldUsedWave = this.currentWave || 1;
+      this.activateAtomShield(1.8);
+      this.lastWaveEmergencyShield = true;
+    } else {
+      this.lastWaveEmergencyShield = false;
+    }
 
     // Emergency Repair Hangar Passive (once per run: auto +30 HP when <= 15% HP)
     if (
@@ -1105,7 +1231,8 @@ export class Player {
     }
     if (type === 'bomb') {
       const waveNum = Math.max(1, Number(this.currentWave) || 1);
-      if (waveNum <= 10 && ((this.atomWaveUsed || 0) + (this.nukeCount || 0)) >= 2) {
+      const cap = this.getMaxAtomCharges(waveNum);
+      if (waveNum < 8 && ((this.atomWaveUsed || 0) + (this.nukeCount || 0)) >= 2) {
         return {
           label: '⚛ MAX 2/WAVE (+350 PTS)',
           bonusScore: 350,
@@ -1114,7 +1241,16 @@ export class Player {
           storedBomb: false,
         };
       }
-      this.nukeCount = (this.nukeCount || 0) + 1;
+      if ((this.nukeCount || 0) >= cap) {
+        return {
+          label: `⚛ ATOM FULL (${cap}/${cap} +350 PTS)`,
+          bonusScore: 350,
+          creditsBonus: 20,
+          triggerBomb: false,
+          storedBomb: false,
+        };
+      }
+      this.nukeCount = Math.min(cap, (this.nukeCount || 0) + 1);
       this.atomCooldown = Math.min(this.atomCooldown || 0, 1.0);
       return {
         label: `⚛ ATOM BOMB STORED (x${this.nukeCount})`,

@@ -4251,6 +4251,48 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.sound?.duckMusic?.(0.4, 0.5);
   game.returnToTitle();
 
+  // Wave-Based Life, Atom Evolution (+Max Charges @ W8/W18/W28), and TSAR Evolution + Dynamic Target
+  game.startGame();
+  const plProg = game.player;
+  if (
+    plProg.getAtomEvolution(1).name !== 'BASIC ATOM' ||
+    plProg.getAtomEvolution(5).missiles !== 2 ||
+    plProg.getAtomEvolution(10).pulseClear !== true ||
+    plProg.getAtomEvolution(16).missiles !== 3 ||
+    plProg.getAtomEvolution(22).novaBlast !== true ||
+    plProg.getAtomEvolution(30).overdriveInvuln < 0.8
+  ) {
+    throw new Error('Expected Atom evolution curve to scale through W1->W30 tiers cleanly');
+  }
+  if (plProg.getMaxAtomCharges(1) !== 2 || plProg.getMaxAtomCharges(8) !== 3 || plProg.getMaxAtomCharges(18) !== 4 || plProg.getMaxAtomCharges(28) !== 5) {
+    throw new Error('Expected max Atom charges to scale 2 -> 3 (@W8) -> 4 (@W18) -> 5 (@W28)');
+  }
+  if (
+    plProg.getTsarEvolution(1).name !== 'BASIC TSAR' ||
+    plProg.getTsarEvolution(6).name !== 'TSAR MK.II' ||
+    plProg.getTsarEvolution(12).chainBlasts <= 0 ||
+    plProg.getTsarEvolution(18).shockwaveClear !== true ||
+    plProg.getTsarEvolution(25).slowMoBonus <= 0 ||
+    plProg.getTsarEvolution(35).screenWide !== true ||
+    plProg.getTsarChargeTarget(35) >= 60
+  ) {
+    throw new Error('Expected TSAR evolution tiers W1->W35 and reduced late-wave kill target');
+  }
+  if (plProg.getLifeProgression(1).hearts !== 5 || plProg.getLifeProgression(9).hearts !== 6 || plProg.getLifeProgression(19).hearts !== 7 || plProg.getLifeProgression(36).hearts !== 8 || !plProg.getLifeProgression(36).emergencyShield) {
+    throw new Error('Expected Life progression hearts 5->6->7->8 and W36+ emergencyShield');
+  }
+  game.waveManager.startWave(16);
+  plProg.resetWaveOrdnance(16);
+  plProg.nukeCount = 2;
+  const barrageProjCountBefore = game.projectiles.active.length;
+  game.detonateAtomicBomb();
+  if (game.projectiles.active.length < barrageProjCountBefore + 2) {
+    throw new Error('Expected W16 ATOM BARRAGE to launch 2 companion homing missiles alongside the main rocket');
+  }
+  game.nuclearMissile = null;
+  game.mushroomBlast = null;
+  game.returnToTitle();
+
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
   game.startGame();
   let hudSyncCount = 0;

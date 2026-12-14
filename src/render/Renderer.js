@@ -6279,12 +6279,14 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawHeartHealthMeter(ctx, x, y, barW, barH, ratio, valueLabel, isLow = false, lowPulse = 0, isDamaged = false) {
+  _drawHeartHealthMeter(ctx, x, y, barW, barH, ratio, valueLabel, isLow = false, lowPulse = 0, isDamaged = false, heartTotal = 5, armorLevel = 0) {
     ctx.save();
-    const heartCount = 5;
-    const isTight = barW < 142;
-    const heartSize = Math.max(6.2, Math.min(9.5, barH * (isTight ? 0.48 : 0.56)));
-    const heartGap = isTight ? 15.5 : barW < 165 ? 18.5 : 23;
+    const heartCount = Math.max(5, Math.min(8, heartTotal || 5));
+    const isTight = barW < 142 || heartCount >= 6;
+    const baseSize = heartCount >= 7 ? 0.42 : heartCount === 6 ? 0.46 : 0.56;
+    const heartSize = Math.max(5.2, Math.min(9.5, barH * (isTight ? Math.min(0.48, baseSize) : 0.56)));
+    const availHeartSpan = Math.max(76, barW - (valueLabel ? 44 : 10) - (armorLevel > 0 ? armorLevel * 9 : 0));
+    const heartGap = Math.min(isTight ? 15.5 : 23, Math.max(10.5, availHeartSpan / heartCount));
     const startX = x + heartSize + 2;
     const centerY = y + barH * 0.54;
     const clamped = Math.max(0, Math.min(1, ratio));
@@ -6356,7 +6358,14 @@ export class Renderer {
         this._applyGlow(ctx, alt ? '#fbbf24' : '#ff1e42', 8 + 4 * lowPulse);
       }
       ctx.fillStyle = isLow ? (alt ? '#fbbf24' : '#ff4d6d') : '#ffe4e6';
-      ctx.fillText(valueLabel, startX + heartCount * heartGap - 2, centerY + 0.5);
+      const lblX = startX + heartCount * heartGap - 2;
+      ctx.fillText(valueLabel, lblX, centerY + 0.5);
+      if (armorLevel > 0) {
+        const lblW = typeof ctx.measureText === 'function' ? ctx.measureText(valueLabel).width : valueLabel.length * 6.5;
+        ctx.fillStyle = '#38f2ff';
+        ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+        ctx.fillText('🛡'.repeat(Math.min(4, armorLevel)), lblX + lblW + 3, centerY + 0.5);
+      }
     }
 
     ctx.restore();
@@ -6705,7 +6714,8 @@ export class Renderer {
     const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
     const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
     const isDamagedFlash = (player.hitFlash || 0) > 0;
-    this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash);
+    const lifeProg = player.getLifeProgression?.(waveManager?.wave || 1) || { hearts: 5, armorLevel: 0 };
+    this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash, lifeProg.hearts, lifeProg.armorLevel);
 
     // 2. TOP-RIGHT UNIFIED SCOREBOARD CAPSULE (Wave Chip + Single-Line Fitted Score + Bottom Progress Rail)
     const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
@@ -6997,7 +7007,9 @@ export class Renderer {
     // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
     const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
     const curWave = waveManager.wave || 1;
-    const waveAtomBudgetOk = curWave > 10 || ((player.atomWaveUsed || 0) + (player.nukeCount || 0) < 2);
+    const waveAtomBudgetOk = curWave >= 8 || ((player.atomWaveUsed || 0) + (player.nukeCount || 0) < 2);
+    const atomEvoHud = player.getAtomEvolution?.(curWave) || { tier: 1, short: 'ATOM' };
+    const tsarEvoHud = player.getTsarEvolution?.(curWave) || { tier: 1, short: 'TSAR' };
     const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
     if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
@@ -7059,13 +7071,23 @@ export class Renderer {
           h: 22,
         });
       }
+      if (atomEvoHud.tier >= 2) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 7.2px ${UI_FONTS.mono}`;
+        ctx.fillStyle = player.nukeCount >= (player.atomMaxCharges || 2) ? '#ffd700' : '#7df9ff';
+        ctx.fillText(`${atomEvoHud.short} (${player.nukeCount}/${player.atomMaxCharges || 2})`, clusterRightX - wUsed / 2, row2Y + 17);
+        ctx.restore();
+      }
       clusterRightX -= wUsed + 6;
       rightRowUsed = true;
     }
 
     const tsarCount = player.tsarBombaCount || 0;
-    const tsarKills = Math.max(0, Math.min(99, game.tsarChargeKills || 0));
-    const tsarFrac = tsarKills / 100;
+    const tsarTarget = player.getTsarChargeTarget?.(curWave) || 100;
+    const tsarKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
+    const tsarFrac = tsarKills / Math.max(1, tsarTarget);
     if ((tsarCount > 0 || tsarKills > 0) && !isMobile) {
       const isReadyTsar = tsarCount > 0;
       const tsarPulse = isReadyTsar ? (Math.sin(nowMs * (hasActiveBossBomb ? 0.026 : 0.011)) + 1) * 0.5 : 0;
@@ -7125,9 +7147,19 @@ export class Renderer {
       ctx.fillStyle = !isReadyTsar ? '#fca5a5' : hasActiveBossBomb ? '#fef08a' : '#fecaca';
       const tsarLbl = isReadyTsar
         ? (hasActiveBossBomb ? 'COUNTER [T]!' : `TSAR x${tsarCount} [T]`)
-        : `TSAR ${tsarKills}/100`;
+        : `TSAR ${tsarKills}/${tsarTarget}`;
       ctx.fillText(tsarLbl, tsarX + 29, row2Y);
       ctx.restore();
+
+      if (tsarEvoHud.tier >= 2) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 7.2px ${UI_FONTS.mono}`;
+        ctx.fillStyle = isReadyTsar ? '#fca5a5' : '#94a3b8';
+        ctx.fillText(tsarEvoHud.name, tsarX + tsarW / 2, row2Y + tsarH / 2 + 7);
+        ctx.restore();
+      }
 
       if (isReadyTsar || tsarKills > 0) {
         this.buttons.push({

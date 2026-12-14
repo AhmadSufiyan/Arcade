@@ -593,13 +593,16 @@ function syncHudUI() {
 
   if (btnMobileTsar && mobileTsarBadge && game.player) {
     const tsarCount = game.player.tsarBombaCount || 0;
-    const tsarChargeKills = Math.max(0, Math.min(99, game.tsarChargeKills || 0));
-    mobileTsarBadge.textContent = tsarCount > 0 ? String(tsarCount) : `${tsarChargeKills}%`;
+    const tsarTarget = game.player.getTsarChargeTarget?.(game.waveManager?.wave || 1) || 100;
+    const tsarChargeKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
+    const tsarPct = Math.min(99, Math.round((tsarChargeKills / Math.max(1, tsarTarget)) * 100));
+    mobileTsarBadge.textContent = tsarCount > 0 ? String(tsarCount) : `${tsarPct}%`;
     btnMobileTsar.style.display = tsarCount > 0 || tsarChargeKills > 0 ? 'flex' : 'none';
     btnMobileTsar.classList.toggle('empty', tsarCount === 0);
+    btnMobileTsar.classList.toggle('ready', tsarCount > 0);
     btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
     if (tsarChargeRailFill?.style) {
-      const railPct = tsarCount > 0 ? 100 : Math.max(4, tsarChargeKills);
+      const railPct = tsarCount > 0 ? 100 : Math.max(4, tsarPct);
       tsarChargeRailFill.style.height = `${railPct}%`;
     }
   }

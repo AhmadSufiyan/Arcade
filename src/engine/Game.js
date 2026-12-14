@@ -1257,32 +1257,62 @@ export class Game {
     let unlocked = null;
     if (w === 5) {
       pl.overchargeMode = true;
-      unlocked = { wave: 5, title: 'OVERCHARGE MODE', desc: 'Hold fire to charge heavy piercing blasts', color: '#ffd700' };
+      unlocked = { wave: 5, title: 'ATOM+ & ARMOR I UNLOCKED', desc: '2 Atom missiles, longer shield + 10% dmg resist', color: '#ffd700' };
+    } else if (w === 6) {
+      unlocked = { wave: 6, title: 'TSAR MK.II UNLOCKED', desc: 'Expanded TSAR blast radius & +25% Boss power', color: '#ff385c' };
+    } else if (w === 8) {
+      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 3;
+      pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
+      unlocked = { wave: 8, title: 'ATOM CAPACITY +1 (3 MAX)', desc: 'Max Atom charges increased to 3!', color: '#00E5FF' };
+    } else if (w === 9) {
+      unlocked = { wave: 9, title: '6 HEARTS & HULL REGEN', desc: 'Max HP upgraded + passive regeneration online', color: '#42ff9e' };
     } else if (w === 10) {
       pl.extraDashCharge = Math.max(pl.extraDashCharge || 0, 1);
       pl.dashExtraGrace = Math.max(pl.dashExtraGrace || 0, 0.14);
       pl.dashMaxCharges = pl.getMaxDashCharges?.(w) || 4;
       pl.dashCharges = pl.dashMaxCharges;
-      unlocked = { wave: 10, title: 'SECOND DASH SURGE', desc: '+1 Dash Charge & extended phase invuln', color: '#38f2ff' };
+      unlocked = { wave: 10, title: 'ATOM PULSE + DASH SURGE', desc: 'Atom sweeps nearby bullets • +1 Dash Charge', color: '#38f2ff' };
+    } else if (w === 12) {
+      unlocked = { wave: 12, title: 'TSAR CHAIN UNLOCKED', desc: 'TSAR spawns secondary cluster chain blasts', color: '#ff385c' };
+    } else if (w === 13) {
+      unlocked = { wave: 13, title: 'ARMOR II & DASH SHIELD', desc: 'Faster regen + Phase Dash grants brief barrier', color: '#42ff9e' };
     } else if (w === 15) {
-      if ((pl.nukeCount || 0) < 3) {
+      if ((pl.nukeCount || 0) < (pl.atomMaxCharges || 3)) {
         pl.nukeCount = (pl.nukeCount || 0) + 1;
       }
       if ((pl.tsarBombaCount || 0) < 1) pl.tsarBombaCount = 1;
-      unlocked = { wave: 15, title: 'ORDNANCE SURGE', desc: '+1 Atom Bomb & Tsar readiness online', color: '#ffbe4d' };
+      unlocked = { wave: 15, title: 'ORDNANCE SURGE', desc: '+1 Atom Bomb & TSAR readiness online', color: '#ffbe4d' };
+    } else if (w === 16) {
+      unlocked = { wave: 16, title: 'ATOM BARRAGE UNLOCKED', desc: '3 Atom homing missiles + wider barrier', color: '#ffd700' };
+    } else if (w === 18) {
+      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 4;
+      pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
+      unlocked = { wave: 18, title: 'TSAR SHOCKWAVE + 4 ATOM CAP', desc: 'Max Atom 4 • Wide bullet-wipe TSAR', color: '#00E5FF' };
+    } else if (w === 19) {
+      unlocked = { wave: 19, title: '7 HEARTS + 15% ARMOR', desc: 'Heavy hull capacity & enhanced shielding', color: '#42ff9e' };
     } else if (w === 20) {
       pl.phaseBladeActive = true;
       unlocked = { wave: 20, title: 'PHASE BLADE', desc: 'Dash carves a cutting energy wake', color: '#ff3df2' };
+    } else if (w === 22) {
+      unlocked = { wave: 22, title: 'ATOM NOVA UNLOCKED', desc: 'Atom detonates an instant defensive nova on cast', color: '#ffbe4d' };
     } else if (w === 25) {
       if ((pl.wingmanDrones || 0) < 2) {
         pl.wingmanDrones = (pl.wingmanDrones || 0) + 1;
       } else {
         pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.15;
       }
-      unlocked = { wave: 25, title: 'DRONE COMPANION', desc: 'Autonomous escort drone deployed', color: '#38bdf8' };
+      unlocked = { wave: 25, title: 'TSAR DOMINATOR + DRONE', desc: 'Extended slow-mo TSAR + Escort Drone', color: '#38bdf8' };
+    } else if (w === 28) {
+      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 5;
+      pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
+      unlocked = { wave: 28, title: 'ATOM CAPACITY +1 (5 MAX)', desc: 'Max Atom capacity expanded to 5!', color: '#00E5FF' };
     } else if (w === 30) {
       pl.novaSeedActive = true;
-      unlocked = { wave: 30, title: 'ULTIMATE: NOVA BURST', desc: 'Combo x8+ triggers radial Nova blasts', color: '#ff3df2' };
+      unlocked = { wave: 30, title: 'ATOM OVERDRIVE & 8 HEARTS', desc: '0.8s Invuln on Atom • Nova x8 Combo Burst', color: '#ff3df2' };
+    } else if (w === 35) {
+      unlocked = { wave: 35, title: 'TSAR APOCALYPSE UNLOCKED', desc: 'Screen-wide annihilation + heavy Boss dmg', color: '#ff385c' };
+    } else if (w === 36) {
+      unlocked = { wave: 36, title: 'AEGIS EMERGENCY SHIELD', desc: 'Auto-barrier when HP drops <20% once/wave', color: '#42ff9e' };
     } else if (w === 40) {
       pl.ascensionUnlocked = true;
       pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.25) * 100) / 100);
@@ -4191,6 +4221,10 @@ export class Game {
           }
           this.grantRandomPerk();
           this.player.resetWaveOrdnance?.(nextWave);
+          if (nextWave > 1 && nextWave % 5 === 0 && (this.player.tsarBombaCount || 0) < 3) {
+            this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+            this.showToast?.(`☢ WAVE ${nextWave} SUPPLY: +1 TSAR BOMBA!`, '#ff385c', 2.4);
+          }
           this.onHudSync?.();
           this.waveManager.startWave(nextWave, {
             comboPeak,
@@ -5358,12 +5392,12 @@ export class Game {
               }
             }
             if ((pl.atomCooldown || 0) > 0) {
-              pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.35);
+              pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.75);
             } else {
               const curW = this.waveManager?.wave || 1;
-              const budgetOk = curW > 10 || ((pl.atomWaveUsed || 0) + (pl.nukeCount || 0) < 2);
+              const budgetOk = curW >= 8 || ((pl.atomWaveUsed || 0) + (pl.nukeCount || 0) < 2);
               if (budgetOk && (pl.nukeCount || 0) < (pl.atomMaxCharges || 2)) {
-                pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.35;
+                pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.75;
               }
             }
             if ((pl.weaponHeat || 0) > 0) {
@@ -6311,7 +6345,7 @@ export class Game {
     }
     if (this.player.nukeCount <= 0) {
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
-      const waveLimitReached = waveNum <= 10 && ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= 2;
+      const waveLimitReached = waveNum < 8 && ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= 2;
       if (waveLimitReached) {
         this.particles.spawnPopup(this.player.x, this.player.y - 32, '⚛ MAX 2/WAVE — NEXT WAVE', '#94a3b8', 0.95);
       } else {
@@ -6377,18 +6411,64 @@ export class Game {
     };
 
     // ATOM (1.43s total): 0.00-0.38s Rocket Ascent & Launch Roar -> Detonation Mushroom Blast
+    const atomEvo = this.player.getAtomEvolution?.(this.waveManager?.wave || 1) || {
+      name: 'BASIC ATOM', missiles: 1, shieldBonus: 0, radiusMult: 1.0, pulseClear: false, novaBlast: false, overdriveInvuln: 0,
+    };
     this._atomParticlesUsed = 0;
     this.atomChargeTimer = flightDuration;
     this.atomChargeColor = wCol;
     this.atomFiredFlashTimer = 0.45;
-    this.player.activateAtomShield(this.player.atomShieldDuration || 1.65);
+    this.player.activateAtomShield((this.player.atomShieldDuration || 1.65) + (atomEvo.shieldBonus || 0));
+    if ((atomEvo.overdriveInvuln || 0) > 0) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, atomEvo.overdriveInvuln);
+    }
+    if (atomEvo.pulseClear) {
+      const clearRSq = 215 * 215;
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, startX, startY) <= clearRSq) {
+          p.life = 0;
+          this._spawnAtomBudgetParticles(p.x, p.y, '#00E5FF', 1, 130, 1.8);
+        }
+      }
+    }
+    if (atomEvo.novaBlast) {
+      const novaDmg = Math.round((this.player.getAtomDamage?.(this.waveManager?.wave || 1) || 85) * 0.6);
+      this.particles.spawnShockwave(startX, startY, '#38f2ff', 155, 3.0);
+      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+        const foe = this.enemies[ei];
+        if (!foe) continue;
+        if (distSq(foe.x, foe.y, startX, startY) <= (155 + (foe.radius || 14)) ** 2) {
+          foe.takeDamage(novaDmg);
+          this._handleEnemyKilled(ei, false);
+        }
+      }
+    }
+    if ((atomEvo.missiles || 1) >= 2 && this.projectiles?.acquire) {
+      const wingAngles = atomEvo.missiles >= 3 ? [-Math.PI / 2 - 0.35, -Math.PI / 2 + 0.35] : [-Math.PI / 2 - 0.25];
+      const extraDmg = Math.round(32 * (this.player.powerMultiplier || 1) * (this.player.getWaveFirepowerScale?.() || 1));
+      for (const ang of wingAngles) {
+        const mp = this.projectiles.acquire();
+        initProjectile(mp, {
+          x: startX,
+          y: startY,
+          vx: Math.cos(ang) * 440,
+          vy: Math.sin(ang) * 440,
+          angle: ang,
+          radius: 7,
+          damage: extraDmg,
+          color: '#ffbe4d',
+          isPlayer: true,
+          kind: 'missile',
+        });
+      }
+    }
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomCharge?.();
     this.sound.playNukeLaunch?.(flightDuration);
     this.atomSlowMoTimer = flightDuration;
     this.particles.spawnShockwave(startX, startY, '#ffbe4d', 74, 2.2);
     this.renderer.addShake(0, 1, 5);
-    this.particles.spawnPopup(startX, startY - 36, '☢ ATOM MISSILE LAUNCH ☢', '#ffbe4d', 1.5);
+    this.particles.spawnPopup(startX, startY - 36, `☢ ${atomEvo.name} LAUNCH ☢`, '#ffbe4d', 1.5);
 
     if (this.onHudSync) this.onHudSync();
     return true;
@@ -6419,7 +6499,8 @@ export class Game {
     const blastX = customX !== null ? customX : this.player.x;
     const blastY = customY !== null ? customY : this.player.y;
 
-    this.player.activateAtomShield(this.player.atomShieldDuration || 1.65);
+    const atomEvoTrig = this.player.getAtomEvolution?.(this.waveManager?.wave || 1) || { shieldBonus: 0, radiusMult: 1.0 };
+    this.player.activateAtomShield((this.player.atomShieldDuration || 1.65) + (atomEvoTrig.shieldBonus || 0));
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
@@ -6432,7 +6513,7 @@ export class Game {
     this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 1.6);
     this.flashScreen('#fff7ed', 0.14, 0.58);
     const wCol = this._getWeaponAccentColor();
-    const radScale = this.player.atomRadiusMult || 1.0;
+    const radScale = (this.player.atomRadiusMult || 1.0) * (atomEvoTrig.radiusMult || 1.0);
     this.particles.spawnShockwave(blastX, blastY, '#ffffff', 220, 3.6);
     this.particles.spawnShockwave(blastX, blastY, wCol, 155, 2.8);
     this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.4);
@@ -6486,7 +6567,8 @@ export class Game {
       return false;
     }
     if ((this.player.tsarBombaCount || 0) <= 0) {
-      const remKills = Math.max(1, 100 - (this.tsarChargeKills || 0));
+      const target = this.player.getTsarChargeTarget?.(this.waveManager?.wave || 1) || 100;
+      const remKills = Math.max(1, target - (this.tsarChargeKills || 0));
       this.particles.spawnPopup(this.player.x, this.player.y - 34, `☢ ${remKills} KILLS TO TSAR`, '#fca5a5', 1.0);
       return false;
     }
@@ -6514,24 +6596,32 @@ export class Game {
     this._currentTsarKills = 0;
     this._tsarParticlesUsed = 0;
     const launchWave = this.waveManager.wave || 1;
+    const tsarEvo = this.player.getTsarEvolution?.(launchWave) || {
+      name: 'BASIC TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false,
+    };
     const releaseX = this.player.x;
     const releaseY = this.player.y;
 
-    this.player.activateAtomShield(2.6);
+    this.player.activateAtomShield(2.6 + (tsarEvo.slowMoBonus || 0));
     this.player._bombBayOpen = true;
     this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
 
     const wColTsar = this._getWeaponAccentColor();
-    // TSAR BOMBA (2.10s Total): 0.00-0.35s Charge -> 0.35-0.48s Ignition -> 0.42-1.25s Shockwave (2.3x) -> 1.00-2.10s Residual Tint & Embers
+    const blastDur = 1.75 + (tsarEvo.slowMoBonus || 0);
+    const maxR = tsarEvo.screenWide
+      ? Math.hypot(w, h) * 1.15
+      : Math.max(w, h) * 0.55 * 2.3 * (tsarEvo.radiusMult || 1.0);
+    // TSAR BOMBA Sequence scaled cleanly by TSAR evolution tier
     this.tsarBomba = {
       stage: 'release',
       age: 0,
       stageAge: 0,
       blastAge: 0,
+      evo: tsarEvo,
       weaponColor: wColTsar,
       releaseDuration: 0.35,
-      blastDuration: 1.75, // 0.35 + 1.75 = 2.10s exact
+      blastDuration: blastDur,
       launchWave,
       releaseX,
       releaseY,
@@ -6541,16 +6631,16 @@ export class Game {
       y: releaseY,
       targetX: releaseX,
       targetY: releaseY,
-      maxWaveRadius: Math.max(w, h) * 0.55 * 2.3,
+      maxWaveRadius: maxR,
       coreSphereRadius: 0,
       waveRadius: 0,
       iceFlashAlpha: 0,
-      scaleFactor: 2.3,
+      scaleFactor: 2.3 * (tsarEvo.radiusMult || 1.0),
     };
 
     this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.32);
     this._spawnTsarBudgetParticles(releaseX, releaseY, '#FF2A00', 8, 190, 2.2);
-    this.particles.spawnPopup(releaseX, releaseY - 38, '☢ TSAR ARMED ☢', '#FF2A00', 1.45);
+    this.particles.spawnPopup(releaseX, releaseY - 38, `☢ ${tsarEvo.name} ARMED ☢`, '#FF2A00', 1.45);
     this.onHudSync?.();
     return true;
   }
@@ -6608,6 +6698,16 @@ export class Game {
         tb.waveRadius = 20 + (tb.maxWaveRadius - 20) * eased;
         tb.coreSphereRadius = tb.waveRadius * 0.55;
         this._applyTsarDestructionWave();
+        if (!tb._chainFired && tb.blastAge >= 0.25 && (tb.evo?.chainBlasts || 0) > 0) {
+          tb._chainFired = true;
+          const chainCount = tb.evo.chainBlasts;
+          for (let ci = 0; ci < chainCount; ci++) {
+            const tx = 80 + Math.random() * Math.max(120, w - 160);
+            const ty = 80 + Math.random() * Math.max(120, h - 180);
+            this.particles.spawnExplosion(tx, ty, '#ff8c1a', 1.8);
+            this.particles.spawnShockwave(tx, ty, '#ff385c', 120, 2.2);
+          }
+        }
       }
 
       // Residual Particles (1.10 - 2.00s global -> blastAge 0.75 - 1.65s): light red/orange embers
@@ -6634,11 +6734,12 @@ export class Game {
     if (!tb) return;
     const r = tb.waveRadius;
     const rSq = r * r;
-    const tsarDamage = 5 * (this.player.getAtomDamage?.(tb.launchWave) || 85);
+    const dmgScale = tb.evo?.dmgMult || 1.0;
+    const tsarDamage = Math.round(5 * (this.player.getAtomDamage?.(tb.launchWave) || 85) * dmgScale);
 
     for (const p of this.projectiles.active) {
       if (p.isPlayer || p.life <= 0) continue;
-      if (distSq(p.x, p.y, tb.x, tb.y) <= rSq) {
+      if (tb.evo?.shockwaveClear || distSq(p.x, p.y, tb.x, tb.y) <= rSq) {
         p.life = 0;
         this._spawnTsarBudgetParticles(p.x, p.y, '#FF2A00', 1, 130, 1.6);
       }
@@ -7126,7 +7227,7 @@ export class Game {
 
   addTsarChargeProgress(kills = 1) {
     if (this.isTestFlight || this.state !== 'PLAYING' || !this.player) return 0;
-    const target = 100;
+    const target = this.player.getTsarChargeTarget?.(this.waveManager?.wave || 1) || 100;
     this.tsarChargeKills = (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0);
     let granted = 0;
     while (this.tsarChargeKills >= target) {
@@ -7335,6 +7436,12 @@ export class Game {
     const isCollision = String(sourceName).includes('COLLISION');
     const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75)));
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
+
+    if (this.player.lastWaveEmergencyShield) {
+      this.player.lastWaveEmergencyShield = false;
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#42ff9e', 110, 2.4);
+      this.showToast?.('🛡 WAVE AEGIS EMERGENCY SHIELD ACTIVATED!', '#42ff9e', 2.2);
+    }
 
     this.triggerHaptic(hadShield ? 25 : [45, 20, 45]);
     this.onHudSync?.();
