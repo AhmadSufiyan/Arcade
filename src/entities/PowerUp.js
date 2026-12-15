@@ -28,7 +28,7 @@ export class PowerUp {
     const hpW = tuning.hpOrbWeight;           // Math.max(0.15, 0.45 - 0.025 * w)
     const multW = tuning.multiplierOrbWeight; // Math.max(0.12, 0.35 - 0.018 * w)
     const roll = Math.random();
-    if (roll < 0.06) return 'bomb';
+    if (roll < (wave < 5 ? 0.015 : 0.045)) return 'bomb';
     if (roll < 0.12) return 'drone';
     if (roll < 0.18) return 'magnet';
     if (roll < 0.24) return 'speed';

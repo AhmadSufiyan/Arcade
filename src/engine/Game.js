@@ -334,6 +334,8 @@ export class Game {
     this.waveBossBombsMissed = 0;
     this.bossBombsNeutralizedThisRun = 0;
     this.waveStartAtomCount = 1;
+    this._firstMajorBossTsarGranted = false;
+    this._lastAtomContext = null;
     this.lastScrapEarned = 0;
     this.seenEnemyTypes = new Set();
 
@@ -627,6 +629,8 @@ export class Game {
     this.waveBossBombsMissed = 0;
     this.bossBombsNeutralizedThisRun = 0;
     this.waveStartAtomCount = 1;
+    this._firstMajorBossTsarGranted = false;
+    this._lastAtomContext = null;
     this.lastScrapEarned = 0;
     this.seenEnemyTypes = new Set();
     this.projectiles.clear();
@@ -4374,9 +4378,16 @@ export class Game {
             atomChargeBias: dirEval.atomChargeBias,
           });
           this.waveStartAtomCount = this.player.nukeCount || 1;
-          if (nextWave > 1 && nextWave % 5 === 0 && (this.player.tsarBombaCount || 0) < 3) {
-            this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
-            this.showToast?.(`☢ WAVE ${nextWave} SUPPLY: +1 TSAR BOMBA!`, '#ff385c', 2.4);
+          if (atomsUsedThisWave > 0) {
+            const eff = bossBombsNeutralized / atomsUsedThisWave;
+            const dTag = eff >= 0.75 ? 'EXCELLENT' : eff >= 0.4 ? 'EFFICIENT' : 'WASTEFUL';
+            const dCol = eff >= 0.75 ? '#42ff9e' : eff >= 0.4 ? '#38f2ff' : '#ff9f1c';
+            this.particles.spawnPopup(this.player.x, this.player.y - 74, `⚛ ATOM DISCIPLINE: ${dTag}`, dCol, 1.15);
+          }
+          // Ceremonial rare milestone TSAR refills (Wave 15 clear & Wave 25 clear only, if holding 0)
+          if ((nextWave === 16 || nextWave === 26) && (this.player.tsarBombaCount || 0) === 0) {
+            this.player.tsarBombaCount = 1;
+            this.showToast?.('☢ TSAR READY — MAKE IT COUNT [T]!', '#ff385c', 2.6);
           }
           this.onHudSync?.();
           this.waveDisplayProgress = 0;
@@ -6041,7 +6052,8 @@ export class Game {
         if (this.player) {
           this.player.atomCooldown = Math.max(0, (this.player.atomCooldown || 0) - 1.5);
         }
-        this.showToast?.(`⚛ BOSS BOMB NEUTRALIZED! +${(1200 * Math.max(1, this.combo || 1)).toLocaleString('en-IN')} PTS!`, '#42ff9e', 2.2);
+        this.addTsarChargeProgress?.(4 * cleared);
+        this.showToast?.(`⚛ BOSS BOMB NEUTRALIZED — PERFECT TIMING! +${(1200 * Math.max(1, this.combo || 1)).toLocaleString('en-IN')} PTS!`, '#42ff9e', 2.2);
       }
       this.onHudSync?.();
     }
@@ -6627,25 +6639,41 @@ export class Game {
       }
       this._lastEmptyBombTapAt = 0;
     }
-    const noNearbyThreat = Boolean(
-      !this.boss &&
-      (!this.bossBombs || this.bossBombs.length === 0) &&
-      (!this.spawnPortals || this.spawnPortals.length === 0) &&
-      !this.enemies.some((e) => e && distSq(e.x, e.y, this.player.x, this.player.y) <= 280 * 280) &&
-      !this.projectiles.active.some((p) => !p.isPlayer && p.life > 0 && distSq(p.x, p.y, this.player.x, this.player.y) <= 220 * 220)
+    const hasBossBombNow = Boolean(this.bossBombs && this.bossBombs.length > 0);
+    const heavyPressure = Boolean(
+      this.boss ||
+      this.enemies.length >= 4 ||
+      this.projectiles.active.filter((p) => !p.isPlayer && p.life > 0).length >= 12
+    );
+    const usefulCast = Boolean(
+      hasBossBombNow ||
+      this.boss ||
+      (this.spawnPortals && this.spawnPortals.length > 0) ||
+      this.enemies.some((e) => e && distSq(e.x, e.y, this.player.x, this.player.y) <= 280 * 280) ||
+      this.projectiles.active.some((p) => !p.isPlayer && p.life > 0 && distSq(p.x, p.y, this.player.x, this.player.y) <= 220 * 220)
     );
     if (this.mushroomBlast) {
       this.mushroomBlast = null;
     }
-    this.player.nukeCount -= 1;
-    this.player.atomWaveUsed = (this.player.atomWaveUsed || 0) + 1;
+    this._lastAtomContext = {
+      bossBomb: hasBossBombNow,
+      heavyPressure: hasBossBombNow || heavyPressure,
+    };
+    const firedRes = this.player.onAtomFired
+      ? this.player.onAtomFired({ useful: usefulCast, bossBomb: hasBossBombNow })
+      : (() => {
+          this.player.nukeCount -= 1;
+          this.player.atomWaveUsed = (this.player.atomWaveUsed || 0) + 1;
+          const baseAtomCd = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
+          this.player.atomCooldown = baseAtomCd + (usefulCast ? 0 : 2.5);
+          return { wasted: !usefulCast };
+        })();
     this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
     this._currentAtomKills = 0;
     this.triggerHaptic([24, 20, 42]);
-    const baseAtomCd = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
-    this.player.atomCooldown = baseAtomCd + (noNearbyThreat ? 3.0 : 0);
-    if (noNearbyThreat) {
-      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ LOW-THREAT CAST (+3s CD) — SAVE FOR BOMBS!', '#fbbf24', 1.0);
+    if (firedRes.wasted) {
+      this.showToast?.('ATOM WASTED — COOLDOWN EXTENDED', '#ff9f1c', 1.8);
+      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED (+2.5s CD)', '#ff9f1c', 1.0);
     }
     this.onHudSync?.();
 
@@ -6694,7 +6722,8 @@ export class Game {
         this.particles.spawnBulletShatter?.(p.x, p.y);
       }
     }
-    this.player.activateAtomShield((this.player.atomShieldDuration || 1.65) + (atomEvo.shieldBonus || 0));
+    const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.85;
+    this.player.activateAtomShield(((this.player.atomShieldDuration || 1.25) + (atomEvo.shieldBonus || 0)) * ctxShieldScale);
     if ((atomEvo.overdriveInvuln || 0) > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, atomEvo.overdriveInvuln);
     }
@@ -6776,7 +6805,10 @@ export class Game {
     const blastY = customY !== null ? customY : this.player.y;
 
     const atomEvoTrig = this.player.getAtomEvolution?.(this.waveManager?.wave || 1) || { shieldBonus: 0, radiusMult: 1.0 };
-    this.player.activateAtomShield((this.player.atomShieldDuration || 1.65) + (atomEvoTrig.shieldBonus || 0));
+    const ctxTrig = this._lastAtomContext || { heavyPressure: true };
+    const ctxShieldScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.85;
+    const ctxRadScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.84;
+    this.player.activateAtomShield(((this.player.atomShieldDuration || 1.25) + (atomEvoTrig.shieldBonus || 0)) * ctxShieldScaleTrig);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
@@ -6789,7 +6821,7 @@ export class Game {
     this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 1.6);
     this.flashScreen('#fff7ed', 0.14, 0.58);
     const wCol = this._getWeaponAccentColor();
-    const radScale = (this.player.atomRadiusMult || 1.0) * (atomEvoTrig.radiusMult || 1.0);
+    const radScale = (this.player.atomRadiusMult || 1.0) * (atomEvoTrig.radiusMult || 1.0) * ctxRadScaleTrig;
     this.particles.spawnShockwave(blastX, blastY, '#ffffff', 220, 3.6);
     this.particles.spawnShockwave(blastX, blastY, wCol, 155, 2.8);
     this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.4);
@@ -7301,7 +7333,7 @@ export class Game {
     }
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
-    this.addTsarChargeProgress(1);
+    this.addTsarChargeProgress(e.isElite ? 2.5 : 1);
 
     const waveAlreadyClearing = this._waveCompletionTriggeredForWave === this.waveManager?.wave;
 
@@ -7484,13 +7516,13 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 28, '+25 BOSS DRAIN', '#42ff9e', 1.35);
     }
 
-    // Unlock / refill TSAR BOMBA every 10th wave boss eliminated (capped at 1 through Wave 10)
-    if (bossWave > 0 && bossWave % 10 === 0 && !this.tsarBomba) {
-      this.player.tsarBombaCount = bossWave <= 10
-        ? Math.min(1, (this.player.tsarBombaCount || 0) + 1)
-        : (this.player.tsarBombaCount || 0) + 1;
+    // Rare major-boss milestone TSAR grant (first Wave 5/10 boss clear only when holding 0) + weighted Boss kill progress
+    this.addTsarChargeProgress?.(12);
+    if (!this._firstMajorBossTsarGranted && (bossWave === 5 || bossWave === 10) && !this.tsarBomba && (this.player.tsarBombaCount || 0) === 0) {
+      this._firstMajorBossTsarGranted = true;
+      this.player.tsarBombaCount = 1;
       this.particles.spawnShockwave(b.x, b.y, '#dc2626', 230, 4.5);
-      this.showToast('☢ TSAR BOMBA READY — TAP BLOOD-RED SIGN OR PRESS [T]', '#dc2626', 2.8);
+      this.showToast('☢ TSAR READY — MAKE IT COUNT [T]!', '#dc2626', 2.8);
       this.onHudSync?.();
     }
 
@@ -7513,7 +7545,7 @@ export class Game {
     }
     if (granted > 0) {
       this.particles.spawnShockwave(this.player.x, this.player.y, '#dc2626', 150, 3.2);
-      this.showToast(`☢ ${target} KILLS — +${granted} TSAR BOMBA READY [T]!`, '#ff385c', 2.6);
+      this.showToast(`☢ TSAR READY — MAKE IT COUNT [T]! (${target} KILLS)`, '#ff385c', 2.6);
       this.sound?.playAtomReady?.();
     }
     this.onHudSync?.();
@@ -7980,21 +8012,26 @@ export class Game {
     const waves = Math.max(1, this.waveManager?.wave || 1);
     const avgPerWave = Math.round((used / waves) * 100) / 100;
     let grade = 'A';
+    let label = 'EFFICIENT';
     let color = '#38f2ff';
     if (neutralized >= 2 || (used <= Math.max(1, Math.floor(waves * 0.65)) && waves >= 3)) {
       grade = 'S';
+      label = 'EXCELLENT';
       color = '#42ff9e';
     } else if (used === 0 || avgPerWave <= 1.0) {
       grade = 'A';
+      label = 'EFFICIENT';
       color = '#38f2ff';
     } else if (avgPerWave <= 1.55) {
       grade = 'B';
+      label = 'ADEQUATE';
       color = '#fbbf24';
     } else {
       grade = 'C';
+      label = 'WASTEFUL';
       color = '#fb7185';
     }
-    return { grade, color, used, neutralized, avgPerWave };
+    return { grade, label, color, used, neutralized, avgPerWave };
   }
 
   /**

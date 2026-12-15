@@ -11,8 +11,10 @@ export class Player {
   static DASH_REGEN_TIME = 4.5;
   static DASH_SPEED = 940;
   static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
-  static ATOM_BASE_COOLDOWN = 23;
-  static ATOM_MAX_CHARGES = 2;
+  static ATOM_BASE_COOLDOWN = 24;
+  static ATOM_MAX_CHARGES = 1;
+  static ATOM_MIN_COOLDOWN = 14;
+  static TSAR_BASE_CHARGES = 1;
 
   constructor(x, y, skin = 'cyan') {
     this.skin = skin;
@@ -80,9 +82,9 @@ export class Player {
     this.dashDirY = -1;
     this._afterimageTimer = 0;
 
-    // Atom (Clear) Charges & Cooldown Scaling (starts at 1 for W1-4 tension, evolves W10/W18/W28)
+    // Atom (Clear) Charges & Cooldown Scaling (starts at 1 for W1-4 tension, evolves W8/W14/W22/W30)
     this.nukeCount = 1;
-    this.atomMaxCharges = 1;
+    this.atomMaxCharges = Player.ATOM_MAX_CHARGES;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
     this.atomWaveUsed = 0;
@@ -92,8 +94,10 @@ export class Player {
     this._emergencyShieldUsedWave = 0;
     this._lastHpMult = 1.0;
 
-    // Tsar Bomba superweapon (1 charge through Wave 10, unlocked/recharged at boss milestones)
-    this.tsarBombaCount = 1;
+    // Tsar Bomba superweapon (1 charge at start, earned through combat kills & rare milestones)
+    this.tsarBombaCount = Player.TSAR_BASE_CHARGES;
+    this.tsarChargeKills = 0;
+    this.tsarKillsNeeded = 28;
 
     // Weapon Heat / Overheat System
     this.weaponHeat = 0;
@@ -111,7 +115,7 @@ export class Player {
     this.atomCooldownReduction = 0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.45;
+    this.atomShieldDuration = 1.25;
     this.atomCooldownPenaltyMult = 1.0;
     this.atomDifficultyCooldownMult = 1.0;
     this.atomShieldFlashTimer = 0;
@@ -219,21 +223,21 @@ export class Player {
    * @param {number} wave
    */
   static ATOM_EVOLUTIONS = [
-    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 0.90, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Compact shield + single missile' },
-    { minWave: 5, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 2, shieldBonus: 0.65, radiusMult: 1.02, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield lasts longer + 2 missiles' },
-    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.80, radiusMult: 1.12, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
-    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 3, shieldBonus: 0.95, radiusMult: 1.22, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '3 missiles + wider shield' },
-    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 1.10, radiusMult: 1.32, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Shield + instant blast on cast' },
-    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.35, radiusMult: 1.45, pulseClear: true, novaBlast: true, overdriveInvuln: 0.8, desc: '0.8s invuln + heavy screen clear' },
+    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 1.00, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Short shield + single missile — save for Boss Bombs' },
+    { minWave: 6, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 1, shieldBonus: 0.35, radiusMult: 1.06, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Slightly longer shield' },
+    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.55, radiusMult: 1.12, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
+    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 2, shieldBonus: 0.70, radiusMult: 1.20, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '2 missiles + wider shield' },
+    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 0.90, radiusMult: 1.30, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Instant defensive nova on cast' },
+    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.15, radiusMult: 1.42, pulseClear: true, novaBlast: true, overdriveInvuln: 0.7, desc: '0.7s invuln + heavy clear' },
   ];
 
   static TSAR_EVOLUTIONS = [
-    { minWave: 1, tier: 1, name: 'BASIC TSAR', short: 'TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Large explosion' },
-    { minWave: 6, tier: 2, name: 'TSAR MK.II', short: 'MK.II', radiusMult: 1.18, dmgMult: 1.25, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Bigger radius + more damage' },
-    { minWave: 12, tier: 3, name: 'TSAR CHAIN', short: 'CHAIN', radiusMult: 1.24, dmgMult: 1.35, chainBlasts: 4, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Explosion + chain blasts' },
-    { minWave: 18, tier: 4, name: 'TSAR SHOCKWAVE', short: 'SHOCK', radiusMult: 1.34, dmgMult: 1.50, chainBlasts: 5, shockwaveClear: true, slowMoBonus: 0.12, screenWide: false, desc: 'Wide bullet clear + heavy dmg' },
-    { minWave: 25, tier: 5, name: 'TSAR DOMINATOR', short: 'DOMINATOR', radiusMult: 1.46, dmgMult: 1.75, chainBlasts: 6, shockwaveClear: true, slowMoBonus: 0.32, slowMoBonusActive: true, screenWide: false, desc: 'Very large clear + slow-mo' },
-    { minWave: 35, tier: 6, name: 'TSAR APOCALYPSE', short: 'APOC', radiusMult: 1.65, dmgMult: 2.2, chainBlasts: 8, shockwaveClear: true, slowMoBonus: 0.45, screenWide: true, desc: 'Screen-wide clear + heavy boss dmg' },
+    { minWave: 1, tier: 1, name: 'BASIC TSAR', short: 'TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Large focused explosion' },
+    { minWave: 8, tier: 2, name: 'TSAR MK.II', short: 'MK.II', radiusMult: 1.15, dmgMult: 1.22, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Bigger radius + more damage' },
+    { minWave: 14, tier: 3, name: 'TSAR CHAIN', short: 'CHAIN', radiusMult: 1.22, dmgMult: 1.35, chainBlasts: 3, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Explosion + short chain blasts' },
+    { minWave: 20, tier: 4, name: 'TSAR SHOCKWAVE', short: 'SHOCK', radiusMult: 1.32, dmgMult: 1.48, chainBlasts: 4, shockwaveClear: true, slowMoBonus: 0.10, screenWide: false, desc: 'Wide bullet clear + heavy dmg' },
+    { minWave: 28, tier: 5, name: 'TSAR DOMINATOR', short: 'DOMINATOR', radiusMult: 1.42, dmgMult: 1.70, chainBlasts: 5, shockwaveClear: true, slowMoBonus: 0.28, slowMoBonusActive: true, screenWide: false, desc: 'Large clear + strong slow-mo' },
+    { minWave: 36, tier: 6, name: 'TSAR APOCALYPSE', short: 'APOC', radiusMult: 1.60, dmgMult: 2.15, chainBlasts: 7, shockwaveClear: true, slowMoBonus: 0.40, screenWide: true, desc: 'Screen-wide annihilation + massive boss damage' },
   ];
 
   getAtomEvolution(wave = this.currentWave || 1) {
@@ -245,20 +249,27 @@ export class Player {
     return evo;
   }
 
+  getWaveAtomBudget(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    if (w <= 4) return 1;
+    if (w <= 9) return 2;
+    return this.getMaxAtomCharges(w);
+  }
+
   getAtomWaveBudgetCap(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w < 5) return 1;
-    if (w < 10) return 2;
+    if (w <= 4) return 1;
+    if (w <= 9) return 2;
     return Infinity;
   }
 
   getMaxAtomCharges(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w < 5) return 1;
     let cap = Player.ATOM_MAX_CHARGES;
-    if (w >= 10) cap += 1;
-    if (w >= 18) cap += 1;
-    if (w >= 28) cap += 1;
+    if (w >= 8) cap += 1;
+    if (w >= 14) cap += 1;
+    if (w >= 22) cap += 1;
+    if (w >= 30) cap += 1;
     return cap;
   }
 
@@ -269,6 +280,26 @@ export class Player {
       if (w >= e.minWave) evo = e;
     }
     return evo;
+  }
+
+  getTsarKillsNeeded(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    return Math.round(26 + Math.min(18, w * 0.9));
+  }
+
+  onEnemyKilled(isElite = false, isBoss = false) {
+    if ((this.tsarBombaCount || 0) >= 1) return false;
+    let progress = 1;
+    if (isElite) progress = 2.5;
+    if (isBoss) progress = 12;
+    this.tsarChargeKills = (this.tsarChargeKills || 0) + progress;
+    const needed = this.getTsarKillsNeeded(this.currentWave || 1);
+    if (this.tsarChargeKills >= needed) {
+      this.tsarBombaCount = 1;
+      this.tsarChargeKills = 0;
+      return true;
+    }
+    return false;
   }
 
   getTsarChargeTarget(wave = this.currentWave || 1) {
@@ -316,10 +347,10 @@ export class Player {
       this.atomDifficultyCooldownMult = Math.max(0.75, Math.min(1.5, opts.atomCooldownMult));
     }
     this.syncWaveLifeProgression(w);
-    const baseline = w < 5 ? 1 : Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
-    if (w < 5) {
+    const baseline = w <= 7 ? 1 : Math.min(this.atomMaxCharges, w >= 14 ? 3 : 2);
+    if (w <= 7) {
       this.nukeCount = Math.min(1, Math.max(1, this.nukeCount || 0));
-    } else if (w < 10) {
+    } else if (w <= 9) {
       this.nukeCount = Math.min(2, Math.max(2, this.nukeCount || 0));
     } else {
       // Waves 10+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
@@ -355,9 +386,19 @@ export class Player {
    * Activate impenetrable atomic barrier protecting ship from nuclear detonation.
    * @param {number} [duration]
    */
-  activateAtomShield(duration = 7.5) {
+  activateAtomShield(duration = null) {
+    const dur = duration ?? this.atomShieldDuration ?? 1.25;
     this.atomShieldActive = true;
-    this.atomShieldTimer = Math.max(this.atomShieldTimer, duration);
+    this.atomShieldTimer = Math.max(this.atomShieldTimer, dur);
+  }
+
+  onAtomFired({ useful = true, bossBomb = false } = {}) {
+    this.nukeCount = Math.max(0, (this.nukeCount || 0) - 1);
+    this.atomWaveUsed = (this.atomWaveUsed || 0) + 1;
+    const baseCd = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.atomCooldownReduction || 0)));
+    const wastePenalty = !useful && !bossBomb ? 2.5 : 0;
+    this.atomCooldown = Math.max(this.atomCooldown || 0, baseCd + wastePenalty);
+    return { wasted: !useful && !bossBomb, atomCooldown: this.atomCooldown };
   }
 
   getDashCooldown(wave = 1) {
@@ -373,10 +414,10 @@ export class Player {
   }
 
   getAtomCooldown(wave = 1) {
-    let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.035 * wave);
-    cd *= (1 - Math.min(0.65, this.atomCooldownReduction || 0));
+    let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.04 * Math.min(wave, 20));
+    cd *= (1 - Math.min(0.55, this.atomCooldownReduction || 0));
     cd *= (this.atomCooldownPenaltyMult || 1.0) * (this.atomDifficultyCooldownMult || 1.0);
-    return Math.max(14, cd);
+    return Math.max(Player.ATOM_MIN_COOLDOWN, cd);
   }
 
   getAtomRadius(wave = 1) {
@@ -402,7 +443,7 @@ export class Player {
     this.heatBuildupMult = 1.0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.45;
+    this.atomShieldDuration = 1.25;
     this.atomCooldownPenaltyMult = 1.0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
@@ -594,9 +635,11 @@ export class Player {
     const waveBudgetCap = this.getAtomWaveBudgetCap(curWave);
     const waveAtomBudgetOk = (this.atomWaveUsed || 0) + (this.nukeCount || 0) < waveBudgetCap;
     const maxAtomCap = this.atomMaxCharges || this.getMaxAtomCharges(curWave);
-    if (waveAtomBudgetOk && (this.nukeCount || 0) < maxAtomCap) {
+    // Strict early-game: no passive regen until Wave 5
+    const canRegen = curWave >= 5 && waveAtomBudgetOk && (this.nukeCount || 0) < maxAtomCap;
+    if (canRegen) {
       const atomCycle = this.getAtomCooldown(curWave);
-      const comboRateMult = (input.combo || 1) >= 8 ? 1.25 : 1.0;
+      const comboRateMult = curWave >= 8 && (input.combo || 1) >= 8 ? 1.20 : 1.0;
       this.atomRegenTimer = (this.atomRegenTimer || 0) + dt * comboRateMult;
       if (this.atomRegenTimer >= atomCycle) {
         this.atomRegenTimer -= atomCycle;

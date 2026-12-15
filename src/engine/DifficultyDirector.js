@@ -204,8 +204,8 @@ export class DifficultyDirector {
     const enemySpeedMult = clamp(1.0 + score * 0.08, 0.90, 1.15);
     const projSpeedMult = clamp(1.0 + score * 0.07, 0.90, 1.15);
     const recoveryMult = clamp(1.0 - score * 0.14, 0.90, 1.25);
-    const atomCooldownMult = clamp(1.0 + score * 0.10, 0.85, 1.25);
-    const atomChargeBias = score >= 1.0 && (atomOveruse || atomsUsed >= 2) ? -1 : 0;
+    const atomCooldownMult = clamp(1.0 + score * 0.12, 0.88, 1.28);
+    const atomChargeBias = score >= 1.1 && (atomOveruse || atomsUsed >= 2) ? -1 : 0;
     const bossBombPressure = clamp(1.0 + score * 0.08, 0.85, 1.20);
     const band = score <= -1.2 ? 'EASE' : score < -0.3 ? 'SUPPORT' : score > 1.0 ? 'EXCEPTIONAL' : score > 0.4 ? 'STRONG' : 'TARGET';
 

@@ -64,14 +64,14 @@ const p18 = wm.getLiveSpawnPacing(18, 2.0, 1.0);
 wm.startWave(46);
 const p46 = wm.getLiveSpawnPacing(46, 2.0, 1.0);
 const p46Breather = wm.getLiveSpawnPacing(46, 12.0, 1.0);
-if (p1.maxConcurrent !== 4 || p1.spawnInterval !== 1.65) {
-  throw new Error(`Expected Wave 1 table maxConcurrent=4 & interval=1.65s, got ${JSON.stringify(p1)}`);
+if (p1.maxConcurrent !== 5 || p1.spawnInterval !== 1.55) {
+  throw new Error(`Expected Wave 1 table maxConcurrent=5 & interval=1.55s, got ${JSON.stringify(p1)}`);
 }
-if (p5.maxConcurrent !== 6 || p5.spawnInterval !== 1.35) {
-  throw new Error(`Expected Wave 5 table maxConcurrent=6 & interval=1.35s, got ${JSON.stringify(p5)}`);
+if (p5.maxConcurrent !== 6 || p5.spawnInterval !== 1.25) {
+  throw new Error(`Expected Wave 5 table maxConcurrent=6 & interval=1.25s, got ${JSON.stringify(p5)}`);
 }
-if (p6.maxConcurrent !== 5 || !p6.isBreatherWave || p6.spawnInterval !== 1.5) {
-  throw new Error(`Expected Wave 6 breather maxConcurrent=5 & interval=1.5s, got ${JSON.stringify(p6)}`);
+if (p6.maxConcurrent !== 5 || !p6.isBreatherWave || p6.spawnInterval !== 1.45) {
+  throw new Error(`Expected Wave 6 breather maxConcurrent=5 & interval=1.45s, got ${JSON.stringify(p6)}`);
 }
 if (p18.maxConcurrent !== 7 || p18.spawnInterval !== 0.95) {
   throw new Error(`Expected Wave 18 table maxConcurrent=7 & interval=0.95s, got ${JSON.stringify(p18)}`);

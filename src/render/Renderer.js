@@ -7087,12 +7087,13 @@ export class Renderer {
         : !waveAtomBudgetOk && (player.atomRegenTimer || 0) <= 0
           ? '#64748b'
           : '#94a3b8';
-      const cycle = player.getAtomCooldown?.(curWave) || 23;
+      const cycle = player.getAtomCooldown?.(curWave) || 24;
+      const canPassiveRegen = curWave >= 5 && waveAtomBudgetOk;
       const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
       const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
       const cdProgress = player.nukeCount > 0
         ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, (player.atomCooldown || 0) / cdMax)))
-        : waveAtomBudgetOk
+        : canPassiveRegen
           ? Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)))
           : 0;
       const atomText = atomReady
@@ -7103,9 +7104,9 @@ export class Renderer {
             : `⚛ x${player.nukeCount}`)
         : player.nukeCount > 0
           ? `⚛ x${player.nukeCount} (${Math.max(1, Math.ceil(waitSec))}s)`
-          : waveAtomBudgetOk
+          : canPassiveRegen
             ? `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`
-            : `⚛ 0/${Number.isFinite(budgetCap) ? budgetCap : 2}`;
+            : `⚛ 0/${Number.isFinite(budgetCap) ? budgetCap : 1}`;
 
       ctx.save();
       if (atomReady) {
@@ -12791,14 +12792,14 @@ export class Renderer {
       : game.mostValuableKillName
         ? ` • MVK:${game.mostValuableKillName.slice(0, 8)}`
         : '';
-    const atomDisc = game.getAtomDisciplineSummary?.() || { grade: 'A', used: game.atomUsesThisRun || 0, neutralized: 0 };
+    const atomDisc = game.getAtomDisciplineSummary?.() || { grade: 'A', label: 'EFFICIENT', used: game.atomUsesThisRun || 0, neutralized: 0 };
     const goCards = [
       {
         label: shownScrap > 0
           ? `KILLS:${game.enemiesKilledThisRun || 0} • +⬡${shownScrap.toLocaleString('en-IN')}`
           : `KILLS:${game.enemiesKilledThisRun || 0}${bombTag}`,
         sub: hasReplay
-          ? `ATOM DISC:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) • BOSS:${game.bossKillsThisRun || 0}`
+          ? `ATOM DISC:${atomDisc.label || atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B)`
           : null,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },
