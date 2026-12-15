@@ -1929,6 +1929,10 @@ export class Game {
       wave: activeWave,
       lowHp,
       world: activeWorld,
+      bulletTime: Boolean(
+        this.state === 'PLAYING' &&
+        ((this.flowStateTimer || 0) > 0 || (this.dashBulletTimeTimer || 0) > 0 || (this.atomSlowZoneTimer || 0) > 0)
+      ),
     });
     if (this.thrusterAudio) {
       this.thrusterAudio.setMuted(this.sound.muted, (this.sound.volume ?? 0.65) * (this.sound.sfxVolume ?? 1));
@@ -2290,13 +2294,36 @@ export class Game {
         }
         return;
       }
-      if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster' || hitId === 'badges_tab_bounties') {
+      if (hitId === 'badges_tab_ach' || hitId === 'badges_tab_roster' || hitId === 'badges_tab_bosses' || hitId === 'badges_tab_bounties') {
         this.badgesTab =
           hitId === 'badges_tab_roster'
             ? 'roster'
-            : hitId === 'badges_tab_bounties'
-              ? 'bounties'
-              : 'ach';
+            : hitId === 'badges_tab_bosses'
+              ? 'bosses'
+              : hitId === 'badges_tab_bounties'
+                ? 'bounties'
+                : 'ach';
+        return;
+      }
+      if (hitId === 'boss_gallery_prev') {
+        const cur = this.bossGalleryPage || 0;
+        this.bossGalleryPage = Math.max(0, cur - 1);
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'boss_gallery_next') {
+        const cur = this.bossGalleryPage || 0;
+        const perPage = (this.renderer?.width || 400) >= 620 ? 8 : 6;
+        const maxPage = Math.max(0, Math.ceil(50 / perPage) - 1);
+        this.bossGalleryPage = Math.min(maxPage, cur + 1);
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId && hitId.startsWith('practice_boss_50_')) {
+        const bNum = Number(hitId.replace('practice_boss_50_', ''));
+        if (Number.isFinite(bNum) && bNum >= 1) {
+          this.startBossPractice(bNum);
+        }
         return;
       }
       if (hitId && hitId.startsWith('codex_select_')) {
@@ -3492,6 +3519,9 @@ export class Game {
     const worldDt = dt * timeScale;
     const playerDt = dt;
 
+    const wasBulletTimeActive = Boolean(
+      (this.flowStateTimer || 0) > 0 || (this.dashBulletTimeTimer || 0) > 0 || (this.atomSlowZoneTimer || 0) > 0
+    );
     if ((this.flowStateTimer || 0) > 0) {
       this.flowStateTimer = Math.max(0, this.flowStateTimer - playerDt);
       this._flowSparkAccum = (this._flowSparkAccum || 0) + playerDt;
@@ -3507,6 +3537,15 @@ export class Game {
     }
     if ((this.atomSlowZoneTimer || 0) > 0) {
       this.atomSlowZoneTimer = Math.max(0, this.atomSlowZoneTimer - playerDt);
+    }
+    const isBulletTimeActive = Boolean(
+      (this.flowStateTimer || 0) > 0 || (this.dashBulletTimeTimer || 0) > 0 || (this.atomSlowZoneTimer || 0) > 0
+    );
+    if (wasBulletTimeActive !== isBulletTimeActive) {
+      if (wasBulletTimeActive && !isBulletTimeActive) {
+        this.sound.playTimeSnap?.();
+      }
+      this._syncAudioState();
     }
 
     // Combo decay timer (Combo Stabilizer / Combo Keeper slows decay)
@@ -3715,7 +3754,9 @@ export class Game {
           for (const s of shots) {
             const p = this.projectiles.acquire();
             let bulletColor;
-            if (s.kind === 'laser') {
+            if (s.color) {
+              bulletColor = s.color;
+            } else if (s.kind === 'laser') {
               bulletColor = this.player.overdriveTier >= 2 ? '#ff3df2' : '#00ffe5';
             } else if (s.kind === 'shotgun') {
               bulletColor = '#ff8822';
@@ -3740,6 +3781,8 @@ export class Game {
               isPlayer: true,
               kind: s.kind,
               color: bulletColor,
+              pierce: s.pierce || 0,
+              isCrit: Boolean(s.isCrit),
             });
 
             if (s.kind === 'bullet' || s.kind === 'shotgun') {
@@ -4169,6 +4212,37 @@ export class Game {
       ) {
         this.waveManager.specialtyObjective.triggered = true;
         this.spawnGoldenCourier(w, h);
+      } else if (
+        this.waveManager.specialtyObjective?.kind === 'harvest_surge' &&
+        !this.waveManager.specialtyObjective.triggered &&
+        this.waveManager.waveTimer >= 1.8 &&
+        !this.boss
+      ) {
+        this.waveManager.specialtyObjective.triggered = true;
+        if (!this.goldenCourier) {
+          this.spawnGoldenCourier(w, h);
+        }
+        for (let m = 0; m < 3; m++) {
+          const fromLeft = m % 2 === 0;
+          const my = Math.max(80, Math.min(h - 140, 110 + m * ((h - 240) / 2)));
+          this.envHazards.push({
+            kind: 'crystal_meteor',
+            x: fromLeft ? -28 : w + 28,
+            y: my,
+            vx: (fromLeft ? 1 : -1) * (175 + m * 22),
+            vy: (m - 1) * 18,
+            radius: 26,
+            hp: Math.round(36 + (this.waveManager.wave || 1) * 5),
+            maxHp: Math.round(36 + (this.waveManager.wave || 1) * 5),
+            warnTimer: 1.0 + m * 0.25,
+            maxWarn: 1.0 + m * 0.25,
+            life: 6.4,
+            damage: 14,
+            angle: 0,
+            color: '#42ff9e',
+          });
+        }
+        this.triggerWingmanComms?.('HARVEST SURGE — SHATTER CRYSTAL METEORS & COURIER!', '#42ff9e', false, 2.4);
       }
       const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
       this.waveManager.update(
@@ -7126,8 +7200,8 @@ export class Game {
 
     const waveAlreadyClearing = this._waveCompletionTriggeredForWave === this.waveManager?.wave;
 
-    // Splitter archetype splits into 2 mini-swarmers upon destruction (unless vaporized by Atom/TSAR or wave already clearing)
-    if (e.type === 'splitter' && !this.mushroomBlast && !this.tsarBomba && !waveAlreadyClearing) {
+    // Splitter archetype (or SPLITTER Elite affix) splits into 2 mini-swarmers upon destruction
+    if ((e.type === 'splitter' || (e.isElite && e.eliteAffix === 'SPLITTER')) && !this.mushroomBlast && !this.tsarBomba && !waveAlreadyClearing) {
       for (const side of [-15, 15]) {
         const mini = new Enemy('swarmer', e.x + side, e.y, this.waveManager.wave, {
           isChild: true,

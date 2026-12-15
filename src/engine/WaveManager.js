@@ -335,10 +335,12 @@ export class WaveManager {
     this._hotStreakBonusGranted = false;
     this.liveCombatMetrics = { hpRatio: 1, atomCount: 1, combo: 1 };
     this.specialtyObjective = null;
-    if (!this.isBossWave && !tableSpec.isBreather && this.gameMode !== 'campaign') {
-      if (waveNumber >= 7 && waveNumber % 7 === 0) {
+    if (!this.isBossWave && this.gameMode !== 'campaign') {
+      if (waveNumber >= 4 && (tableSpec.isBreather || (waveNumber % 4 === 0 && waveNumber % 8 !== 0))) {
+        this.specialtyObjective = { kind: 'harvest_surge', label: 'HARVEST SURGE // CRYSTAL METEORS & COURIER', triggered: false };
+      } else if (!tableSpec.isBreather && waveNumber >= 7 && waveNumber % 7 === 0) {
         this.specialtyObjective = { kind: 'courier_sprint', label: 'COURIER SPRINT // BONUS LOOT RUN', triggered: false };
-      } else if (waveNumber >= 8 && waveNumber % 8 === 0) {
+      } else if (!tableSpec.isBreather && waveNumber >= 8 && waveNumber % 8 === 0) {
         this.specialtyObjective = { kind: 'elite_duel', label: 'ELITE DUEL // HIGH BOUNTY SQUAD', triggered: false };
       }
     }
@@ -349,7 +351,15 @@ export class WaveManager {
     // Sector Anomalies (Waves 4+, non-boss encounters)
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
-    if (waveNumber >= 4 && !this.isBossWave) {
+    if (this.specialtyObjective?.kind === 'harvest_surge') {
+      this.anomaly = {
+        id: 'harvest_surge',
+        name: 'HARVEST SURGE',
+        desc: 'CRYSTAL METEOR SHOWER + GOLD COURIER // BONUS SCRAP & ORBS',
+        color: '#42ff9e',
+      };
+      this.anomalyAlertTimer = 2.6;
+    } else if (waveNumber >= 4 && !this.isBossWave) {
       const anomalyRoll = waveNumber % 3;
       if (anomalyRoll === 1) {
         this.anomaly = {

@@ -5596,6 +5596,78 @@ game.sound?.dispose?.();
     throw new Error(`Expected Wave 1 Atom cap (2/wave) to prevent phantom regen above 2, got count=${tGame.player.nukeCount}, regen=${tGame.player.atomRegenTimer}`);
   }
 
+  // 7) Harvest Surge waves, Named Elite Affixes, Weapon Ascension, 50-Boss Gallery & Bullet-Time Audio
+  tGame.startGame(false);
+  tGame.waveManager.startWave(4);
+  if (
+    tGame.waveManager.specialtyObjective?.kind !== 'harvest_surge' ||
+    tGame.waveManager.anomaly?.id !== 'harvest_surge'
+  ) {
+    throw new Error(
+      `Expected Wave 4 arcade mode to trigger harvest_surge, got specialty=${tGame.waveManager.specialtyObjective?.kind}, anomaly=${tGame.waveManager.anomaly?.id}`
+    );
+  }
+  tGame.waveManager.waveTimer = 1.9;
+  tGame._fixedUpdate(1 / 60);
+  const harvestMeteors = tGame.envHazards.filter((hz) => hz.kind === 'crystal_meteor');
+  if (harvestMeteors.length < 3 || !tGame.goldenCourier) {
+    throw new Error(
+      `Expected Harvest Surge to spawn >= 3 crystal meteors and Golden Courier, got meteors=${harvestMeteors.length}, courier=${Boolean(tGame.goldenCourier)}`
+    );
+  }
+
+  // Named Elite Affixes
+  const baseScout = new Enemy('scout', 200, 200, 4, {});
+  const hasteElite = new Enemy('scout', 200, 200, 4, { isElite: true, eliteAffix: 'HASTE' });
+  const shieldElite = new Enemy('scout', 200, 200, 4, { isElite: true, eliteAffix: 'SHIELDED' });
+  const volatileElite = new Enemy('scout', 200, 200, 4, { isElite: true, eliteAffix: 'VOLATILE' });
+  const splitElite = new Enemy('scout', 200, 200, 4, { isElite: true, eliteAffix: 'SPLITTER' });
+  if (hasteElite.speed <= baseScout.speed) {
+    throw new Error('Expected HASTE elite affix to increase movement speed');
+  }
+  if (!(shieldElite.shieldHp > 0)) {
+    throw new Error('Expected SHIELDED elite affix to initialize shieldHp > 0');
+  }
+  if (!volatileElite.detonatesOnDeath) {
+    throw new Error('Expected VOLATILE elite affix to enable death detonation');
+  }
+  tGame.enemies = [splitElite];
+  tGame._waveCompletionTriggeredForWave = null;
+  tGame._handleEnemyKilled(0, false);
+  if (tGame.enemies.length !== 2) {
+    throw new Error(`Expected SPLITTER elite affix to spawn 2 mini swarmers on kill, got ${tGame.enemies.length}`);
+  }
+
+  // Weapon Ascension Overclock
+  tGame.player.spreadTier = 4;
+  tGame.player.overdriveTier = 3;
+  const ascendedShots = tGame.player._buildShotPattern(5);
+  if (!ascendedShots.some((s) => s.isAscended && s.color === '#7df9ff' && (s.pierce || 0) >= 1)) {
+    throw new Error('Expected Weapon Ascension at spreadTier>=4 & overdriveTier>=3 to fire cyan piercing prism lance');
+  }
+
+  // 50-Boss Collection Gallery + Direct Practice
+  tGame.returnToTitle();
+  tGame.titleSubscreen = 'badges';
+  tGame.badgesTab = 'bosses';
+  tGame.bossGalleryPage = 0;
+  tRend.render(tGame, 60);
+  const nextPageBtn = tRend.buttons?.find((b) => b.id === 'boss_gallery_next');
+  if (!nextPageBtn) {
+    throw new Error('Expected 50-Boss Gallery screen to render boss_gallery_next button');
+  }
+  tGame.startBossPractice(13);
+  if (!tGame.boss || tGame.state !== 'PLAYING') {
+    throw new Error('Expected startBossPractice(13) to launch Boss Practice duel');
+  }
+
+  // Bullet-time audio cue API
+  tGame.sound.setMusicState({ isBoss: false, isPaused: false, isTitle: false, bulletTime: true });
+  if (!tGame.sound._bulletTimeMode) {
+    throw new Error('Expected SoundEngine.setMusicState to track bulletTime state');
+  }
+  tGame.sound.playTimeSnap();
+
   tGame.analytics?.dispose?.();
   tGame.sound?.dispose?.();
 }

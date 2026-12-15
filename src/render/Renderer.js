@@ -2,6 +2,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
+import { BOSS_CATALOG_50 } from '../data/bossCatalog50.js';
 
 const UI_FONTS = {
   display: '"Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Eurostile", "Orbitron", "Rajdhani", "Roboto Condensed", system-ui, -apple-system, sans-serif',
@@ -3066,11 +3067,31 @@ export class Renderer {
         ctx.lineWidth = 0.8;
         ctx.strokeRect(barX, barY, barW, barH);
 
-        // 4. Elite title badge
+        // 4. Elite title badge + Named Affix pill
         ctx.fillStyle = '#fde047';
         ctx.font = 'bold 9px "JetBrains Mono", Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.fillText(`★ ${e.eliteTitle || 'ELITE'} ★`, 0, barY - 4);
+        if (e.eliteAffix) {
+          const affixColors = {
+            SHIELDED: '#38f2ff',
+            VOLATILE: '#fb923c',
+            SPLITTER: '#c084fc',
+            HASTE: '#42ff9e',
+          };
+          const aCol = affixColors[e.eliteAffix] || '#fde047';
+          ctx.fillStyle = 'rgba(7, 13, 28, 0.9)';
+          ctx.strokeStyle = aCol;
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, -31, barY - 26, 62, 11, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = aCol;
+          ctx.font = 'bold 7.2px "JetBrains Mono", Consolas, monospace';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(e.eliteAffix, 0, barY - 20.5);
+        }
         ctx.restore();
       }
       ctx.restore();
@@ -7947,6 +7968,25 @@ export class Renderer {
         this._drawRoundedRect(ctx, cxCard + 8, cyCard + 6, cardW - 16, 4, 2);
         ctx.fill();
 
+        // Explicit Synergy Combo Pill Badge (top-right inside card)
+        if (synUnlock) {
+          const badgeW = Math.min(cardW - 16, 68);
+          const badgeX = cxCard + (cardW - badgeW) / 2;
+          const badgeY = cyCard + 13;
+          ctx.fillStyle = 'rgba(18, 22, 42, 0.94)';
+          ctx.strokeStyle = synUnlock.color || '#ffd700';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, badgeX, badgeY, badgeW, 13, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = synUnlock.color || '#ffd700';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `900 7.2px ${UI_FONTS.mono}`;
+          ctx.fillText('★ SYNERGY', cxCard + cardW / 2, badgeY + 6.5);
+        }
+
         // Large centered Icon
         const iconTxt = ch.icon || (/shield|hull|heal|hp|leech|armor/i.test(`${ch.title} ${ch.desc}`)
           ? '🛡'
@@ -10217,31 +10257,36 @@ export class Renderer {
     const activeBadgesTab = game.badgesTab || 'roster';
     const bountiesState = Storage.getDailyBounties?.() || { items: [] };
     const claimableCount = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
-    const tabGap = 6;
-    const thirdTabW = Math.floor((innerW - tabGap * 2) / 3);
-    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, thirdTabW, subTabH, panelW < 420 ? 'CODEX' : 'TACTICAL CODEX', UI_PALETTE.cyan, {
+    const tabGap = 5;
+    const fourthTabW = Math.floor((innerW - tabGap * 3) / 4);
+    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, fourthTabW, subTabH, panelW < 420 ? 'CODEX' : 'TACTICAL CODEX', UI_PALETTE.cyan, {
       variant: activeBadgesTab === 'roster' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.5 : 10,
+      fontSize: panelW < 420 ? 8.2 : 9.4,
       radius: 10,
     });
-    this._drawButton(ctx, 'badges_tab_ach', innerX + thirdTabW + tabGap, subTabY, thirdTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', UI_PALETTE.violet, {
+    this._drawButton(ctx, 'badges_tab_bosses', innerX + fourthTabW + tabGap, subTabY, fourthTabW, subTabH, panelW < 420 ? '50 BOSSES' : 'BOSS ARCHIVE (50)', UI_PALETTE.amber, {
+      variant: activeBadgesTab === 'bosses' ? 'active' : 'secondary',
+      fontSize: panelW < 420 ? 8.0 : 9.4,
+      radius: 10,
+    });
+    this._drawButton(ctx, 'badges_tab_ach', innerX + (fourthTabW + tabGap) * 2, subTabY, fourthTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', UI_PALETTE.violet, {
       variant: activeBadgesTab === 'ach' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.5 : 10,
+      fontSize: panelW < 420 ? 8.2 : 9.4,
       radius: 10,
     });
-    const bountyLbl = claimableCount > 0 ? `BOUNTIES (${claimableCount}★)` : 'DAILY BOUNTIES';
+    const bountyLbl = claimableCount > 0 ? `BOUNTY (${claimableCount}★)` : panelW < 420 ? 'BOUNTIES' : 'DAILY BOUNTIES';
     this._drawButton(
       ctx,
       'badges_tab_bounties',
-      innerX + (thirdTabW + tabGap) * 2,
+      innerX + (fourthTabW + tabGap) * 3,
       subTabY,
-      innerW - (thirdTabW + tabGap) * 2,
+      innerW - (fourthTabW + tabGap) * 3,
       subTabH,
       bountyLbl,
       claimableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
       {
         variant: activeBadgesTab === 'bounties' ? 'active' : 'secondary',
-        fontSize: panelW < 420 ? 8.5 : 10,
+        fontSize: panelW < 420 ? 8.2 : 9.4,
         radius: 10,
       }
     );
@@ -10430,6 +10475,185 @@ export class Renderer {
           { variant: 'gold', fontSize: isTinyH ? 8.2 : 9.4, radius: 8 }
         );
       }
+
+      ctx.restore();
+      return;
+    }
+
+    if (activeBadgesTab === 'bosses') {
+      // Full 50-Boss Collection Gallery + Direct Practice
+      const codexStats = Storage.getCodexStats?.() || { enemyKills: {}, bossKills: {} };
+      const encounteredSet = new Set((Storage.getEncounteredBosses?.() || []).map((k) => String(k)));
+      const unlockedCount = BOSS_CATALOG_50.filter(
+        (b) =>
+          encounteredSet.has(b.id) ||
+          encounteredSet.has(String(b.idNum)) ||
+          (codexStats.bossKills?.[b.id] || 0) > 0 ||
+          (codexStats.bossKills?.[String(b.idNum)] || 0) > 0
+      ).length;
+
+      const topBarH = isTinyH ? 26 : 32;
+      const cols = panelW >= 620 ? 4 : 2;
+      const perPage = cols === 4 ? 8 : 6;
+      const totalPages = Math.max(1, Math.ceil(BOSS_CATALOG_50.length / perPage));
+      const page = Math.max(0, Math.min(totalPages - 1, game.bossGalleryPage || 0));
+      const slice = BOSS_CATALOG_50.slice(page * perPage, (page + 1) * perPage);
+
+      // Summary + pagination header bar
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = UI_PALETTE.hairline;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, innerX, contentTop, innerW, topBarH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = UI_PALETTE.amber;
+      ctx.font = `800 ${isTinyH || panelW < 400 ? 9.2 : 10.5}px ${UI_FONTS.display}`;
+      ctx.fillText(
+        `GALACTIC ARCHIVE: ${unlockedCount}/50 ENCOUNTERED`,
+        innerX + 10,
+        contentTop + topBarH / 2
+      );
+
+      const navBtnW = isTinyH ? 50 : 62;
+      const navBtnH = topBarH - 6;
+      this._drawButton(
+        ctx,
+        'boss_gallery_prev',
+        innerX + innerW - navBtnW * 2 - 48,
+        contentTop + 3,
+        navBtnW,
+        navBtnH,
+        '◀ PREV',
+        UI_PALETTE.cyan,
+        { variant: page > 0 ? 'secondary' : 'ghost', fontSize: 8.5, radius: 7 }
+      );
+      ctx.textAlign = 'center';
+      ctx.fillStyle = UI_PALETTE.textSub;
+      ctx.font = `700 9.5px ${UI_FONTS.mono}`;
+      ctx.fillText(
+        `${page + 1}/${totalPages}`,
+        innerX + innerW - navBtnW - 24,
+        contentTop + topBarH / 2
+      );
+      this._drawButton(
+        ctx,
+        'boss_gallery_next',
+        innerX + innerW - navBtnW - 4,
+        contentTop + 3,
+        navBtnW,
+        navBtnH,
+        'NEXT ▶',
+        UI_PALETTE.cyan,
+        { variant: page < totalPages - 1 ? 'secondary' : 'ghost', fontSize: 8.5, radius: 7 }
+      );
+
+      // Paginated Boss Cards
+      const gridTop = contentTop + topBarH + 8;
+      const gridH = Math.max(70, contentH - topBarH - 8);
+      const rows = Math.max(1, Math.ceil(slice.length / cols));
+      const cGap = 8;
+      const rGap = 8;
+      const cW = Math.floor((innerW - cGap * (cols - 1)) / cols);
+      const cH = Math.floor((gridH - rGap * (rows - 1)) / rows);
+
+      slice.forEach((b, idx) => {
+        const colIdx = idx % cols;
+        const rowIdx = Math.floor(idx / cols);
+        const bx = innerX + colIdx * (cW + cGap);
+        const by = gridTop + rowIdx * (cH + rGap);
+        const isUnlocked =
+          encounteredSet.has(b.id) ||
+          encounteredSet.has(String(b.idNum)) ||
+          (codexStats.bossKills?.[b.id] || 0) > 0 ||
+          (codexStats.bossKills?.[String(b.idNum)] || 0) > 0;
+        const kills = (codexStats.bossKills?.[b.id] || 0) + (codexStats.bossKills?.[String(b.idNum)] || 0);
+        const cardCol = isUnlocked ? b.accentColor || UI_PALETTE.amber : '#475569';
+
+        ctx.fillStyle = isUnlocked ? 'rgba(13, 24, 48, 0.92)' : 'rgba(8, 13, 26, 0.72)';
+        ctx.strokeStyle = isUnlocked ? _hexToRgba(cardCol, 0.65) : UI_PALETTE.hairline;
+        ctx.lineWidth = isUnlocked ? 1.3 : 0.9;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, bx, by, cW, cH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top stripe & silhouette node
+        ctx.fillStyle = isUnlocked ? _hexToRgba(cardCol, 0.85) : 'rgba(100, 116, 139, 0.35)';
+        this._drawRoundedRect(ctx, bx + 8, by + 5, cW - 16, 3, 2);
+        ctx.fill();
+
+        const iconR = isTinyH ? 10 : 12;
+        const ix = bx + 18;
+        const iy = by + Math.min(28, cH * 0.34);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (Math.PI / 3) * k - Math.PI / 6;
+          const px = ix + Math.cos(a) * iconR;
+          const py = iy + Math.sin(a) * iconR;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = isUnlocked ? _hexToRgba(cardCol, 0.25) : 'rgba(15, 23, 42, 0.95)';
+        ctx.strokeStyle = isUnlocked ? cardCol : '#334155';
+        ctx.lineWidth = 1.4;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isUnlocked ? '#f8fafc' : '#64748b';
+        this._drawFittedText(
+          ctx,
+          isUnlocked ? `#${b.idNum} ${b.name}` : `#${b.idNum} CLASSIFIED`,
+          bx + 34,
+          by + 11,
+          cW - 42,
+          { weight: 800, maxSize: isTinyH ? 8.6 : 10.2, fontType: 'display' }
+        );
+
+        ctx.fillStyle = isUnlocked ? cardCol : '#475569';
+        ctx.font = `700 ${isTinyH ? 7.5 : 8.4}px ${UI_FONTS.mono}`;
+        ctx.fillText(`T${b.tier} • W${b.unlockWave} • P${b.phases}${kills > 0 ? ` • ${kills}K` : ''}`, bx + 34, by + 25);
+
+        if (cH >= 64) {
+          ctx.fillStyle = isUnlocked ? '#cbd5e1' : '#475569';
+          this._drawFittedText(
+            ctx,
+            isUnlocked ? b.signatureMechanic : `REACH WAVE ${b.unlockWave} TO DECRYPT THREAT SIGNATURE`,
+            bx + 10,
+            by + 42,
+            cW - 20,
+            { weight: 500, maxSize: 8.2, fontType: 'body' }
+          );
+        }
+
+        const btnH = isTinyH ? 18 : 22;
+        const btnW = Math.min(cW - 16, 86);
+        if (isUnlocked) {
+          this._drawButton(
+            ctx,
+            `practice_boss_50_${b.idNum}`,
+            bx + cW - btnW - 8,
+            by + cH - btnH - 6,
+            btnW,
+            btnH,
+            '⚡ PRACTICE',
+            UI_PALETTE.amber,
+            { variant: 'gold', fontSize: isTinyH ? 7.8 : 8.6, radius: 6 }
+          );
+        } else {
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#64748b';
+          ctx.font = `700 8px ${UI_FONTS.mono}`;
+          ctx.fillText(`LOCKED // W${b.unlockWave}`, bx + cW - 10, by + cH - btnH / 2 - 4);
+        }
+      });
 
       ctx.restore();
       return;

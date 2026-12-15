@@ -1020,7 +1020,8 @@ export class Player {
       spreadStep = 0.14;
     }
 
-    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale());
+    const isAscended = (this.spreadTier || 0) >= 4 && (this.overdriveTier || 0) >= 3;
+    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale() * (isAscended ? 1.18 : 1.0));
     const noseOffset = 18;
     const shots = [];
 
@@ -1077,11 +1078,32 @@ export class Player {
       }
     }
 
-    // Apply Piercing Core, Piercing Rounds, Rail Lance & Crit Matrix perk traits
+    // Weapon Ascension Overclock (spreadTier >= 4 && overdriveTier >= 3): adds helical cyan-gold prism lance
+    if (isAscended) {
+      const prismSpeed = Math.round(boltSpeed * 1.16);
+      shots.push({
+        x: this.x + Math.cos(this.angle) * (noseOffset + 4),
+        y: this.y + Math.sin(this.angle) * (noseOffset + 4),
+        vx: Math.cos(this.angle) * prismSpeed,
+        vy: Math.sin(this.angle) * prismSpeed,
+        angle: this.angle,
+        damage: Math.round(damage * 1.15),
+        kind: isRail ? 'laser' : kind,
+        isLaser: isRail,
+        isAscended: true,
+        color: '#7df9ff',
+      });
+    }
+
+    // Apply Piercing Core, Piercing Rounds, Rail Lance, Ascension & Crit Matrix traits
     const hasPierce = this.hasPerk('piercing_core');
-    const totalPierce = (hasPierce ? 1 : 0) + (this.extraPierce || 0);
+    const totalPierce = (hasPierce ? 1 : 0) + (this.extraPierce || 0) + (isAscended ? 1 : 0);
     const hasCrit = this.hasPerk('crit_matrix');
     for (const s of shots) {
+      if (isAscended) {
+        s.isAscended = true;
+        if (!s.color) s.color = '#7df9ff';
+      }
       if (totalPierce > 0 && !s.isLaser) {
         s.pierce = totalPierce;
       }

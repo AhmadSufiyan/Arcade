@@ -162,7 +162,7 @@ export class SoundEngine {
     this._applyGain();
   }
 
-  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null }) {
+  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null, bulletTime = false }) {
     this._bossMode = Boolean(isBoss);
     this._pausedMode = Boolean(isPaused);
     this._titleMode = Boolean(isTitle);
@@ -170,13 +170,16 @@ export class SoundEngine {
     this._waveMode = wave || 1;
     this._worldMode = world ? Math.max(1, Math.min(5, Number(world))) : 1 + (Math.floor((this._waveMode - 1) / 10) % 5);
     this._lowHpMode = Boolean(lowHp);
+    this._bulletTimeMode = Boolean(bulletTime);
     if (this.ctx && this.musicFilter) {
       const targetFreq = this._pausedMode
         ? 520
         : this._lowHpMode && !this._titleMode
           ? 460
-          : 18000;
-      const targetQ = this._pausedMode ? 1.4 : this._lowHpMode ? 2.1 : 0.85;
+          : this._bulletTimeMode && !this._titleMode
+            ? 680
+            : 18000;
+      const targetQ = this._pausedMode ? 1.4 : this._lowHpMode ? 2.1 : this._bulletTimeMode ? 1.65 : 0.85;
       this.musicFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.14);
       this.musicFilter.Q.setTargetAtTime(targetQ, this.ctx.currentTime, 0.14);
     }
@@ -2454,6 +2457,39 @@ export class SoundEngine {
         osc.start(st);
         osc.stop(st + 0.045);
       });
+    } catch (_) {}
+  }
+
+  /**
+   * Tactile bullet-time exit snap cue when Flow State / Dash slow-motion finishes returning to 1.0x.
+   */
+  playTimeSnap() {
+    if (!this.ctx || this.muted) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(260, t);
+      osc.frequency.exponentialRampToValueAtTime(920, t + 0.085);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.1);
+
+      const ping = this.ctx.createOscillator();
+      const pGain = this.ctx.createGain();
+      ping.type = 'triangle';
+      ping.frequency.setValueAtTime(1320, t + 0.035);
+      ping.frequency.exponentialRampToValueAtTime(1980, t + 0.09);
+      pGain.gain.setValueAtTime(0.045, t + 0.035);
+      pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      ping.connect(pGain);
+      pGain.connect(this.masterGain);
+      ping.start(t + 0.035);
+      ping.stop(t + 0.105);
     } catch (_) {}
   }
 

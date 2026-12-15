@@ -1,6 +1,14 @@
 import { getWaveTuning } from '../engine/WaveManager.js';
 import { WarpEmergence } from '../engine/AetherImmersion.js';
 
+export const ELITE_AFFIXES = ['SHIELDED', 'VOLATILE', 'SPLITTER', 'HASTE'];
+export const ELITE_AFFIX_COLORS = {
+  SHIELDED: '#38f2ff',
+  VOLATILE: '#fb923c',
+  SPLITTER: '#c084fc',
+  HASTE: '#42ff9e',
+};
+
 /**
  * Enemy archetypes:
  * 1. Scout: Agile flanker with light aimed plasma shots
@@ -333,11 +341,26 @@ export class Enemy {
       this.radius = Math.round(this.radius * 1.35);
       this.speed = Math.round(this.speed * 1.15);
       this.eliteTitle = opts.eliteTitle || 'ELITE VANGUARD';
-      if (this.type === 'heavy') {
-        this.shieldMaxHp = Math.round(this.maxHp * 0.45);
+      const defaultAffix = (() => {
+        const seed = (wave || 1) + Math.round(Math.abs(x || 0) + Math.abs(y || 0)) + (this.type ? this.type.charCodeAt(0) : 0);
+        let picked = ELITE_AFFIXES[Math.abs(seed) % ELITE_AFFIXES.length];
+        if (this.type === 'splitter' && picked === 'SPLITTER') picked = 'VOLATILE';
+        return picked;
+      })();
+      this.eliteAffix = opts.eliteAffix && ELITE_AFFIXES.includes(opts.eliteAffix) ? opts.eliteAffix : defaultAffix;
+      if (this.type === 'heavy' || this.eliteAffix === 'SHIELDED') {
+        this.shieldMaxHp = Math.max(this.shieldMaxHp || 0, Math.round(this.maxHp * 0.45));
         this.shieldHp = this.shieldMaxHp;
-      } else if (this.type === 'charger') {
+      }
+      if (this.type === 'charger') {
         this.dashStagesLeft = 1;
+      }
+      if (this.eliteAffix === 'HASTE') {
+        this.speed = Math.round(this.speed * 1.18);
+      } else if (this.eliteAffix === 'VOLATILE') {
+        this.detonatesOnDeath = true;
+        this.explosionRadius = Math.max(this.explosionRadius || 0, 145);
+        this.explosionDamage = Math.max(this.explosionDamage || 0, 52);
       }
     }
   }
@@ -346,8 +369,8 @@ export class Enemy {
     if (this.type === 'phase_enemy' && this.isPhased) {
       return { killed: false, shieldDeflected: true, shieldBroke: false };
     }
-    // If shielded (or Elite Destroyer) and energy barrier is active, check if hit is in frontal arc
-    if ((this.type === 'shielded' || (this.type === 'heavy' && this.isElite)) && this.shieldHp > 0 && hitAngle !== null && Number.isFinite(hitAngle) && Number.isFinite(this.angle)) {
+    // If shielded (or SHIELDED Elite affix) and energy barrier is active, check if hit is in frontal arc
+    if ((this.type === 'shielded' || (this.type === 'heavy' && this.isElite) || (this.isElite && this.eliteAffix === 'SHIELDED')) && this.shieldHp > 0 && hitAngle !== null && Number.isFinite(hitAngle) && Number.isFinite(this.angle)) {
       const angleDiff = Math.abs(Math.atan2(Math.sin(hitAngle - this.angle), Math.cos(hitAngle - this.angle)));
       // Frontal shield covers ~150 degrees (0.82 rad from nose)
       if (angleDiff > Math.PI * 0.45) {
