@@ -82,6 +82,7 @@ export class Boss {
     this.hoverPhase = 0;
 
     // Signature Fruit-Ninja Doomsday Bombs: aggressive bombing (3 bombs W1-W7, 4 bombs W8+)
+    this.bombPressureMult = Math.max(0.85, Math.min(1.30, Number(opts?.bombPressureMult) || 1.0));
     this.bossBombCount = wave >= 8 ? 4 : 3;
     this._bossBombThrown = false;
     this._bossBombTimer = 1.6;
@@ -650,7 +651,10 @@ export class Boss {
       } else {
         this._bossBombTimer -= dt;
         if (this._bossBombTimer <= 0) {
-          this._bossBombTelegraph = 1.5;
+          const pMult = Math.max(0.85, Math.min(1.30, this.bombPressureMult || 1.0));
+          const teleDur = Math.max(0.85, (1.45 - Math.min(0.45, Math.max(0, (this.wave || 1) - 5) * 0.025)) / pMult);
+          this._bossBombTelegraph = teleDur;
+          this._bossBombTelegraphMax = teleDur;
           this.activeBeams.length = 0;
           onEvent?.({
             type: 'boss_bomb_telegraph',

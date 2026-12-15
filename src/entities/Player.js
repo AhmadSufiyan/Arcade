@@ -11,7 +11,7 @@ export class Player {
   static DASH_REGEN_TIME = 4.5;
   static DASH_SPEED = 940;
   static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
-  static ATOM_BASE_COOLDOWN = 18;
+  static ATOM_BASE_COOLDOWN = 23;
   static ATOM_MAX_CHARGES = 2;
 
   constructor(x, y, skin = 'cyan') {
@@ -80,9 +80,9 @@ export class Player {
     this.dashDirY = -1;
     this._afterimageTimer = 0;
 
-    // Atom (Clear) Charges & Cooldown Scaling (starts at 2, evolves up to 5 at W8/W18/W28)
-    this.nukeCount = 2;
-    this.atomMaxCharges = Player.ATOM_MAX_CHARGES;
+    // Atom (Clear) Charges & Cooldown Scaling (starts at 1 for W1-4 tension, evolves W10/W18/W28)
+    this.nukeCount = 1;
+    this.atomMaxCharges = 1;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
     this.atomWaveUsed = 0;
@@ -111,8 +111,9 @@ export class Player {
     this.atomCooldownReduction = 0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.65;
+    this.atomShieldDuration = 1.45;
     this.atomCooldownPenaltyMult = 1.0;
+    this.atomDifficultyCooldownMult = 1.0;
     this.atomShieldFlashTimer = 0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
@@ -218,12 +219,12 @@ export class Player {
    * @param {number} wave
    */
   static ATOM_EVOLUTIONS = [
-    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 1.0, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + single missile' },
-    { minWave: 5, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 2, shieldBonus: 0.55, radiusMult: 1.08, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield lasts longer + 2 missiles' },
-    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.70, radiusMult: 1.14, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
-    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 3, shieldBonus: 0.85, radiusMult: 1.24, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '3 missiles + wider shield' },
-    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 1.0, radiusMult: 1.32, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Shield + instant blast on cast' },
-    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.25, radiusMult: 1.45, pulseClear: true, novaBlast: true, overdriveInvuln: 0.8, desc: '0.8s invuln + heavy screen clear' },
+    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 0.90, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Compact shield + single missile' },
+    { minWave: 5, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 2, shieldBonus: 0.65, radiusMult: 1.02, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Shield lasts longer + 2 missiles' },
+    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.80, radiusMult: 1.12, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
+    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 3, shieldBonus: 0.95, radiusMult: 1.22, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '3 missiles + wider shield' },
+    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 1.10, radiusMult: 1.32, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Shield + instant blast on cast' },
+    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.35, radiusMult: 1.45, pulseClear: true, novaBlast: true, overdriveInvuln: 0.8, desc: '0.8s invuln + heavy screen clear' },
   ];
 
   static TSAR_EVOLUTIONS = [
@@ -244,10 +245,18 @@ export class Player {
     return evo;
   }
 
+  getAtomWaveBudgetCap(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    if (w < 5) return 1;
+    if (w < 10) return 2;
+    return Infinity;
+  }
+
   getMaxAtomCharges(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
+    if (w < 5) return 1;
     let cap = Player.ATOM_MAX_CHARGES;
-    if (w >= 8) cap += 1;
+    if (w >= 10) cap += 1;
     if (w >= 18) cap += 1;
     if (w >= 28) cap += 1;
     return cap;
@@ -264,8 +273,8 @@ export class Player {
 
   getTsarChargeTarget(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w <= 5) return 100;
-    return Math.max(45, 100 - Math.floor((w - 3) / 3) * 5);
+    if (w <= 5) return 115;
+    return Math.max(54, 115 - Math.floor((w - 3) / 3) * 6);
   }
 
   getLifeProgression(wave = this.currentWave || 1) {
@@ -296,20 +305,28 @@ export class Player {
     return prog;
   }
 
-  resetWaveOrdnance(wave = 1) {
+  resetWaveOrdnance(wave = 1, opts = {}) {
     const w = Math.max(1, Number(wave) || 1);
     this.currentWave = w;
     this.atomWaveUsed = 0;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
     this._emergencyShieldUsedWave = 0;
+    if (typeof opts?.atomCooldownMult === 'number' && Number.isFinite(opts.atomCooldownMult)) {
+      this.atomDifficultyCooldownMult = Math.max(0.75, Math.min(1.5, opts.atomCooldownMult));
+    }
     this.syncWaveLifeProgression(w);
-    const baseline = Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
-    if (w <= 7) {
+    const baseline = w < 5 ? 1 : Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
+    if (w < 5) {
+      this.nukeCount = Math.min(1, Math.max(1, this.nukeCount || 0));
+    } else if (w < 10) {
       this.nukeCount = Math.min(2, Math.max(2, this.nukeCount || 0));
     } else {
-      // Waves 8+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
+      // Waves 10+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
       this.nukeCount = Math.min(this.atomMaxCharges, Math.max(baseline, this.nukeCount || 0));
+    }
+    if (w >= 5 && (opts?.atomChargeBias || 0) < 0 && this.nukeCount > 1) {
+      this.nukeCount = Math.max(1, this.nukeCount + opts.atomChargeBias);
     }
     // Gentle between-wave hull buffer heal (Wave 2+ stability) so Wave 2 pressure doesn't starve the pilot
     if (w >= 2 && this.hp > 0 && this.hp < this.maxHp) {
@@ -358,8 +375,8 @@ export class Player {
   getAtomCooldown(wave = 1) {
     let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.035 * wave);
     cd *= (1 - Math.min(0.65, this.atomCooldownReduction || 0));
-    cd *= (this.atomCooldownPenaltyMult || 1.0);
-    return Math.max(11, cd);
+    cd *= (this.atomCooldownPenaltyMult || 1.0) * (this.atomDifficultyCooldownMult || 1.0);
+    return Math.max(14, cd);
   }
 
   getAtomRadius(wave = 1) {
@@ -385,7 +402,7 @@ export class Player {
     this.heatBuildupMult = 1.0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.65;
+    this.atomShieldDuration = 1.45;
     this.atomCooldownPenaltyMult = 1.0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
@@ -574,11 +591,12 @@ export class Player {
         callbacks.onAtomCooldownReady?.();
       }
     }
-    const waveAtomBudgetOk = curWave >= 8 || ((this.atomWaveUsed || 0) + (this.nukeCount || 0) < 2);
+    const waveBudgetCap = this.getAtomWaveBudgetCap(curWave);
+    const waveAtomBudgetOk = (this.atomWaveUsed || 0) + (this.nukeCount || 0) < waveBudgetCap;
     const maxAtomCap = this.atomMaxCharges || this.getMaxAtomCharges(curWave);
     if (waveAtomBudgetOk && (this.nukeCount || 0) < maxAtomCap) {
       const atomCycle = this.getAtomCooldown(curWave);
-      const comboRateMult = (input.combo || 1) >= 5 ? 1.45 : 1.0;
+      const comboRateMult = (input.combo || 1) >= 8 ? 1.25 : 1.0;
       this.atomRegenTimer = (this.atomRegenTimer || 0) + dt * comboRateMult;
       if (this.atomRegenTimer >= atomCycle) {
         this.atomRegenTimer -= atomCycle;
@@ -1254,9 +1272,10 @@ export class Player {
     if (type === 'bomb') {
       const waveNum = Math.max(1, Number(this.currentWave) || 1);
       const cap = this.getMaxAtomCharges(waveNum);
-      if (waveNum < 8 && ((this.atomWaveUsed || 0) + (this.nukeCount || 0)) >= 2) {
+      const budgetCap = this.getAtomWaveBudgetCap(waveNum);
+      if ((this.atomWaveUsed || 0) + (this.nukeCount || 0) >= budgetCap) {
         return {
-          label: '⚛ MAX 2/WAVE (+350 PTS)',
+          label: `⚛ MAX ${budgetCap}/WAVE (+350 PTS)`,
           bonusScore: 350,
           creditsBonus: 20,
           triggerBomb: false,

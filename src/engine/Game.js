@@ -329,6 +329,11 @@ export class Game {
     this.scoreMultiplierBonus = 0;
     this.perfectWavesThisRun = 0;
     this.damageTakenThisWave = false;
+    this.waveDamageTakenAmount = 0;
+    this.waveBossBombsNeutralized = 0;
+    this.waveBossBombsMissed = 0;
+    this.bossBombsNeutralizedThisRun = 0;
+    this.waveStartAtomCount = 1;
     this.lastScrapEarned = 0;
     this.seenEnemyTypes = new Set();
 
@@ -617,6 +622,11 @@ export class Game {
     this.scoreMultiplierBonus = 0;
     this.perfectWavesThisRun = isValid && typeof saved.perfectWavesThisRun === 'number' ? saved.perfectWavesThisRun : 0;
     this.damageTakenThisWave = false;
+    this.waveDamageTakenAmount = 0;
+    this.waveBossBombsNeutralized = 0;
+    this.waveBossBombsMissed = 0;
+    this.bossBombsNeutralizedThisRun = 0;
+    this.waveStartAtomCount = 1;
     this.lastScrapEarned = 0;
     this.seenEnemyTypes = new Set();
     this.projectiles.clear();
@@ -831,10 +841,17 @@ export class Game {
       if (dailyChallengeMode && this.dailyChallenge?.extraAtoms) {
         this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
       }
+      if (!this.isTestFlight && startWave === 1 && !this.isBossPractice) {
+        this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
+      }
     }
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
+    if (!isValid && this.waveManager.directorEval?.atomCooldownMult) {
+      this.player.atomDifficultyCooldownMult = this.waveManager.directorEval.atomCooldownMult;
+    }
+    this.waveStartAtomCount = this.player.nukeCount || 1;
     this._syncLevelObjectiveTotals();
     this.background.setWave?.(startWave);
 
@@ -4254,11 +4271,21 @@ export class Game {
           if (healBonus > 0) {
             this.player.heal(healBonus);
           }
-          if (!this.damageTakenThisWave) {
+          const hadWaveDamage = Boolean(this.damageTakenThisWave);
+          const waveDmgAmount = Math.round(this.waveDamageTakenAmount || 0);
+          const atomsUsedThisWave = this.player.atomWaveUsed || 0;
+          const atomsAvailableAtStart = this.waveStartAtomCount || 1;
+          const atomsRemaining = this.player.nukeCount || 0;
+          const bossBombsNeutralized = this.waveBossBombsNeutralized || 0;
+          const bossBombsMissed = this.waveBossBombsMissed || 0;
+          if (!hadWaveDamage) {
             this.perfectWavesThisRun = (this.perfectWavesThisRun || 0) + 1;
             this.particles.spawnPopup(this.player.x, this.player.y - 56, '★ PERFECT WAVE (+40 SCRAP) ★', '#38f2ff', 1.25);
           }
           this.damageTakenThisWave = false;
+          this.waveDamageTakenAmount = 0;
+          this.waveBossBombsNeutralized = 0;
+          this.waveBossBombsMissed = 0;
           this.waveEnemySpeedMult = this.overchargeNextWave ? 1.15 : 1.0;
           this.overchargeNextWave = false;
           if (this.player.weaponOverclockWaves > 0) {
@@ -4282,7 +4309,7 @@ export class Game {
           if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
             const clearedCfg = this.waveManager.currentLevelConfig;
             const rew = RewardSystem.claimLevelRewards(clearedCfg, {
-              noDamage: !this.damageTakenThisWave,
+              noDamage: !hadWaveDamage,
               maxCombo: this.maxCombo || 1,
             });
             if (rew.credits > 0) {
@@ -4329,19 +4356,29 @@ export class Game {
             this.spawnSplitWarpPortals(w, h);
           }
           this.grantRandomPerk();
-          this.player.resetWaveOrdnance?.(nextWave);
-          if (nextWave > 1 && nextWave % 5 === 0 && (this.player.tsarBombaCount || 0) < 3) {
-            this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
-            this.showToast?.(`☢ WAVE ${nextWave} SUPPLY: +1 TSAR BOMBA!`, '#ff385c', 2.4);
-          }
-          this.onHudSync?.();
           this.waveManager.startWave(nextWave, {
             comboPeak,
             scoreThisWave,
             combo: this.combo,
             hpRatio: this.player.hp / (this.player.maxHp || 100),
-            damageTakenThisWave: this.damageTakenThisWave ? 30 : 0,
+            damageTakenThisWave: waveDmgAmount || (hadWaveDamage ? 30 : 0),
+            atomsUsedThisWave,
+            atomsAvailableAtStart,
+            atomsRemaining,
+            bossBombsNeutralized,
+            bossBombsMissed,
           });
+          const dirEval = this.waveManager.directorEval || {};
+          this.player.resetWaveOrdnance?.(nextWave, {
+            atomCooldownMult: dirEval.atomCooldownMult,
+            atomChargeBias: dirEval.atomChargeBias,
+          });
+          this.waveStartAtomCount = this.player.nukeCount || 1;
+          if (nextWave > 1 && nextWave % 5 === 0 && (this.player.tsarBombaCount || 0) < 3) {
+            this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+            this.showToast?.(`☢ WAVE ${nextWave} SUPPLY: +1 TSAR BOMBA!`, '#ff385c', 2.4);
+          }
+          this.onHudSync?.();
           this.waveDisplayProgress = 0;
           this.killProgressPulse = 0;
           this._waveCompletionTriggeredForWave = 0;
@@ -5020,6 +5057,7 @@ export class Game {
         comboPeak: this.waveComboPeak || 1,
         scoreThisWave: Math.max(0, this.score - (this.waveStartScore || 0)),
         isBossRush: this.gameMode === 'boss_rush',
+        bombPressureMult: this.waveManager?.directorEval?.bossBombPressure || 1.0,
       });
       Storage.recordBossEncounter?.(bossCfg?.id || this.boss.bossType);
       this._clearNonBossEnemiesForBoss();
@@ -5558,7 +5596,8 @@ export class Game {
               pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.75);
             } else {
               const curW = this.waveManager?.wave || 1;
-              const budgetOk = curW >= 8 || ((pl.atomWaveUsed || 0) + (pl.nukeCount || 0) < 2);
+              const budgetCap = pl.getAtomWaveBudgetCap?.(curW) ?? (curW < 5 ? 1 : curW < 10 ? 2 : Infinity);
+              const budgetOk = (pl.atomWaveUsed || 0) + (pl.nukeCount || 0) < budgetCap;
               if (budgetOk && (pl.nukeCount || 0) < (pl.atomMaxCharges || 2)) {
                 pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.75;
               }
@@ -5567,7 +5606,7 @@ export class Game {
               pl.weaponHeat = Math.max(0, pl.weaponHeat - 6.0);
               if (pl.isOverheated && pl.weaponHeat <= 35) pl.isOverheated = false;
             }
-            if (this.nearMissCount % 3 === 0) {
+            if (this.nearMissCount % 4 === 0) {
               this.addTsarChargeProgress?.(1);
             }
             const grazePts = Math.max(25, 50 * this.combo);
@@ -5889,10 +5928,6 @@ export class Game {
       const startX = Math.max(40, Math.min(rw - 40, evt.x ?? rw * 0.5));
       const startY = Math.max(48, Math.min(rh * 0.55, evt.y ?? 140));
       const aimX = Math.max(36, Math.min(rw - 36, evt.targetX ?? this.player?.x ?? rw * 0.5));
-      const flightTime = 5.4;
-      const gravity = Math.max(36, Math.min(58, rh * 0.082));
-      const vx = Math.max(-110, Math.min(110, (aimX - startX) / flightTime));
-      const vy = -90;
       if (!this.bossBombs) this.bossBombs = [];
       const curWave = this.waveManager?.wave || 1;
       const isSecondThrow = evt.remainingBombs === 0;
@@ -5901,6 +5936,10 @@ export class Game {
         : (curWave >= 7 || isSecondThrow)
           ? 'seeker'
           : 'standard';
+      const flightTime = variant === 'vortex' ? 3.65 : variant === 'seeker' ? 4.15 : 4.8;
+      const gravity = Math.max(38, Math.min(68, rh * (variant === 'vortex' ? 0.105 : variant === 'seeker' ? 0.095 : 0.084)));
+      const vx = Math.max(-130, Math.min(130, (aimX - startX) / flightTime));
+      const vy = variant === 'vortex' ? -68 : -82;
       this.bossBombs.push({
         x: startX,
         y: startY,
@@ -5974,6 +6013,7 @@ export class Game {
   neutralizeBossBombsInRadius(cx, cy, r = Infinity, label = '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛') {
     if (!this.bossBombs || this.bossBombs.length === 0) return 0;
     let cleared = 0;
+    const isAtomClear = String(label).includes('ATOM');
     for (let i = this.bossBombs.length - 1; i >= 0; i--) {
       const bomb = this.bossBombs[i];
       if (!bomb) continue;
@@ -5981,15 +6021,30 @@ export class Game {
       if (!hit) continue;
       this.bossBombs.splice(i, 1);
       cleared += 1;
+      const bonusPts = (isAtomClear ? 1200 : 750) * Math.max(1, this.combo || 1);
       this.particles.spawnShockwave(bomb.x, bomb.y, '#00ffff', 170, 3.6);
       this.particles.spawnExplosion(bomb.x, bomb.y, '#ffbe4d', 2.0);
-      this.particles.spawnPopup(bomb.x, bomb.y - 26, label, '#42ff9e', 1.45);
+      this.particles.spawnPopup(bomb.x, bomb.y - 26, `${label} +${bonusPts}`, '#42ff9e', 1.45);
       this.sound.playExplosion?.(1.5);
       this.sound.playBombDefusalChime?.();
-      this.score += 500 * Math.max(1, this.combo || 1);
+      this.score += bonusPts;
+      this.addStylePoints?.(isAtomClear ? 14 : 8);
       Storage.recordDailyBountyProgress?.('bombs', 1);
+      if (isAtomClear) {
+        this.bossBombsNeutralizedThisRun = (this.bossBombsNeutralizedThisRun || 0) + 1;
+        this.waveBossBombsNeutralized = (this.waveBossBombsNeutralized || 0) + 1;
+        Storage.recordDailyBountyProgress?.('atom_bombs', 1);
+      }
     }
-    if (cleared > 0) this.onHudSync?.();
+    if (cleared > 0) {
+      if (isAtomClear) {
+        if (this.player) {
+          this.player.atomCooldown = Math.max(0, (this.player.atomCooldown || 0) - 1.5);
+        }
+        this.showToast?.(`⚛ BOSS BOMB NEUTRALIZED! +${(1200 * Math.max(1, this.combo || 1)).toLocaleString('en-IN')} PTS!`, '#42ff9e', 2.2);
+      }
+      this.onHudSync?.();
+    }
     return cleared;
   }
 
@@ -6148,7 +6203,10 @@ export class Game {
           this.bossBombs.splice(i, 1);
           this.lastDamageSource = 'BOSS DOOMSDAY BOMB';
           this.damageTakenThisWave = true;
-          this.damageTakenThisRun = (this.damageTakenThisRun || 0) + Math.max(100, pl.hp || 100);
+          this.waveBossBombsMissed = (this.waveBossBombsMissed || 0) + 1;
+          const fatalAmt = Math.max(100, pl.hp || 100);
+          this.waveDamageTakenAmount = (this.waveDamageTakenAmount || 0) + fatalAmt;
+          this.damageTakenThisRun = (this.damageTakenThisRun || 0) + fatalAmt;
           pl.hp = 0;
           this.particles.spawnExplosion(bomb.x, bomb.y, '#ff2d4a', 3.4);
           this.particles.spawnShockwave(bomb.x, bomb.y, '#ffbe4d', 280, 5.0);
@@ -6161,18 +6219,53 @@ export class Game {
         }
       }
 
-      // Safely dodged past bottom of screen
+      // Bottom border reach: Seeker/Vortex variants detonate into rising shrapnel if not countered by Atom/Dash!
       if (bomb.y > h + (bomb.radius || 22) + 44) {
         this.bossBombs.splice(i, 1);
-        this.score += 300 * Math.max(1, this.combo || 1);
-        this.particles.spawnPopup(
-          Math.max(76, Math.min(w - 76, bomb.x)),
-          Math.max(90, h - 54),
-          'DODGED BOSS BOMB! +300',
-          '#42ff9e',
-          1.25
-        );
-        this.sound.playComboChime?.(3);
+        if (bomb.variant === 'seeker' || bomb.variant === 'vortex') {
+          this.waveBossBombsMissed = (this.waveBossBombsMissed || 0) + 1;
+          const bx = Math.max(48, Math.min(w - 48, bomb.x));
+          const by = h - 18;
+          const bolts = bomb.variant === 'vortex' ? 5 : 3;
+          this.particles.spawnShockwave(bx, by, '#ff385c', 180, 3.8);
+          this.particles.spawnExplosion(bx, by, '#ff6a00', 2.1);
+          this.particles.spawnPopup(bx, by - 28, '💣 UNCOUNTERED BOMB SHRAPNEL!', '#ff385c', 1.3);
+          this.sound.playExplosion?.(1.6);
+          this.renderer.addShake?.(0, -1, 10);
+          for (let k = 0; k < bolts; k++) {
+            const frac = bolts === 1 ? 0 : (k / (bolts - 1) - 0.5);
+            const ang = -Math.PI / 2 + frac * 1.15;
+            const spd = bomb.variant === 'vortex' ? 235 : 205;
+            const sp = this.projectiles?.acquire?.();
+            if (sp) {
+              initProjectile(sp, {
+                x: bx,
+                y: by - 8,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                angle: ang,
+                radius: 5.5,
+                damage: 14,
+                color: '#ff385c',
+                isPlayer: false,
+                kind: 'plasma',
+              });
+            }
+          }
+          if (pl && pl.hp > 0 && distSq(bx, by, pl.x, pl.y) <= 135 * 135 && !atomProtected) {
+            this._damagePlayer(18, 0, -1, 'BOSS BOMB SHRAPNEL');
+          }
+        } else {
+          this.score += 300 * Math.max(1, this.combo || 1);
+          this.particles.spawnPopup(
+            Math.max(76, Math.min(w - 76, bomb.x)),
+            Math.max(90, h - 54),
+            'DODGED BOSS BOMB! +300',
+            '#42ff9e',
+            1.25
+          );
+          this.sound.playComboChime?.(3);
+        }
         this.onHudSync?.();
       }
     }
@@ -6508,11 +6601,12 @@ export class Game {
     }
     if (this.player.nukeCount <= 0) {
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
-      const waveLimitReached = waveNum < 8 && ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= 2;
-      if (waveLimitReached) {
-        this.particles.spawnPopup(this.player.x, this.player.y - 32, '⚛ MAX 2/WAVE — NEXT WAVE', '#94a3b8', 0.95);
+      const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum < 5 ? 1 : waveNum < 10 ? 2 : Infinity);
+      const waveLimitReached = ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= budgetCap;
+      if (waveLimitReached && Number.isFinite(budgetCap)) {
+        this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ MAX ${budgetCap}/WAVE — NEXT WAVE`, '#94a3b8', 0.95);
       } else {
-        const cycle = this.player.getAtomCooldown?.(waveNum) || 18;
+        const cycle = this.player.getAtomCooldown?.(waveNum) || 23;
         const rem = Math.max(1, Math.ceil(cycle - (this.player.atomRegenTimer || 0)));
         this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ RECHARGING (${rem}s)`, '#94a3b8', 0.95);
       }
@@ -6533,6 +6627,13 @@ export class Game {
       }
       this._lastEmptyBombTapAt = 0;
     }
+    const noNearbyThreat = Boolean(
+      !this.boss &&
+      (!this.bossBombs || this.bossBombs.length === 0) &&
+      (!this.spawnPortals || this.spawnPortals.length === 0) &&
+      !this.enemies.some((e) => e && distSq(e.x, e.y, this.player.x, this.player.y) <= 280 * 280) &&
+      !this.projectiles.active.some((p) => !p.isPlayer && p.life > 0 && distSq(p.x, p.y, this.player.x, this.player.y) <= 220 * 220)
+    );
     if (this.mushroomBlast) {
       this.mushroomBlast = null;
     }
@@ -6541,7 +6642,11 @@ export class Game {
     this.atomUsesThisRun = (this.atomUsesThisRun || 0) + 1;
     this._currentAtomKills = 0;
     this.triggerHaptic([24, 20, 42]);
-    this.player.atomCooldown = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
+    const baseAtomCd = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.player.atomCooldownReduction || 0)));
+    this.player.atomCooldown = baseAtomCd + (noNearbyThreat ? 3.0 : 0);
+    if (noNearbyThreat) {
+      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ LOW-THREAT CAST (+3s CD) — SAVE FOR BOMBS!', '#fbbf24', 1.0);
+    }
     this.onHudSync?.();
 
     // Overclock Core risk choice: casting Atom costs 12 self HP (non-lethal floor 1)
@@ -7618,6 +7723,7 @@ export class Game {
     this.onHudSync?.();
 
     this.damageTakenThisWave = true;
+    this.waveDamageTakenAmount = (this.waveDamageTakenAmount || 0) + stabilizedDamage;
     this.damageTakenThisRun = (this.damageTakenThisRun || 0) + stabilizedDamage;
 
     // Reset combo and drop Style Rank cleanly on damage
@@ -7853,6 +7959,7 @@ export class Game {
       bossConfig: catCfg,
       difficulty: 1.0,
       isBossRush: true,
+      bombPressureMult: this.waveManager?.directorEval?.bossBombPressure || 1.0,
     });
     this.boss.entering = false;
     this.boss.y = this.boss.targetY;
@@ -7865,6 +7972,29 @@ export class Game {
     this.showToast?.(`⚔ PRACTICE DUEL: ${this.boss.name}`, '#ffbe4d', 2.4);
     this.onHudSync?.();
     return this.boss;
+  }
+
+  getAtomDisciplineSummary() {
+    const used = Math.max(0, this.atomUsesThisRun || 0);
+    const neutralized = Math.max(0, this.bossBombsNeutralizedThisRun || 0);
+    const waves = Math.max(1, this.waveManager?.wave || 1);
+    const avgPerWave = Math.round((used / waves) * 100) / 100;
+    let grade = 'A';
+    let color = '#38f2ff';
+    if (neutralized >= 2 || (used <= Math.max(1, Math.floor(waves * 0.65)) && waves >= 3)) {
+      grade = 'S';
+      color = '#42ff9e';
+    } else if (used === 0 || avgPerWave <= 1.0) {
+      grade = 'A';
+      color = '#38f2ff';
+    } else if (avgPerWave <= 1.55) {
+      grade = 'B';
+      color = '#fbbf24';
+    } else {
+      grade = 'C';
+      color = '#fb7185';
+    }
+    return { grade, color, used, neutralized, avgPerWave };
   }
 
   /**

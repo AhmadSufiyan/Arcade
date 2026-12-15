@@ -19,6 +19,8 @@ export const DIFFICULTY_PRESETS = {
     scoreMult: 0.85,
     concurrentOffset: -1,
     intervalOffset: 0.15,
+    atomCdPresetMult: 0.90,
+    bossBombPressureMult: 0.90,
   },
   normal: {
     id: 'normal',
@@ -33,6 +35,8 @@ export const DIFFICULTY_PRESETS = {
     scoreMult: 1.0,
     concurrentOffset: 0,
     intervalOffset: 0,
+    atomCdPresetMult: 1.0,
+    bossBombPressureMult: 1.0,
   },
   hard: {
     id: 'hard',
@@ -47,6 +51,8 @@ export const DIFFICULTY_PRESETS = {
     scoreMult: 1.35,
     concurrentOffset: 1,
     intervalOffset: -0.10,
+    atomCdPresetMult: 1.12,
+    bossBombPressureMult: 1.08,
   },
   nightmare: {
     id: 'nightmare',
@@ -61,6 +67,8 @@ export const DIFFICULTY_PRESETS = {
     scoreMult: 1.85,
     concurrentOffset: 2,
     intervalOffset: -0.14,
+    atomCdPresetMult: 1.25,
+    bossBombPressureMult: 1.16,
   },
 };
 
@@ -150,6 +158,10 @@ export class DifficultyDirector {
         enemySpeedMult: 1.0,
         projSpeedMult: 1.0,
         recoveryMult: 1.0,
+        atomCooldownMult: 1.0,
+        atomChargeBias: 0,
+        bossBombPressure: 1.0,
+        atomEfficiency: 1.0,
         band: 'FIXED',
       };
     }
@@ -158,6 +170,13 @@ export class DifficultyDirector {
     const hpRatio = typeof perfStats.hpRatio === 'number' ? perfStats.hpRatio : 1.0;
     const comboPeak = Math.max(1, Number(perfStats.comboPeak ?? perfStats.combo ?? 1));
     const dmgTaken = Math.max(0, Number(perfStats.damageTakenThisWave) || 0);
+    const waveNum = Math.max(1, Number(perfStats.wave) || 1);
+    const atomsUsed = Math.max(0, Number(perfStats.atomsUsedThisWave) || 0);
+    const bombsCleared = Math.max(0, Number(perfStats.bossBombsNeutralized) || 0);
+    const bombsMissed = Math.max(0, Number(perfStats.bossBombsMissed) || 0);
+    const atomEfficiency = atomsUsed > 0 ? Math.min(1, bombsCleared / atomsUsed) : 1.0;
+    const expectedAtoms = waveNum < 5 ? 1 : waveNum < 10 ? 1.5 : 2;
+    const atomOveruse = Boolean(perfStats.atomOveruse ?? (atomsUsed >= 2 && bombsCleared === 0 && atomsUsed > expectedAtoms + 0.25));
 
     let score = 0; // -2 (struggling) .. +2 (exceptional)
     if (deaths >= 2 || hpRatio < 0.25) score -= 1.5;
@@ -166,12 +185,28 @@ export class DifficultyDirector {
     if (comboPeak >= 10 && dmgTaken <= 10 && hpRatio >= 0.75) score += 1.5;
     else if (comboPeak >= 6 && hpRatio >= 0.55) score += 0.75;
 
+    // Atom-aware performance adjustments (reward conservation & bomb counters, counter spam)
+    if (atomOveruse || (atomsUsed >= 2 && atomEfficiency < 0.35)) {
+      score += 0.45;
+    } else if (atomsUsed === 0 && comboPeak >= 7 && hpRatio >= 0.65) {
+      score += 0.35;
+    }
+    if (bombsMissed > 0) {
+      score -= 0.45 * bombsMissed;
+    }
+    if (bombsCleared > 0 && atomEfficiency >= 0.8) {
+      score += 0.20;
+    }
+
     const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v * 1000) / 1000));
     const spawnBudgetMult = clamp(1.0 + score * 0.20, 0.75, 1.35);
     const eliteBonus = clamp(Math.max(0, score * 0.12), 0, 0.25);
     const enemySpeedMult = clamp(1.0 + score * 0.08, 0.90, 1.15);
     const projSpeedMult = clamp(1.0 + score * 0.07, 0.90, 1.15);
     const recoveryMult = clamp(1.0 - score * 0.14, 0.90, 1.25);
+    const atomCooldownMult = clamp(1.0 + score * 0.10, 0.85, 1.25);
+    const atomChargeBias = score >= 1.0 && (atomOveruse || atomsUsed >= 2) ? -1 : 0;
+    const bossBombPressure = clamp(1.0 + score * 0.08, 0.85, 1.20);
     const band = score <= -1.2 ? 'EASE' : score < -0.3 ? 'SUPPORT' : score > 1.0 ? 'EXCEPTIONAL' : score > 0.4 ? 'STRONG' : 'TARGET';
 
     return {
@@ -181,6 +216,10 @@ export class DifficultyDirector {
       enemySpeedMult,
       projSpeedMult,
       recoveryMult,
+      atomCooldownMult,
+      atomChargeBias,
+      bossBombPressure,
+      atomEfficiency: clamp(atomEfficiency, 0, 1),
       band,
     };
   }
@@ -193,7 +232,11 @@ export class DifficultyDirector {
     const stage = DifficultyDirector.getStageForWave(w);
     const preset = DifficultyDirector.getPreset(difficultyId);
     const mode = DifficultyDirector.getMode(modeId);
-    const adaptive = DifficultyDirector.computeAdaptiveBounds(perfStats, mode.id, Boolean(perfStats.freezeAdaptation));
+    const adaptive = DifficultyDirector.computeAdaptiveBounds({ ...perfStats, wave: w }, mode.id, Boolean(perfStats.freezeAdaptation));
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v * 1000) / 1000));
+    const atomCooldownMult = clamp((preset.atomCdPresetMult || 1.0) * adaptive.atomCooldownMult, 0.78, 1.50);
+    const bossBombPressure = clamp((preset.bossBombPressureMult || 1.0) * adaptive.bossBombPressure, 0.82, 1.35);
 
     const isEndless = mode.id === 'survival' || mode.id === 'endless';
     const spawnRate = Math.min(1.65, (0.72 + Math.min(20, w - 1) * 0.032) * preset.spawnRateMult * (isEndless ? 1.08 : 1.0));
@@ -223,6 +266,10 @@ export class DifficultyDirector {
       eliteChance,
       threatBudget,
       maxEnemies,
+      atomCooldownMult,
+      atomChargeBias: adaptive.atomChargeBias || 0,
+      bossBombPressure,
+      atomEfficiency: adaptive.atomEfficiency ?? 1.0,
       dropMult: preset.dropBonus * adaptive.recoveryMult * (mode.id === 'boss_rush' ? 0.72 : 1.0) * (stage.stage >= 5 ? 0.82 : 1.0),
       recoveryMult: (mode.id === 'boss_rush' ? 0.65 : stage.stage >= 5 ? 0.75 : 1.0) * adaptive.recoveryMult,
       scoreMult: preset.scoreMult,

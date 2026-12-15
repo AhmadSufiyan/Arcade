@@ -583,7 +583,7 @@ function syncHudUI() {
     btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
-      const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 18;
+      const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 23;
       const ratio = count > 0
         ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
         : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));

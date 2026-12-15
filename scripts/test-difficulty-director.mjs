@@ -119,4 +119,48 @@ for (let s = 0; s < 30; s++) {
   }
 }
 
+// 6. Atom-aware Adaptive Difficulty + Preset Atom Scaling + Fixed Daily/Boss Rush lock
+const spamPerf = DifficultyDirector.computeAdaptiveBounds(
+  {
+    recentDeaths: 0,
+    hpRatio: 0.92,
+    comboPeak: 12,
+    damageTakenThisWave: 0,
+    wave: 4,
+    atomsUsedThisWave: 3,
+    bossBombsNeutralized: 0,
+    bossBombsMissed: 0,
+  },
+  'campaign'
+);
+if (spamPerf.atomCooldownMult <= 1.0 || spamPerf.atomChargeBias !== -1 || spamPerf.bossBombPressure <= 1.0) {
+  throw new Error(`Expected high-combo Atom spam profile to raise cooldown & apply charge bias: ${JSON.stringify(spamPerf)}`);
+}
+const missedBombPerf = DifficultyDirector.computeAdaptiveBounds(
+  {
+    recentDeaths: 1,
+    hpRatio: 0.4,
+    comboPeak: 3,
+    damageTakenThisWave: 50,
+    wave: 6,
+    atomsUsedThisWave: 1,
+    bossBombsNeutralized: 0,
+    bossBombsMissed: 2,
+  },
+  'campaign'
+);
+if (missedBombPerf.atomCooldownMult >= 1.0 || missedBombPerf.atomChargeBias !== 0) {
+  throw new Error(`Expected missed-bombs struggling profile to ease Atom cooldown without charge penalty: ${JSON.stringify(missedBombPerf)}`);
+}
+const easyEval = DifficultyDirector.evaluateWave(5, 'easy', 'standard');
+const hardEval = DifficultyDirector.evaluateWave(5, 'hard', 'standard');
+const nightEval = DifficultyDirector.evaluateWave(5, 'nightmare', 'standard');
+if (!(easyEval.atomCooldownMult < hardEval.atomCooldownMult && hardEval.atomCooldownMult < nightEval.atomCooldownMult)) {
+  throw new Error(`Expected Atom cooldown mult to scale Easy < Hard < Nightmare, got ${easyEval.atomCooldownMult}, ${hardEval.atomCooldownMult}, ${nightEval.atomCooldownMult}`);
+}
+const rushEval = DifficultyDirector.computeAdaptiveBounds({ comboPeak: 15, atomsUsedThisWave: 4 }, 'boss_rush');
+if (rushEval.adaptiveEnabled || rushEval.atomCooldownMult !== 1.0 || rushEval.atomChargeBias !== 0) {
+  throw new Error('Expected Boss Rush to lock Atom adaptive multipliers to neutral');
+}
+
 console.log('TEST PASSED: difficulty-director');

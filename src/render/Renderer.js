@@ -3513,7 +3513,7 @@ export class Renderer {
 
     // 5b. Boss Doomsday Bomb Arming Telegraph (Radial Countdown + Glass Callout Pill)
     if (!boss._bossBombThrown && (boss._bossBombTelegraph || 0) > 0) {
-      const tp = Math.min(1, Math.max(0, 1 - boss._bossBombTelegraph / 2.0));
+      const tp = Math.min(1, Math.max(0, 1 - boss._bossBombTelegraph / Math.max(0.5, boss._bossBombTelegraphMax || 1.5)));
       const pulse = 0.5 + 0.5 * Math.sin(boss.age * 28);
       const rBombRing = (boss.radius || 38) + 11;
       ctx.save();
@@ -7071,7 +7071,9 @@ export class Renderer {
     // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
     const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
     const curWave = waveManager.wave || 1;
-    const waveAtomBudgetOk = curWave >= 8 || ((player.atomWaveUsed || 0) + (player.nukeCount || 0) < 2);
+    const budgetCap = player.getAtomWaveBudgetCap?.(curWave) ?? (curWave < 5 ? 1 : curWave < 10 ? 2 : Infinity);
+    const waveAtomBudgetOk = (player.atomWaveUsed || 0) + (player.nukeCount || 0) < budgetCap;
+    const waveRemBudget = Number.isFinite(budgetCap) ? Math.max(0, budgetCap - (player.atomWaveUsed || 0)) : null;
     const atomEvoHud = player.getAtomEvolution?.(curWave) || { tier: 1, short: 'ATOM' };
     const tsarEvoHud = player.getTsarEvolution?.(curWave) || { tier: 1, short: 'TSAR' };
     const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
@@ -7085,7 +7087,7 @@ export class Renderer {
         : !waveAtomBudgetOk && (player.atomRegenTimer || 0) <= 0
           ? '#64748b'
           : '#94a3b8';
-      const cycle = player.getAtomCooldown?.(curWave) || 18;
+      const cycle = player.getAtomCooldown?.(curWave) || 23;
       const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, player.atomCooldownReduction || 0)));
       const waitSec = (player.nukeCount > 0 ? player.atomCooldown : Math.max(0, cycle - (player.atomRegenTimer || 0))) || 0;
       const cdProgress = player.nukeCount > 0
@@ -7094,12 +7096,16 @@ export class Renderer {
           ? Math.max(0, Math.min(1, (player.atomRegenTimer || 0) / Math.max(1, cycle)))
           : 0;
       const atomText = atomReady
-        ? (hasActiveBossBomb ? `⚛ COUNTER (x${player.nukeCount})` : `⚛ x${player.nukeCount}`)
+        ? (hasActiveBossBomb
+          ? `⚛ COUNTER (x${player.nukeCount})`
+          : Number.isFinite(budgetCap)
+            ? `⚛ x${player.nukeCount} (${waveRemBudget}/${budgetCap}W)`
+            : `⚛ x${player.nukeCount}`)
         : player.nukeCount > 0
           ? `⚛ x${player.nukeCount} (${Math.max(1, Math.ceil(waitSec))}s)`
           : waveAtomBudgetOk
             ? `⚛ 0 (${Math.max(1, Math.ceil(waitSec))}s)`
-            : '⚛ 0/2';
+            : `⚛ 0/${Number.isFinite(budgetCap) ? budgetCap : 2}`;
 
       ctx.save();
       if (atomReady) {
@@ -12785,13 +12791,14 @@ export class Renderer {
       : game.mostValuableKillName
         ? ` • MVK:${game.mostValuableKillName.slice(0, 8)}`
         : '';
+    const atomDisc = game.getAtomDisciplineSummary?.() || { grade: 'A', used: game.atomUsesThisRun || 0, neutralized: 0 };
     const goCards = [
       {
         label: shownScrap > 0
           ? `KILLS:${game.enemiesKilledThisRun || 0} • +⬡${shownScrap.toLocaleString('en-IN')}`
           : `KILLS:${game.enemiesKilledThisRun || 0}${bombTag}`,
         sub: hasReplay
-          ? `ATOMS:${game.atomUsesThisRun || 0} • BOSS:${game.bossKillsThisRun || 0}`
+          ? `ATOM DISC:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) • BOSS:${game.bossKillsThisRun || 0}`
           : null,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },

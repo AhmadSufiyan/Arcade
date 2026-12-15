@@ -2526,6 +2526,7 @@ export class Storage {
       { id: 'bounty_waves', metric: 'waves', title: 'SECTOR VANGUARD', desc: 'Clear 6 combat waves today', target: 6, rewardScrap: 500, rewardXp: 400 },
       { id: 'bounty_bosses', metric: 'bosses', title: 'TITAN SLAYER', desc: 'Defeat 2 Bosses or Mini-Bosses', target: 2, rewardScrap: 800, rewardXp: 650 },
       { id: 'bounty_bombs', metric: 'bombs', title: 'BOMB SQUAD', desc: 'Defuse 2 Boss Doomsday Bombs', target: 2, rewardScrap: 650, rewardXp: 500 },
+      { id: 'bounty_atom_efficiency', metric: 'atom_bombs', title: 'PRECISION ATOM', desc: 'Neutralize 3 Boss Bombs using Atom', target: 3, rewardScrap: 700, rewardXp: 550 },
       { id: 'bounty_combo', metric: 'combo', title: 'OVERDRIVE ACE', desc: 'Reach a 10x combat combo chain', target: 10, rewardScrap: 550, rewardXp: 420 },
       { id: 'bounty_scrap', metric: 'scrap', title: 'SALVAGE TYCOON', desc: 'Collect 900 Salvage Scrap in runs', target: 900, rewardScrap: 600, rewardXp: 450 },
       { id: 'bounty_pods', metric: 'pods', title: 'SUB-SYSTEM BREAKER', desc: 'Shatter 4 Boss Flank Pods / Turrets', target: 4, rewardScrap: 650, rewardXp: 520 },
