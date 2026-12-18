@@ -2675,7 +2675,7 @@ export class Game {
       }
 
       if (hitId === 'cycle_joy_sens') {
-        const nextSens = Storage.cycleJoystickSensitivity?.() || 1.0;
+        const nextSens = Storage.cycleJoystickSensitivity?.() || 1.15;
         this.input.setJoystickSensitivity?.(nextSens);
         this.showToast(`JOYSTICK SENSITIVITY: ${nextSens.toFixed(2)}x`, '#ffe638');
         this.onHudSync?.();
@@ -2683,7 +2683,7 @@ export class Game {
       }
 
       if (hitId === 'cycle_deadzone') {
-        const nextDz = Storage.cycleJoystickDeadzone?.() || 7;
+        const nextDz = Storage.cycleJoystickDeadzone?.() || 5;
         this.input.setJoystickDeadzone?.(nextDz);
         this.showToast(`JOYSTICK DEADZONE: ${nextDz}PX`, '#38f2ff');
         this.onHudSync?.();
@@ -2727,8 +2727,8 @@ export class Game {
 
       if (hitId === 'reset_hud_controls') {
         Storage.resetTouchControls?.();
-        this.input.joystickSensitivity = 1.0;
-        this.input.joystickDeadzone = 7;
+        this.input.joystickSensitivity = 1.15;
+        this.input.joystickDeadzone = 5;
         this.input.joystickMode = 'fixed';
         this.input.setDashInputMode?.('tap');
         this.input.setOneThumbMode?.(false);

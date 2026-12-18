@@ -188,7 +188,7 @@ export class SoundEngine {
   _applyGain() {
     if (!this.ctx) return;
     if (this.masterGain) {
-      const targetSfx = this.muted ? 0 : this.volume * this.sfxVolume * 0.7;
+      const targetSfx = this.muted ? 0 : this.volume * this.sfxVolume * 0.92;
       this.masterGain.gain.setTargetAtTime(targetSfx, this.ctx.currentTime, 0.02);
     }
     if (this.musicGain) {
@@ -359,156 +359,170 @@ export class SoundEngine {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const pitchMult = 0.94 + Math.random() * 0.12;
-      const volMult = 0.92 + Math.random() * 0.14;
+      const pitchMult = 0.93 + Math.random() * 0.14;
+      const volMult = 1.05 + Math.random() * 0.18;          // a bit louder overall
 
-      // 1. Sharp Mono Transient / Breech Snap (t0)
+      // 1. Sharp transient (louder + shorter)
       const boltOsc = this.ctx.createOscillator();
       const boltGain = this.ctx.createGain();
       boltOsc.type = 'triangle';
-      boltOsc.frequency.setValueAtTime((1480 + overdriveTier * 95) * pitchMult, t);
-      boltOsc.frequency.exponentialRampToValueAtTime(340, t + 0.02);
-      boltGain.gain.setValueAtTime(0.19 * volMult, t);
-      boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+      boltOsc.frequency.setValueAtTime((1650 + overdriveTier * 110) * pitchMult, t);
+      boltOsc.frequency.exponentialRampToValueAtTime(280, t + 0.016);
+      boltGain.gain.setValueAtTime(0.28 * volMult, t);
+      boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.018);
       boltOsc.connect(boltGain);
-      boltGain.connect(this.masterGain);
+      this._connectSfx(boltGain, pan * 0.3);
       boltOsc.start(t);
-      boltOsc.stop(t + 0.026);
+      boltOsc.stop(t + 0.02);
 
-      // 2. First-shot burst sweetener (crisp metallic sear click on burst initiation)
+      // 2. First-shot metallic click
       if (isFirstShot) {
         const sw = this.ctx.createOscillator();
         const swGain = this.ctx.createGain();
         sw.type = 'sine';
-        sw.frequency.setValueAtTime(4200 * pitchMult, t);
-        sw.frequency.exponentialRampToValueAtTime(1600, t + 0.014);
-        swGain.gain.setValueAtTime(0.11, t);
-        swGain.gain.exponentialRampToValueAtTime(0.001, t + 0.016);
+        sw.frequency.setValueAtTime(4800 * pitchMult, t);
+        sw.frequency.exponentialRampToValueAtTime(1400, t + 0.012);
+        swGain.gain.setValueAtTime(0.16, t);
+        swGain.gain.exponentialRampToValueAtTime(0.001, t + 0.014);
         sw.connect(swGain);
-        swGain.connect(this.masterGain);
+        this._connectSfx(swGain, pan * 0.5);
         sw.start(t);
-        sw.stop(t + 0.018);
+        sw.stop(t + 0.015);
       }
 
-      // 3. Gunpowder Detonation / Sub-Bass Thump (micro-offset +2ms after transient)
-      const tBody = t + 0.002;
+      // 3. Body thump (stronger low end)
+      const tBody = t + 0.0015;
       const thumpOsc = this.ctx.createOscillator();
       const thumpGain = this.ctx.createGain();
       thumpOsc.type = overdriveTier >= 2 ? 'sawtooth' : 'sine';
-      thumpOsc.frequency.setValueAtTime((205 + overdriveTier * 20) * pitchMult, tBody);
-      thumpOsc.frequency.exponentialRampToValueAtTime(52, tBody + 0.052);
-      thumpGain.gain.setValueAtTime((isFirstShot ? 0.27 : 0.22) * volMult, tBody);
-      thumpGain.gain.exponentialRampToValueAtTime(0.001, tBody + 0.058);
+      thumpOsc.frequency.setValueAtTime((190 + overdriveTier * 18) * pitchMult, tBody);
+      thumpOsc.frequency.exponentialRampToValueAtTime(45, tBody + 0.06);
+      thumpGain.gain.setValueAtTime((isFirstShot ? 0.32 : 0.26) * volMult, tBody);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, tBody + 0.065);
       thumpOsc.connect(thumpGain);
-      thumpGain.connect(this.masterGain);
+      this._connectSfx(thumpGain, 0);                       // keep low end centered
       thumpOsc.start(tBody);
-      thumpOsc.stop(tBody + 0.062);
+      thumpOsc.stop(tBody + 0.07);
 
-      // 4. Supersonic Ballistic Crack + 5. Crisp High Air Sizzle
+      // 4 + 5. Crack + high air (wider stereo)
       if (this.noiseBuffer) {
+        // ballistic crack
         const crackSrc = this.ctx.createBufferSource();
         crackSrc.buffer = this.noiseBuffer;
         const crackFilter = this.ctx.createBiquadFilter();
         crackFilter.type = 'bandpass';
-        crackFilter.frequency.setValueAtTime((3800 + overdriveTier * 260) * pitchMult, t);
-        crackFilter.Q.value = 2.3;
+        crackFilter.frequency.setValueAtTime((4200 + overdriveTier * 280) * pitchMult, t);
+        crackFilter.Q.value = 2.6;
         const crackGain = this.ctx.createGain();
-        crackGain.gain.setValueAtTime(0.22 * volMult, t);
-        crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.044);
+        crackGain.gain.setValueAtTime(0.28 * volMult, t);
+        crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
         crackSrc.connect(crackFilter);
         crackFilter.connect(crackGain);
-        this._connectSfx(crackGain, pan * 0.4);
+        this._connectSfx(crackGain, pan * 0.55);
         crackSrc.start(t);
-        crackSrc.stop(t + 0.048);
+        crackSrc.stop(t + 0.042);
 
-        // High-end air transient
+        // high air
         const airSrc = this.ctx.createBufferSource();
         airSrc.buffer = this.noiseBuffer;
         const airHp = this.ctx.createBiquadFilter();
         airHp.type = 'highpass';
-        airHp.frequency.setValueAtTime(7800, t);
+        airHp.frequency.setValueAtTime(8500, t);
         const airGain = this.ctx.createGain();
-        airGain.gain.setValueAtTime(0.08 * volMult, t);
-        airGain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+        airGain.gain.setValueAtTime(0.11 * volMult, t);
+        airGain.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
         airSrc.connect(airHp);
         airHp.connect(airGain);
-        this._connectSfx(airGain, pan);
+        this._connectSfx(airGain, pan * 0.8);
         airSrc.start(t);
-        airSrc.stop(t + 0.026);
+        airSrc.stop(t + 0.024);
       }
     } catch (_) {}
   }
 
   /**
-   * 5-Layer Sci-Fi Plasma Laser sound with ±5% pitch jitter, initial electric snap,
-   * mid-body bandpass sweep, high air ionization whistle, and compact sub punch.
+   * 4-Layer Sci-Fi Plasma Laser sound with ±6% pitch jitter, bright electric snap,
+   * dual detuned oscillator body through bandpass filter, high ionization air whistle, and compact sub punch.
    */
   playLaser(overdriveTier = 0, { isFirstShot = false, pan = 0 } = {}) {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const pitchMult = 0.95 + Math.random() * 0.10;
-      const dur = 0.125;
-      const baseFreq = (2550 + overdriveTier * 300) * pitchMult;
+      const pitchMult = 0.94 + Math.random() * 0.12;
+      const dur = 0.14;
+      const baseFreq = (2400 + overdriveTier * 320) * pitchMult;
 
-      // 1. Sharp Electric Snap Transient (t0)
+      // 1. Electric snap (brighter)
       const snap = this.ctx.createOscillator();
       const snapGain = this.ctx.createGain();
       snap.type = 'square';
-      snap.frequency.setValueAtTime(4800 * pitchMult, t);
-      snap.frequency.exponentialRampToValueAtTime(1100, t + 0.016);
-      snapGain.gain.setValueAtTime(isFirstShot ? 0.14 : 0.10, t);
-      snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.018);
+      snap.frequency.setValueAtTime(baseFreq * 1.8, t);
+      snap.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, t + 0.012);
+      snapGain.gain.setValueAtTime(isFirstShot ? 0.24 : 0.22, t);
+      snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.014);
       snap.connect(snapGain);
-      snapGain.connect(this.masterGain);
+      this._connectSfx(snapGain, pan * 0.4);
       snap.start(t);
-      snap.stop(t + 0.02);
+      snap.stop(t + 0.016);
 
-      // 2. Resonant Plasma Body Sweep (+2ms micro-offset)
-      const tBody = t + 0.002;
-      const osc1 = this.ctx.createOscillator();
-      const gain1 = this.ctx.createGain();
-      osc1.type = overdriveTier >= 2 ? 'sawtooth' : 'triangle';
-      osc1.frequency.setValueAtTime(baseFreq, tBody);
-      osc1.frequency.exponentialRampToValueAtTime(310, tBody + dur);
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(baseFreq * 0.9, tBody);
-      filter.frequency.exponentialRampToValueAtTime(400, tBody + dur);
-      filter.Q.value = 4.6;
-      gain1.gain.setValueAtTime(0.23, tBody);
-      gain1.gain.exponentialRampToValueAtTime(0.001, tBody + dur);
-      osc1.connect(filter);
-      filter.connect(gain1);
-      this._connectSfx(gain1, pan * 0.5);
-      osc1.start(tBody);
-      osc1.stop(tBody + dur + 0.01);
+      // 2. Main body (two detuned oscillators for thickness)
+      const body1 = this.ctx.createOscillator();
+      const body2 = this.ctx.createOscillator();
+      const bodyGain = this.ctx.createGain();
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(baseFreq, t);
+      bp.frequency.exponentialRampToValueAtTime(baseFreq * 0.55, t + dur);
+      bp.Q.value = 1.8;
 
-      // 3. Tight Sub Punch (150Hz -> 55Hz)
+      body1.type = 'sawtooth';
+      body2.type = 'square';
+      body1.frequency.setValueAtTime(baseFreq, t);
+      body2.frequency.setValueAtTime(baseFreq * 1.015, t);
+      body1.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, t + dur);
+      body2.frequency.exponentialRampToValueAtTime(baseFreq * 0.5 * 1.015, t + dur);
+
+      bodyGain.gain.setValueAtTime(0.18, t);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      body1.connect(bp);
+      body2.connect(bp);
+      bp.connect(bodyGain);
+      this._connectSfx(bodyGain, pan * 0.35);
+      body1.start(t);
+      body2.start(t);
+      body1.stop(t + dur + 0.01);
+      body2.stop(t + dur + 0.01);
+
+      // 3. High ionization whistle + short noise tail
+      if (this.noiseBuffer) {
+        const air = this.ctx.createBufferSource();
+        air.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 7000;
+        const airGain = this.ctx.createGain();
+        airGain.gain.setValueAtTime(0.09, t);
+        airGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        air.connect(hp);
+        hp.connect(airGain);
+        this._connectSfx(airGain, pan * 0.7);
+        air.start(t);
+        air.stop(t + 0.1);
+      }
+
+      // 4. Tiny sub punch so lasers feel "impactful"
       const sub = this.ctx.createOscillator();
       const subGain = this.ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(150, tBody);
-      sub.frequency.exponentialRampToValueAtTime(52, tBody + 0.048);
-      subGain.gain.setValueAtTime(0.14, tBody);
-      subGain.gain.exponentialRampToValueAtTime(0.001, tBody + 0.052);
+      sub.frequency.setValueAtTime(110 + overdriveTier * 15, t);
+      sub.frequency.exponentialRampToValueAtTime(55, t + 0.05);
+      subGain.gain.setValueAtTime(0.12, t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
-      sub.start(tBody);
-      sub.stop(tBody + 0.056);
-
-      // 4. High Harmonic Ionization Air Whistle
-      const osc2 = this.ctx.createOscillator();
-      const gain2 = this.ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(baseFreq * 1.48, t);
-      osc2.frequency.exponentialRampToValueAtTime(640, t + dur * 0.72);
-      gain2.gain.setValueAtTime(0.11, t);
-      gain2.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.72);
-      osc2.connect(gain2);
-      this._connectSfx(gain2, -pan * 0.5);
-      osc2.start(t);
-      osc2.stop(t + dur * 0.75 + 0.01);
+      this._connectSfx(subGain, 0);
+      sub.start(t);
+      sub.stop(t + 0.06);
     } catch (_) {}
   }
 

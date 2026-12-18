@@ -660,23 +660,23 @@ export class Storage {
   static getJoystickSensitivity() {
     try {
       const val = parseFloat(localStorage.getItem(Storage.JOYSTICK_SENS_KEY));
-      if (!Number.isNaN(val) && val >= 0.6 && val <= 1.8) return val;
-      return 1.0;
+      if (!Number.isNaN(val) && val >= 0.6 && val <= 2.2) return val;
+      return 1.15;
     } catch {
-      return 1.0;
+      return 1.15;
     }
   }
 
   static setJoystickSensitivity(val) {
     try {
-      const clamped = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
+      const clamped = Math.max(0.6, Math.min(2.2, Number(val) || 1.15));
       localStorage.setItem(Storage.JOYSTICK_SENS_KEY, String(clamped));
     } catch (_) { }
   }
 
   static cycleJoystickSensitivity() {
     const cur = Storage.getJoystickSensitivity();
-    const next = cur < 0.9 ? 1.0 : cur < 1.15 ? 1.25 : cur < 1.4 ? 1.5 : 0.75;
+    const next = cur < 0.85 ? 0.95 : cur < 1.1 ? 1.15 : cur < 1.35 ? 1.45 : cur < 1.7 ? 1.8 : cur < 2.1 ? 2.2 : 0.75;
     Storage.setJoystickSensitivity(next);
     return next;
   }
@@ -816,21 +816,24 @@ export class Storage {
   static getJoystickDeadzone() {
     try {
       const val = parseInt(localStorage.getItem(Storage.JOYSTICK_DEADZONE_KEY), 10);
-      return val === 5 || val === 11 ? val : 7;
+      const allowed = [4, 5, 7, 9, 11];
+      return allowed.includes(val) ? val : 5;
     } catch {
-      return 7;
+      return 5;
     }
   }
 
   static setJoystickDeadzone(px) {
     try {
-      const clean = px === 5 || px === 11 ? px : 7;
+      const allowed = [4, 5, 7, 9, 11];
+      const n = Number(px);
+      const clean = allowed.includes(n) ? n : 5;
       localStorage.setItem(Storage.JOYSTICK_DEADZONE_KEY, String(clean));
     } catch (_) { }
   }
 
   static cycleJoystickDeadzone() {
-    const order = [7, 11, 5];
+    const order = [5, 7, 9, 11, 4];
     const cur = Storage.getJoystickDeadzone();
     const next = order[(order.indexOf(cur) + 1) % order.length];
     Storage.setJoystickDeadzone(next);
@@ -869,8 +872,8 @@ export class Storage {
     Storage.setExpandedHitbox(false);
     Storage.setDashInputMode('tap');
     Storage.setOneThumbMode(false);
-    Storage.setJoystickSensitivity(1.0);
-    Storage.setJoystickDeadzone(7);
+    Storage.setJoystickSensitivity(1.15);
+    Storage.setJoystickDeadzone(5);
     Storage.setTouchOffset('std');
     Storage.setJoystickMode('fixed');
     Storage.setTouchOpacity(1.0);

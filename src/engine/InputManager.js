@@ -64,8 +64,8 @@ export class InputManager {
 
     // Auto-fire & touch stick behavior synced with Storage preferences
     this.autoFire = Storage.getAutoFire?.() ?? true;
-    this.joystickSensitivity = Storage.getJoystickSensitivity?.() ?? 1.0;
-    this.joystickDeadzone = Storage.getJoystickDeadzone?.() ?? 7;
+    this.joystickSensitivity = Storage.getJoystickSensitivity?.() ?? 1.15;
+    this.joystickDeadzone = Storage.getJoystickDeadzone?.() ?? 5;
     this.joystickMode = Storage.getJoystickMode?.() || 'fixed';
     this.dashInputMode = Storage.getDashInputMode?.() || 'tap';
     this.oneThumbMode = Boolean(Storage.getOneThumbMode?.());
@@ -319,8 +319,6 @@ export class InputManager {
       }, 2000);
     };
 
-    const maxRadius = 48;
-
     // 1. Move Joystick (Left Stick: Fixed or Floating origin under thumb with tactile deadzone)
     if (moveZone && moveKnob) {
       let movePointerId = null;
@@ -339,36 +337,50 @@ export class InputManager {
 
       const updateMoveStick = (clientX, clientY) => {
         wakeOverlay();
+        const rect = moveZone.getBoundingClientRect();
         let cx = 0;
         let cy = 0;
         if (this.joystickMode === 'floating' && floatOrigin) {
           cx = floatOrigin.x;
           cy = floatOrigin.y;
         } else {
-          const rect = moveZone.getBoundingClientRect();
           cx = rect.left + rect.width / 2;
           cy = rect.top + rect.height / 2;
         }
+
+        // --- improved virtual stick response ---
+        const maxRadius = Math.max(52, Math.min(72, (rect.width || 96) * 0.48)); // scale with UI size
+        const sens = Math.max(0.6, Math.min(2.2, this.joystickSensitivity || 1.15)); // wider usable range, slightly higher default feel
+        const deadzonePx = Math.max(4, Math.min(14, this.joystickDeadzone || 5));   // slightly tighter default
+
         let dx = clientX - cx;
         let dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
+        let dist = Math.hypot(dx, dy);
+
         if (dist > maxRadius) {
           dx = (dx / dist) * maxRadius;
           dy = (dy / dist) * maxRadius;
+          dist = maxRadius;
         }
-        const sens = this.joystickSensitivity || 1.0;
-        const deadzonePx = this.joystickDeadzone || 7;
+
         if (dist <= deadzonePx) {
           this.touchMoveX = 0;
           this.touchMoveY = 0;
           this.touchMoveActive = false;
           moveWrap?.classList?.remove('is-moving');
-          moveKnob.style.transform = `translate(calc(-50% + ${dx * 0.55}px), calc(-50% + ${dy * 0.55}px))`;
+          // tiny visual feedback inside deadzone
+          moveKnob.style.transform = `translate(calc(-50% + ${dx * 0.4}px), calc(-50% + ${dy * 0.4}px))`;
           return;
         }
-        const effMag = Math.min(1, ((dist - deadzonePx) / (maxRadius - deadzonePx)) * sens) * 0.9;
-        this.touchMoveX = (dx / dist) * effMag;
-        this.touchMoveY = (dy / dist) * effMag;
+
+        // Remap deadzone -> full radius, then apply gentle power curve for better low-end control
+        const t = (dist - deadzonePx) / (maxRadius - deadzonePx);          // 0..1
+        const curved = Math.pow(t, 0.78);                                  // <1 = more responsive near center
+        const mag = Math.min(1, curved * sens);                            // no artificial 0.9 clamp
+
+        const lerp = 0.55; // higher = snappier
+        this.touchMoveX = this.touchMoveX * (1 - lerp) + (dx / dist) * mag * lerp;
+        this.touchMoveY = this.touchMoveY * (1 - lerp) + (dy / dist) * mag * lerp;
         this.touchMoveActive = true;
         moveWrap?.classList?.add('is-moving');
         moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
@@ -435,16 +447,36 @@ export class InputManager {
         const rect = aimZone.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
+        const maxRadius = Math.max(52, Math.min(72, (rect.width || 96) * 0.48));
+        const sens = Math.max(0.6, Math.min(2.2, this.joystickSensitivity || 1.15));
+        const deadzonePx = Math.max(4, Math.min(14, this.joystickDeadzone || 5));
+
         let dx = clientX - cx;
         let dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
+        let dist = Math.hypot(dx, dy);
+
         if (dist > maxRadius) {
           dx = (dx / dist) * maxRadius;
           dy = (dy / dist) * maxRadius;
+          dist = maxRadius;
         }
-        this.touchAimX = dx / maxRadius;
-        this.touchAimY = dy / maxRadius;
-        this.touchAimActive = dist > 8;
+
+        if (dist <= deadzonePx) {
+          this.touchAimX = 0;
+          this.touchAimY = 0;
+          this.touchAimActive = false;
+          aimKnob.style.transform = `translate(calc(-50% + ${dx * 0.4}px), calc(-50% + ${dy * 0.4}px))`;
+          return;
+        }
+
+        const t = (dist - deadzonePx) / (maxRadius - deadzonePx);
+        const curved = Math.pow(t, 0.78);
+        const mag = Math.min(1, curved * sens);
+
+        const lerp = 0.55;
+        this.touchAimX = this.touchAimX * (1 - lerp) + (dx / dist) * mag * lerp;
+        this.touchAimY = this.touchAimY * (1 - lerp) + (dy / dist) * mag * lerp;
+        this.touchAimActive = true;
         aimKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       };
 
@@ -997,7 +1029,7 @@ export class InputManager {
   }
 
   setJoystickSensitivity(val) {
-    this.joystickSensitivity = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
+    this.joystickSensitivity = Math.max(0.6, Math.min(2.2, Number(val) || 1.15));
   }
 
   setJoystickMode(mode) {
@@ -1005,7 +1037,10 @@ export class InputManager {
   }
 
   setJoystickDeadzone(px) {
-    this.joystickDeadzone = px === 5 || px === 11 ? px : 7;
+    // allow 4 / 5 / 7 / 9 / 11
+    const allowed = [4, 5, 7, 9, 11];
+    const n = Number(px);
+    this.joystickDeadzone = allowed.includes(n) ? n : 5;
   }
 
   setDashInputMode(mode) {

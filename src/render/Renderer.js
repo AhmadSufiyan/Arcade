@@ -12432,9 +12432,9 @@ export class Renderer {
       const autoFireText = autoFireOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
       const btnSize = Storage.getTouchButtonSize?.() || 'M';
       const btnSizeText = `BTN SIZE: ${btnSize}`;
-      const joySens = (Storage.getJoystickSensitivity?.() ?? 1.0).toFixed(2).replace(/0$/, '');
+      const joySens = (Storage.getJoystickSensitivity?.() ?? 1.15).toFixed(2).replace(/0$/, '');
       const joySensText = `JOY SENS: ${joySens}x`;
-      const joyDz = Storage.getJoystickDeadzone?.() ?? 7;
+      const joyDz = Storage.getJoystickDeadzone?.() ?? 5;
       const joyDzText = `DEADZONE: ${joyDz}PX`;
       const stickMode = Storage.getJoystickMode?.() || 'fixed';
       const stickText = `STICK: ${stickMode.toUpperCase()}`;

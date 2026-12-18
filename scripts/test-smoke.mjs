@@ -1339,9 +1339,9 @@ if (Storage.cycleTouchButtonSize() !== 'L') throw new Error('Expected M -> L cyc
 if (Storage.cycleTouchButtonSize() !== 'S') throw new Error('Expected L -> S cycle');
 Storage.setTouchButtonSize('M');
 
-if (Storage.getJoystickSensitivity() !== 1.0) throw new Error('Expected initial joystick sensitivity 1.0');
-if (Storage.cycleJoystickSensitivity() !== 1.25) throw new Error('Expected 1.0 -> 1.25 cycle');
-Storage.setJoystickSensitivity(1.0);
+if (Storage.getJoystickSensitivity() !== 1.15) throw new Error('Expected initial joystick sensitivity 1.15');
+if (Storage.cycleJoystickSensitivity() !== 1.45) throw new Error('Expected 1.15 -> 1.45 cycle');
+Storage.setJoystickSensitivity(1.15);
 
 if (Storage.getReducedMotion() !== false) throw new Error('Expected initial reduced motion false');
 if (Storage.toggleReducedMotion() !== true) throw new Error('Expected reduced motion toggle true');
@@ -4401,20 +4401,26 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   // 12. Verify Remaining Playtest-Gap Upgrades: Deadzone, Compact HUD, Large Text & Mono Audio, Instant Retry, Portrait Tip & Prestige
   // 12a. Joystick Deadzone cycling & InputManager sync + reset
-  if (Storage.getJoystickDeadzone() !== 7) {
-    throw new Error(`Expected default joystick deadzone 7, got ${Storage.getJoystickDeadzone()}`);
+  if (Storage.getJoystickDeadzone() !== 5) {
+    throw new Error(`Expected default joystick deadzone 5, got ${Storage.getJoystickDeadzone()}`);
   }
   const dzNext = Storage.cycleJoystickDeadzone();
-  if (dzNext !== 11 || Storage.cycleJoystickDeadzone() !== 5 || Storage.cycleJoystickDeadzone() !== 7) {
-    throw new Error('Joystick deadzone cycle failed expected 7 -> 11 -> 5 -> 7 order');
+  if (
+    dzNext !== 7 ||
+    Storage.cycleJoystickDeadzone() !== 9 ||
+    Storage.cycleJoystickDeadzone() !== 11 ||
+    Storage.cycleJoystickDeadzone() !== 4 ||
+    Storage.cycleJoystickDeadzone() !== 5
+  ) {
+    throw new Error('Joystick deadzone cycle failed expected 5 -> 7 -> 9 -> 11 -> 4 -> 5 order');
   }
   game.input.setJoystickDeadzone(11);
   if (game.input.joystickDeadzone !== 11) {
     throw new Error('Expected InputManager.setJoystickDeadzone(11) to update joystickDeadzone');
   }
   Storage.resetTouchControls();
-  if (Storage.getJoystickDeadzone() !== 7) {
-    throw new Error('Expected resetTouchControls() to restore joystick deadzone to 7');
+  if (Storage.getJoystickDeadzone() !== 5) {
+    throw new Error('Expected resetTouchControls() to restore joystick deadzone to 5');
   }
 
   // 12b. Compact HUD, Large Text Scale & Mono Audio toggles + Pause viewport fit on 320x568
@@ -5725,6 +5731,174 @@ game.sound?.dispose?.();
 
   tGame.analytics?.dispose?.();
   tGame.sound?.dispose?.();
+}
+
+// Regression test: improved virtual joystick feel & weapon SFX headroom
+{
+  const { Storage: TestStorage } = (await loadMod('src/engine/Storage.js')).namespace;
+  const { InputManager: TestInput } = (await loadMod('src/engine/InputManager.js')).namespace;
+  const { SoundEngine: TestSound } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+
+  storageMap.clear();
+  if (TestStorage.getJoystickSensitivity() !== 1.15) {
+    throw new Error(`Expected default joystick sensitivity 1.15, got ${TestStorage.getJoystickSensitivity()}`);
+  }
+  if (TestStorage.getJoystickDeadzone() !== 5) {
+    throw new Error(`Expected default joystick deadzone 5, got ${TestStorage.getJoystickDeadzone()}`);
+  }
+  TestStorage.setJoystickSensitivity(2.2);
+  if (TestStorage.getJoystickSensitivity() !== 2.2) {
+    throw new Error(`Expected joystick sensitivity clamp upper bound 2.2, got ${TestStorage.getJoystickSensitivity()}`);
+  }
+  TestStorage.setJoystickDeadzone(9);
+  if (TestStorage.getJoystickDeadzone() !== 9) {
+    throw new Error(`Expected joystick deadzone 9 to be allowed, got ${TestStorage.getJoystickDeadzone()}`);
+  }
+  TestStorage.resetTouchControls();
+  if (TestStorage.getJoystickSensitivity() !== 1.15 || TestStorage.getJoystickDeadzone() !== 5) {
+    throw new Error('Expected resetTouchControls to restore sensitivity=1.15 and deadzone=5');
+  }
+
+  const makeStickEl = (width = 122) => {
+    const listeners = {};
+    return {
+      style: {},
+      classList: { add: noop, remove: noop, toggle: noop },
+      setPointerCapture: noop,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width, height: width }),
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      emit: (type, ev) => listeners[type]?.(ev),
+    };
+  };
+
+  const stickCanvas = mockEl();
+  const stickInput = new TestInput(stickCanvas, noop);
+  stickInput.setJoystickSensitivity(2.2);
+  stickInput.setJoystickDeadzone(4);
+  if (stickInput.joystickSensitivity !== 2.2 || stickInput.joystickDeadzone !== 4) {
+    throw new Error('Expected InputManager setters to support sens=2.2 and deadzone=4');
+  }
+  stickInput.setJoystickSensitivity(1.15);
+  stickInput.setJoystickDeadzone(5);
+
+  const moveWrap = makeStickEl(126);
+  const moveZone = makeStickEl(122); // maxRadius = clamp(52, 72, 122*0.48 = 58.56)
+  const moveKnob = makeStickEl(54);
+  const aimZone = makeStickEl(122);
+  const aimKnob = makeStickEl(54);
+  stickInput.bindTouchControls({
+    virtualJoystick: moveWrap,
+    joystickBase: moveZone,
+    joystickKnob: moveKnob,
+    aimZone,
+    aimKnob,
+  });
+
+  // Inside deadzone (dist=3 <= 5): no movement, 0.4x visual nudge
+  moveZone.emit('pointerdown', { pointerId: 1, clientX: 64, clientY: 61, preventDefault: noop, stopPropagation: noop });
+  if (stickInput.touchMoveActive || stickInput.touchMoveX !== 0 || stickInput.touchMoveY !== 0) {
+    throw new Error('Expected touch inside deadzone to keep touchMoveActive=false');
+  }
+  // Full deflection right (cx=61, clientX=130 -> clamped to maxRadius): converges near 1.0 with no 0.9 cap
+  for (let i = 0; i < 6; i++) {
+    moveZone.emit('pointermove', { pointerId: 1, clientX: 130, clientY: 61, preventDefault: noop, stopPropagation: noop });
+  }
+  if (!stickInput.touchMoveActive || stickInput.touchMoveX <= 0.95) {
+    throw new Error(`Expected full stick deflection to exceed 0.95 without 0.9 cap, got ${stickInput.touchMoveX}`);
+  }
+  moveZone.emit('pointerup', { pointerId: 1, preventDefault: noop, stopPropagation: noop });
+  if (stickInput.touchMoveActive || stickInput.touchMoveX !== 0 || stickInput.touchMoveY !== 0) {
+    throw new Error('Expected pointerup to reset move stick');
+  }
+
+  // Aim stick follows same deadzone + curve + smoothing pattern
+  aimZone.emit('pointerdown', { pointerId: 2, clientX: 61, clientY: 61, preventDefault: noop, stopPropagation: noop });
+  if (stickInput.touchAimActive) {
+    throw new Error('Expected aim stick inside deadzone to remain inactive');
+  }
+  for (let i = 0; i < 6; i++) {
+    aimZone.emit('pointermove', { pointerId: 2, clientX: 61, clientY: 130, preventDefault: noop, stopPropagation: noop });
+  }
+  if (!stickInput.touchAimActive || stickInput.touchAimY <= 0.95) {
+    throw new Error(`Expected full aim stick deflection > 0.95, got ${stickInput.touchAimY}`);
+  }
+
+  // Verify SoundEngine 0.92 SFX gain headroom and weapon synth node graphs with mock AudioContext
+  const savedAudioCtx = globalThis.AudioContext;
+  let lastMasterGainTarget = null;
+  let oscCount = 0;
+  let pannerCount = 0;
+  const makeAudioParam = (onTarget) => ({
+    value: 0,
+    setValueAtTime: noop,
+    exponentialRampToValueAtTime: noop,
+    linearRampToValueAtTime: noop,
+    setTargetAtTime: (v) => onTarget?.(v),
+    cancelScheduledValues: noop,
+  });
+  const makeNode = (extra = {}) => ({
+    connect: noop,
+    disconnect: noop,
+    start: noop,
+    stop: noop,
+    ...extra,
+  });
+  let gainIndex = 0;
+  globalThis.AudioContext = class MockAudioContext {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 1.0;
+      this.sampleRate = 44100;
+      this.destination = {};
+    }
+    createDynamicsCompressor() {
+      return makeNode({
+        threshold: makeAudioParam(),
+        knee: makeAudioParam(),
+        ratio: makeAudioParam(),
+        attack: makeAudioParam(),
+        release: makeAudioParam(),
+      });
+    }
+    createGain() {
+      const idx = gainIndex++;
+      return makeNode({
+        gain: makeAudioParam(idx === 0 ? (v) => { lastMasterGainTarget = v; } : null),
+      });
+    }
+    createBiquadFilter() {
+      return makeNode({ type: 'lowpass', frequency: makeAudioParam(), Q: makeAudioParam() });
+    }
+    createOscillator() {
+      oscCount += 1;
+      return makeNode({ type: 'sine', frequency: makeAudioParam() });
+    }
+    createBuffer(ch, len) {
+      return { getChannelData: () => new Float32Array(len) };
+    }
+    createBufferSource() {
+      return makeNode({ buffer: null });
+    }
+    createStereoPanner() {
+      pannerCount += 1;
+      return makeNode({ pan: makeAudioParam() });
+    }
+    close() {
+      return Promise.resolve();
+    }
+  };
+  const sfxTest = new TestSound(false, 1.0, 1.0, 1.0);
+  await sfxTest.unlock();
+  if (Math.abs((lastMasterGainTarget || 0) - 0.92) > 0.001) {
+    throw new Error(`Expected masterGain SFX headroom target 0.92, got ${lastMasterGainTarget}`);
+  }
+  sfxTest.playMachineGun(1, { isFirstShot: true, pan: 0.4 });
+  sfxTest.playLaser(1, { isFirstShot: true, pan: -0.4 });
+  if (oscCount < 7 || pannerCount < 4) {
+    throw new Error(`Expected weapon SFX oscillators (>=7) and stereo panners (>=4), got osc=${oscCount}, panner=${pannerCount}`);
+  }
+  sfxTest.dispose?.();
+  globalThis.AudioContext = savedAudioCtx;
 }
 
 console.log('ALL SMOKE TESTS PASSED');
