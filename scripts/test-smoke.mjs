@@ -5894,11 +5894,73 @@ game.sound?.dispose?.();
   }
   sfxTest.playMachineGun(1, { isFirstShot: true, pan: 0.4 });
   sfxTest.playLaser(1, { isFirstShot: true, pan: -0.4 });
-  if (oscCount < 7 || pannerCount < 4) {
-    throw new Error(`Expected weapon SFX oscillators (>=7) and stereo panners (>=4), got osc=${oscCount}, panner=${pannerCount}`);
+  sfxTest.playExplosion(1.3);
+  sfxTest.playGraze();
+  sfxTest.playPhaseBreak();
+  sfxTest.playNewBest();
+  if (oscCount < 13 || pannerCount < 7) {
+    throw new Error(`Expected weapon & stinger SFX oscillators (>=13) and stereo panners (>=7), got osc=${oscCount}, panner=${pannerCount}`);
   }
   sfxTest.dispose?.();
   globalThis.AudioContext = savedAudioCtx;
+}
+
+// Regression test: Wave 1 dash tutorial, milestone wave perk offer, daily mutators, dense-bullet silhouette & gamepad prompts
+{
+  const { Game: TestGame } = (await loadMod('src/engine/Game.js')).namespace;
+  const { Renderer: TestRenderer } = (await loadMod('src/render/Renderer.js')).namespace;
+  const { InputManager: TestInput } = (await loadMod('src/engine/InputManager.js')).namespace;
+  const { SoundEngine: TestSound } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+  const { Storage: TestStorage } = (await loadMod('src/engine/Storage.js')).namespace;
+
+  storageMap.clear();
+  const rCanvas = mockEl();
+  const rRend = new TestRenderer(rCanvas);
+  const rInp = new TestInput(rCanvas, noop);
+  const rSnd = new TestSound(true, 0);
+  const rGame = new TestGame({ renderer: rRend, input: rInp, sound: rSnd, onHudSync: noop });
+  rGame.startGame(false);
+
+  // Forced Wave 1 dash micro-tutorial spawns after movement & completes on dash
+  rGame.wave1MoveTime = 1.5;
+  rGame.wave1Elapsed = 4.0;
+  rGame._fixedUpdate(0.05);
+  if (!rGame.dashTutorialSpawned || !rGame.dashTutorialActive || !rGame.activeTutorialHint) {
+    throw new Error('Expected Wave 1 dash micro-tutorial to spawn and prompt player after opening movement');
+  }
+  rGame.input.dashJustTriggered = true;
+  rGame._fixedUpdate(0.05);
+  if (!rGame.dashTutorialDone || !rGame.tutorialCompleted || !TestStorage.isTutorialCompleted()) {
+    throw new Error('Expected dashing during Wave 1 micro-tutorial to mark tutorialCompleted=true');
+  }
+
+  // Milestone Wave 3 presents 3-card perk offer when AUTO_PICK_PERKS_KEY is not explicitly forced true
+  rGame.waveChoiceOffer = null;
+  rGame.openWaveChoices(true);
+  if (!rGame.waveChoiceOffer || rGame.waveChoiceOffer.choices?.length !== 3) {
+    throw new Error('Expected milestone openWaveChoices(true) to present 3-card choice');
+  }
+  rGame.waveChoiceOffer = null;
+
+  // New daily mutators & shield regen / dual shot cards
+  const dailyIds = new Set();
+  for (let d = 1; d <= 15; d++) {
+    dailyIds.add(TestStorage.getDailyChallenge(`2026-12-${String(d).padStart(2, '0')}`).id);
+  }
+  if (!dailyIds.has('laser_only') || !dailyIds.has('double_scrap') || !dailyIds.has('bullet_time')) {
+    throw new Error(`Expected new daily mutators in rotation, got ${Array.from(dailyIds).join(', ')}`);
+  }
+  rGame._applyWaveUpgrade({ id: 'shield_regen_card', title: 'SHIELD REGEN', color: '#42ff9e' }, true);
+  rGame._applyWaveUpgrade({ id: 'dual_shot_base', title: 'TWIN-LINK BARREL', color: '#38f2ff' }, true);
+  if (rGame.player.shieldRegenPerSec <= 0 || rGame.player.extraSpreadShots < 1) {
+    throw new Error('Expected shield_regen_card and dual_shot_base wave upgrades to boost player stats');
+  }
+
+  // Dense-bullet silhouette & gamepad prompts render cleanly
+  rGame.input.gamepadConnected = true;
+  rRend.render(rGame, 60);
+  rGame.analytics?.dispose?.();
+  rGame.sound?.dispose?.();
 }
 
 console.log('ALL SMOKE TESTS PASSED');

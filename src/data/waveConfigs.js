@@ -39,12 +39,12 @@ export const WAVE_CONFIGS = {
     difficulty: 1.05,
     boss: null,
     enemies: [
-      { type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.28, topOnly: true },
-      { type: 'shielded', count: 1, delay: 0.65 },
-      { type: 'scout', count: 4, formation: 'wall', delay: 0.55, topOnly: true },
-      { type: 'heavy', count: 1, delay: 0.85 },
-      { type: 'swarmer', count: 4, formation: 'wall', delay: 0.70 },
-      { type: 'scout', count: 3, formation: 'v-shape', delay: 0.80 },
+      { type: 'swarmer', count: 5, formation: 'v-shape', delay: 0.42, topOnly: true },
+      { type: 'shielded', count: 1, delay: 0.85 },
+      { type: 'scout', count: 4, formation: 'wall', delay: 0.78, topOnly: true },
+      { type: 'heavy', count: 1, delay: 1.05 },
+      { type: 'swarmer', count: 4, formation: 'wall', delay: 0.88 },
+      { type: 'scout', count: 3, formation: 'v-shape', delay: 0.92 },
     ],
   },
   2: {

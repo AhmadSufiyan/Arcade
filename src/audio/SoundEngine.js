@@ -452,18 +452,32 @@ export class SoundEngine {
       const dur = 0.14;
       const baseFreq = (2400 + overdriveTier * 320) * pitchMult;
 
-      // 1. Electric snap (brighter)
+      // 1. Electric snap (brighter, with distinct burst-start accent)
       const snap = this.ctx.createOscillator();
       const snapGain = this.ctx.createGain();
       snap.type = 'square';
-      snap.frequency.setValueAtTime(baseFreq * 1.8, t);
+      snap.frequency.setValueAtTime(baseFreq * (isFirstShot ? 2.05 : 1.8), t);
       snap.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, t + 0.012);
-      snapGain.gain.setValueAtTime(isFirstShot ? 0.24 : 0.22, t);
+      snapGain.gain.setValueAtTime(isFirstShot ? 0.3 : 0.21, t);
       snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.014);
       snap.connect(snapGain);
       this._connectSfx(snapGain, pan * 0.4);
       snap.start(t);
       snap.stop(t + 0.016);
+
+      if (isFirstShot) {
+        const prime = this.ctx.createOscillator();
+        const primeGain = this.ctx.createGain();
+        prime.type = 'sine';
+        prime.frequency.setValueAtTime(5400 * pitchMult, t);
+        prime.frequency.exponentialRampToValueAtTime(2200, t + 0.015);
+        primeGain.gain.setValueAtTime(0.14, t);
+        primeGain.gain.exponentialRampToValueAtTime(0.001, t + 0.016);
+        prime.connect(primeGain);
+        this._connectSfx(primeGain, pan * 0.5);
+        prime.start(t);
+        prime.stop(t + 0.018);
+      }
 
       // 2. Main body (two detuned oscillators for thickness)
       const body1 = this.ctx.createOscillator();
@@ -617,6 +631,9 @@ export class SoundEngine {
     }
     if (size >= 1.8) {
       this._duckMusic(0.55, 0.55);
+    } else if (size >= 1.1) {
+      // Soft 1-2 dB duck for 80-120 ms on big explosions so blasts punch through the mix
+      this._duckMusic(0.82, 0.11);
     }
   }
 
@@ -1046,13 +1063,84 @@ export class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(2200, t);
-      osc.frequency.exponentialRampToValueAtTime(3200, t + 0.04);
-      gain.gain.setValueAtTime(0.08, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(3400, t + 0.045);
+      gain.gain.setValueAtTime(0.095, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      this._connectSfx(gain, (Math.random() - 0.5) * 0.4);
       osc.start(t);
-      osc.stop(t + 0.05);
+      osc.stop(t + 0.06);
+
+      // High crystal sparkle overtone
+      const chime = this.ctx.createOscillator();
+      const cGain = this.ctx.createGain();
+      chime.type = 'sine';
+      chime.frequency.setValueAtTime(4400, t + 0.01);
+      chime.frequency.exponentialRampToValueAtTime(5600, t + 0.06);
+      cGain.gain.setValueAtTime(0.055, t + 0.01);
+      cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.068);
+      chime.connect(cGain);
+      this._connectSfx(cGain, (Math.random() - 0.5) * 0.6);
+      chime.start(t + 0.01);
+      chime.stop(t + 0.07);
+    } catch (_) {}
+  }
+
+  playPhaseBreak() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      this._duckMusic(0.55, 0.35);
+
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(140, t);
+      sub.frequency.exponentialRampToValueAtTime(32, t + 0.36);
+      subGain.gain.setValueAtTime(0.32, t);
+      subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      sub.connect(subGain);
+      subGain.connect(this.masterGain);
+      sub.start(t);
+      sub.stop(t + 0.4);
+
+      const sweep = this.ctx.createOscillator();
+      const swGain = this.ctx.createGain();
+      sweep.type = 'sawtooth';
+      sweep.frequency.setValueAtTime(280, t + 0.03);
+      sweep.frequency.exponentialRampToValueAtTime(1180, t + 0.28);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900, t);
+      bp.Q.value = 2.0;
+      swGain.gain.setValueAtTime(0.18, t + 0.03);
+      swGain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      sweep.connect(bp);
+      bp.connect(swGain);
+      this._connectSfx(swGain, 0);
+      sweep.start(t + 0.03);
+      sweep.stop(t + 0.34);
+    } catch (_) {}
+  }
+
+  playNewBest() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = [587.33, 739.99, 880.0, 1174.66]; // D5 F#5 A5 D6
+      for (let i = 0; i < notes.length; i++) {
+        const start = t + i * 0.07;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(notes[i], start);
+        gain.gain.setValueAtTime(0.16, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        osc.connect(gain);
+        this._connectSfx(gain, (i - 1.5) * 0.2);
+        osc.start(start);
+        osc.stop(start + 0.3);
+      }
     } catch (_) {}
   }
 

@@ -1410,6 +1410,36 @@ export class Renderer {
         ctx.stroke();
       }
 
+      // 2b. Dense-Bullet-Cloud Player Silhouette & Exact Hitbox Indicator
+      if (game?.projectiles?.active) {
+        let nearThreat = 0;
+        const activeProjs = game.projectiles.active;
+        for (let pi = 0; pi < activeProjs.length; pi++) {
+          const pr = activeProjs[pi];
+          if (!pr.isPlayer && pr.life > 0) {
+            const dx = pr.x - player.x;
+            const dy = pr.y - player.y;
+            if (dx * dx + dy * dy <= 135 * 135) {
+              nearThreat++;
+              if (nearThreat >= 4) break;
+            }
+          }
+        }
+        if (nearThreat >= 4) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, (player.radius || 11) + 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       // 3. Magnet Active Attraction Field Aura
       if ((player.magnetBoostTimer || 0) > 0) {
         const tMag = Date.now() * 0.003;
@@ -5736,6 +5766,20 @@ export class Renderer {
         ctx.arc(p.x, p.y, (p.radius || 5) + 3.2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      } else if (!p.isPlayer) {
+        // Threat-coded outer ring: heavy slow orbs (crimson-violet) vs fast high-speed darts (hot amber)
+        const isHeavyThreat = (p.damage || 12) >= 20 || (p.radius || 5) >= 8 || p.kind === 'homing_enemy';
+        const isFastThreat = !isHeavyThreat && (p.speed || 0) >= 290;
+        if (isHeavyThreat || isFastThreat) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = isHeavyThreat ? 'rgba(255, 56, 92, 0.78)' : 'rgba(255, 190, 61, 0.78)';
+          ctx.lineWidth = isHeavyThreat ? 1.8 : 1.3;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, (p.radius || 5.5) + 2.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
       ctx.strokeStyle = p.color;
       ctx.fillStyle = p.color;
@@ -7756,8 +7800,38 @@ export class Renderer {
       this._renderMoveGestureHint(ctx, game, isMobile, player);
     }
 
-    // Transient Desktop Controls Legend Pill (keycaps, fades cleanly after Wave 1 onboarding completes)
-    if (game.desktopControlsTimer > 0 && (game.moveGestureHintTimer || 0) <= 0 && !isMobile && (waveManager?.wave || 1) <= 2) {
+    // Controller Prompt Pill when Gamepad is connected, or Transient Desktop Controls Legend Pill
+    if (game.input?.gamepadConnected) {
+      ctx.save();
+      const padHints = [
+        { k: 'A/RT', lbl: 'Fire' },
+        { k: 'B/LB', lbl: 'Dash' },
+        { k: 'Y/LT', lbl: 'Atom' },
+        { k: 'X/RB', lbl: 'Gun' },
+        { k: 'START', lbl: 'Pause' },
+      ];
+      const legW = Math.min(this.width - 28, padHints.length * 102 + 20);
+      const legX = (this.width - legW) / 2;
+      const legY = this.height - 34;
+      ctx.fillStyle = 'rgba(6, 12, 26, 0.78)';
+      ctx.strokeStyle = 'rgba(66, 255, 158, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, legX, legY, legW, 24, 7);
+      ctx.fill();
+      ctx.stroke();
+      const slotW = legW / padHints.length;
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < padHints.length; i++) {
+        const kh = padHints[i];
+        const sx = legX + slotW * i + slotW / 2;
+        ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#42ff9e';
+        ctx.fillText(`[${kh.k}] ${kh.lbl}`, sx, legY + 12.5);
+      }
+      ctx.restore();
+    } else if (game.desktopControlsTimer > 0 && (game.moveGestureHintTimer || 0) <= 0 && !isMobile && (waveManager?.wave || 1) <= 2) {
       ctx.save();
       const alpha = Math.min(1, game.desktopControlsTimer * 0.8);
       ctx.globalAlpha = alpha;
@@ -11604,6 +11678,11 @@ export class Renderer {
         // Side-by-side Stat Comparison Bars (DMG / RATE / UTIL) when comparing non-equipped gear
         let nextDescY = bodyTop + 98;
         if (comp.curVec && comp.nextVec) {
+          ctx.textAlign = 'center';
+          ctx.font = `700 6.8px ${UI_FONTS.mono}`;
+          ctx.fillStyle = UI_PALETTE.textMuted;
+          ctx.fillText('BEFORE (GRAY)  →  AFTER (COLOR)', detailX + detailW / 2, nextDescY - 6);
+          nextDescY += 4;
           const statKeys = [
             { k: 'DMG', c: comp.curVec.dmg, n: comp.nextVec.dmg },
             { k: 'RATE', c: comp.curVec.rate, n: comp.nextVec.rate },

@@ -356,6 +356,9 @@ export class Game {
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
+    this.dashTutorialActive = false;
+    this.dashTutorialSpawned = false;
+    this.dashTutorialDone = Boolean(this.tutorialCompleted);
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.enemiesKilledThisRun = 0;
@@ -683,6 +686,9 @@ export class Game {
     this.tutorialCompleted = Storage.isTutorialCompleted?.() || false;
     this.tutorialStep = 0;
     this.activeTutorialHint = null;
+    this.dashTutorialActive = false;
+    this.dashTutorialSpawned = false;
+    this.dashTutorialDone = Boolean(this.tutorialCompleted);
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
@@ -759,6 +765,20 @@ export class Game {
       }
       if (this.dailyChallenge.fireRateMult) {
         this.player.fireRateMult = Math.round(((this.player.fireRateMult || 1.0) * this.dailyChallenge.fireRateMult) * 100) / 100;
+      }
+      if (this.dailyChallenge.forceLaser) {
+        this.player.forceLaserOnly = true;
+        this.player.weaponMode = 'laser';
+        this.player.laserTimer = Math.max(this.player.laserTimer || 0, 1.0);
+      }
+      if (this.dailyChallenge.extraPierce) {
+        this.player.extraPierce = (this.player.extraPierce || 0) + this.dailyChallenge.extraPierce;
+      }
+      if (this.dailyChallenge.magnetMult) {
+        this.player.magnetMultiplier = (this.player.magnetMultiplier || 1.0) * this.dailyChallenge.magnetMult;
+      }
+      if (this.dailyChallenge.dashCooldownFactor) {
+        this.player.dashCooldownFactor = (this.player.dashCooldownFactor || 1.0) * this.dailyChallenge.dashCooldownFactor;
       }
       if (!isValid && !startPaused) {
         this.showToast(`⚡ DAILY MUTATOR: ${this.dailyChallenge.name} — ${this.dailyChallenge.desc}`, '#fbbf24', 3.4);
@@ -1036,6 +1056,7 @@ export class Game {
     ],
     offense: [
       { id: 'split_core', rarity: 'common', icon: '⑂', title: 'SPLIT CORE', desc: '+2 Projectiles per shot', color: '#38f2ff' },
+      { id: 'dual_shot_base', rarity: 'common', icon: '⫽', title: 'TWIN-LINK BARREL', desc: '+1 Dual-Shot Baseline', color: '#38f2ff' },
       { id: 'weapon_overclock', rarity: 'rare', icon: '🔥', title: 'OVERCLOCK', desc: '+18% Damage (2 Waves)', color: '#ffd700' },
       { id: 'overcharge_shot', rarity: 'rare', icon: '☄', title: 'OVERCHARGE BLAST', desc: 'Hold fire for heavy blast', color: '#ffd700' },
       { id: 'rapid_fire', rarity: 'rare', icon: '⚡', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffd700' },
@@ -1044,6 +1065,7 @@ export class Game {
     ],
     defense: [
       { id: 'shield_capacitor', rarity: 'common', icon: '💠', title: 'SHIELD CAP', desc: '+15 Max Shield Layer', color: '#38f2ff' },
+      { id: 'shield_regen_card', rarity: 'rare', icon: '💚', title: 'SHIELD REGEN', desc: '+2 HP/s Auto-Regen', color: '#42ff9e' },
       { id: 'phase_stabilizer', rarity: 'common', icon: '🌀', title: 'PHASE STABILIZER', desc: '-15% Dash Cooldown', color: '#38f2ff' },
       { id: 'reactive_armor', rarity: 'common', icon: '🛡', title: 'REACTIVE ARMOR', desc: '-20% Collision Dmg', color: '#38f2ff' },
       { id: 'phase_blade', rarity: 'rare', icon: '⚔', title: 'PHASE BLADE', desc: 'Dash cuts foes in wake', color: '#ffd700' },
@@ -1118,9 +1140,14 @@ export class Game {
     return choices;
   }
 
-  openWaveChoices() {
+  openWaveChoices(forceMilestoneChoice = false) {
     const choices = this.generateWaveChoices(this.waveManager.wave || 1);
-    if (Storage.getAutoPickPerks?.()) {
+    let explicitAutoPick = false;
+    try {
+      explicitAutoPick = localStorage.getItem(Storage.AUTO_PICK_PERKS_KEY) === 'true';
+    } catch (_) {}
+    const shouldAutoPick = Boolean(Storage.getAutoPickPerks?.()) && (!forceMilestoneChoice || explicitAutoPick);
+    if (shouldAutoPick) {
       // Auto-assign a beneficial upgrade seamlessly when Auto-Pick is enabled
       const safePool = choices.filter((c) => c.category !== 'risk' && c.id !== 'bank_score');
       const pool = safePool.length > 0 ? safePool : choices.filter((c) => c.category !== 'risk');
@@ -1222,6 +1249,10 @@ export class Game {
     } else if (picked.id === 'shield_capacitor') {
       pl.maxHp += 15;
       pl.heal(15);
+    } else if (picked.id === 'shield_regen_card') {
+      pl.shieldRegenPerSec = (pl.shieldRegenPerSec || 0) + 2;
+    } else if (picked.id === 'dual_shot_base') {
+      pl.extraSpreadShots = Math.min(3, (pl.extraSpreadShots || 0) + 1);
     } else if (picked.id === 'phase_stabilizer') {
       pl.dashCooldownFactor = (pl.dashCooldownFactor || 1.0) * 0.85;
     } else if (picked.id === 'reactive_armor') {
@@ -1730,7 +1761,7 @@ export class Game {
     const streakInfo = (this._alreadySettledScrap || 0) === 0
       ? (Storage.recordRunStreak?.() || { bonusPct: 0 })
       : (Storage.getRunStreak?.() || { bonusPct: 0 });
-    const totalMult = prestigeMult + (streakInfo.bonusPct || 0) / 100;
+    const totalMult = (prestigeMult + (streakInfo.bonusPct || 0) / 100) * (this.dailyChallenge?.scrapMult || 1.0);
     const totalEarned = Math.max(0, Math.round((baseScrap + (this.bonusScrapEarned || 0)) * totalMult));
     const scrapEarned = Math.max(0, totalEarned - (this._alreadySettledScrap || 0));
     if (scrapEarned > 0) {
@@ -2862,23 +2893,53 @@ export class Game {
         const shareUrl = typeof window !== 'undefined' && window.location?.href && !window.location.href.startsWith('about:')
           ? window.location.href
           : 'https://aether-drift.onrender.com';
-        const challenge = `⚡ Soldier Of Galaxy (SOG) Challenge: Beat my score of ${this.score.toLocaleString('en-IN')} on Wave ${this.waveManager.wave}! Eliminated by ${this.terminatedBy || 'HOSTILE COMBAT'}. Can you survive longer? ${shareUrl}`;
+        const rankName = Storage.getPilotRank?.()?.name || 'CADET';
+        const skinName = (this.player?.skin || 'cyan').toUpperCase();
+        const comboBest = this.maxCombo || 1;
+        const challenge = `⚡ Soldier Of Galaxy (SOG) [${rankName} • ${skinName}]: ${this.score.toLocaleString('en-IN')} pts | Wave ${this.waveManager.wave} | Best Combo x${comboBest} | ${this.nearMissCount || 0} Near Misses! Can you beat my run? ${shareUrl}`;
 
-        if (typeof navigator !== 'undefined' && navigator.share) {
-          navigator.share({
-            title: 'Soldier Of Galaxy (SOG) High Score Challenge',
-            text: challenge,
-            url: shareUrl,
-          }).catch(() => {
-            if (navigator.clipboard?.writeText) {
-              navigator.clipboard.writeText(challenge).catch(() => { });
-            }
-          });
-        } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(challenge).catch(() => { });
+        const sendTextShare = () => {
+          if (typeof navigator !== 'undefined' && navigator.share) {
+            navigator.share({
+              title: 'Soldier Of Galaxy (SOG) Score Card',
+              text: challenge,
+              url: shareUrl,
+            }).catch(() => {
+              navigator.clipboard?.writeText?.(challenge).catch(() => { });
+            });
+          } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(challenge).catch(() => { });
+          }
+        };
+
+        const cardBlobPromise = this.generateShareCardBlob?.({
+          score: this.score || 0,
+          wave: this.waveManager?.wave || 1,
+          combo: comboBest,
+          nearMisses: this.nearMissCount || 0,
+          skin: skinName,
+          rank: rankName,
+        });
+        if (cardBlobPromise && typeof navigator !== 'undefined' && navigator.share && typeof File !== 'undefined') {
+          cardBlobPromise
+            .then((blob) => {
+              if (!blob) return sendTextShare();
+              const file = new File([blob], 'sog-score-card.png', { type: 'image/png' });
+              if (navigator.canShare?.({ files: [file] })) {
+                return navigator.share({
+                  title: 'Soldier Of Galaxy (SOG) Score Card',
+                  text: challenge,
+                  files: [file],
+                });
+              }
+              return sendTextShare();
+            })
+            .catch(() => sendTextShare());
+        } else {
+          sendTextShare();
         }
 
-        this.showToast('📋 CHALLENGE COPIED / SHARED!', '#42ff9e', 1.8);
+        this.showToast('📋 SCORE CARD COPIED / SHARED!', '#42ff9e', 1.8);
         return;
       }
       if (hitId && hitId.startsWith('skin_')) {
@@ -3043,7 +3104,7 @@ export class Game {
           didUnlock = true;
           this.hangarConfirmId = null;
           this.sound.playPowerUp?.(4);
-          this.showToast(`UNLOCKED: ${mod.name}`, mod.accent || '#00f0ff', 1.8);
+          this.showToast(`UNLOCKED: ${mod.name} — TAP ⚡ TEST TO TRY`, mod.accent || '#00f0ff', 2.4);
         }
         // Equip module
         const loadout = Storage.getHangarLoadout?.() || {};
@@ -3700,12 +3761,41 @@ export class Game {
       }
     }
 
-    // Suppress noisy Wave 1 mid-screen text tutorial pills; visual hand+joystick onboarding handles launch clarity
-    this.activeTutorialHint = null;
-    if (!this.tutorialCompleted && this.waveManager.wave === 1) {
+    // Wave 1 first-time micro-tutorial: prompt and teach one clean Phase Dash through a sparse bullet line
+    if (!this.tutorialCompleted && this.waveManager.wave === 1 && !this.dashTutorialDone) {
       if (this.tutorialStep === 0 && (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2)) {
         this.tutorialStep = 1;
       }
+      if (!this.dashTutorialSpawned && (this.wave1MoveTime || 0) >= 1.2 && (this.wave1Elapsed || 0) >= 3.5) {
+        this.dashTutorialSpawned = true;
+        this.dashTutorialActive = true;
+        const lineY = Math.max(70, this.player.y - 175);
+        for (let bi = -2; bi <= 2; bi++) {
+          const p = this.projectiles.acquire();
+          initProjectile(p, {
+            x: Math.max(36, Math.min(w - 36, this.player.x + bi * 54)),
+            y: lineY,
+            vx: 0,
+            vy: 98,
+            radius: 7,
+            damage: 5,
+            isPlayer: false,
+            kind: 'plasma',
+            threatTier: 'normal',
+            color: '#38f2ff',
+          });
+        }
+      }
+      if (this.dashTutorialActive) {
+        const isTouchDevice = typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
+        this.activeTutorialHint = isTouchDevice
+          ? 'DOUBLE-TAP OR TAP DASH TO PHASE THROUGH BULLETS!'
+          : 'PRESS [SHIFT] TO PHASE-DASH THROUGH BULLETS!';
+      } else {
+        this.activeTutorialHint = null;
+      }
+    } else {
+      this.activeTutorialHint = null;
     }
 
     if (this.moveGestureHintTimer <= 0) {
@@ -3876,6 +3966,15 @@ export class Game {
             }
           }
           if (this.tutorialStep === 2) this.tutorialStep = 3;
+          if (this.dashTutorialActive && !this.dashTutorialDone) {
+            this.dashTutorialDone = true;
+            this.dashTutorialActive = false;
+            this.activeTutorialHint = null;
+            this.tutorialCompleted = true;
+            Storage.setTutorialCompleted?.(true);
+            this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚡ PHASE DASH MASTERED!', '#38f2ff', 1.25);
+            this.sound.playComboChime?.(4);
+          }
         },
         onDashRecharged: () => {
           this.sound.playDashRecharge?.();
@@ -4397,7 +4496,9 @@ export class Game {
           this.background.setWave?.(nextWave);
           this.checkWaveMilestone?.(nextWave);
           if (!this.sectorClearModal) {
-            this.openWaveChoices();
+            const clearedWave = Math.max(1, (nextWave || 2) - 1);
+            const isMilestoneWave = clearedWave === 3 || clearedWave === 5 || clearedWave % 5 === 0 || Boolean(this.bossKillsThisRun && clearedWave % 2 === 0);
+            this.openWaveChoices(isMilestoneWave);
           }
           this._saveSession();
           this._syncAudioState();
@@ -4568,8 +4669,9 @@ export class Game {
       if (this.enemies[ci].type === 'commander') this._commanderScratch.push(this.enemies[ci]);
     }
     const commanders = this._commanderScratch;
+    const isEarlyWave1Fairness = this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 40;
     for (const e of this.enemies) {
-      let unitDt = enemyDt;
+      let unitDt = isEarlyWave1Fairness ? enemyDt * 0.78 : enemyDt;
       if (e.type !== 'commander' && commanders.length > 0) {
         for (const cmd of commanders) {
           if (distSq(e.x, e.y, cmd.x, cmd.y) <= (cmd.buffRadius || 175) ** 2) {
@@ -4626,7 +4728,10 @@ export class Game {
             return;
           }
           const p = this.projectiles.acquire();
-          initProjectile(p, projOpts);
+          const finalProjOpts = isEarlyWave1Fairness && projOpts.vy
+            ? { ...projOpts, vx: (projOpts.vx || 0) * 0.82, vy: projOpts.vy * 0.82 }
+            : projOpts;
+          initProjectile(p, finalProjOpts);
           const ePan = Math.max(-0.8, Math.min(0.8, ((projOpts.x / Math.max(1, w)) - 0.5) * 1.4));
           this.sound.playEnemyShot?.(projOpts.kind || 'plasma', ePan);
         },
@@ -6318,11 +6423,23 @@ export class Game {
         ? this.boss.getPhaseTitle(res.newPhase)
         : `⚠ PHASE ${res.newPhase} ⚠`;
       const color = this.boss.accentColor || '#ff385c';
-      this.particles.spawnShockwave(this.boss.x, this.boss.y, color, 180, 4.5);
+      this.particles.spawnShockwave(this.boss.x, this.boss.y, color, 210, 4.8);
+      this.particles.spawnShockwave(this.boss.x, this.boss.y, '#ffffff', 120, 3.2);
+      this.particles.spawnSparks(this.boss.x, this.boss.y, color, 22, 320, 2.4);
       this.particles.spawnPopup(this.boss.x, this.boss.y - 54, title, color, 1.5);
-      this.renderer.addShake(0, 1, 14);
+      this.flashScreen?.(color, 0.14, 0.34);
+      this.renderer.addShake(0, 1, 15);
       this.loop.triggerHitStop(3);
       this.sound.playExplosion(1.6);
+      this.sound.playPhaseBreak?.();
+      // Phase-break shockwave clears nearby hostile bullets for readable transition breathing room
+      const bx = this.boss.x;
+      const by = this.boss.y;
+      for (const p of this.projectiles.active) {
+        if (!p.isPlayer && p.life > 0 && distSq(bx, by, p.x, p.y) <= 185 * 185) {
+          p.life = 0;
+        }
+      }
       this._syncAudioState();
       if (res.newPhase >= (this.boss.maxPhases || 1)) {
         this.triggerWingmanComms?.('BOSS CORE EXPOSED — PUSH NOW!', color, true, 2.0);
@@ -7958,10 +8075,51 @@ export class Game {
     this.enteringInitials = Storage.isHighScore(this.score, activeDiff);
     this.playerInitials = '';
     this._syncAudioState();
-    if (!this.enteringInitials) {
+    if (this.enteringInitials) {
+      this.sound?.playNewBest?.();
+    } else {
       this.checkPendingAppUpdateModal?.();
     }
     this.onHudSync?.();
+  }
+
+  generateShareCardBlob({ score = 0, wave = 1, combo = 1, nearMisses = 0, skin = 'CYAN', rank = 'CADET' } = {}) {
+    try {
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return Promise.resolve(null);
+      }
+      const c = document.createElement('canvas');
+      c.width = 600;
+      c.height = 320;
+      const g = c.getContext?.('2d');
+      if (!g) return Promise.resolve(null);
+      g.fillStyle = '#070b18';
+      g.fillRect(0, 0, 600, 320);
+      g.strokeStyle = '#38f2ff';
+      g.lineWidth = 4;
+      g.strokeRect(10, 10, 580, 300);
+      g.fillStyle = '#38f2ff';
+      g.font = 'bold 20px monospace';
+      g.fillText('SOLDIER OF GALAXY // MISSION CARD', 30, 52);
+      g.fillStyle = '#ffffff';
+      g.font = 'bold 46px monospace';
+      g.fillText(`${Number(score).toLocaleString('en-IN')} PTS`, 30, 122);
+      g.fillStyle = '#fbbf24';
+      g.font = 'bold 22px monospace';
+      g.fillText(`WAVE ${wave}   •   COMBO x${combo}   •   ${nearMisses} GRAZES`, 30, 180);
+      g.fillStyle = '#42ff9e';
+      g.font = 'bold 18px monospace';
+      g.fillText(`RANK: ${rank}   •   CHASSIS: ${skin}`, 30, 232);
+      g.fillStyle = '#94a3b8';
+      g.font = '15px monospace';
+      g.fillText('Play Soldier Of Galaxy — Beat this run!', 30, 282);
+      return new Promise((resolve) => {
+        if (typeof c.toBlob === 'function') c.toBlob((blob) => resolve(blob), 'image/png');
+        else resolve(null);
+      });
+    } catch (_) {
+      return Promise.resolve(null);
+    }
   }
 
   /**

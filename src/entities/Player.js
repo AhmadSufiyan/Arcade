@@ -124,6 +124,9 @@ export class Player {
     this.overclockCoreRisk = false;
     this.fireRateMult = 1.0;
     this.extraPierce = 0;
+    this.shieldRegenPerSec = 0;
+    this._perkRegenTimer = 0;
+    this.forceLaserOnly = false;
     this.collisionDamageMult = 1.0;
     this.lifeStabilityMult = 0.75; // 25% combat hull damage stabilization
     this.comboDecayMult = 1.0;
@@ -440,6 +443,9 @@ export class Player {
     this.dashRangeMult = 1.0;
     this.fireRateMult = 1.0;
     this.extraPierce = 0;
+    this.shieldRegenPerSec = 0;
+    this._perkRegenTimer = 0;
+    this.forceLaserOnly = false;
     this.heatBuildupMult = 1.0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
@@ -598,6 +604,22 @@ export class Player {
       }
     } else {
       this._waveRegenTimer = 0;
+    }
+
+    if (this.shieldRegenPerSec > 0 && this.hp > 0 && this.hp < this.maxHp) {
+      this._perkRegenTimer = (this._perkRegenTimer || 0) + dt;
+      const interval = 1 / Math.max(0.25, this.shieldRegenPerSec);
+      while (this._perkRegenTimer >= interval && this.hp < this.maxHp) {
+        this._perkRegenTimer -= interval;
+        this.hp = Math.min(this.maxHp, this.hp + 1);
+      }
+    } else {
+      this._perkRegenTimer = 0;
+    }
+
+    if (this.forceLaserOnly) {
+      this.weaponMode = 'laser';
+      this.laserTimer = Math.max(this.laserTimer || 0, 0.25);
     }
 
     if (this.dashRecoveryTimer > 0) this.dashRecoveryTimer = Math.max(0, this.dashRecoveryTimer - dt);

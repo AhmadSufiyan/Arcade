@@ -361,6 +361,32 @@ export class Storage {
         speedMult: 1.08,
         fireRateMult: 1.25,
       },
+      {
+        id: 'laser_only',
+        name: 'LASER OVERDRIVE',
+        desc: 'Pure Laser +1 Pierce & +70% Mission Score Multiplier',
+        scoreMult: 1.7,
+        speedMult: 1.05,
+        forceLaser: true,
+        extraPierce: 1,
+      },
+      {
+        id: 'double_scrap',
+        name: 'SCRAP HARVEST',
+        desc: '2x Scrap Credits, +40% Magnet & +50% Score',
+        scoreMult: 1.5,
+        speedMult: 1.0,
+        scrapMult: 2.0,
+        magnetMult: 1.4,
+      },
+      {
+        id: 'bullet_time',
+        name: 'CHRONOS SEED',
+        desc: '-25% Dash Cooldown & +60% Mission Score Multiplier',
+        scoreMult: 1.6,
+        speedMult: 1.08,
+        dashCooldownFactor: 0.75,
+      },
     ];
     return challenges[dayInt % challenges.length];
   }

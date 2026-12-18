@@ -576,17 +576,19 @@ function syncHudUI() {
     const atomCd = game.player.atomCooldown || 0;
     const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, game.player.atomCooldownReduction || 0)));
     const atomReady = count > 0 && atomCd <= 0;
-    mobileAtomBadge.textContent = String(count);
+    const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 24;
+    const ratio = count > 0
+      ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
+      : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));
+    mobileAtomBadge.textContent = count > 0
+      ? (atomReady ? `x${count}` : `${Math.max(1, Math.ceil(atomCd))}s`)
+      : ((game.waveManager?.wave || 1) >= 5 ? `${Math.round(ratio * 100)}%` : '0');
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
     btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
-      const cycle = game.player.getAtomCooldown?.(game.waveManager?.wave || 1) || 24;
-      const ratio = count > 0
-        ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
-        : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));
       atomCooldownRing.style.strokeDashoffset = String(175.93 * (1 - ratio));
     }
   }
@@ -596,8 +598,8 @@ function syncHudUI() {
     const tsarTarget = game.player.getTsarChargeTarget?.(game.waveManager?.wave || 1) || 100;
     const tsarChargeKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
     const tsarPct = Math.min(99, Math.round((tsarChargeKills / Math.max(1, tsarTarget)) * 100));
-    mobileTsarBadge.textContent = tsarCount > 0 ? String(tsarCount) : `${tsarPct}%`;
-    btnMobileTsar.style.display = tsarCount > 0 || tsarChargeKills > 0 ? 'flex' : 'none';
+    mobileTsarBadge.textContent = tsarCount > 0 ? `x${tsarCount}` : `${tsarPct}%`;
+    btnMobileTsar.style.display = 'flex';
     btnMobileTsar.classList.toggle('empty', tsarCount === 0);
     btnMobileTsar.classList.toggle('ready', tsarCount > 0);
     btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
