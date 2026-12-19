@@ -396,8 +396,10 @@ export class Renderer {
         ctx.setLineDash([]);
         ctx.restore();
       }
-      this._renderPlayer(ctx, game.player, game.state === 'TITLE', game.shipTrailId, game.shipIdentityId, game);
-      this._renderAtomShield(ctx, game.player, game);
+      if (game.state !== 'TITLE') {
+        this._renderPlayer(ctx, game.player, false, game.shipTrailId, game.shipIdentityId, game);
+        this._renderAtomShield(ctx, game.player, game);
+      }
     }
     if (game.phaseBlades && game.phaseBlades.length > 0) {
       for (const pb of game.phaseBlades) {
@@ -8936,6 +8938,820 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawHexagonPath(ctx, cx, cy, r, rot = -Math.PI * 0.5) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = rot + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  _drawTitleDiorama(ctx, game) {
+    const w = this.width;
+    const h = this.height;
+    const perfMode = Boolean(this.performanceMode);
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+
+    ctx.save();
+    // 1. Deep space wash + diagonal violet-cyan galactic nebula rift behind stage
+    if (typeof ctx.createRadialGradient === 'function') {
+      const bg = ctx.createRadialGradient(w * 0.68, h * 0.44, 12, w * 0.62, h * 0.48, Math.max(w, h) * 0.85);
+      bg.addColorStop(0, 'rgba(68, 36, 148, 0.34)');
+      bg.addColorStop(0.42, 'rgba(18, 42, 108, 0.32)');
+      bg.addColorStop(1, 'rgba(2, 6, 18, 0.56)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.fillStyle = 'rgba(4, 10, 26, 0.48)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (!perfMode && typeof ctx.createLinearGradient === 'function') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(w * 0.62, h * 0.52);
+      ctx.rotate(-0.56);
+      const neb = ctx.createLinearGradient(-w * 0.45, -h * 0.16, w * 0.45, h * 0.16);
+      neb.addColorStop(0, 'rgba(14, 165, 233, 0)');
+      neb.addColorStop(0.32, 'rgba(99, 102, 241, 0.18)');
+      neb.addColorStop(0.55, 'rgba(168, 85, 247, 0.24)');
+      neb.addColorStop(0.78, 'rgba(56, 189, 248, 0.15)');
+      neb.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.fillStyle = neb;
+      ctx.fillRect(-w * 0.55, -h * 0.22, w * 1.1, h * 0.44);
+      ctx.restore();
+    }
+
+    // 2. Blue Exoplanet horizon arc at bottom-left
+    const planetR = Math.max(w * 0.29, h * 0.52);
+    const planetX = w * 0.18;
+    const planetY = h + planetR * 0.64;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(planetX, planetY, planetR, 0, Math.PI * 2);
+    if (typeof ctx.createRadialGradient === 'function') {
+      const pg = ctx.createRadialGradient(planetX + planetR * 0.18, planetY - planetR * 0.62, planetR * 0.15, planetX, planetY, planetR);
+      pg.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+      pg.addColorStop(0.35, 'rgba(20, 68, 138, 0.85)');
+      pg.addColorStop(0.78, 'rgba(6, 22, 58, 0.94)');
+      pg.addColorStop(1, 'rgba(3, 10, 28, 0.98)');
+      ctx.fillStyle = pg;
+    } else {
+      ctx.fillStyle = 'rgba(10, 34, 82, 0.9)';
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.52)';
+    ctx.lineWidth = 3.2;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = perfMode ? 0 : 18;
+    ctx.stroke();
+
+    // Subtle atmospheric cloud arcs inside bottom-left planet
+    ctx.shadowBlur = 0;
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(224, 247, 255, 0.16)';
+    ctx.lineWidth = 5;
+    for (let ci = 0; ci < 3; ci++) {
+      ctx.beginPath();
+      ctx.arc(planetX + ci * 28, planetY + 14 + ci * 22, planetR * (0.94 - ci * 0.08), -Math.PI * 0.72, -Math.PI * 0.18);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Cratered Violet Moon upper-right
+    const moonR = Math.max(24, Math.min(w, h) * 0.105);
+    const moonX = w * 0.72;
+    const moonY = h * 0.25;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+    if (typeof ctx.createRadialGradient === 'function') {
+      const mg = ctx.createRadialGradient(moonX - moonR * 0.36, moonY - moonR * 0.36, moonR * 0.08, moonX, moonY, moonR);
+      mg.addColorStop(0, 'rgba(196, 181, 253, 0.58)');
+      mg.addColorStop(0.45, 'rgba(67, 56, 118, 0.85)');
+      mg.addColorStop(1, 'rgba(12, 16, 36, 0.96)');
+      ctx.fillStyle = mg;
+    } else {
+      ctx.fillStyle = 'rgba(42, 36, 86, 0.9)';
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.36)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.clip();
+    const craters = [
+      [-0.28, -0.18, 0.19],
+      [0.14, 0.12, 0.24],
+      [-0.08, 0.34, 0.13],
+      [0.34, -0.22, 0.11],
+    ];
+    for (const [cxOff, cyOff, crFrac] of craters) {
+      ctx.fillStyle = 'rgba(8, 12, 28, 0.42)';
+      ctx.beginPath();
+      ctx.arc(moonX + cxOff * moonR, moonY + cyOff * moonR, crFrac * moonR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 4. Orbital Ring Space Station upper-right (Desktop & Landscape)
+    if (w >= 540) {
+      const stX = w * 0.89;
+      const stY = h * 0.36;
+      const stS = Math.max(0.55, Math.min(1.15, w / 1180));
+      ctx.save();
+      ctx.translate(stX, stY);
+      ctx.scale(stS, stS);
+      ctx.globalAlpha = 0.88;
+
+      // Central spire
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-4, -56);
+      ctx.lineTo(4, -56);
+      ctx.lineTo(14, 18);
+      ctx.lineTo(8, 44);
+      ctx.lineTo(-8, 44);
+      ctx.lineTo(-14, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Tilted concentric torus ring
+      if (typeof ctx.ellipse === 'function') {
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 74, 19, 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 74, 19, 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Subtle lit docking windows
+      ctx.fillStyle = '#67e8f9';
+      for (let wi = -3; wi <= 3; wi++) {
+        if (wi === 0) continue;
+        ctx.fillRect(wi * 16 - 2, -2 + wi * 1.1, 3, 2);
+      }
+      const beaconPulse = 0.5 + 0.5 * Math.sin(t * 3.5);
+      ctx.fillStyle = `rgba(103, 232, 249, ${(0.5 + 0.5 * beaconPulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, -58, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Drifting rocky asteroids bottom-right & angled speed streaks
+    if (!perfMode) {
+      const rocks = [
+        { x: w * 0.92, y: h * 0.80, r: Math.max(16, Math.min(w, h) * 0.048), rot: t * 0.04 + 0.4 },
+        { x: w * 0.82, y: h * 0.92, r: Math.max(12, Math.min(w, h) * 0.032), rot: -t * 0.05 + 1.2 },
+        { x: w * 0.96, y: h * 0.94, r: Math.max(9, Math.min(w, h) * 0.024), rot: t * 0.03 + 2.1 },
+      ];
+      for (const rk of rocks) {
+        ctx.save();
+        ctx.translate(rk.x, rk.y);
+        ctx.rotate(rk.rot);
+        ctx.beginPath();
+        const verts = [
+          [-0.95, -0.25], [-0.45, -0.88], [0.38, -0.82],
+          [0.92, -0.18], [0.68, 0.72], [-0.15, 0.92], [-0.82, 0.52],
+        ];
+        verts.forEach(([vx, vy], vi) => {
+          if (vi === 0) ctx.moveTo(vx * rk.r, vy * rk.r);
+          else ctx.lineTo(vx * rk.r, vy * rk.r);
+        });
+        ctx.closePath();
+        ctx.fillStyle = '#182238';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  _drawHeroLogoWordmark(ctx, cx, cy, maxW, maxH) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 1. Orbital neon cyan-violet swoosh halo behind lettering
+    const orbitRx = Math.min(maxW * 0.46, 152);
+    const orbitRy = Math.min(maxH * 0.44, 42);
+    if (typeof ctx.ellipse === 'function') {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.22);
+      const swooshGrad = typeof ctx.createLinearGradient === 'function'
+        ? (() => {
+            const g = ctx.createLinearGradient(-orbitRx, -orbitRy, orbitRx, orbitRy);
+            g.addColorStop(0, 'rgba(168, 85, 247, 0.85)');
+            g.addColorStop(0.5, 'rgba(56, 242, 255, 0.95)');
+            g.addColorStop(1, 'rgba(124, 58, 237, 0.85)');
+            return g;
+          })()
+        : '#38f2ff';
+      ctx.strokeStyle = swooshGrad;
+      ctx.lineWidth = 3.2;
+      ctx.shadowColor = '#38f2ff';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, orbitRx, orbitRy, 0, Math.PI * 0.12, Math.PI * 1.92);
+      ctx.stroke();
+
+      // Secondary inner trail arc
+      ctx.lineWidth = 1.3;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, orbitRx * 0.92, orbitRy * 0.86, 0, Math.PI * 0.95, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+
+      // Lens flare star at top-right of arc
+      const fx = cx + orbitRx * 0.42;
+      const fy = cy - orbitRy * 0.72;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = '#e0faff';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125, 249, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(fx - 12, fy);
+      ctx.lineTo(fx + 12, fy);
+      ctx.moveTo(fx, fy - 12);
+      ctx.lineTo(fx, fy + 12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Metallic white-silver SOLDIER + neon cyan-violet OF GALAXY
+    let sSize = Math.min(34, Math.max(18, Math.floor(maxH * 0.44)));
+    let gSize = Math.min(28, Math.max(15, Math.floor(maxH * 0.36)));
+    while (sSize > 14) {
+      ctx.font = `italic 900 ${sSize}px ${UI_FONTS.display}`;
+      const m1 = typeof ctx.measureText === 'function' ? ctx.measureText('SOLDIER').width : 190;
+      ctx.font = `italic 900 ${gSize}px ${UI_FONTS.display}`;
+      const m2 = typeof ctx.measureText === 'function' ? ctx.measureText('OF GALAXY').width : 210;
+      if (m1 <= maxW * 0.92 && m2 <= maxW * 0.94) break;
+      sSize -= 1;
+      gSize = Math.max(12, Math.round(sSize * 0.82));
+    }
+
+    const lineGap = Math.max(sSize * 0.86, 17);
+    const yTop = cy - lineGap * 0.46;
+    const yBot = cy + lineGap * 0.56;
+
+    // SOLDIER
+    ctx.font = `italic 900 ${sSize}px ${UI_FONTS.display}`;
+    if (typeof ctx.createLinearGradient === 'function') {
+      const sg = ctx.createLinearGradient(0, yTop - sSize * 0.5, 0, yTop + sSize * 0.5);
+      sg.addColorStop(0, '#ffffff');
+      sg.addColorStop(0.5, '#dbeafe');
+      sg.addColorStop(0.85, '#94a3b8');
+      sg.addColorStop(1, '#e2e8f0');
+      ctx.fillStyle = sg;
+    } else {
+      ctx.fillStyle = '#ffffff';
+    }
+    ctx.shadowColor = 'rgba(56, 242, 255, 0.55)';
+    ctx.shadowBlur = 14;
+    ctx.fillText('SOLDIER', cx, yTop);
+
+    // OF GALAXY
+    ctx.font = `italic 900 ${gSize}px ${UI_FONTS.display}`;
+    if (typeof ctx.createLinearGradient === 'function') {
+      const gg = ctx.createLinearGradient(cx - maxW * 0.42, yBot, cx + maxW * 0.42, yBot);
+      gg.addColorStop(0, '#67e8f9');
+      gg.addColorStop(0.35, '#e0f2fe');
+      gg.addColorStop(0.68, '#c084fc');
+      gg.addColorStop(1, '#a855f7');
+      ctx.fillStyle = gg;
+    } else {
+      ctx.fillStyle = '#c084fc';
+    }
+    ctx.shadowColor = 'rgba(168, 85, 247, 0.72)';
+    ctx.shadowBlur = 16;
+    ctx.fillText('OF GALAXY', cx, yBot);
+
+    ctx.restore();
+  }
+
+  _drawHeroShowcaseFighter(ctx, game, cx, cy, scale = 1.0, opts = {}) {
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const hoverY = Math.sin(t * 2.1) * 5 * scale;
+    const hoverRot = Math.sin(t * 1.4) * 0.025;
+    const hoveredSkinKey = this.hoveredButtonId?.startsWith('skin_') ? this.hoveredButtonId.replace('skin_', '') : null;
+    const activeSkinKey = (hoveredSkinKey && SKIN_PALETTES[hoveredSkinKey]) ? hoveredSkinKey : (game.player?.skin || 'cyan');
+    const titlePal = SKIN_PALETTES[activeSkinKey] || SKIN_PALETTES.cyan;
+    const trimCol = activeSkinKey === 'cyan' ? '#ef4444' : (titlePal.main || '#ef4444');
+    const glowCol = activeSkinKey === 'void' ? '#c084fc' : activeSkinKey === 'gold' ? '#fbbf24' : '#38bdf8';
+
+    ctx.save();
+    if (opts.alpha !== undefined && opts.alpha < 1) {
+      ctx.globalAlpha = opts.alpha;
+    }
+
+    // Soft orbital nebula halo behind ship
+    if (typeof ctx.createRadialGradient === 'function') {
+      const aura = ctx.createRadialGradient(cx, cy + hoverY, 10, cx, cy + hoverY, 190 * scale);
+      aura.addColorStop(0, _hexToRgba(glowCol, 0.24));
+      aura.addColorStop(0.55, 'rgba(99, 102, 241, 0.10)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy + hoverY, 190 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.translate(cx, cy + hoverY);
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.32 + hoverRot); // Pitched dynamically toward bottom-left!
+
+    // 1. Twin Plasma Engine Plumes streaking backward (+X / slightly up)
+    const flicker = 0.92 + 0.12 * Math.sin(t * 28);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const jets = [
+      { x: 58, y: -26, len: 145 * flicker, w: 16 },
+      { x: 64, y: 12, len: 175 * flicker, w: 20 },
+    ];
+    for (const j of jets) {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const jg = ctx.createLinearGradient(j.x, j.y, j.x + j.len, j.y);
+        jg.addColorStop(0, '#ffffff');
+        jg.addColorStop(0.22, '#67e8f9');
+        jg.addColorStop(0.6, _hexToRgba(glowCol, 0.45));
+        jg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = jg;
+      } else {
+        ctx.fillStyle = '#38bdf8';
+      }
+      ctx.beginPath();
+      ctx.moveTo(j.x, j.y - j.w * 0.5);
+      ctx.lineTo(j.x + j.len, j.y - j.w * 0.08);
+      ctx.lineTo(j.x, j.y + j.w * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Far Wing & Intake Pod (top-left silhouette)
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-48, -14);
+    ctx.lineTo(-104, -52);
+    ctx.lineTo(-42, -56);
+    ctx.lineTo(28, -32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Far wing crimson trim stripe
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(-98, -50);
+    ctx.lineTo(-48, -52);
+    ctx.lineTo(-32, -45);
+    ctx.lineTo(-82, -44);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Engine Pods & Dorsal Twin Vertical Fins
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(14, -46);
+    ctx.lineTo(66, -78);
+    ctx.lineTo(54, -24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(42, -62);
+    ctx.lineTo(66, -78);
+    ctx.lineTo(60, -56);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rear engine cylinder housings
+    for (const [ex, ey, er] of [[54, -26, 13], [60, 12, 16]]) {
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(ex - 26, ey - er, 30, er * 2, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#67e8f9';
+      ctx.beginPath();
+      ctx.arc(ex + 3, ey, er * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Main Armored Center Fuselage (White-silver metallic facets)
+    ctx.beginPath();
+    ctx.moveTo(-132, 6);    // sharp prow nose
+    ctx.lineTo(-68, -26);
+    ctx.lineTo(18, -32);
+    ctx.lineTo(66, -12);
+    ctx.lineTo(62, 24);
+    ctx.lineTo(-22, 34);
+    ctx.lineTo(-96, 20);
+    ctx.closePath();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const hg = ctx.createLinearGradient(-120, -32, 50, 36);
+      hg.addColorStop(0, '#f8fafc');
+      hg.addColorStop(0.45, '#cbd5e1');
+      hg.addColorStop(1, '#475569');
+      ctx.fillStyle = hg;
+    } else {
+      ctx.fillStyle = '#cbd5e1';
+    }
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Racing trim stripe along nose
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(-124, 5);
+    ctx.lineTo(-56, -14);
+    ctx.lineTo(-42, -10);
+    ctx.lineTo(-108, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // 5. Glowing Sapphire-Cyan Cockpit Canopy
+    ctx.beginPath();
+    ctx.moveTo(-78, -6);
+    ctx.quadraticCurveTo(-40, -32, 4, -18);
+    ctx.quadraticCurveTo(-18, 4, -78, -6);
+    ctx.closePath();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const cg = ctx.createLinearGradient(-74, -22, -4, 0);
+      cg.addColorStop(0, '#e0faff');
+      cg.addColorStop(0.4, '#38bdf8');
+      cg.addColorStop(1, '#0284c7');
+      ctx.fillStyle = cg;
+    } else {
+      ctx.fillStyle = '#38bdf8';
+    }
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 6. Near Wing (swept down-right foreground armored delta wing)
+    ctx.beginPath();
+    ctx.moveTo(-26, 12);
+    ctx.lineTo(138, 64);
+    ctx.lineTo(116, 76);
+    ctx.lineTo(-4, 48);
+    ctx.lineTo(-46, 30);
+    ctx.closePath();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const wg = ctx.createLinearGradient(-32, 12, 124, 72);
+      wg.addColorStop(0, '#e2e8f0');
+      wg.addColorStop(0.55, '#94a3b8');
+      wg.addColorStop(1, '#334155');
+      ctx.fillStyle = wg;
+    } else {
+      ctx.fillStyle = '#94a3b8';
+    }
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // Near wing red accent + cyan leading edge vent glow
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(-16, 17);
+    ctx.lineTo(94, 52);
+    ctx.lineTo(80, 58);
+    ctx.lineTo(-26, 25);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cyan leading-edge glowing vent slits
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = '#67e8f9';
+    ctx.shadowColor = '#38f2ff';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-88, 17);
+    ctx.lineTo(-56, 24);
+    ctx.moveTo(4, 38);
+    ctx.lineTo(54, 54);
+    ctx.stroke();
+    ctx.restore();
+
+    // Near dorsal vertical stabilizer fin
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(22, -4);
+    ctx.lineTo(76, -34);
+    ctx.lineTo(64, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(52, -21);
+    ctx.lineTo(76, -34);
+    ctx.lineTo(71, -16);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawAbilityShowcaseRow(ctx, game, centerX, centerY, hexR = 32) {
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const items = [
+      { id: 'open_atom_showcase', label: 'ATOM', color: '#a855f7' },
+      { id: 'open_tsar_showcase', label: 'TSAR', color: '#ff5c38' },
+      { id: 'open_dash_showcase', label: 'DASH', color: '#38f2ff' },
+    ];
+    const gap = Math.min(Math.max(hexR * 2.45, 72), hexR * 2.65);
+    const startX = centerX - gap;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const hx = startX + i * gap;
+      const hy = centerY;
+      const isHov = this.hoveredButtonId === it.id;
+      const isPr = this.isButtonPressed(it.id);
+      this.buttons.push({
+        id: it.id,
+        x: hx - hexR - 6,
+        y: hy - hexR - 6,
+        w: (hexR + 6) * 2,
+        h: hexR * 2 + 22,
+      });
+
+      ctx.save();
+      if (isPr) {
+        ctx.translate(hx, hy);
+        ctx.scale(0.95, 0.95);
+        ctx.translate(-hx, -hy);
+      }
+
+      // Outer beveled hex frame
+      if (typeof ctx.createRadialGradient === 'function') {
+        const hg = ctx.createRadialGradient(hx, hy, 4, hx, hy, hexR);
+        hg.addColorStop(0, _hexToRgba(it.color, isHov ? 0.34 : 0.22));
+        hg.addColorStop(0.65, 'rgba(10, 22, 52, 0.94)');
+        hg.addColorStop(1, 'rgba(4, 10, 26, 0.98)');
+        ctx.fillStyle = hg;
+      } else {
+        ctx.fillStyle = 'rgba(8, 18, 42, 0.94)';
+      }
+      ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : '#38bdf8';
+      ctx.lineWidth = isHov || isPr ? 2.2 : 1.7;
+      ctx.shadowColor = _hexToRgba('#38bdf8', isHov ? 0.72 : 0.42);
+      ctx.shadowBlur = isHov ? 16 : 10;
+      this._drawHexagonPath(ctx, hx, hy, hexR);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Inner trim hex
+      ctx.strokeStyle = _hexToRgba(it.color, 0.45);
+      ctx.lineWidth = 1;
+      this._drawHexagonPath(ctx, hx, hy, hexR * 0.84);
+      ctx.stroke();
+
+      // Custom ability icon artwork inside hex
+      ctx.save();
+      ctx.translate(hx, hy - 2);
+      if (it.id === 'open_atom_showcase') {
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 1.5;
+        for (let r = 0; r < 3; r++) {
+          ctx.save();
+          ctx.rotate(r * (Math.PI / 3) + t * 0.35);
+          if (typeof ctx.ellipse === 'function') {
+            ctx.beginPath();
+            ctx.ellipse(0, 0, hexR * 0.56, hexR * 0.22, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.arc(0, 0, hexR * 0.19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, hexR * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.id === 'open_tsar_showcase') {
+        ctx.rotate(-Math.PI * 0.25);
+        // Exhaust flame
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(-hexR * 0.15, 0);
+        ctx.lineTo(-hexR * 0.54, -hexR * 0.13);
+        ctx.lineTo(-hexR * 0.44, 0);
+        ctx.lineTo(-hexR * 0.54, hexR * 0.13);
+        ctx.closePath();
+        ctx.fill();
+        // Missile hull
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hexR * 0.48, 0);
+        ctx.lineTo(hexR * 0.14, -hexR * 0.15);
+        ctx.lineTo(-hexR * 0.28, -hexR * 0.15);
+        ctx.lineTo(-hexR * 0.28, hexR * 0.15);
+        ctx.lineTo(hexR * 0.14, hexR * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        // Crimson warhead tip + fins
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(hexR * 0.48, 0);
+        ctx.lineTo(hexR * 0.16, -hexR * 0.14);
+        ctx.lineTo(hexR * 0.16, hexR * 0.14);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Triple glowing speed chevrons >>>
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let c = -1; c <= 1; c++) {
+          const cxOff = c * (hexR * 0.25);
+          ctx.strokeStyle = c === 1 ? '#ffffff' : '#38f2ff';
+          ctx.beginPath();
+          ctx.moveTo(cxOff - hexR * 0.13, -hexR * 0.24);
+          ctx.lineTo(cxOff + hexR * 0.08, 0);
+          ctx.lineTo(cxOff - hexR * 0.13, hexR * 0.24);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // Bottom chamfered nameplate pill (ATOM / TSAR / DASH)
+      const pw = Math.max(52, hexR * 1.56);
+      const ph = 18;
+      const px = hx - pw * 0.5;
+      const py = hy + hexR - ph * 0.45;
+      ctx.fillStyle = '#071530';
+      ctx.strokeStyle = isHov ? '#bae6fd' : '#38bdf8';
+      ctx.lineWidth = 1.25;
+      this._drawChamferRect(ctx, px, py, pw, ph, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `900 ${Math.max(9.2, Math.round(hexR * 0.30))}px ${UI_FONTS.display}`;
+      ctx.fillText(it.label, hx, py + ph * 0.52);
+
+      ctx.restore();
+    }
+  }
+
+  _drawCommandMenuItem(ctx, id, x, y, w, h, label, iconType, color, isHighlighted = false) {
+    this.buttons.push({ id, x, y, w, h });
+    const isHov = this.hoveredButtonId === id;
+    const isPr = this.isButtonPressed(id);
+    const cut = Math.min(11, Math.max(6, Math.floor(h * 0.28)));
+
+    ctx.save();
+    if (isPr) {
+      ctx.translate(x + w * 0.5, y + h * 0.5);
+      ctx.scale(0.975, 0.975);
+      ctx.translate(-(x + w * 0.5), -(y + h * 0.5));
+    }
+
+    if (typeof ctx.createLinearGradient === 'function') {
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, _hexToRgba(color, isHov || isPr ? 0.26 : isHighlighted ? 0.16 : 0.09));
+      g.addColorStop(0.55, 'rgba(8, 20, 44, 0.90)');
+      g.addColorStop(1, 'rgba(5, 13, 30, 0.94)');
+      ctx.fillStyle = g;
+    } else {
+      ctx.fillStyle = 'rgba(7, 18, 40, 0.92)';
+    }
+
+    ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : isHighlighted ? _hexToRgba(color, 0.8) : 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = isHov || isPr ? 1.65 : 1.25;
+    if (isHov || isHighlighted) {
+      ctx.shadowColor = _hexToRgba(color, 0.4);
+      ctx.shadowBlur = 12;
+    }
+    this._drawChamferRect(ctx, x, y, w, h, cut);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Left neon vector icon
+    const ix = x + Math.min(26, h * 0.62);
+    const iy = y + h * 0.5;
+    const ir = Math.max(6, Math.min(9.5, h * 0.24));
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (iconType === 'hangar') {
+      // Sleek fighter silhouette
+      ctx.beginPath();
+      ctx.moveTo(0, -ir);
+      ctx.lineTo(ir * 0.35, -ir * 0.2);
+      ctx.lineTo(ir * 1.05, ir * 0.45);
+      ctx.lineTo(ir * 0.28, ir * 0.45);
+      ctx.lineTo(0, ir * 0.9);
+      ctx.lineTo(-ir * 0.28, ir * 0.45);
+      ctx.lineTo(-ir * 1.05, ir * 0.45);
+      ctx.lineTo(-ir * 0.35, -ir * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (iconType === 'missions') {
+      // Target crosshair reticle
+      ctx.beginPath();
+      ctx.arc(0, 0, ir * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, ir * 0.36, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-ir * 1.1, 0);
+      ctx.lineTo(ir * 1.1, 0);
+      ctx.moveTo(0, -ir * 1.1);
+      ctx.lineTo(0, ir * 1.1);
+      ctx.stroke();
+    } else if (iconType === 'upgrades') {
+      // Triple upward chevrons
+      for (let k = -1; k <= 1; k++) {
+        const ky = k * ir * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(-ir * 0.72, ky + ir * 0.28);
+        ctx.lineTo(0, ky - ir * 0.34);
+        ctx.lineTo(ir * 0.72, ky + ir * 0.28);
+        ctx.stroke();
+      }
+    } else {
+      // Gear cog
+      ctx.beginPath();
+      ctx.arc(0, 0, ir * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let a = 0; a < 8; a++) {
+        const ang = (a * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * ir * 0.62, Math.sin(ang) * ir * 0.62);
+        ctx.lineTo(Math.cos(ang) * ir * 0.96, Math.sin(ang) * ir * 0.96);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Label
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isHov || isPr ? '#ffffff' : '#e2e8f0';
+    this._drawFittedText(ctx, label, ix + ir + 12, iy + 0.5, w - (ix - x + ir + 22), {
+      weight: 800,
+      maxSize: Math.min(13, Math.max(9.5, h * 0.34)),
+      fontType: 'display',
+    });
+
+    ctx.restore();
+  }
+
   _renderTitleOverlay(ctx, game) {
     if (game.titleSubscreen === 'settings') {
       this._renderPausedOverlay(ctx, game, true);
@@ -9098,477 +9914,628 @@ export class Renderer {
       ctx.restore();
     };
 
+    const campaignProg = Storage.getCampaignProgress?.() || { completedLevels: [], highestUnlockedLevel: 1 };
+    const completedCount = Math.max(0, Array.isArray(campaignProg.completedLevels) ? campaignProg.completedLevels.length : 0);
+    const totalModCount =
+      (catalog.weapons?.length || 0) +
+      (catalog.dash?.length || 0) +
+      (catalog.passives?.length || 0) +
+      (catalog.atomCore?.length || 0);
+    const unlockedModCount = Math.min(totalModCount, unlockedMods.size || 0);
+
+    // Rich Cosmic Space Diorama backdrop behind Title Hub
+    this._drawTitleDiorama(ctx, game);
+
+    const drawTopPilotBox = (px, py, pw, ph) => {
+      this.buttons.push({ id: 'open_badges', x: px, y: py, w: pw, h: ph });
+      const isHov = this.hoveredButtonId === 'open_badges';
+      const isPr = this.isButtonPressed('open_badges');
+      ctx.save();
+      if (isPr) {
+        ctx.translate(px + pw * 0.5, py + ph * 0.5);
+        ctx.scale(0.97, 0.97);
+        ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+      }
+      ctx.fillStyle = isHov ? 'rgba(12, 28, 58, 0.94)' : 'rgba(6, 16, 36, 0.88)';
+      ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : 'rgba(56, 189, 248, 0.58)';
+      ctx.lineWidth = isHov ? 1.7 : 1.3;
+      this._drawChamferRect(ctx, px, py, pw, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hexagonal Pilot Helmet emblem
+      const hx = px + ph * 0.52;
+      const hy = py + ph * 0.5;
+      const hr = ph * 0.39;
+      ctx.fillStyle = 'rgba(12, 34, 68, 0.96)';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 1.6;
+      this._drawHexagonPath(ctx, hx, hy, hr);
+      ctx.fill();
+      ctx.stroke();
+
+      // Armored helmet dome & glowing cyan visor
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(hx, hy - hr * 0.06, hr * 0.52, Math.PI, 0);
+      ctx.lineTo(hx + hr * 0.44, hy + hr * 0.42);
+      ctx.lineTo(hx - hr * 0.44, hy + hr * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#38f2ff';
+      ctx.beginPath();
+      ctx.moveTo(hx - hr * 0.36, hy - hr * 0.02);
+      ctx.lineTo(hx + hr * 0.36, hy - hr * 0.02);
+      ctx.lineTo(hx + hr * 0.24, hy + hr * 0.22);
+      ctx.lineTo(hx - hr * 0.24, hy + hr * 0.22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pilot rank name, Lv. N, and XP bar
+      const tx = hx + hr + 10;
+      const tw = Math.max(40, pw - (tx - px) - 10);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f8fafc';
+      this._drawFittedText(ctx, `${rank.name}`, tx, py + ph * 0.28, tw, {
+        weight: 800,
+        maxSize: 10.5,
+        fontType: 'display',
+      });
+      ctx.fillStyle = UI_PALETTE.amber;
+      const lvLabel = `Lv. ${rank.rank || 1}`;
+      this._drawFittedText(ctx, lvLabel, tx, py + ph * 0.66, 36, {
+        weight: 800,
+        maxSize: 9.2,
+        fontType: 'mono',
+      });
+      const barX = tx + 38;
+      const barW = Math.max(24, pw - (barX - px) - 12);
+      const barY = py + ph * 0.66 - 3;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(barX, barY, barW, 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(barX, barY, Math.max(4, barW * (rank.progress || 0.25)), 6);
+      ctx.restore();
+    };
+
+    const drawTopPill = (id, px, py, pw, ph, iconKind, valTxt, accentCol, showPlus = false) => {
+      this.buttons.push({ id, x: px, y: py, w: pw, h: ph });
+      const isHov = this.hoveredButtonId === id;
+      const isPr = this.isButtonPressed(id);
+      ctx.save();
+      if (isPr) {
+        ctx.translate(px + pw * 0.5, py + ph * 0.5);
+        ctx.scale(0.96, 0.96);
+        ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+      }
+      ctx.fillStyle = isHov ? 'rgba(14, 30, 62, 0.95)' : 'rgba(6, 15, 34, 0.88)';
+      ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : _hexToRgba(accentCol, 0.5);
+      ctx.lineWidth = isHov ? 1.6 : 1.2;
+      this._drawChamferRect(ctx, px, py, pw, ph, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      const ix = px + ph * 0.5;
+      const iy = py + ph * 0.5;
+      const ir = Math.max(5.5, ph * 0.30);
+      if (iconKind === 'coin') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        ctx.textAlign = 'center';
+        ctx.font = `900 ${Math.round(ir * 1.15)}px ${UI_FONTS.mono}`;
+        ctx.fillText('$', ix, iy + 0.5);
+      } else if (iconKind === 'crystal') {
+        ctx.fillStyle = '#a855f7';
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(ix, iy - ir);
+        ctx.lineTo(ix + ir * 0.85, iy);
+        ctx.lineTo(ix, iy + ir);
+        ctx.lineTo(ix - ir * 0.85, iy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (iconKind === 'trophy') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(ix - ir * 0.72, iy - ir * 0.75);
+        ctx.lineTo(ix + ir * 0.72, iy - ir * 0.75);
+        ctx.lineTo(ix + ir * 0.42, iy + ir * 0.15);
+        ctx.lineTo(ix - ir * 0.42, iy + ir * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(ix - ir * 0.18, iy + ir * 0.15, ir * 0.36, ir * 0.48);
+        ctx.fillRect(ix - ir * 0.5, iy + ir * 0.58, ir, ir * 0.22);
+      } else if (iconKind === 'crown') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(ix - ir * 0.82, iy + ir * 0.55);
+        ctx.lineTo(ix - ir * 0.9, iy - ir * 0.45);
+        ctx.lineTo(ix - ir * 0.35, iy + ir * 0.05);
+        ctx.lineTo(ix, iy - ir * 0.65);
+        ctx.lineTo(ix + ir * 0.35, iy + ir * 0.05);
+        ctx.lineTo(ix + ir * 0.9, iy - ir * 0.45);
+        ctx.lineTo(ix + ir * 0.82, iy + ir * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.arc(ix, iy, ir * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (valTxt) {
+        const rightPad = showPlus ? 24 : 8;
+        const tx = ix + ir + 8;
+        const maxTw = Math.max(24, pw - (tx - px) - rightPad);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f8fafc';
+        this._drawFittedText(ctx, valTxt, tx, iy + 0.5, maxTw, {
+          weight: 800,
+          maxSize: Math.min(11.5, ph * 0.36),
+          fontType: 'mono',
+        });
+      }
+      if (showPlus) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = `900 ${Math.round(ph * 0.48)}px ${UI_FONTS.display}`;
+        ctx.fillText('+', px + pw - 12, iy + 0.5);
+      }
+      ctx.restore();
+    };
+
+    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
+      this.buttons.push({ id, x: px, y: py, w: pw, h: ph });
+      const isHov = this.hoveredButtonId === id;
+      const isPr = this.isButtonPressed(id);
+      const isRes = id === 'resume_suspended';
+      const cut = Math.min(14, Math.max(8, Math.floor(ph * 0.34)));
+
+      ctx.save();
+      if (isPr) {
+        ctx.translate(px + pw * 0.5, py + ph * 0.5);
+        ctx.scale(0.968, 0.968);
+        ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+      }
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+        if (isRes) {
+          g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
+          g.addColorStop(1, '#047857');
+        } else {
+          g.addColorStop(0, isHov ? '#7df9ff' : '#22d3ee');
+          g.addColorStop(0.5, '#0284c7');
+          g.addColorStop(1, '#0369a1');
+        }
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = isRes ? '#10b981' : '#0ea5e9';
+      }
+      ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#bae6fd';
+      ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
+      ctx.shadowColor = isRes ? 'rgba(52, 211, 153, 0.7)' : 'rgba(56, 232, 255, 0.85)';
+      ctx.shadowBlur = isHov ? 24 : 16;
+      this._drawChamferRect(ctx, px, py, pw, ph, cut);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Animated specular sweep across PLAY button
+      if (pw > 50) {
+        const tMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const sweep = ((tMs * 0.00072) % 2.1) - 0.55;
+        if (sweep >= 0 && sweep <= 1) {
+          const sx = px + pw * sweep;
+          ctx.save();
+          this._drawChamferRect(ctx, px, py, pw, ph, cut);
+          ctx.clip();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+          ctx.beginPath();
+          ctx.moveTo(sx - 12, py);
+          ctx.lineTo(sx + 10, py);
+          ctx.lineTo(sx - 6, py + ph);
+          ctx.lineTo(sx - 28, py + ph);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // White Play triangle icon + bold italic label
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      const fSize = Math.min(20, Math.max(12, Math.floor(ph * 0.44)));
+      ctx.font = `italic 900 ${fSize}px ${UI_FONTS.display}`;
+      const triSize = fSize * 0.42;
+      const lblW = typeof ctx.measureText === 'function' ? ctx.measureText(labelTxt).width : labelTxt.length * fSize * 0.6;
+      const totalSpan = triSize * 2 + 10 + lblW;
+      const triCx = px + pw * 0.5 - totalSpan * 0.5 + triSize;
+      const cyMid = py + ph * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(triCx - triSize * 0.7, cyMid - triSize);
+      ctx.lineTo(triCx + triSize * 1.1, cyMid);
+      ctx.lineTo(triCx - triSize * 0.7, cyMid + triSize);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.fillText(labelTxt, triCx + triSize + 10, cyMid + 1);
+      ctx.restore();
+    };
+
     if (isDesktopDeck) {
-      // PUBG-Style 3-Zone Lobby Staging:
-      // Top Slim Header Bar | Open Center-Right Hero Starfighter Stage | Bottom-Left Launch Dock
-      const topSafe = this._getSafeTopInset(12);
-      let topRightClearX = this.width - 148;
+      // Hero Hub Staging matching Soldier Of Galaxy concept:
+      // Top Pilot/Resource Header | Left Logo + Chamfered Nav Stack | Center-Right 3/4 Starfighter + Ability Hex Row
+      const topSafe = this._getSafeTopInset(14);
+      let topRightClearX = this.width - 156;
       if (typeof document !== 'undefined') {
         const hudEl = document.getElementById('hudControls');
         const rect = hudEl?.getBoundingClientRect?.();
-        if (rect && rect.left > 240) topRightClearX = Math.min(topRightClearX, Math.floor(rect.left) - 10);
+        if (rect && rect.left > 240) topRightClearX = Math.min(topRightClearX, Math.floor(rect.left) - 12);
       }
 
-      // 1. Top Slim Profile & Utility Strip
-      const topBarH = 38;
-      const topBarX = 20;
-      const topBarW = Math.max(460, topRightClearX - topBarX);
-      this._drawGlassPanel(ctx, topBarX, topSafe, topBarW, topBarH, UI_PALETTE.cyan);
+      // 1. Top Bar: Pilot Box (Left) + Resource/Meta Pills (Right)
+      const topH = 44;
+      const pilotW = Math.min(224, Math.floor(this.width * 0.23));
+      drawTopPilotBox(22, topSafe, pilotW, topH);
 
-      // Left Pilot Profile Pill (opens Badges & Roster)
-      const profW = Math.min(244, Math.floor(topBarW * 0.36));
-      this._drawButton(
-        ctx,
-        'open_badges',
-        topBarX + 6,
-        topSafe + 5,
-        profW,
-        topBarH - 10,
-        `${rank.badge} ${rank.name}  •  BEST W${career.highestWave || 1}`,
-        UI_PALETTE.emerald,
-        { variant: 'active', fontSize: 9.4, radius: 7 }
-      );
+      const pillH = 34;
+      const pillY = topSafe + Math.floor((topH - pillH) * 0.5);
+      const pillGap = 8;
+      const crownW = 38;
+      const howW = 38;
+      const bouW = claimableBounties > 0 ? 104 : 88;
+      const troW = 92;
+      const cryW = 112;
+      const coinW = 116;
 
-      // Center Currency & Mode Quick Tag
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = `800 10.5px ${UI_FONTS.mono}`;
-      ctx.fillStyle = UI_PALETTE.amber;
-      const scrapX = topBarX + profW + 16;
-      if (scrapX + 110 < topBarX + topBarW - 250) {
-        ctx.fillText(`⬡ ${scrap.toLocaleString('en-IN')} SCRAP`, scrapX, topSafe + topBarH * 0.5);
-      }
-      ctx.restore();
+      let cursorX = topRightClearX;
+      const placePillRight = (w) => {
+        cursorX -= w;
+        const x = cursorX;
+        cursorX -= pillGap;
+        return x;
+      };
 
-      // Right Utility Pills inside Top Bar (BOUNTIES | HOW TO | SETTINGS)
-      const utilGap = 6;
-      const utilW = 82;
-      const setX = topBarX + topBarW - utilW - 6;
-      const howX = setX - utilW - utilGap;
-      const bouX = howX - utilW - utilGap;
-      this._drawButton(
-        ctx,
+      const howX = placePillRight(howW);
+      this._drawButton(ctx, 'open_howto', howX, pillY, howW, pillH, '?', UI_PALETTE.emerald, {
+        variant: 'secondary',
+        fontSize: 13,
+        radius: 9,
+      });
+
+      const crownX = placePillRight(crownW);
+      drawTopPill('open_scores', crownX, pillY, crownW, pillH, 'crown', '', UI_PALETTE.amber, false);
+
+      const bouX = placePillRight(bouW);
+      drawTopPill(
         'open_bounties',
         bouX,
-        topSafe + 5,
-        utilW,
-        topBarH - 10,
-        claimableBounties > 0 ? `BOUNTY (${claimableBounties})` : 'BOUNTIES',
+        pillY,
+        bouW,
+        pillH,
+        'bounties',
+        claimableBounties > 0 ? `BOUNTY ${claimableBounties}` : 'BOUNTIES',
         claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
-        { variant: claimableBounties > 0 ? 'gold' : 'secondary', fontSize: 8.8, radius: 7 }
+        false
       );
       if (claimableBounties > 0) {
-        drawAlertPip(bouX + utilW - 3, topSafe + 6, claimableBounties, '#ff385c');
+        drawAlertPip(bouX + bouW - 3, pillY + 3, claimableBounties, '#ff385c');
       }
-      this._drawButton(ctx, 'open_howto', howX, topSafe + 5, utilW, topBarH - 10, 'HOW TO PLAY', UI_PALETTE.emerald, {
-        variant: 'secondary',
-        fontSize: 8.6,
-        radius: 7,
-      });
-      this._drawButton(ctx, 'open_settings', setX, topSafe + 5, utilW, topBarH - 10, '⚙ SETTINGS', UI_PALETTE.cyan, {
-        variant: 'secondary',
-        fontSize: 8.6,
-        radius: 7,
-      });
 
-      // 2. Center-Right Open Spacebay Hero Starfighter Stage
-      const dockW = Math.min(392, Math.floor(this.width * 0.41));
-      const dockX = 22;
-      const stageLeft = dockX + dockW + 24;
+      const troX = placePillRight(troW);
+      drawTopPill('open_campaign', troX, pillY, troW, pillH, 'trophy', `${completedCount} / 50`, UI_PALETTE.amber, false);
+
+      const cryX = placePillRight(cryW);
+      if (cryX > 22 + pilotW + 12) {
+        drawTopPill('open_hangar', cryX, pillY, cryW, pillH, 'crystal', `${unlockedModCount}/${Math.max(1, totalModCount)}`, '#a855f7', true);
+      }
+
+      const coinX = placePillRight(coinW);
+      if (coinX > 22 + pilotW + 12) {
+        drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
+      }
+
+      // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
+      const leftX = Math.min(44, Math.max(24, Math.floor(this.width * 0.03)));
+      const menuW = Math.min(288, Math.max(236, Math.floor(this.width * 0.25)));
+      const bodyTop = topSafe + topH + 14;
+      const availColH = this.height - bodyTop - 22;
+
+      const logoH = Math.min(106, Math.max(70, Math.floor(availColH * 0.20)));
+      const logoCy = bodyTop + logoH * 0.52;
+      this._drawHeroLogoWordmark(ctx, leftX + menuW * 0.5, logoCy, menuW + 18, logoH);
+
+      // Compact Mode / Difficulty / Slot strip cleanly bridging Wordmark and PLAY
+      const chipY = bodyTop + logoH + 8;
+      const chipGap = 6;
+      const mChipW = Math.floor((menuW - chipGap * 2) * 0.44);
+      const dChipW = Math.floor((menuW - chipGap * 2) * 0.30);
+      const sChipW = menuW - mChipW - dChipW - chipGap * 2;
+      const qSlotLabel = `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`;
+      this._drawButton(ctx, 'open_mode_select', leftX, chipY, mChipW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 7 });
+      this._drawButton(ctx, 'cycle_difficulty', leftX + mChipW + chipGap, chipY, dChipW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.4, radius: 7 });
+      this._drawButton(ctx, 'toggle_quick_loadout', leftX + mChipW + dChipW + chipGap * 2, chipY, sChipW, 24, qSlotLabel, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.4, radius: 7 });
+
+      // Primary Hero PLAY CTA
+      const playY = chipY + 34;
+      const playH = Math.min(58, Math.max(44, Math.floor(availColH * 0.12)));
+      if (hasResume) {
+        const resW = Math.floor((menuW - 8) * 0.50);
+        drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'PLAY', UI_PALETTE.cyan);
+      } else {
+        drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
+      }
+
+      // Stacked 4 Dark-Glass Command Items: HANGAR | MISSIONS | UPGRADES | SETTINGS
+      const stackTop = playY + playH + 14;
+      const stackAvail = Math.max(140, this.height - stackTop - 44);
+      const itemGap = Math.min(11, Math.max(6, Math.floor(stackAvail * 0.04)));
+      const itemH = Math.min(44, Math.max(30, Math.floor((stackAvail - itemGap * 3) / 4)));
+      const itemW = Math.floor(menuW * 0.92);
+      const itemX = leftX + Math.floor((menuW - itemW) * 0.5);
+
+      this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#38e8ff', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar');
+      if (affordableCount > 0) {
+        drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
+      }
+      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
+      this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+
+      // Bottom-left tagline: --- DEFEND THE GALAXY ---
+      const tagY = Math.min(this.height - 16, stackTop + (itemH + itemGap) * 4 + 10);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = `italic 700 10.5px ${UI_FONTS.display}`;
+      ctx.fillText('DEFEND THE GALAXY', leftX + menuW * 0.5, tagY);
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(leftX + 4, tagY);
+      ctx.lineTo(leftX + menuW * 0.5 - 78, tagY);
+      ctx.moveTo(leftX + menuW * 0.5 + 78, tagY);
+      ctx.lineTo(leftX + menuW - 4, tagY);
+      ctx.stroke();
+      ctx.restore();
+
+      // 3. Center-Right Stage: Dynamic 3/4 Interceptor + Bottom-Center Ability Hex Cards (ATOM | TSAR | DASH)
+      const stageLeft = leftX + menuW + 24;
       const stageW = this.width - stageLeft - 24;
-      if (stageW >= 240) {
+      if (stageW >= 220) {
         const stageCx = stageLeft + stageW * 0.52;
-        const stageCy = Math.floor(topSafe + topBarH + (this.height - topSafe - topBarH) * 0.44);
-        const ringR = Math.min(144, Math.floor(stageW * 0.36), Math.floor(this.height * 0.25));
-        this._drawShipHologramStage(ctx, game, stageCx, stageCy, ringR, {
-          shipScale: Math.min(2.25, Math.max(1.4, stageW / 230)),
-          showLabel: true,
-          labelMaxW: stageW - 18,
-          alpha: 1.0,
-        });
+        const hexR = Math.min(36, Math.max(24, Math.floor(stageW * 0.06), Math.floor(this.height * 0.052)));
+        const abilityY = this.height - hexR - 28;
+        const heroAreaTop = topSafe + topH + 10;
+        const shipCy = Math.floor(heroAreaTop + (abilityY - hexR - heroAreaTop) * 0.50);
+        const shipScale = Math.min(1.65, Math.max(0.85, stageW / 460, this.height / 660));
 
-        const shipBtnW = Math.min(180, stageW - 24);
+        this._drawHeroShowcaseFighter(ctx, game, stageCx, shipCy, shipScale);
+
+        // Clean interactive Ship Class & Suggestion bar tucked above Ability Hex Row
         const shipIdentity = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
+        const chipW = Math.min(190, stageW - 20);
         this._drawButton(
           ctx,
           'cycle_ship',
-          stageCx - shipBtnW * 0.5,
-          stageCy + ringR + 10,
-          shipBtnW,
-          26,
-          `SHIP: ${shipIdentity.name} ↻`,
+          stageCx - chipW * 0.5,
+          Math.max(heroAreaTop + 6, abilityY - hexR - 46),
+          chipW,
+          24,
+          `${shipIdentity.name} CLASS  •  SWITCH ↻`,
           shipIdentity.accent || UI_PALETTE.cyan,
-          { variant: 'active', fontSize: 9.4, radius: 9 }
+          { variant: 'active', fontSize: 8.8, radius: 8 }
         );
 
-        const cardW = Math.min(410, stageW - 8);
-        const cardH = 54;
-        const cardX = Math.floor(stageCx - cardW / 2);
-        const cardY = Math.min(this.height - cardH - 18, Math.floor(stageCy + ringR + 44));
-        drawSuggestionCard(cardX, cardY, cardW, cardH, false);
+        this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
       }
 
-      // 3. Top-Left Title Brand Emblem + Bottom-Left Signature PUBG Launch Dock
-      const brandY = topSafe + topBarH + 14;
-      const logoAreaH = Math.min(96, Math.max(62, Math.floor((this.height - brandY) * 0.20)));
-      this._renderAetherLogo(ctx, dockX + dockW * 0.5, brandY + logoAreaH * 0.5, 24, 'center', dockW - 16, logoAreaH);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = UI_PALETTE.amber;
-      this._drawFittedText(
-        ctx,
-        `DRIFT • ADAPT • ASCEND  •  BEST ${bestScore.toLocaleString('en-IN')}`,
-        dockX + dockW * 0.5,
-        brandY + logoAreaH + 10,
-        dockW - 16,
-        { weight: 800, maxSize: 9.8, fontType: 'display', tracking: '0.8px' }
-      );
-
-      // Next Unlock Mission-Ready Progress Bar (between Brand and Launch Dock if room)
-      const dockH = Math.min(242, Math.max(198, Math.floor((this.height - brandY - logoAreaH - 36) * 0.92)));
-      const dockY = this.height - dockH - 16;
-
-      if (nextGoalMod && dockY - (brandY + logoAreaH + 22) >= 38) {
-        const gY = Math.floor((brandY + logoAreaH + 20 + dockY) * 0.5) - 14;
-        const gFrac = Math.max(0.06, Math.min(1, scrap / Math.max(1, nextGoalMod.cost || 1)));
-        ctx.save();
-        ctx.fillStyle = 'rgba(8, 17, 36, 0.84)';
-        ctx.strokeStyle = affordableCount > 0 ? 'rgba(66, 255, 158, 0.58)' : 'rgba(148, 163, 184, 0.28)';
-        ctx.lineWidth = 1.1;
-        this._drawChamferRect(ctx, dockX, gY, dockW, 28, 7);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'left';
-        ctx.fillStyle = affordableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.cyanBright;
-        this._drawFittedText(
-          ctx,
-          affordableCount > 0
-            ? `★ READY TO UNLOCK: ${nextGoalMod.name} (${affordableCount} AVAILABLE)`
-            : `NEXT UNLOCK: ${nextGoalMod.name} (${scrap}/${nextGoalMod.cost} ⬡)`,
-          dockX + 10,
-          gY + 10,
-          dockW - 20,
-          { weight: 800, maxSize: 8.6, fontType: 'mono' }
-        );
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
-        ctx.fillRect(dockX + 10, gY + 20, dockW - 20, 4);
-        ctx.fillStyle = affordableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
-        ctx.fillRect(dockX + 10, gY + 20, Math.max(4, (dockW - 20) * gFrac), 4);
-        ctx.restore();
-      }
-
-      // Launcher Deck Panel
-      this._drawGlassPanel(ctx, dockX, dockY, dockW, dockH, UI_PALETTE.cyan);
-      const inX = dockX + 14;
-      const inW = dockW - 28;
-
-      // Mode Card + Difficulty Pill + Quick Loadout Pill
-      const topGap = 6;
-      const modeW = Math.floor((inW - topGap * 2) * 0.44);
-      const diffW = Math.floor((inW - topGap * 2) * 0.30);
-      const qBuildW = inW - modeW - diffW - topGap * 2;
-      const pillY = dockY + 14;
-      const qSlotLabel = `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} BUILD ▾`;
-      this._drawButton(
-        ctx,
-        'open_mode_select',
-        inX,
-        pillY,
-        modeW,
-        30,
-        `▸ ${modeLabel.replace('MODE: ', '')} ▾`,
-        UI_PALETTE.cyan,
-        { variant: 'active', fontSize: 9.2, radius: 8 }
-      );
-      this._drawButton(
-        ctx,
-        'cycle_difficulty',
-        inX + modeW + topGap,
-        pillY,
-        diffW,
-        30,
-        diffLabel.replace('DIFF: ', ''),
-        diffCol,
-        { variant: 'active', fontSize: 8.8, radius: 8 }
-      );
-      this._drawButton(
-        ctx,
-        'toggle_quick_loadout',
-        inX + modeW + diffW + topGap * 2,
-        pillY,
-        qBuildW,
-        30,
-        qSlotLabel,
-        UI_PALETTE.amber,
-        { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.6, radius: 8 }
-      );
-
-      // Hero Primary Launch CTA (Signature PUBG START button)
-      const ctaY = pillY + 38;
-      const ctaH = Math.max(44, Math.min(54, Math.floor(dockH * 0.25)));
-      if (hasResume) {
-        const ctaGap = 8;
-        const resW = Math.floor((inW - ctaGap) * 0.52);
-        const newW = inW - resW - ctaGap;
-        const resSel = (game.menuSelectedIndex || 0) === 0 || this.hoveredButtonId === 'resume_suspended';
-        this._drawDeckMenuButton(ctx, 'resume_suspended', inX, ctaY, resW, ctaH, `RESUME W${resumeWave}`, UI_PALETTE.emerald, resSel);
-        this._drawDeckMenuButton(ctx, 'start', inX + resW + ctaGap, ctaY, newW, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
-      } else {
-        this._drawDeckMenuButton(ctx, 'start', inX, ctaY, inW, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, true);
-      }
-
-      // Bottom Lobby Navigation Dock (WORLD MAP | SHIP HANGAR | HIGHSCORES)
-      const navY = ctaY + ctaH + 10;
-      const navH = Math.max(36, Math.min(44, dockY + dockH - navY - 34));
-      const navGap = 6;
-      const navW = Math.floor((inW - navGap * 2) / 3);
-      this._drawDeckMenuButton(ctx, 'open_campaign', inX, navY, navW, navH, 'WORLD MAP', UI_PALETTE.violet, (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign');
-      this._drawDeckMenuButton(ctx, 'open_hangar', inX + navW + navGap, navY, navW, navH, 'HANGAR', UI_PALETTE.amber, (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar');
-      if (affordableCount > 0) {
-        drawAlertPip(inX + navW * 2 + navGap - 4, navY + 4, '!', UI_PALETTE.emerald);
-      }
-      this._drawDeckMenuButton(ctx, 'open_scores', inX + (navW + navGap) * 2, navY, inW - (navW + navGap) * 2, navH, 'SCORES', '#60a5fa', (game.menuSelectedIndex || 0) === 3 || this.hoveredButtonId === 'open_scores');
-
-      // Compact Keyboard Keycaps Strip
-      const deckKeys = [
-        { k: 'WASD', l: 'Nav' },
-        { k: 'ENTER', l: 'Go' },
-        { k: 'Q/E', l: 'Gun' },
-        { k: 'P', l: 'Pause' },
-      ];
-      const dkSpan = inW / deckKeys.length;
-      const dkY = dockY + dockH - 18;
-      ctx.save();
-      ctx.textBaseline = 'middle';
-      for (let i = 0; i < deckKeys.length; i++) {
-        const dk = deckKeys[i];
-        const kx = inX + i * dkSpan + 2;
-        ctx.font = `800 7.8px ${UI_FONTS.mono}`;
-        const kw = Math.max(18, dk.k.length * 5.6 + 8);
-        ctx.fillStyle = 'rgba(20, 34, 64, 0.9)';
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, kx, dkY - 7.5, kw, 15, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillText(dk.k, kx + kw / 2, dkY + 0.5);
-        ctx.textAlign = 'left';
-        ctx.font = `600 8.5px ${UI_FONTS.body}`;
-        ctx.fillStyle = UI_PALETTE.textMuted;
-        ctx.fillText(dk.l, kx + kw + 4, dkY + 0.5);
-      }
-      ctx.restore();
       if (game.pwaInstallAvailable) {
-        const instX = dockX + dockW - 106;
-        this._drawButton(ctx, 'install_pwa', instX, brandY + 2, 98, 21, '📲 INSTALL APP', UI_PALETTE.cyan, {
+        this._drawButton(ctx, 'install_pwa', leftX + menuW - 96, bodyTop - 6, 96, 20, '📲 INSTALL', UI_PALETTE.cyan, {
           variant: 'active',
-          fontSize: 8.4,
-          radius: 10,
-        });
-      }
-    } else if (isLandscapePhone) {
-      // Compact 2-Column Mobile Landscape Landing Layout
-      const safeTop = this._getSafeTopInset(12);
-      const safeBot = 12;
-      const availH = Math.max(200, this.height - safeTop - safeBot);
-      const panelW = Math.min(620, this.width - 24);
-      const panelH = Math.min(266, availH);
-      const leftX = Math.floor((this.width - panelW) / 2);
-      const topY = safeTop + Math.floor((availH - panelH) / 2);
-
-      this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
-
-      const colW = Math.floor((panelW - 44) / 2);
-      const lColX = leftX + 16;
-      const rColX = leftX + colW + 28;
-      const midY = topY + panelH / 2 - 12;
-      const compactLand = panelH < 248;
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = UI_PALETTE.emerald;
-      this._drawFittedText(
-        ctx,
-        `${rank.badge} ${rank.name} • BEST ${bestScore.toLocaleString('en-IN')} • ⬡ ${scrap.toLocaleString('en-IN')}`,
-        lColX,
-        midY - (compactLand ? 64 : 72),
-        colW,
-        { weight: 700, maxSize: 9.2, fontType: 'mono' }
-      );
-
-      const landLogoH = compactLand ? 44 : 52;
-      this._renderAetherLogo(ctx, lColX, midY - (compactLand ? 38 : 42), compactLand ? 16 : 19, 'left', colW, landLogoH);
-
-      const lpGap = 5;
-      const lpW = Math.floor((colW - lpGap * 2) / 3);
-      const lpY = midY - (compactLand ? 18 : 20);
-      const qSlotLand = `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`;
-      this._drawButton(ctx, 'open_mode_select', lColX, lpY, lpW, 21, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.5, radius: 10 });
-      this._drawButton(ctx, 'cycle_difficulty', lColX + lpW + lpGap, lpY, lpW, 21, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.5, radius: 10 });
-      this._drawButton(ctx, 'toggle_quick_loadout', lColX + (lpW + lpGap) * 2, lpY, colW - (lpW + lpGap) * 2, 21, qSlotLand, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.5, radius: 10 });
-
-      const bountiesState = Storage.getDailyBounties?.() || { items: [] };
-      const claimableBounties = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
-      const bountyBtnLabel = claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES';
-      const bountyBtnCol = claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
-      const lCtaGap = 5;
-      const lCtaY = midY + (compactLand ? 10 : 12);
-      const lCtaH = compactLand ? 34 : 38;
-      if (hasResume) {
-        const lResW = Math.floor(colW * 0.34);
-        const lNewW = Math.floor(colW * 0.34);
-        const lMapW = Math.floor((colW - lResW - lNewW - lCtaGap * 3) * 0.5);
-        const lBouW = colW - lResW - lNewW - lMapW - lCtaGap * 3;
-        this._drawDeckMenuButton(ctx, 'resume_suspended', lColX, lCtaY, lResW, lCtaH, `RESUME W${resumeWave}`, UI_PALETTE.emerald, true);
-        this._drawDeckMenuButton(ctx, 'start', lColX + lResW + lCtaGap, lCtaY, lNewW, lCtaH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
-        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lResW + lNewW + lCtaGap * 2, lCtaY, lMapW, lCtaH, 'MAP', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
-        this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lResW + lNewW + lMapW + lCtaGap * 3, lCtaY, lBouW, lCtaH, claimableBounties > 0 ? `${claimableBounties}★` : 'DAILY', bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
-      } else {
-        const lStartW = Math.floor(colW * 0.48);
-        const lMapW = Math.floor((colW - lStartW - lCtaGap * 2) * 0.52);
-        const lBouW = colW - lStartW - lMapW - lCtaGap * 2;
-        this._drawDeckMenuButton(ctx, 'start', lColX, lCtaY, lStartW, lCtaH, 'LAUNCH RUN', UI_PALETTE.cyan, true);
-        this._drawDeckMenuButton(ctx, 'open_campaign', lColX + lStartW + lCtaGap, lCtaY, lMapW, lCtaH, 'MAP 1-50', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
-        this._drawDeckMenuButton(ctx, 'open_bounties', lColX + lStartW + lMapW + lCtaGap * 2, lCtaY, lBouW, lCtaH, bountyBtnLabel, bountyBtnCol, claimableBounties > 0 || this.hoveredButtonId === 'open_bounties');
-      }
-
-      const subW = Math.floor((colW - 8) / 2);
-      const rBtnH = compactLand ? 32 : 36;
-      const rTop = compactLand ? midY - 36 : midY - 42;
-      const rBot = midY + 4;
-      this._drawDeckMenuButton(ctx, 'open_hangar', rColX, rTop, subW, rBtnH, 'HANGAR', UI_PALETTE.amber, this.hoveredButtonId === 'open_hangar');
-      this._drawDeckMenuButton(ctx, 'open_scores', rColX + subW + 8, rTop, subW, rBtnH, 'SCORES', '#60a5fa', this.hoveredButtonId === 'open_scores');
-      this._drawDeckMenuButton(ctx, 'open_howto', rColX, rBot, subW, rBtnH, 'HOW TO', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
-      this._drawDeckMenuButton(ctx, 'open_settings', rColX + subW + 8, rBot, subW, rBtnH, 'SETTINGS', UI_PALETTE.textMuted, this.hoveredButtonId === 'open_settings');
-
-      const sugH = 30;
-      const sugY = topY + panelH - sugH - 8;
-      drawSuggestionCard(lColX, sugY, panelW - 32, sugH, true);
-    } else {
-      // Responsive Mobile Portrait Landing Layout
-      const cx = this.width / 2;
-      const safeTop = this._getSafeTopInset(14);
-      const safeBot = 14;
-      const availH = Math.max(260, this.height - safeTop - safeBot);
-      const colW = Math.min(340, this.width - 28);
-
-      const compact = availH < 430;
-      const logoH = compact ? 56 : 78;
-      const ctaH = compact ? 32 : 38;
-      const mapH = compact ? 25 : 29;
-      const subH = compact ? 25 : 29;
-      const sugH = compact ? 28 : 32;
-      const gap = compact ? 5 : 6;
-      const blockH = (compact ? 58 : 66) + logoH + ctaH + gap + mapH + 8 + subH * 2 + gap * 2 + sugH + (compact ? 30 : 38);
-      const startY = safeTop + Math.max(0, Math.floor((availH - blockH) / 2));
-
-      // Subtle orbiting Hero Ship showcase watermark behind portrait logo
-      if (!compact) {
-        const ringR = Math.min(68, Math.floor(this.width * 0.19));
-        this._drawShipHologramStage(ctx, game, cx, startY + 20 + logoH * 0.5, ringR, {
-          shipScale: 1.05,
-          showLabel: false,
-          alpha: 0.24,
-        });
-      }
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = UI_PALETTE.emerald;
-      this._drawFittedText(
-        ctx,
-        `${rank.badge} ${rank.name}  •  BEST ${bestScore.toLocaleString('en-IN')}  •  ⬡ ${scrap.toLocaleString('en-IN')}`,
-        cx,
-        startY + 8,
-        colW - 6,
-        { weight: 700, maxSize: 9.6, fontType: 'mono' }
-      );
-
-      const titleSize = Math.min(30, Math.max(18, Math.floor(this.width * 0.065)));
-      this._renderAetherLogo(ctx, cx, startY + 20 + logoH * 0.5, titleSize, 'center', colW, logoH);
-
-      const portMetaY = startY + 24 + logoH;
-      const dailyMutator = curMode === 'daily' ? Storage.getDailyChallenge?.() : null;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = dailyMutator ? UI_PALETTE.amber : UI_PALETTE.textMuted;
-      this._drawFittedText(
-        ctx,
-        dailyMutator ? `⚡ DAILY: ${dailyMutator.name}` : 'DRIFT • ADAPT • ASCEND (50 LEVELS)',
-        cx,
-        portMetaY + 8,
-        colW - 8,
-        { weight: 700, maxSize: 9.5, fontType: 'display' }
-      );
-      if (game.pwaInstallAvailable) {
-        const pInstX = cx + colW / 2 - 84;
-        this._drawButton(ctx, 'install_pwa', pInstX, startY + 18, 84, 19, '📲 INSTALL', UI_PALETTE.cyan, {
-          variant: 'active',
-          fontSize: 8.0,
+          fontSize: 8.2,
           radius: 9,
         });
       }
-
-      const mpGap = 5;
-      const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpY = portMetaY + (compact ? 18 : 22);
-      const qSlotPort = `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} BUILD ▾`;
-      this._drawButton(ctx, 'open_mode_select', cx - colW / 2, mpY, mpW, 23, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 11 });
-      this._drawButton(ctx, 'cycle_difficulty', cx - colW / 2 + mpW + mpGap, mpY, mpW, 23, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.6, radius: 11 });
-      this._drawButton(ctx, 'toggle_quick_loadout', cx - colW / 2 + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, 23, qSlotPort, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.5, radius: 11 });
-
-      const ctaY = mpY + 29;
-      if (hasResume) {
-        const rGap = 6;
-        const rHalfW = Math.floor((colW - rGap) * 0.52);
-        this._drawDeckMenuButton(ctx, 'resume_suspended', cx - colW / 2, ctaY, rHalfW, ctaH, `RESUME (W${resumeWave})`, UI_PALETTE.emerald, true);
-        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2 + rHalfW + rGap, ctaY, colW - rHalfW - rGap, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, this.hoveredButtonId === 'start');
-      } else {
-        this._drawDeckMenuButton(ctx, 'start', cx - colW / 2, ctaY, colW, ctaH, 'LAUNCH RUN', UI_PALETTE.cyan, true);
+    } else if (isLandscapePhone) {
+      // Responsive Landscape Phone Hero Hub
+      const safeTop = this._getSafeTopInset(8);
+      let topRightClearX = this.width - 140;
+      if (typeof document !== 'undefined') {
+        const hudEl = document.getElementById('hudControls');
+        const rect = hudEl?.getBoundingClientRect?.();
+        if (rect && rect.left > 180) topRightClearX = Math.min(topRightClearX, Math.floor(rect.left) - 8);
       }
 
-      const bountiesState = Storage.getDailyBounties?.() || { items: [] };
-      const claimableBounties = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
-      const mapY = ctaY + ctaH + gap;
-      const mapPortW = Math.floor((colW - gap) * 0.64);
-      const bouPortW = colW - mapPortW - gap;
-      this._drawDeckMenuButton(ctx, 'open_campaign', cx - colW / 2, mapY, mapPortW, mapH, 'CAMPAIGN MAP (1-50)', UI_PALETTE.violet, this.hoveredButtonId === 'open_campaign');
+      // Slim Top Bar
+      const topH = 34;
+      const pilotW = Math.min(176, Math.floor(this.width * 0.28));
+      drawTopPilotBox(14, safeTop, pilotW, topH);
+
+      const pH = 26;
+      const pY = safeTop + 4;
+      let cxPos = topRightClearX;
+      const pushPill = (w) => {
+        cxPos -= w;
+        const rx = cxPos;
+        cxPos -= 5;
+        return rx;
+      };
+      this._drawButton(ctx, 'open_howto', pushPill(28), pY, 28, pH, '?', UI_PALETTE.emerald, { variant: 'secondary', fontSize: 11, radius: 7 });
+      drawTopPill('open_scores', pushPill(30), pY, 30, pH, 'crown', '', UI_PALETTE.amber, false);
+      const bX = pushPill(74);
+      drawTopPill('open_bounties', bX, pY, 74, pH, 'bounties', claimableBounties > 0 ? `${claimableBounties}★` : 'BOUNTY', claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber, false);
+      if (claimableBounties > 0) drawAlertPip(bX + 71, pY + 3, claimableBounties, '#ff385c');
+      drawTopPill('open_campaign', pushPill(72), pY, 72, pH, 'trophy', `${completedCount}/50`, UI_PALETTE.amber, false);
+      const coinX = pushPill(88);
+      if (coinX > 14 + pilotW + 6) {
+        drawTopPill('open_store', coinX, pY, 88, pH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
+      }
+
+      // Left Menu Column (~44% width)
+      const colX = 16;
+      const colW = Math.min(286, Math.floor(this.width * 0.44));
+      const bodyTop = safeTop + topH + 6;
+      const availH = this.height - bodyTop - 10;
+      const logoH = Math.min(62, Math.max(46, Math.floor(availH * 0.24)));
+      this._drawHeroLogoWordmark(ctx, colX + colW * 0.5, bodyTop + logoH * 0.5, colW, logoH);
+
+      const chipY = bodyTop + logoH + 3;
+      const chipGap = 4;
+      const mW = Math.floor((colW - chipGap * 2) * 0.44);
+      const dW = Math.floor((colW - chipGap * 2) * 0.30);
+      const sW = colW - mW - dW - chipGap * 2;
+      this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 20, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.0, radius: 6 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 7.8, radius: 6 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 20, `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 7.8, radius: 6 });
+
+      const playY = chipY + 25;
+      const playH = Math.min(40, Math.max(32, Math.floor(availH * 0.16)));
+      if (hasResume) {
+        const rw = Math.floor((colW - 6) * 0.5);
+        drawPlayCta('resume_suspended', colX, playY, rw, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
+        drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
+      } else {
+        drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+      }
+
+      const gridTop = playY + playH + 6;
+      const gGap = 5;
+      const gBtnW = Math.floor((colW - gGap) / 2);
+      const gBtnH = Math.min(34, Math.max(25, Math.floor((this.height - gridTop - 22) / 2)));
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gridTop, gBtnW, gBtnH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar');
+      if (affordableCount > 0) drawAlertPip(colX + gBtnW - 4, gridTop + 4, '!', UI_PALETTE.emerald);
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
+      this._drawCommandMenuItem(ctx, 'open_settings', colX + gBtnW + gGap, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+
+      // Right Hero Stage
+      const rLeft = colX + colW + 14;
+      const rW = this.width - rLeft - 14;
+      const rCx = rLeft + rW * 0.52;
+      const hexR = Math.min(26, Math.max(20, Math.floor(availH * 0.09)));
+      const abY = this.height - hexR - 18;
+      const shCy = bodyTop + (abY - hexR - bodyTop) * 0.48;
+      this._drawHeroShowcaseFighter(ctx, game, rCx, shCy, Math.min(0.98, Math.max(0.62, rW / 380)));
+      this._drawAbilityShowcaseRow(ctx, game, rCx, abY, hexR);
+    } else {
+      // Responsive Mobile Portrait Hero Hub
+      const cx = this.width / 2;
+      const safeTop = this._getSafeTopInset(10);
+      const colW = Math.min(352, this.width - 24);
+      const colX = Math.floor(cx - colW * 0.5);
+      const compact = this.height < 640;
+
+      // Top Slim Bar: Pilot Box + Gold Coin + Trophy + Crown
+      const topH = compact ? 34 : 40;
+      const crownW = colW < 312 ? 28 : 32;
+      const troW = colW < 312 ? 54 : 66;
+      const pilotW = Math.min(148, Math.floor(colW * 0.39));
+      drawTopPilotBox(colX, safeTop, pilotW, topH);
+
+      const pH = compact ? 26 : 30;
+      const pY = safeTop + Math.floor((topH - pH) * 0.5);
+      const pillGap = 4;
+      const coinX = colX + pilotW + pillGap;
+      const troX = colX + colW - crownW - pillGap - troW;
+      const coinW = Math.max(48, troX - pillGap - coinX);
+      drawTopPill('open_store', coinX, pY, coinW, pH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
+      drawTopPill('open_campaign', troX, pY, troW, pH, 'trophy', `${completedCount}/50`, UI_PALETTE.amber, false);
+      drawTopPill('open_scores', colX + colW - crownW, pY, crownW, pH, 'crown', '', UI_PALETTE.amber, false);
+
+      // Subtle orbiting 3/4 Hero Ship Showcase behind top logo
+      const logoTop = safeTop + topH + (compact ? 10 : 18);
+      const logoH = compact ? 62 : 84;
+      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.62 : 0.78, { alpha: 0.42 });
+      this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW, logoH);
+
+      // Mode / Difficulty / Slot chips
+      const mpGap = 5;
+      const mpW = Math.floor((colW - mpGap * 2) / 3);
+      const mpY = logoTop + logoH + (compact ? 8 : 14);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, 23, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.4, radius: 8 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, 23, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.4, radius: 8 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, 23, `S${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} BUILD ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 8 });
+
+      // Primary Hero PLAY CTA
+      const playY = mpY + 30;
+      const playH = compact ? 40 : 48;
+      if (hasResume) {
+        const rHalf = Math.floor((colW - 6) * 0.52);
+        drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'PLAY', UI_PALETTE.cyan);
+      } else {
+        drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+      }
+
+      // 2x2 Command Grid: HANGAR | MISSIONS / UPGRADES | SETTINGS + BOUNTIES | HOW TO
+      const gTop = playY + playH + (compact ? 8 : 12);
+      const gGap = compact ? 6 : 8;
+      const subW = Math.floor((colW - gGap) / 2);
+      const subH = compact ? 31 : 38;
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, subW, subH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar');
+      if (affordableCount > 0) drawAlertPip(colX + subW - 4, gTop + 4, '!', UI_PALETTE.emerald);
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX + subW + gGap, gTop, subW, subH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gTop + subH + gGap, subW, subH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
+      this._drawCommandMenuItem(ctx, 'open_settings', colX + subW + gGap, gTop + subH + gGap, subW, subH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+
+      const utilY = gTop + (subH + gGap) * 2;
+      const utilH = compact ? 26 : 30;
       this._drawDeckMenuButton(
         ctx,
         'open_bounties',
-        cx - colW / 2 + mapPortW + gap,
-        mapY,
-        bouPortW,
-        mapH,
+        colX,
+        utilY,
+        subW,
+        utilH,
         claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES',
         claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
         claimableBounties > 0 || this.hoveredButtonId === 'open_bounties'
       );
+      if (claimableBounties > 0) drawAlertPip(colX + subW - 4, utilY + 4, claimableBounties, '#ff385c');
+      this._drawDeckMenuButton(ctx, 'open_howto', colX + subW + gGap, utilY, subW, utilH, 'HOW TO PLAY', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
 
-      const subW = Math.floor((colW - gap) / 2);
-      const row1Y = mapY + mapH + (compact ? 6 : 8);
-      const row2Y = row1Y + subH + gap;
-      this._drawDeckMenuButton(ctx, 'open_hangar', cx - colW / 2, row1Y, subW, subH, 'SHIP HANGAR', UI_PALETTE.amber, this.hoveredButtonId === 'open_hangar');
-      if (affordableCount > 0) {
-        drawAlertPip(cx - colW / 2 + subW - 4, row1Y + 4, '!', UI_PALETTE.emerald);
+      // Ability Hex Row (ATOM | TSAR | DASH) if vertical space permits
+      const abTop = utilY + utilH + (compact ? 14 : 24);
+      const hexR = compact ? 22 : 27;
+      if (abTop + hexR * 2 + 24 <= this.height - 20) {
+        this._drawAbilityShowcaseRow(ctx, game, cx, abTop + hexR, hexR);
       }
-      if (claimableBounties > 0) {
-        drawAlertPip(cx - colW / 2 + colW - 4, mapY + 4, claimableBounties, '#ff385c');
+
+      const footY = this.height - 14;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = `italic 700 9.5px ${UI_FONTS.display}`;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('DEFEND THE GALAXY', cx, footY);
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.52)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(colX, footY);
+      ctx.lineTo(cx - 72, footY);
+      ctx.moveTo(cx + 72, footY);
+      ctx.lineTo(colX + colW, footY);
+      ctx.stroke();
+      ctx.restore();
+
+      if (game.pwaInstallAvailable) {
+        this._drawButton(ctx, 'install_pwa', colX + colW - 76, safeTop + topH + 2, 76, 18, '📲 INSTALL', UI_PALETTE.cyan, {
+          variant: 'active',
+          fontSize: 7.8,
+          radius: 8,
+        });
       }
-      this._drawDeckMenuButton(ctx, 'open_scores', cx - colW / 2 + subW + gap, row1Y, subW, subH, 'HIGHSCORES', '#60a5fa', this.hoveredButtonId === 'open_scores');
-      this._drawDeckMenuButton(ctx, 'open_howto', cx - colW / 2, row2Y, subW, subH, 'HOW TO PLAY', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
-      this._drawDeckMenuButton(ctx, 'open_settings', cx - colW / 2 + subW + gap, row2Y, subW, subH, 'SETTINGS', UI_PALETTE.textMuted, this.hoveredButtonId === 'open_settings');
-
-      const sugY = row2Y + subH + gap;
-      drawSuggestionCard(cx - colW / 2, sugY, colW, sugH, true);
-
-      const footerY = Math.min(this.height - 12, sugY + sugH + (compact ? 18 : 24));
-      ctx.font = `600 9.5px ${UI_FONTS.body}`;
-      ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.fillText('Drag to Fly  •  Double-Tap: Dash  •  ⚛ Atom Bomb', cx, footerY - 10);
-      const footerVer = `v${String(game.appUpdateCurrentVersion || '1.2.1').replace(/^v/i, '')}`;
-      ctx.fillText(`${footerVer}  •  Soldier Of Galaxy`, cx, footerY + 4);
     }
 
     // Collapsible Pre-Launch Quick-Loadout Drawer

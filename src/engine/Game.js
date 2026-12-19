@@ -2282,6 +2282,29 @@ export class Game {
         this.titleSubscreen = 'hangar';
         return;
       }
+      if (hitId === 'open_upgrades') {
+        this.hangarTab = 'passives';
+        this.hangarSelectedId = Storage.HANGAR_CATALOG?.passives?.[0]?.id || 'hull_plating';
+        this.hangarConfirmId = null;
+        this.hangarReplacePassivePrompt = null;
+        this.titleSubscreen = 'hangar';
+        return;
+      }
+      if (hitId === 'open_atom_showcase') {
+        this.sound.playUiClick?.();
+        this.showToast('ATOM [SPACE]: TACTICAL NUKE — CLEARS NEARBY ENEMY FIRE & DEALS MASSIVE BLAST', '#a855f7', 2.2);
+        return;
+      }
+      if (hitId === 'open_tsar_showcase') {
+        this.sound.playUiClick?.();
+        this.showToast('TSAR [T]: KILL-CHARGED SUPERWEAPON — INCINERATES ALL HOSTILES', '#ff5c38', 2.2);
+        return;
+      }
+      if (hitId === 'open_dash_showcase') {
+        this.sound.playUiClick?.();
+        this.showToast('PHASE DASH [SHIFT / 2x TAP]: I-FRAMES + BULLET CANCEL WARP', '#38e8ff', 2.2);
+        return;
+      }
       if (hitId === 'open_suggestion') {
         const sug = Storage.getTacticalSuggestion?.({
           campaignLevel: this.campaignLevel || 1,
