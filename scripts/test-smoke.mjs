@@ -167,9 +167,9 @@ if (pl.vy <= 0) {
   throw new Error(`Expected ship vy to be positive (moving DOWN), got ${pl.vy}`);
 }
 
-// Verify Atom Bomb stores instead of exploding on touch, and detonates on demand (W10+ allows holding 2)
-pl.currentWave = 10;
-pl.syncWaveLifeProgression(10);
+// Verify Atom Bomb stores instead of exploding on touch, and detonates on demand (W11+ allows 2/wave budget & holding 2)
+pl.currentWave = 11;
+pl.syncWaveLifeProgression(11);
 pl.atomWaveUsed = 0;
 pl.nukeCount = 0;
 const bombRes = pl.applyPowerUp('bomb');
@@ -178,7 +178,7 @@ if (bombRes.triggerBomb !== false || pl.nukeCount !== 1) {
 }
 pl.applyPowerUp('bomb');
 if (pl.nukeCount !== 2) {
-  throw new Error(`Expected nukeCount to be 2 after second atom pickup on Wave 10, got ${pl.nukeCount}`);
+  throw new Error(`Expected nukeCount to be 2 after second atom pickup on Wave 11, got ${pl.nukeCount}`);
 }
 const detonated = game.detonateAtomicBomb();
 if (!detonated || pl.nukeCount !== 1 || !game.nuclearMissile) {
@@ -2192,23 +2192,23 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (!firstLaunch || game.player.nukeCount !== 0) {
     throw new Error('Expected Wave 1 Atom bomb to fire cleanly and leave 0 charges');
   }
-  // Entering Wave 8 grants 1 Atom with 2 max stored early; Wave 10 grants 2 with 3 max stored mid-game
+  // Entering Wave 8 grants 1 Atom with 2 max stored early; Wave 10 grants 1 with 2 max stored; Wave 16 unlocks 3 max
   game.player.nukeCount = 0;
   game.player.resetWaveOrdnance(8);
   if (game.player.nukeCount !== 1 || game.player.getMaxAtomCharges(8) !== 2) {
     throw new Error(`Expected Wave 8 ordnance reset to grant 1 Atom bomb with max 2 capacity, got nuke=${game.player.nukeCount}, max=${game.player.getMaxAtomCharges(8)}`);
   }
   game.player.resetWaveOrdnance(10);
-  if (game.player.nukeCount !== 2 || game.player.atomWaveUsed !== 0 || game.player.getMaxAtomCharges(10) !== 3) {
-    throw new Error(`Expected Wave 10 ordnance reset to grant 2 Atom bombs with max 3 capacity, got nuke=${game.player.nukeCount}, max=${game.player.getMaxAtomCharges(10)}`);
+  if (game.player.nukeCount !== 1 || game.player.atomWaveUsed !== 0 || game.player.getMaxAtomCharges(10) !== 2) {
+    throw new Error(`Expected Wave 10 ordnance reset to grant 1 Atom bomb with max 2 capacity, got nuke=${game.player.nukeCount}, max=${game.player.getMaxAtomCharges(10)}`);
   }
-  // Wave 16+ unlocks 3rd max capacity charge and 3/wave budget cap
-  game.player.currentWave = 16;
-  game.player.syncWaveLifeProgression(16);
+  // Wave 16+ unlocks 3rd max capacity charge; Wave 19+ unlocks 3/wave budget cap
+  game.player.currentWave = 19;
+  game.player.syncWaveLifeProgression(19);
   game.player.nukeCount = 2;
-  const pickOrbW16 = game.player.applyPowerUp('bomb');
-  if (!pickOrbW16?.storedBomb || game.player.nukeCount !== 3) {
-    throw new Error('Expected post-Wave-16 Atom orb pickup to store 3rd charge cleanly');
+  const pickOrbW19 = game.player.applyPowerUp('bomb');
+  if (!pickOrbW19?.storedBomb || game.player.nukeCount !== 3) {
+    throw new Error('Expected post-Wave-19 Atom orb pickup to store 3rd charge cleanly');
   }
   // Distinct per-wave enemy rosters & monotonic per-wave enemy power scaling
   const { WaveManager: WmClass } = (await loadMod('src/engine/WaveManager.js')).namespace;
@@ -4299,8 +4299,14 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   ) {
     throw new Error('Expected Atom evolution curve to scale through W1->W30 tiers cleanly');
   }
-  if (plProg.getMaxAtomCharges(1) !== 2 || plProg.getMaxAtomCharges(10) !== 3 || plProg.getMaxAtomCharges(20) !== 4) {
-    throw new Error('Expected max Atom charges to scale 2 (early) -> 3 (@W10) -> 4 (@W20+)');
+  if (
+    plProg.getMaxAtomCharges(1) !== 2 ||
+    plProg.getMaxAtomCharges(15) !== 2 ||
+    plProg.getMaxAtomCharges(16) !== 3 ||
+    plProg.getMaxAtomCharges(26) !== 3 ||
+    plProg.getMaxAtomCharges(27) !== 4
+  ) {
+    throw new Error('Expected max Atom charges to scale 2 (W1-15) -> 3 (W16-26) -> 4 (W27+)');
   }
   if (
     plProg.getTsarEvolution(1).name !== 'BASIC TSAR' ||
@@ -4352,8 +4358,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
 
   // 10. Verify Atom Counting Fixes & Menu Header/Typography Rendering
   game.startGame();
-  game.waveManager.startWave(10);
-  game.player.resetWaveOrdnance(10);
+  game.waveManager.startWave(11);
+  game.player.resetWaveOrdnance(11);
   let hudSyncCount = 0;
   const origHudSync = game.onHudSync;
   game.onHudSync = () => { hudSyncCount++; origHudSync?.(); };
@@ -4361,7 +4367,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.nuclearMissile = null;
   game.mushroomBlast = null;
   if (hudSyncCount < 1 || game.player.nukeCount !== 1) {
-    throw new Error(`Expected detonateAtomicBomb on Wave 8 to sync HUD immediately with remaining nukeCount=1, got nuke=${game.player.nukeCount}, syncs=${hudSyncCount}`);
+    throw new Error(`Expected detonateAtomicBomb on Wave 11 to sync HUD immediately with remaining nukeCount=1, got nuke=${game.player.nukeCount}, syncs=${hudSyncCount}`);
   }
   // Verify empty-screen cast incurs +3s waste penalty cooldown (> 5.5s base)
   if ((game.player.atomCooldown || 0) <= 6.0) {
@@ -5651,10 +5657,10 @@ game.sound?.dispose?.();
   if (tGame.player.nukeCount !== 0 || tGame.player.atomRegenTimer !== 0) {
     throw new Error(`Expected Wave 1 Atom cap (1/wave) to prevent phantom regen above 1, got count=${tGame.player.nukeCount}, regen=${tGame.player.atomRegenTimer}`);
   }
-  tGame.waveManager.startWave(10);
-  tGame.player.resetWaveOrdnance(10);
+  tGame.waveManager.startWave(11);
+  tGame.player.resetWaveOrdnance(11);
   if (tGame.player.nukeCount !== 2 || tGame.player.atomWaveUsed !== 0) {
-    throw new Error(`Expected Wave 10 Atom reset to grant 2 charges, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+    throw new Error(`Expected Wave 11 Atom reset to grant 2 charges, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
   }
   // Verify Boss Bomb neutralization by Atom grants +1200 score reward & progress
   const scoreBeforeAtomBomb = tGame.score || 0;
@@ -6034,11 +6040,11 @@ game.sound?.dispose?.();
   const tp = new TestPlayer(400, 500);
   if (
     tp.getAtomWaveBudgetCap(5) !== 1 ||
-    tp.getAtomWaveBudgetCap(10) !== 2 ||
-    tp.getAtomWaveBudgetCap(18) !== 3 ||
-    tp.getAtomWaveBudgetCap(22) !== 4
+    tp.getAtomWaveBudgetCap(10) !== 1 ||
+    tp.getAtomWaveBudgetCap(18) !== 2 ||
+    tp.getAtomWaveBudgetCap(22) !== 3
   ) {
-    throw new Error('Expected tightened ATOM wave budget caps: W1-5=1, W6-10=2, W11-18=3, W19+=4');
+    throw new Error('Expected tightened ATOM wave budget caps: W1-5=1, W6-10=1, W11-18=2, W19+=3');
   }
 }
 

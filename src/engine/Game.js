@@ -1336,9 +1336,8 @@ export class Game {
     } else if (w === 6) {
       unlocked = { wave: 6, title: 'TSAR MK.II UNLOCKED', desc: 'Expanded TSAR blast radius & +25% Boss power', color: '#ff385c' };
     } else if (w === 8) {
-      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 3;
-      pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
-      unlocked = { wave: 8, title: 'ATOM CAPACITY +1 (3 MAX)', desc: 'Max Atom charges increased to 3!', color: '#00E5FF' };
+      pl.tsarMaxCharges = pl.getMaxTsarCharges?.(w) || 2;
+      unlocked = { wave: 8, title: 'TSAR CAPACITY +1 (2 MAX)', desc: 'Max TSAR Bomba charges increased to 2!', color: '#ff385c' };
     } else if (w === 9) {
       unlocked = { wave: 9, title: '6 HEARTS & HULL REGEN', desc: 'Max HP upgraded + passive regeneration online', color: '#42ff9e' };
     } else if (w === 10) {
@@ -1358,16 +1357,17 @@ export class Game {
       if ((pl.tsarBombaCount || 0) < 1) pl.tsarBombaCount = 1;
       unlocked = { wave: 15, title: 'ORDNANCE SURGE', desc: '+1 Atom Bomb & TSAR readiness online', color: '#ffbe4d' };
     } else if (w === 16) {
-      unlocked = { wave: 16, title: 'ATOM BARRAGE UNLOCKED', desc: '3 Atom homing missiles + wider barrier', color: '#ffd700' };
-    } else if (w === 18) {
-      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 4;
+      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 3;
       pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
-      unlocked = { wave: 18, title: 'TSAR SHOCKWAVE + 4 ATOM CAP', desc: 'Max Atom 4 • Wide bullet-wipe TSAR', color: '#00E5FF' };
+      unlocked = { wave: 16, title: 'ATOM BARRAGE + 3 MAX CAP', desc: '3 Atom missiles • Max Atom capacity 3!', color: '#ffd700' };
+    } else if (w === 18) {
+      unlocked = { wave: 18, title: 'TSAR SHOCKWAVE UNLOCKED', desc: 'Wide projectile-clearing TSAR wave', color: '#00E5FF' };
     } else if (w === 19) {
       unlocked = { wave: 19, title: '7 HEARTS + 15% ARMOR', desc: 'Heavy hull capacity & enhanced shielding', color: '#42ff9e' };
     } else if (w === 20) {
       pl.phaseBladeActive = true;
-      unlocked = { wave: 20, title: 'PHASE BLADE', desc: 'Dash carves a cutting energy wake', color: '#ff3df2' };
+      pl.tsarMaxCharges = pl.getMaxTsarCharges?.(w) || 3;
+      unlocked = { wave: 20, title: 'PHASE BLADE & 3 TSAR CAP', desc: 'Dash energy wake • Max TSAR charges: 3', color: '#ff3df2' };
     } else if (w === 22) {
       unlocked = { wave: 22, title: 'ATOM NOVA UNLOCKED', desc: 'Atom detonates an instant defensive nova on cast', color: '#ffbe4d' };
     } else if (w === 25) {
@@ -1377,13 +1377,18 @@ export class Game {
         pl.fireRateMult = (pl.fireRateMult || 1.0) * 1.15;
       }
       unlocked = { wave: 25, title: 'TSAR DOMINATOR + DRONE', desc: 'Extended slow-mo TSAR + Escort Drone', color: '#38bdf8' };
-    } else if (w === 28) {
-      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 5;
-      pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
-      unlocked = { wave: 28, title: 'ATOM CAPACITY +1 (5 MAX)', desc: 'Max Atom capacity expanded to 5!', color: '#00E5FF' };
+    } else if (w === 27 || w === 28) {
+      pl.atomMaxCharges = pl.getMaxAtomCharges?.(w) || 4;
+      if (w === 27) {
+        pl.nukeCount = Math.min(pl.atomMaxCharges, (pl.nukeCount || 0) + 1);
+        unlocked = { wave: 27, title: 'ATOM CAPACITY +1 (4 MAX)', desc: 'Max Atom capacity expanded to 4!', color: '#00E5FF' };
+      }
     } else if (w === 30) {
       pl.novaSeedActive = true;
       unlocked = { wave: 30, title: 'ATOM OVERDRIVE & 8 HEARTS', desc: '0.8s Invuln on Atom • Nova x8 Combo Burst', color: '#ff3df2' };
+    } else if (w === 31) {
+      pl.tsarMaxCharges = pl.getMaxTsarCharges?.(w) || 4;
+      unlocked = { wave: 31, title: 'TSAR CAPACITY +1 (4 MAX)', desc: 'Max TSAR Bomba capacity expanded to 4!', color: '#ff385c' };
     } else if (w === 35) {
       unlocked = { wave: 35, title: 'TSAR APOCALYPSE UNLOCKED', desc: 'Screen-wide annihilation + heavy Boss dmg', color: '#ff385c' };
     } else if (w === 36) {
@@ -7861,10 +7866,25 @@ export class Game {
     const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.09, 0.185 - 0.0075 * curW);
     const dropChance = e.isElite ? Math.min(0.85, baseDrop * 3) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
-      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, () => this.waveManager.getDailyRandom())));
+      const canDropAtom = this._canSpawnAtomDrop(curW);
+      this.powerUps.push(
+        new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, () => this.waveManager.getDailyRandom(), canDropAtom))
+      );
     } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
       this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }
+  }
+
+  _canSpawnAtomDrop(wave = this.waveManager?.wave || 1) {
+    const pl = this.player;
+    if (!pl) return false;
+    const w = Math.max(1, Number(wave) || 1);
+    const maxCap = pl.getMaxAtomCharges?.(w) ?? 2;
+    const budgetCap = pl.getAtomWaveBudgetCap?.(w) ?? 1;
+    const held = pl.nukeCount || 0;
+    const used = pl.atomWaveUsed || 0;
+    const activeBombOrbs = (this.powerUps || []).reduce((acc, p) => acc + (p?.type === 'bomb' ? 1 : 0), 0);
+    return held + activeBombOrbs < maxCap && used + held + activeBombOrbs < budgetCap;
   }
 
   _handleBossKilled() {
@@ -7930,8 +7950,8 @@ export class Game {
       this.onHudSync?.();
     }
 
-    // Guaranteed celebratory power-up drops (1 ATOM bomb reward + 1 rotating upgrade on boss kill)
-    const canHoldMoreAtom = (this.player.nukeCount || 0) < (this.player.getMaxAtomCharges?.(bossWave) || 2);
+    // Guaranteed celebratory power-up drops (1 ATOM bomb reward only if ATOM limit is not full + 1 rotating upgrade on boss kill)
+    const canHoldMoreAtom = this._canSpawnAtomDrop(bossWave);
     this.powerUps.push(new PowerUp(b.x - 28, b.y, canHoldMoreAtom ? 'bomb' : 'overdrive'));
     const secondaryType = PowerUp.TYPES[(b.tier + 1) % PowerUp.TYPES.length];
     this.powerUps.push(new PowerUp(b.x + 28, b.y, secondaryType === 'bomb' ? 'double' : secondaryType));
@@ -7939,13 +7959,23 @@ export class Game {
 
   addTsarChargeProgress(kills = 1) {
     if (this.isTestFlight || this.state !== 'PLAYING' || !this.player) return 0;
-    const target = this.player.getTsarChargeTarget?.(this.waveManager?.wave || 1) || 100;
+    const curW = this.waveManager?.wave || 1;
+    const target = this.player.getTsarChargeTarget?.(curW) || 100;
+    const maxTsar = this.player.getMaxTsarCharges?.(curW) ?? 1;
+    if ((this.player.tsarBombaCount || 0) >= maxTsar) {
+      this.tsarChargeKills = Math.min(target - 1, (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0));
+      this.onHudSync?.();
+      return 0;
+    }
     this.tsarChargeKills = (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0);
     let granted = 0;
-    while (this.tsarChargeKills >= target) {
+    while (this.tsarChargeKills >= target && (this.player.tsarBombaCount || 0) < maxTsar) {
       this.tsarChargeKills -= target;
-      this.player.tsarBombaCount = (this.player.tsarBombaCount || 0) + 1;
+      this.player.tsarBombaCount = Math.min(maxTsar, (this.player.tsarBombaCount || 0) + 1);
       granted += 1;
+    }
+    if ((this.player.tsarBombaCount || 0) >= maxTsar) {
+      this.tsarChargeKills = Math.min(target - 1, this.tsarChargeKills);
     }
     if (granted > 0) {
       this.particles.spawnShockwave(this.player.x, this.player.y, '#dc2626', 150, 3.2);

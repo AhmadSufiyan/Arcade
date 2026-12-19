@@ -9,6 +9,7 @@ const { DifficultyDirector } = (await loadMod('src/engine/DifficultyDirector.js'
 const { ParticleSystem } = (await loadMod('src/render/ParticleSystem.js')).namespace;
 const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
 const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
+const { Player } = (await loadMod('src/entities/Player.js')).namespace;
 
 // 1. Touch Layout Persistence (Portrait vs Landscape) & Clamping + Stick Response Curve
 Storage.resetTouchLayout();
@@ -93,6 +94,43 @@ pu.vy = -200;
 pu.update(0.2, 300, 400, 1.0, 600, 800);
 if (pu.x < 24 || pu.y < 44) {
   throw new Error(`Expected PowerUp arena clamping inside margins, got (${pu.x}, ${pu.y})`);
+}
+
+// 6. ATOM & TSAR Inventory + Per-Wave Budget Caps
+const capP = new Player(400, 500);
+const atomBudgetOk =
+  capP.getAtomWaveBudgetCap(1) === 1 &&
+  capP.getAtomWaveBudgetCap(5) === 1 &&
+  capP.getAtomWaveBudgetCap(6) === 1 &&
+  capP.getAtomWaveBudgetCap(10) === 1 &&
+  capP.getAtomWaveBudgetCap(11) === 2 &&
+  capP.getAtomWaveBudgetCap(18) === 2 &&
+  capP.getAtomWaveBudgetCap(19) === 3;
+const atomMaxOk =
+  capP.getMaxAtomCharges(1) === 2 &&
+  capP.getMaxAtomCharges(15) === 2 &&
+  capP.getMaxAtomCharges(16) === 3 &&
+  capP.getMaxAtomCharges(26) === 3 &&
+  capP.getMaxAtomCharges(27) === 4;
+const tsarMaxOk =
+  capP.getMaxTsarCharges(1) === 1 &&
+  capP.getMaxTsarCharges(7) === 1 &&
+  capP.getMaxTsarCharges(8) === 2 &&
+  capP.getMaxTsarCharges(19) === 2 &&
+  capP.getMaxTsarCharges(20) === 3 &&
+  capP.getMaxTsarCharges(30) === 3 &&
+  capP.getMaxTsarCharges(31) === 4;
+if (!atomBudgetOk || !atomMaxOk || !tsarMaxOk) {
+  throw new Error(`ATOM/TSAR cap check failed: atomBudget=${atomBudgetOk}, atomMax=${atomMaxOk}, tsarMax=${tsarMaxOk}`);
+}
+
+// 7. Do not drop 'bomb' when allowBomb is false (ATOM limit full)
+const zeroRng = () => 0;
+if (PowerUp.pickRandomType(12, zeroRng, true) !== 'bomb') {
+  throw new Error('Expected allowBomb=true with 0 roll to allow bomb drop');
+}
+if (PowerUp.pickRandomType(12, zeroRng, false) === 'bomb') {
+  throw new Error('Expected allowBomb=false never to drop bomb pickup when limit is full');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

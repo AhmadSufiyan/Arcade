@@ -23,7 +23,7 @@ export class PowerUp {
     drone: { color: '#38bdf8', short: 'DRN', label: 'ESCORT DRONE' },
   };
 
-  static pickRandomType(wave = 1, rng = Math.random) {
+  static pickRandomType(wave = 1, rng = Math.random, allowBomb = true) {
     const rand = typeof rng === 'function' ? rng : Math.random;
     const tuning = getWaveTuning(wave);
     const hpW = tuning.hpOrbWeight;
@@ -31,17 +31,18 @@ export class PowerUp {
     const w = Math.max(1, Number(wave) || 1);
 
     // --- BOMB ECONOMY (tightened) ---
-    // Old: 1.5% (W1-4) -> 4.5% (W5+)
-    // New: very rare early -> gradual rise -> hard cap
-    let bombChance;
-    if (w <= 4)       bombChance = 0.003;   // 0.3% — strictly scarce early so starting charge counts
-    else if (w <= 8)  bombChance = 0.010;   // 1.0%
-    else if (w <= 14) bombChance = 0.016;   // 1.6%
-    else if (w <= 22) bombChance = 0.022;   // 2.2%
-    else              bombChance = 0.028;   // hard cap 2.8%
+    // Never show/drop 'bomb' when wave budget or inventory limit is already full.
+    let bombChance = 0;
+    if (allowBomb) {
+      if (w <= 4)       bombChance = 0.003;   // 0.3% — strictly scarce early so starting charge counts
+      else if (w <= 8)  bombChance = 0.010;   // 1.0%
+      else if (w <= 14) bombChance = 0.016;   // 1.6%
+      else if (w <= 22) bombChance = 0.022;   // 2.2%
+      else              bombChance = 0.028;   // hard cap 2.8%
+    }
 
     const roll = rand();
-    if (roll < bombChance) return 'bomb';
+    if (allowBomb && roll < bombChance) return 'bomb';
 
     if (roll < 0.11) return 'drone';
     if (roll < 0.17) return 'magnet';

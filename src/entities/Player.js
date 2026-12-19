@@ -253,26 +253,30 @@ export class Player {
   }
 
   getWaveAtomBudget(wave = this.currentWave || 1) {
-    const w = Math.max(1, Number(wave) || 1);
-    if (w <= 5) return 1;
-    if (w <= 10) return 2;
-    if (w <= 18) return 3;
-    return this.getMaxAtomCharges(w);
+    return this.getAtomWaveBudgetCap(wave);
   }
 
   getAtomWaveBudgetCap(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
     if (w <= 5)  return 1;
-    if (w <= 10) return 2;
-    if (w <= 18) return 3;
-    return 4;                // soft cap (was Infinity)
+    if (w <= 10) return 1;
+    if (w <= 18) return 2;
+    return 3;
   }
 
   getMaxAtomCharges(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w <= 9) return 2;   // 2 early
-    if (w <= 19) return 3;  // 3 mid
-    return 4;               // 4 late
+    if (w <= 15) return 2;  // Waves 1-15: 2
+    if (w <= 26) return 3;  // Waves 16-26: 3
+    return 4;               // Waves 27+: 4
+  }
+
+  getMaxTsarCharges(wave = this.currentWave || 1) {
+    const w = Math.max(1, Number(wave) || 1);
+    if (w <= 7)  return 1;  // Waves 1-7: 1
+    if (w <= 19) return 2;  // Waves 8-19: 2
+    if (w <= 30) return 3;  // Waves 20-30: 3
+    return 4;               // Waves 31+: 4
   }
 
   getTsarEvolution(wave = this.currentWave || 1) {
@@ -290,14 +294,15 @@ export class Player {
   }
 
   onEnemyKilled(isElite = false, isBoss = false) {
-    if ((this.tsarBombaCount || 0) >= 1) return false;
+    const maxTsar = this.getMaxTsarCharges(this.currentWave || 1);
+    if ((this.tsarBombaCount || 0) >= maxTsar) return false;
     let progress = 1;
     if (isElite) progress = 2.5;
     if (isBoss) progress = 12;
     this.tsarChargeKills = (this.tsarChargeKills || 0) + progress;
     const needed = this.getTsarKillsNeeded(this.currentWave || 1);
     if (this.tsarChargeKills >= needed) {
-      this.tsarBombaCount = 1;
+      this.tsarBombaCount = Math.min(maxTsar, (this.tsarBombaCount || 0) + 1);
       this.tsarChargeKills = 0;
       return true;
     }
@@ -349,13 +354,17 @@ export class Player {
       this.atomDifficultyCooldownMult = Math.max(0.75, Math.min(1.5, opts.atomCooldownMult));
     }
     this.syncWaveLifeProgression(w);
-    const baseline = w <= 9 ? 1 : Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
+    this.tsarMaxCharges = this.getMaxTsarCharges(w);
+    if (typeof this.tsarBombaCount === 'number') {
+      this.tsarBombaCount = Math.min(this.tsarMaxCharges, this.tsarBombaCount);
+    }
+    const baseline = w <= 10 ? 1 : Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
     if (w <= 5) {
       this.nukeCount = Math.min(1, Math.max(1, this.nukeCount || 0));
-    } else if (w <= 10) {
+    } else if (w <= 15) {
       this.nukeCount = Math.min(2, Math.max(baseline, this.nukeCount || 0));
     } else {
-      // Waves 11+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
+      // Waves 16+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
       this.nukeCount = Math.min(this.atomMaxCharges, Math.max(baseline, this.nukeCount || 0));
     }
     if (w >= 5 && (opts?.atomChargeBias || 0) < 0 && this.nukeCount > 1) {
