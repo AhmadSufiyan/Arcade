@@ -109,6 +109,61 @@ export class Renderer {
       logoImg.src = 'assets/logo.jpg?v=20261206h';
       this._logoImg = logoImg;
     }
+    this._initCombatSprites();
+  }
+
+  _initCombatSprites() {
+    this._combatSprites = {};
+    if (typeof Image === 'undefined') return;
+    const keys = [
+      'hero-cyan', 'hero-crimson', 'hero-gold', 'hero-void',
+      'enemy-scout', 'enemy-swarmer', 'enemy-heavy', 'enemy-crystal', 'enemy-bomber',
+      'elite-shield', 'elite-blade', 'elite-sniper',
+      'boss-dreadnought', 'boss-leviathan', 'boss-carrier', 'boss-apex',
+    ];
+    for (const key of keys) {
+      const entry = { img: null, loaded: false };
+      const img = new Image();
+      img.onload = () => {
+        entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
+      };
+      img.src = `assets/sprites/${key}.png?v=20261219b`;
+      entry.img = img;
+      this._combatSprites[key] = entry;
+    }
+  }
+
+  _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false) {
+    const entry = this._combatSprites?.[key];
+    if (!entry || !entry.loaded || !entry.img || typeof ctx.drawImage !== 'function') {
+      return false;
+    }
+    const iw = entry.img.naturalWidth || entry.img.width || 0;
+    const ih = entry.img.naturalHeight || entry.img.height || 0;
+    if (iw <= 0 || ih <= 0) return false;
+
+    const sc = Math.min(maxW / iw, maxH / ih);
+    const dw = iw * sc;
+    const dh = ih * sc;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.translate(x, y);
+    if (rot !== 0) ctx.rotate(rot);
+    if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(entry.img, -dw * 0.5, -dh * 0.5, dw, dh);
+    if (isFlashing) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(entry.img, -dw * 0.5, -dh * 0.5, dw, dh);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(dw, dh) * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return true;
   }
 
   resize() {
@@ -1804,15 +1859,29 @@ export class Renderer {
     if (isBoostFast) {
       ctx.scale(isDashing ? 1.11 : 1.05, isDashing ? 0.91 : 0.96);
     }
-    ctx.transform(1.12, -0.05, 0.07, 1.02, 0, 0);
-    this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1, isBayOpen, {
-      roll: roll3D,
-      pitch: pitch3D,
-      shipClass: shipIdentityId,
-      bossStacks: player.bossKillPowerStacks || 0,
-      weaponHeat: player.weaponHeat || 0,
-      weaponMod: player.weaponMod || 'standard',
-    });
+    const heroSpriteSpan = shipIdentityId === 'tank' ? 66 : shipIdentityId === 'phantom' ? 56 : 60;
+    const heroSpriteKey = `hero-${player.skin || 'cyan'}`;
+    const drewHeroSprite = this._drawCombatSprite(
+      ctx,
+      heroSpriteKey,
+      0,
+      0,
+      heroSpriteSpan,
+      heroSpriteSpan,
+      Math.PI * 0.5,
+      player.hitFlashTimer > 0
+    );
+    if (!drewHeroSprite) {
+      ctx.transform(1.12, -0.05, 0.07, 1.02, 0, 0);
+      this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1, isBayOpen, {
+        roll: roll3D,
+        pitch: pitch3D,
+        shipClass: shipIdentityId,
+        bossStacks: player.bossKillPowerStacks || 0,
+        weaponHeat: player.weaponHeat || 0,
+        weaponMod: player.weaponMod || 'standard',
+      });
+    }
 
     // Translucent supersonic Mach bow cone across nose/leading wing edges during Phase Dash
     if (!isDemo && isDashing) {
@@ -2667,7 +2736,66 @@ export class Renderer {
         ctx.restore();
       }
 
-      if (e.type === 'scout') {
+      const enemySpriteMap = {
+        scout: { key: 'enemy-scout', size: e.isElite ? 54 : 44 },
+        swarmer: { key: 'enemy-swarmer', size: e.isElite ? 48 : 38 },
+        splitter: { key: 'enemy-swarmer', size: e.isElite ? 54 : 44 },
+        heavy: { key: 'enemy-heavy', size: e.isElite ? 76 : 64 },
+        artillery: { key: 'enemy-crystal', size: e.isElite ? 64 : 54 },
+        mirror_drone: { key: 'enemy-crystal', size: e.isElite ? 58 : 48 },
+        commander: { key: 'enemy-crystal', size: e.isElite ? 66 : 56 },
+        charger: { key: 'elite-blade', size: e.isElite ? 66 : 54 },
+        phase_enemy: { key: 'elite-blade', size: e.isElite ? 60 : 50 },
+        sniper: { key: 'elite-sniper', size: e.isElite ? 68 : 56 },
+        shielded: { key: 'elite-shield', size: e.isElite ? 68 : 58 },
+        repair_drone: { key: 'elite-shield', size: e.isElite ? 56 : 46 },
+        bomber: { key: 'enemy-bomber', size: e.isElite ? 66 : 54 },
+        burner: { key: 'enemy-bomber', size: e.isElite ? 62 : 52 },
+        mine_layer: { key: 'enemy-bomber', size: e.isElite ? 62 : 52 },
+      };
+      const eSpec =
+        e.type === 'carrier' && !e.detonatesOnDeath
+          ? { key: 'boss-carrier', size: e.isElite ? 82 : 70 }
+          : enemySpriteMap[e.type];
+      const drewEnemySprite =
+        eSpec &&
+        this._drawCombatSprite(
+          ctx,
+          eSpec.key,
+          0,
+          0,
+          eSpec.size,
+          eSpec.size,
+          Math.PI * 0.5,
+          e.hitFlash > 0
+        );
+
+      if (drewEnemySprite) {
+        if ((e.type === 'heavy' || e.type === 'shielded') && (e.shieldHp || 0) > 0) {
+          const shieldAlpha = e.type === 'shielded'
+            ? Math.min(1.0, 0.35 + (e.shieldHp / (e.shieldMaxHp || 70)) * 0.65)
+            : 0.88;
+          ctx.save();
+          ctx.strokeStyle = `rgba(88, 216, 255, ${shieldAlpha})`;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, (e.radius || 20) + 7, -Math.PI * 0.42, Math.PI * 0.42);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (e.type === 'phase_enemy') {
+          ctx.strokeStyle = e.isPhased ? '#38f2ff' : '#c084fc';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, (e.radius || 16) + 4, e.age * 2, e.age * 2 + Math.PI * 1.4);
+          ctx.stroke();
+        }
+        if (e.type === 'repair_drone') {
+          ctx.fillStyle = '#34d399';
+          ctx.fillRect(-5, -1.8, 10, 3.6);
+          ctx.fillRect(-1.8, -5, 3.6, 10);
+        }
+      } else if (e.type === 'scout') {
         // Drift Scout (Fast, low HP): amber-orange & obsidian cyber-scout with bright cyan optic visor (Image spec)
         ctx.save();
         ctx.rotate(Math.PI / 2);
@@ -3465,17 +3593,52 @@ export class Renderer {
       this._renderCatalog50BossCrest(ctx, boss);
     }
 
-    // 3. Dispatch to Specific Boss Archetype Hull Renderer
-    if (boss.bossType === 'fractal_warden') {
-      this._renderBossFractalWarden(ctx, boss);
-    } else if (boss.bossType === 'vesper') {
-      this._renderBossVesper(ctx, boss);
-    } else if (boss.bossType === 'helix') {
-      this._renderBossHelix(ctx, boss);
-    } else if (boss.bossType === 'oblivion_rail') {
-      this._renderBossOblivionRail(ctx, boss);
-    } else {
-      this._renderBossDreadnought(ctx, boss);
+    // 3. Dispatch to Specific Boss Archetype Hull Renderer (HD Sprite with procedural fallback)
+    const bossSpritePool = [
+      { key: 'boss-dreadnought', rot: Math.PI },
+      { key: 'boss-carrier', rot: 0 },
+      { key: 'boss-leviathan', rot: 0 },
+      { key: 'boss-apex', rot: 0 },
+    ];
+    let bossSpec =
+      boss.bossType === 'fractal_warden'
+        ? { key: 'boss-apex', rot: 0 }
+        : boss.bossType === 'vesper'
+          ? { key: 'boss-carrier', rot: 0 }
+          : boss.bossType === 'helix'
+            ? { key: 'boss-leviathan', rot: 0 }
+            : boss.bossType === 'oblivion_rail'
+              ? { key: 'boss-dreadnought', rot: Math.PI }
+              : null;
+    if (!bossSpec) {
+      const bIdx = Math.abs(Number(boss.bossConfig?.index ?? boss.bossConfig?.level ?? boss.tier ?? 0)) % bossSpritePool.length;
+      bossSpec = bossSpritePool[bIdx];
+    }
+    const bossS = (boss.radius || 48) / 48;
+    const bossSpriteSize = Math.max(132, Math.min(220, 178 * bossS));
+    const bossSway = Math.sin(boss.age * 2.2) * 0.03;
+    const drewBossSprite = this._drawCombatSprite(
+      ctx,
+      bossSpec.key,
+      boss.x,
+      boss.y,
+      bossSpriteSize,
+      bossSpriteSize,
+      bossSpec.rot + bossSway,
+      boss.hitFlash > 0
+    );
+    if (!drewBossSprite) {
+      if (boss.bossType === 'fractal_warden') {
+        this._renderBossFractalWarden(ctx, boss);
+      } else if (boss.bossType === 'vesper') {
+        this._renderBossVesper(ctx, boss);
+      } else if (boss.bossType === 'helix') {
+        this._renderBossHelix(ctx, boss);
+      } else if (boss.bossType === 'oblivion_rail') {
+        this._renderBossOblivionRail(ctx, boss);
+      } else {
+        this._renderBossDreadnought(ctx, boss);
+      }
     }
 
     // 3b. Progressive Hull Damage Cracks & Plasma Fissures (<68% and <35% HP)
@@ -8668,6 +8831,7 @@ export class Renderer {
    */
   _drawHandGestureIcon(ctx, x, y, scale = 1, tiltRad = -0.18) {
     ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
     ctx.translate(x, y);
     ctx.rotate(tiltRad);
     ctx.scale(scale, scale);
@@ -12436,14 +12600,17 @@ export class Renderer {
       ctx.translate(shipCx, shipCy);
       ctx.transform(1.16, -0.18, 0.24, 0.8, 0, 0); // 3/4 Isometric CAD Studio Render angle
       ctx.rotate(shipRot);
-      this._drawArmoredFighter(
-        ctx,
-        skCol,
-        hangarPal,
-        1.68,
-        true,
-        { roll: Math.sin(nowOrb * 1.3) * 0.32, pitch: 0.28 + Math.cos(nowOrb) * 0.1, gearDown: true, shipClass: game.shipIdentityId || 'interceptor', bossStacks: game.player?.bossKillPowerStacks || 0, weaponMod: loadout.weapon || 'standard' }
-      );
+      const drewHangarSprite = this._drawCombatSprite(ctx, `hero-${game.player?.skin || 'cyan'}`, 0, 0, 110, 110, Math.PI * 0.5, false);
+      if (!drewHangarSprite) {
+        this._drawArmoredFighter(
+          ctx,
+          skCol,
+          hangarPal,
+          1.68,
+          true,
+          { roll: Math.sin(nowOrb * 1.3) * 0.32, pitch: 0.28 + Math.cos(nowOrb) * 0.1, gearDown: true, shipClass: game.shipIdentityId || 'interceptor', bossStacks: game.player?.bossKillPowerStacks || 0, weaponMod: loadout.weapon || 'standard' }
+        );
+      }
       ctx.restore();
 
       // Render animated Atom Core preview wave inside CAD Viewport when testing Atom Core tab
@@ -13205,7 +13372,10 @@ export class Renderer {
     ctx.translate(shipCx, shipCy);
     if (!isUnlocked) ctx.globalAlpha = 0.52;
     const miniScale = Math.min(0.6, Math.max(0.4, h / 96));
-    this._drawArmoredFighter(ctx, s.palette.main, s.palette, miniScale, false, { roll: 0.24, pitch: 0.14 });
+    const cardSpriteSpan = Math.min(w * 0.62, h * 0.56);
+    if (!this._drawCombatSprite(ctx, `hero-${s.id || 'cyan'}`, 0, 0, cardSpriteSpan, cardSpriteSpan, 0, false)) {
+      this._drawArmoredFighter(ctx, s.palette.main, s.palette, miniScale, false, { roll: 0.24, pitch: 0.14 });
+    }
     ctx.restore();
 
     ctx.save();

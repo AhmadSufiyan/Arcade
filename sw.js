@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v148';
+const CACHE_NAME = 'aether-drift-v149';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,22 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/logo.jpg?v=20261206h',
+  './assets/sprites/hero-cyan.png?v=20261219b',
+  './assets/sprites/hero-crimson.png?v=20261219b',
+  './assets/sprites/hero-gold.png?v=20261219b',
+  './assets/sprites/hero-void.png?v=20261219b',
+  './assets/sprites/enemy-scout.png?v=20261219b',
+  './assets/sprites/enemy-swarmer.png?v=20261219b',
+  './assets/sprites/enemy-heavy.png?v=20261219b',
+  './assets/sprites/enemy-crystal.png?v=20261219b',
+  './assets/sprites/enemy-bomber.png?v=20261219b',
+  './assets/sprites/elite-shield.png?v=20261219b',
+  './assets/sprites/elite-blade.png?v=20261219b',
+  './assets/sprites/elite-sniper.png?v=20261219b',
+  './assets/sprites/boss-dreadnought.png?v=20261219b',
+  './assets/sprites/boss-leviathan.png?v=20261219b',
+  './assets/sprites/boss-carrier.png?v=20261219b',
+  './assets/sprites/boss-apex.png?v=20261219b',
   './src/render/SplashAnimator.js',
   './src/error-handler.js',
   './src/main.js',
