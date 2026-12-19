@@ -128,10 +128,8 @@ body {
   gap: 6px;
   padding: 5px 6px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(13, 25, 52, 0.88) 0%, rgba(5, 11, 24, 0.84) 100%);
+  background: linear-gradient(180deg, rgba(13, 25, 52, 0.92) 0%, rgba(5, 11, 24, 0.90) 100%);
   border: 1px solid rgba(103, 232, 249, 0.36);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   box-shadow:
     0 10px 26px rgba(0, 0, 0, 0.55),
     0 0 14px rgba(56, 189, 248, 0.14),
@@ -748,9 +746,7 @@ body.large-text-ui .exit-confirm-card {
   height: 122px;
   border-radius: 50%;
   border: 1.6px solid rgba(56, 242, 255, 0.38);
-  background: radial-gradient(circle, rgba(8, 17, 36, 0.34) 0%, rgba(5, 11, 24, 0.62) 100%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: radial-gradient(circle, rgba(8, 17, 36, 0.56) 0%, rgba(5, 11, 24, 0.78) 100%);
   box-shadow:
     inset 0 0 14px rgba(56, 242, 255, 0.08),
     0 4px 16px rgba(0, 0, 0, 0.42);
@@ -948,9 +944,7 @@ body.large-text-ui .exit-confirm-card {
   font-family: var(--ad-font-display);
   letter-spacing: 0.06em;
   font-weight: 800;
-  background: radial-gradient(circle at 38% 32%, rgba(22, 46, 84, 0.82) 0%, rgba(7, 16, 36, 0.78) 72%, rgba(4, 10, 22, 0.86) 100%);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: radial-gradient(circle at 38% 32%, rgba(22, 46, 84, 0.90) 0%, rgba(7, 16, 36, 0.88) 72%, rgba(4, 10, 22, 0.92) 100%);
   box-shadow:
     inset 0 1.5px 3px rgba(224, 242, 254, 0.26),
     inset 0 -2px 5px rgba(2, 6, 18, 0.55),
@@ -2387,10 +2381,8 @@ body[data-colorblind="tritanopia"] canvas {
   padding: 6px;
   border: 1px solid rgba(116, 211, 255, 0.18);
   border-radius: 16px;
-  background: linear-gradient(145deg, rgba(7, 17, 38, 0.76), rgba(3, 8, 20, 0.52));
+  background: linear-gradient(145deg, rgba(7, 17, 38, 0.88), rgba(3, 8, 20, 0.76));
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28), inset 0 1px rgba(255,255,255,0.07);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 .hud-controls .hud-btn,

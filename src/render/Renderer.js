@@ -114,6 +114,11 @@ export class Renderer {
 
   _initCombatSprites() {
     this._combatSprites = {};
+    this._scaledSpriteCache = new Map();
+    this._titleDioramaCache = null;
+    this._titleDioramaKey = '';
+    this._hudControlsRect = null;
+    this._hudControlsRectAt = 0;
     if (typeof Image === 'undefined') return;
     const keys = [
       'hero-cyan', 'hero-crimson', 'hero-gold', 'hero-void',
@@ -133,6 +138,50 @@ export class Renderer {
     }
   }
 
+  _getHudControlsRect() {
+    if (typeof document === 'undefined') return null;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this._hudControlsRect && now - (this._hudControlsRectAt || 0) < 400) {
+      return this._hudControlsRect;
+    }
+    const hudEl = document.getElementById('hudControls');
+    const rect = hudEl?.getBoundingClientRect?.() || null;
+    if (rect) {
+      this._hudControlsRect = { top: rect.top, left: rect.left, bottom: rect.bottom, height: rect.height };
+      this._hudControlsRectAt = now;
+    }
+    return this._hudControlsRect;
+  }
+
+  _getScaledSprite(key, entry, dw, dh) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return null;
+    }
+    const dprScale = this.dpr || 1;
+    const bw = Math.max(8, Math.round((dw * dprScale) / 4) * 4);
+    const bh = Math.max(8, Math.round((dh * dprScale) / 4) * 4);
+    const cacheKey = `${key}|${bw}x${bh}`;
+    const existing = this._scaledSpriteCache?.get(cacheKey);
+    if (existing) return existing;
+    try {
+      const c = document.createElement('canvas');
+      c.width = bw;
+      c.height = bh;
+      const sctx = c.getContext?.('2d');
+      if (!sctx || typeof sctx.drawImage !== 'function') return null;
+      if ('imageSmoothingEnabled' in sctx) sctx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in sctx) sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(entry.img, 0, 0, bw, bh);
+      if (this._scaledSpriteCache.size > 96) {
+        this._scaledSpriteCache.clear();
+      }
+      this._scaledSpriteCache.set(cacheKey, c);
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
   _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false) {
     const entry = this._combatSprites?.[key];
     if (!entry || !entry.loaded || !entry.img || typeof ctx.drawImage !== 'function') {
@@ -145,18 +194,19 @@ export class Renderer {
     const sc = Math.min(maxW / iw, maxH / ih);
     const dw = iw * sc;
     const dh = ih * sc;
+    const cached = this._getScaledSprite(key, entry, dw, dh);
+    const srcImg = cached || entry.img;
 
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.translate(x, y);
     if (rot !== 0) ctx.rotate(rot);
-    if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(entry.img, -dw * 0.5, -dh * 0.5, dw, dh);
+    if (!cached && 'imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
     if (isFlashing) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.72;
-      ctx.drawImage(entry.img, -dw * 0.5, -dh * 0.5, dw, dh);
+      ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.beginPath();
       ctx.arc(0, 0, Math.min(dw, dh) * 0.32, 0, Math.PI * 2);
@@ -172,6 +222,8 @@ export class Renderer {
     this.width = Math.max(320, winW);
     this.height = Math.max(240, winH);
     this._lastDprCombat = null;
+    this._hudControlsRectAt = 0;
+    this._titleDioramaKey = '';
     this.syncRenderDpr(false, true);
     if (this.canvas) {
       this.canvas.style.width = '100%';
@@ -189,9 +241,9 @@ export class Renderer {
       // Crisp 1.5x Retina UI on mobile menus; drop to 1.0x in active combat for 60fps fill-rate
       targetDpr = isCombat ? 1.0 : Math.min(rawDpr, 1.5);
     } else if (this.vfxTier === 'MED') {
-      targetDpr = Math.min(rawDpr, 1.4);
+      targetDpr = Math.min(rawDpr, 1.35);
     } else {
-      targetDpr = Math.min(rawDpr, 2.0);
+      targetDpr = isCombat ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2.0);
     }
 
     if (forceBufferUpdate || Math.abs(targetDpr - (this.dpr || 1)) > 0.02 || this._lastDprCombat !== isCombat) {
@@ -2717,20 +2769,25 @@ export class Renderer {
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.9;
 
-      // Ambient alien thruster plasma wake (shared realistic ion plume behind combat hulls)
+      // Ambient alien thruster plasma wake (zero-allocation dual ion plume)
       if (e.type !== 'asteroid') {
+        const thrLen = e.type === 'heavy' ? 14 : e.type === 'charger' ? 12 : 8;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const thrLen = e.type === 'heavy' ? 14 : e.type === 'charger' ? 12 : 8;
-        const thrGrad = ctx.createLinearGradient(-10, 0, -10 - thrLen, 0);
-        thrGrad.addColorStop(0, '#ffffff');
-        thrGrad.addColorStop(0.35, color);
-        thrGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = thrGrad;
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(-9, -3);
         ctx.lineTo(-10 - thrLen, 0);
         ctx.lineTo(-9, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-9, -1.5);
+        ctx.lineTo(-9 - thrLen * 0.52, 0);
+        ctx.lineTo(-9, 1.5);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -6905,13 +6962,10 @@ export class Renderer {
     // Safe-area aware offset to prevent notch / Dynamic Island / #hudControls clipping
     let hudTop = 10;
     let hudLeft = this.width - 108;
-    if (typeof document !== 'undefined') {
-      const hudEl = document.getElementById('hudControls');
-      if (hudEl) {
-        const rect = hudEl.getBoundingClientRect();
-        if (rect && rect.top > 0) hudTop = rect.top;
-        if (rect && rect.left > 0) hudLeft = rect.left;
-      }
+    const rect = this._getHudControlsRect();
+    if (rect) {
+      if (rect.top > 0) hudTop = rect.top;
+      if (rect.left > 0) hudLeft = rect.left;
     }
 
     const isMobile = this.width < 640;
@@ -9118,8 +9172,34 @@ export class Renderer {
     const w = this.width;
     const h = this.height;
     const perfMode = Boolean(this.performanceMode);
-    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    const cacheKey = `${w}x${h}|${perfMode ? 1 : 0}`;
 
+    // Render cached offscreen diorama whenever available in browser DOM (zero per-frame planet/station rebuild)
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof ctx.drawImage === 'function') {
+      if (!this._titleDioramaCache || this._titleDioramaKey !== cacheKey) {
+        try {
+          const off = this._titleDioramaCache || document.createElement('canvas');
+          off.width = w;
+          off.height = h;
+          const octx = off.getContext?.('2d');
+          if (octx) {
+            this._paintTitleDiorama(octx, w, h, perfMode);
+            this._titleDioramaCache = off;
+            this._titleDioramaKey = cacheKey;
+          }
+        } catch {
+          this._titleDioramaCache = null;
+        }
+      }
+      if (this._titleDioramaCache) {
+        ctx.drawImage(this._titleDioramaCache, 0, 0, w, h);
+        return;
+      }
+    }
+    this._paintTitleDiorama(ctx, w, h, perfMode);
+  }
+
+  _paintTitleDiorama(ctx, w, h, perfMode) {
     ctx.save();
     // 1. Deep space wash + diagonal violet-cyan galactic nebula rift behind stage
     if (typeof ctx.createRadialGradient === 'function') {
@@ -9170,12 +9250,9 @@ export class Renderer {
     ctx.fill();
     ctx.strokeStyle = 'rgba(103, 232, 249, 0.52)';
     ctx.lineWidth = 3.2;
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = perfMode ? 0 : 18;
     ctx.stroke();
 
     // Subtle atmospheric cloud arcs inside bottom-left planet
-    ctx.shadowBlur = 0;
     ctx.clip();
     ctx.strokeStyle = 'rgba(224, 247, 255, 0.16)';
     ctx.lineWidth = 5;
@@ -9231,7 +9308,6 @@ export class Renderer {
       ctx.scale(stS, stS);
       ctx.globalAlpha = 0.88;
 
-      // Central spire
       ctx.fillStyle = '#1e293b';
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
       ctx.lineWidth = 1.2;
@@ -9246,7 +9322,6 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Tilted concentric torus ring
       if (typeof ctx.ellipse === 'function') {
         ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
         ctx.lineWidth = 7;
@@ -9259,26 +9334,23 @@ export class Renderer {
         ctx.ellipse(0, 0, 74, 19, 0.08, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // Subtle lit docking windows
       ctx.fillStyle = '#67e8f9';
       for (let wi = -3; wi <= 3; wi++) {
         if (wi === 0) continue;
         ctx.fillRect(wi * 16 - 2, -2 + wi * 1.1, 3, 2);
       }
-      const beaconPulse = 0.5 + 0.5 * Math.sin(t * 3.5);
-      ctx.fillStyle = `rgba(103, 232, 249, ${(0.5 + 0.5 * beaconPulse).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(0, -58, 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 5. Drifting rocky asteroids bottom-right & angled speed streaks
+    // 5. Drifting rocky asteroids bottom-right
     if (!perfMode) {
       const rocks = [
-        { x: w * 0.92, y: h * 0.80, r: Math.max(16, Math.min(w, h) * 0.048), rot: t * 0.04 + 0.4 },
-        { x: w * 0.82, y: h * 0.92, r: Math.max(12, Math.min(w, h) * 0.032), rot: -t * 0.05 + 1.2 },
-        { x: w * 0.96, y: h * 0.94, r: Math.max(9, Math.min(w, h) * 0.024), rot: t * 0.03 + 2.1 },
+        { x: w * 0.92, y: h * 0.80, r: Math.max(16, Math.min(w, h) * 0.048), rot: 0.4 },
+        { x: w * 0.82, y: h * 0.92, r: Math.max(12, Math.min(w, h) * 0.032), rot: 1.2 },
+        { x: w * 0.96, y: h * 0.94, r: Math.max(9, Math.min(w, h) * 0.024), rot: 2.1 },
       ];
       for (const rk of rocks) {
         ctx.save();
@@ -9328,9 +9400,13 @@ export class Renderer {
           })()
         : '#38f2ff';
       ctx.strokeStyle = swooshGrad;
-      ctx.lineWidth = 3.2;
-      ctx.shadowColor = '#38f2ff';
-      ctx.shadowBlur = 14;
+      ctx.lineWidth = 6.2;
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, orbitRx, orbitRy, 0, Math.PI * 0.12, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3.0;
       ctx.beginPath();
       ctx.ellipse(0, 0, orbitRx, orbitRy, 0, Math.PI * 0.12, Math.PI * 1.92);
       ctx.stroke();
@@ -9392,8 +9468,6 @@ export class Renderer {
     } else {
       ctx.fillStyle = '#ffffff';
     }
-    ctx.shadowColor = 'rgba(56, 242, 255, 0.55)';
-    ctx.shadowBlur = 14;
     ctx.fillText('SOLDIER', cx, yTop);
 
     // OF GALAXY
@@ -9408,8 +9482,6 @@ export class Renderer {
     } else {
       ctx.fillStyle = '#c084fc';
     }
-    ctx.shadowColor = 'rgba(168, 85, 247, 0.72)';
-    ctx.shadowBlur = 16;
     ctx.fillText('OF GALAXY', cx, yBot);
 
     ctx.restore();
@@ -9579,12 +9651,9 @@ export class Renderer {
     } else {
       ctx.fillStyle = '#38bdf8';
     }
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 12;
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
     // 6. Near Wing (swept down-right foreground armored delta wing)
@@ -9623,8 +9692,6 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = '#67e8f9';
-    ctx.shadowColor = '#38f2ff';
-    ctx.shadowBlur = 10;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(-88, 17);
@@ -9699,12 +9766,9 @@ export class Renderer {
       }
       ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : '#38bdf8';
       ctx.lineWidth = isHov || isPr ? 2.2 : 1.7;
-      ctx.shadowColor = _hexToRgba('#38bdf8', isHov ? 0.72 : 0.42);
-      ctx.shadowBlur = isHov ? 16 : 10;
       this._drawHexagonPath(ctx, hx, hy, hexR);
       ctx.fill();
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
       // Inner trim hex
       ctx.strokeStyle = _hexToRgba(it.color, 0.45);
@@ -9831,14 +9895,9 @@ export class Renderer {
 
     ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : isHighlighted ? _hexToRgba(color, 0.8) : 'rgba(56, 189, 248, 0.42)';
     ctx.lineWidth = isHov || isPr ? 1.65 : 1.25;
-    if (isHov || isHighlighted) {
-      ctx.shadowColor = _hexToRgba(color, 0.4);
-      ctx.shadowBlur = 12;
-    }
     this._drawChamferRect(ctx, x, y, w, h, cut);
     ctx.fill();
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     // Left neon vector icon
     const ix = x + Math.min(26, h * 0.62);
@@ -10286,12 +10345,15 @@ export class Renderer {
       }
       ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#bae6fd';
       ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
-      ctx.shadowColor = isRes ? 'rgba(52, 211, 153, 0.7)' : 'rgba(56, 232, 255, 0.85)';
-      ctx.shadowBlur = isHov ? 24 : 16;
       this._drawChamferRect(ctx, px, py, pw, ph, cut);
       ctx.fill();
       ctx.stroke();
-      ctx.shadowBlur = 0;
+      ctx.save();
+      ctx.globalAlpha = isHov ? 0.42 : 0.24;
+      ctx.strokeStyle = isRes ? '#34d399' : '#38e8ff';
+      ctx.lineWidth = isHov ? 6 : 4;
+      ctx.stroke();
+      ctx.restore();
 
       // Animated specular sweep across PLAY button
       if (pw > 50) {
@@ -10341,11 +10403,8 @@ export class Renderer {
       // Top Pilot/Resource Header | Left Logo + Chamfered Nav Stack | Center-Right 3/4 Starfighter + Ability Hex Row
       const topSafe = this._getSafeTopInset(14);
       let topRightClearX = this.width - 156;
-      if (typeof document !== 'undefined') {
-        const hudEl = document.getElementById('hudControls');
-        const rect = hudEl?.getBoundingClientRect?.();
-        if (rect && rect.left > 240) topRightClearX = Math.min(topRightClearX, Math.floor(rect.left) - 12);
-      }
+      const hudRectD = this._getHudControlsRect();
+      if (hudRectD && hudRectD.left > 240) topRightClearX = Math.min(topRightClearX, Math.floor(hudRectD.left) - 12);
 
       // 1. Top Bar: Pilot Box (Left) + Resource/Meta Pills (Right)
       const topH = 44;
@@ -10516,11 +10575,8 @@ export class Renderer {
       // Responsive Landscape Phone Hero Hub
       const safeTop = this._getSafeTopInset(8);
       let topRightClearX = this.width - 140;
-      if (typeof document !== 'undefined') {
-        const hudEl = document.getElementById('hudControls');
-        const rect = hudEl?.getBoundingClientRect?.();
-        if (rect && rect.left > 180) topRightClearX = Math.min(topRightClearX, Math.floor(rect.left) - 8);
-      }
+      const hudRectL = this._getHudControlsRect();
+      if (hudRectL && hudRectL.left > 180) topRightClearX = Math.min(topRightClearX, Math.floor(hudRectL.left) - 8);
 
       // Slim Top Bar
       const topH = 34;
@@ -14712,12 +14768,9 @@ export class Renderer {
   _getSafeTopInset(desktopDefault = 12) {
     if (this.width >= 760 && this.height >= 520) return desktopDefault;
     let inset = this.height < 420 ? 46 : 54;
-    if (typeof document !== 'undefined') {
-      const hudEl = document.getElementById('hudControls');
-      const rect = hudEl?.getBoundingClientRect?.();
-      if (rect && rect.height > 0 && rect.bottom > 0 && rect.bottom <= 96) {
-        inset = Math.max(inset, Math.ceil(rect.bottom) + 6);
-      }
+    const rect = this._getHudControlsRect();
+    if (rect && rect.height > 0 && rect.bottom > 0 && rect.bottom <= 96) {
+      inset = Math.max(inset, Math.ceil(rect.bottom) + 6);
     }
     return inset;
   }

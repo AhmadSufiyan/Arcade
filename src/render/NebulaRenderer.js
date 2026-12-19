@@ -79,19 +79,19 @@ export class NebulaRenderer {
     this.performanceMode = Boolean(enabled);
   }
 
-  _createCloudMask(blobs) {
+  _createCloudMask(blobs, texW = this.width, texH = this.height) {
     if (!this._canUseOffscreen) return null;
     const off = document.createElement('canvas');
-    off.width = this.width;
-    off.height = this.height;
+    off.width = texW;
+    off.height = texH;
     const octx = off.getContext?.('2d');
     if (!octx || typeof octx.createRadialGradient !== 'function') return null;
 
     for (let i = 0; i < blobs.length; i++) {
       const b = blobs[i];
-      const cx = this.width * b.x;
-      const cy = this.height * b.y;
-      const radius = Math.max(this.width, this.height) * b.r;
+      const cx = texW * b.x;
+      const cy = texH * b.y;
+      const radius = Math.max(texW, texH) * b.r;
       const grad = octx.createRadialGradient(cx, cy, 0, cx, cy, radius);
       grad.addColorStop(0, `rgba(255, 255, 255, ${b.alpha})`);
       grad.addColorStop(0.55, `rgba(255, 255, 255, ${b.alpha * 0.45})`);
@@ -107,14 +107,18 @@ export class NebulaRenderer {
   _rebuildBackdropCache() {
     if (!this._canUseOffscreen || !this.backdropGradientCanvas) return;
     const c = this.backdropGradientCanvas;
-    c.width = this.width;
-    c.height = this.height;
+    const tw = this._texW || this.width;
+    const th = this._texH || this.height;
+    if (c.width !== tw || c.height !== th) {
+      c.width = tw;
+      c.height = th;
+    }
     const bctx = c.getContext?.('2d');
     if (!bctx) return;
 
     const bg = this.currentTheme.bg;
     if (typeof bctx.createLinearGradient === 'function') {
-      const sky = bctx.createLinearGradient(0, 0, this.width * 0.35, this.height);
+      const sky = bctx.createLinearGradient(0, 0, tw * 0.35, th);
       sky.addColorStop(0, this._rgb([Math.max(2, bg[0] - 2), Math.max(3, bg[1] - 2), Math.max(6, bg[2] + 4)], 1));
       sky.addColorStop(0.55, this._rgb(bg, 1));
       sky.addColorStop(1, this._rgb([bg[0] + 6, bg[1] + 5, bg[2] + 14], 1));
@@ -122,41 +126,43 @@ export class NebulaRenderer {
     } else {
       bctx.fillStyle = this._rgb(bg, 1);
     }
-    bctx.fillRect(0, 0, this.width, this.height);
+    bctx.fillRect(0, 0, tw, th);
 
     // Subtle deep atmospheric band
     if (typeof bctx.createRadialGradient === 'function') {
       const haze = bctx.createRadialGradient(
-        this.width * 0.52,
-        this.height * 0.36,
+        tw * 0.52,
+        th * 0.36,
         0,
-        this.width * 0.52,
-        this.height * 0.36,
-        Math.max(this.width, this.height) * 0.72
+        tw * 0.52,
+        th * 0.36,
+        Math.max(tw, th) * 0.72
       );
       haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.13));
       haze.addColorStop(0.48, this._rgb(this.currentTheme.nebulaSecondary, 0.065));
       haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
       bctx.fillStyle = haze;
-      bctx.fillRect(0, 0, this.width, this.height);
+      bctx.fillRect(0, 0, tw, th);
     }
   }
 
   _rebuildTintedNebula() {
     this._rebuildBackdropCache();
     if (!this._canUseOffscreen || !this.tintedNebulaCanvas || !this.tempTintCanvas) return;
+    const tw = this._texW || this.width;
+    const th = this._texH || this.height;
     const tctx = this.tintedNebulaCanvas.getContext?.('2d');
     const c = this.tempTintCanvas.getContext?.('2d');
     if (!tctx || !c || !this.primaryMask || !this.secondaryMask) return;
 
-    tctx.clearRect(0, 0, this.width, this.height);
+    tctx.clearRect(0, 0, tw, th);
     const tintAndComposite = (mask, rgbArray) => {
       c.globalCompositeOperation = 'source-over';
-      c.clearRect(0, 0, this.width, this.height);
+      c.clearRect(0, 0, tw, th);
       c.drawImage(mask, 0, 0);
       c.globalCompositeOperation = 'source-in';
       c.fillStyle = this._rgb(rgbArray, 1);
-      c.fillRect(0, 0, this.width, this.height);
+      c.fillRect(0, 0, tw, th);
 
       tctx.globalCompositeOperation = 'lighter';
       tctx.drawImage(this.tempTintCanvas, 0, 0);
@@ -170,6 +176,8 @@ export class NebulaRenderer {
     if (width <= 0 || height <= 0) return;
     this.width = width;
     this.height = height;
+    this._texW = Math.max(160, Math.ceil(width * 0.5));
+    this._texH = Math.max(120, Math.ceil(height * 0.5));
 
     if (this._canUseOffscreen) {
       const rand = createSeededRng(7331);
@@ -185,13 +193,14 @@ export class NebulaRenderer {
         r: 0.25 + rand() * 0.25,
         alpha: 0.06 + rand() * 0.055,
       }));
-      this.primaryMask = this._createCloudMask(pBlobs);
-      this.secondaryMask = this._createCloudMask(sBlobs);
+      this.primaryMask = this._createCloudMask(pBlobs, this._texW, this._texH);
+      this.secondaryMask = this._createCloudMask(sBlobs, this._texW, this._texH);
 
-      this.tempTintCanvas.width = this.width;
-      this.tempTintCanvas.height = this.height;
-      this.tintedNebulaCanvas.width = this.width;
-      this.tintedNebulaCanvas.height = this.height;
+      this.tempTintCanvas.width = this._texW;
+      this.tempTintCanvas.height = this._texH;
+      this.tintedNebulaCanvas.width = this._texW;
+      this.tintedNebulaCanvas.height = this._texH;
+      this._themeDirtyTimer = 0;
       this._rebuildTintedNebula();
     }
   }
@@ -203,7 +212,11 @@ export class NebulaRenderer {
     const c3 = this._lerpArray(this.currentTheme.nebulaSecondary, this.targetTheme.nebulaSecondary, factor);
     const c4 = this._lerpArray(this.currentTheme.vignette, this.targetTheme.vignette, factor);
     if (c1 || c2 || c3 || c4) {
-      this._rebuildTintedNebula();
+      this._themeDirtyTimer = (this._themeDirtyTimer || 0) + dt;
+      if (this._themeDirtyTimer >= 0.08) {
+        this._themeDirtyTimer = 0;
+        this._rebuildTintedNebula();
+      }
     }
 
     this.scrollX = (this.scrollX + velX * 0.045 * dt) % this.width;
@@ -215,23 +228,23 @@ export class NebulaRenderer {
   render(ctx, bossDarken = 0) {
     // 1. Layered deep-space gradient backdrop
     if (this._canUseOffscreen && this.backdropGradientCanvas) {
-      ctx.drawImage(this.backdropGradientCanvas, 0, 0);
+      ctx.drawImage(this.backdropGradientCanvas, 0, 0, this.width, this.height);
     } else {
       ctx.fillStyle = this._rgb(this.currentTheme.bg, 1);
       ctx.fillRect(0, 0, this.width, this.height);
     }
 
-    // 2. Seamless tiled procedural nebula clouds + atmospheric haze depth
+    // 2. Seamless tiled procedural nebula clouds (render only visible <=4 intersecting tiles)
     if (!this.performanceMode && this.tintedNebulaCanvas) {
+      const sx = ((this.scrollX % this.width) + this.width) % this.width;
+      const sy = ((this.scrollY % this.height) + this.height) % this.height;
+      const x0 = sx > 0 ? sx - this.width : 0;
+      const y0 = sy > 0 ? sy - this.height : 0;
       ctx.save();
       ctx.globalAlpha = Math.max(0.45, 1 - bossDarken * 0.45);
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          ctx.drawImage(
-            this.tintedNebulaCanvas,
-            this.scrollX + dx * this.width,
-            this.scrollY + dy * this.height
-          );
+      for (let px = x0; px < this.width; px += this.width) {
+        for (let py = y0; py < this.height; py += this.height) {
+          ctx.drawImage(this.tintedNebulaCanvas, px, py, this.width, this.height);
         }
       }
       ctx.restore();
