@@ -12,8 +12,8 @@ export class Player {
   static DASH_SPEED = 940;
   static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
   static ATOM_BASE_COOLDOWN = 24;
-  static ATOM_MAX_CHARGES = 1;
-  static ATOM_MIN_COOLDOWN = 14;
+  static ATOM_MAX_CHARGES = 2;
+  static ATOM_MIN_COOLDOWN = 18;
   static TSAR_BASE_CHARGES = 1;
 
   constructor(x, y, skin = 'cyan') {
@@ -226,21 +226,21 @@ export class Player {
    * @param {number} wave
    */
   static ATOM_EVOLUTIONS = [
-    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0, radiusMult: 1.00, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Short shield + single missile — save for Boss Bombs' },
-    { minWave: 6, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 1, shieldBonus: 0.35, radiusMult: 1.06, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Slightly longer shield' },
-    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.55, radiusMult: 1.12, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + bullet-clearing pulse' },
-    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 2, shieldBonus: 0.70, radiusMult: 1.20, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: '2 missiles + wider shield' },
-    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 0.90, radiusMult: 1.30, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Instant defensive nova on cast' },
-    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 1.15, radiusMult: 1.42, pulseClear: true, novaBlast: true, overdriveInvuln: 0.7, desc: '0.7s invuln + heavy clear' },
+    { minWave: 1, tier: 1, name: 'BASIC ATOM', short: 'ATOM', missiles: 1, shieldBonus: 0.00, radiusMult: 1.00, eliteDmgPct: 0.35, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Tactical emergency blast + 1.25s shield — save for Boss Bombs' },
+    { minWave: 6, tier: 2, name: 'ATOM+', short: 'ATOM+', missiles: 1, shieldBonus: 0.18, radiusMult: 1.06, eliteDmgPct: 0.37, pulseClear: false, novaBlast: false, overdriveInvuln: 0, desc: 'Longer 1.43s defensive shield' },
+    { minWave: 10, tier: 3, name: 'ATOM PULSE', short: 'PULSE', missiles: 2, shieldBonus: 0.28, radiusMult: 1.12, eliteDmgPct: 0.39, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Shield + projectile-clearing pulse' },
+    { minWave: 16, tier: 4, name: 'ATOM BARRAGE', short: 'BARRAGE', missiles: 3, shieldBonus: 0.36, radiusMult: 1.18, eliteDmgPct: 0.41, pulseClear: true, novaBlast: false, overdriveInvuln: 0, desc: 'Multiple tactical missiles + shield' },
+    { minWave: 22, tier: 5, name: 'ATOM NOVA', short: 'NOVA', missiles: 3, shieldBonus: 0.46, radiusMult: 1.26, eliteDmgPct: 0.43, pulseClear: true, novaBlast: true, overdriveInvuln: 0, desc: 'Defensive shockwave on launch' },
+    { minWave: 30, tier: 6, name: 'ATOM OVERDRIVE', short: 'OVERDRIVE', missiles: 3, shieldBonus: 0.55, radiusMult: 1.34, eliteDmgPct: 0.45, pulseClear: true, novaBlast: true, overdriveInvuln: 0.65, desc: 'Max 1.8s shield + short invulnerability burst' },
   ];
 
   static TSAR_EVOLUTIONS = [
-    { minWave: 1, tier: 1, name: 'BASIC TSAR', short: 'TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Large focused explosion' },
-    { minWave: 8, tier: 2, name: 'TSAR MK.II', short: 'MK.II', radiusMult: 1.15, dmgMult: 1.22, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Bigger radius + more damage' },
-    { minWave: 14, tier: 3, name: 'TSAR CHAIN', short: 'CHAIN', radiusMult: 1.22, dmgMult: 1.35, chainBlasts: 3, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Explosion + short chain blasts' },
-    { minWave: 20, tier: 4, name: 'TSAR SHOCKWAVE', short: 'SHOCK', radiusMult: 1.32, dmgMult: 1.48, chainBlasts: 4, shockwaveClear: true, slowMoBonus: 0.10, screenWide: false, desc: 'Wide bullet clear + heavy dmg' },
-    { minWave: 28, tier: 5, name: 'TSAR DOMINATOR', short: 'DOMINATOR', radiusMult: 1.42, dmgMult: 1.70, chainBlasts: 5, shockwaveClear: true, slowMoBonus: 0.28, slowMoBonusActive: true, screenWide: false, desc: 'Large clear + strong slow-mo' },
-    { minWave: 36, tier: 6, name: 'TSAR APOCALYPSE', short: 'APOC', radiusMult: 1.60, dmgMult: 2.15, chainBlasts: 7, shockwaveClear: true, slowMoBonus: 0.40, screenWide: true, desc: 'Screen-wide annihilation + massive boss damage' },
+    { minWave: 1, tier: 1, name: 'BASIC TSAR', short: 'TSAR', radiusMult: 0.72, dmgMult: 1.0, eliteDmgPct: 0.60, invulnDur: 1.50, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Strong focused ultimate explosion' },
+    { minWave: 8, tier: 2, name: 'TSAR MK.II', short: 'MK.II', radiusMult: 0.88, dmgMult: 1.15, eliteDmgPct: 0.63, invulnDur: 1.60, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: 'Increased blast radius' },
+    { minWave: 14, tier: 3, name: 'TSAR CHAIN', short: 'CHAIN', radiusMult: 0.94, dmgMult: 1.25, eliteDmgPct: 0.66, invulnDur: 1.70, chainBlasts: 3, shockwaveClear: false, slowMoBonus: 0, screenWide: false, desc: '3 secondary chain explosions' },
+    { minWave: 20, tier: 4, name: 'TSAR SHOCKWAVE', short: 'SHOCK', radiusMult: 1.02, dmgMult: 1.35, eliteDmgPct: 0.69, invulnDur: 1.80, chainBlasts: 3, shockwaveClear: true, slowMoBonus: 0.10, screenWide: false, desc: 'Wide projectile clearing shockwave' },
+    { minWave: 28, tier: 5, name: 'TSAR DOMINATOR', short: 'DOMINATOR', radiusMult: 1.10, dmgMult: 1.48, eliteDmgPct: 0.72, invulnDur: 1.90, chainBlasts: 3, shockwaveClear: true, slowMoBonus: 0.32, slowMoBonusActive: true, screenWide: false, desc: 'Extended tactical slow motion' },
+    { minWave: 36, tier: 6, name: 'TSAR APOCALYPSE', short: 'APOC', radiusMult: 1.22, dmgMult: 1.65, eliteDmgPct: 0.75, invulnDur: 2.00, chainBlasts: 4, shockwaveClear: true, slowMoBonus: 0.42, screenWide: true, desc: 'Massive area devastation + heavy elite/boss strike' },
   ];
 
   getAtomEvolution(wave = this.currentWave || 1) {
@@ -270,12 +270,9 @@ export class Player {
 
   getMaxAtomCharges(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    let cap = Player.ATOM_MAX_CHARGES; // usually 1 (scales up to 5)
-    if (w >= 10) cap += 1;
-    if (w >= 16) cap += 1;
-    if (w >= 24) cap += 1;
-    if (w >= 32) cap += 1;
-    return Math.min(cap, 5); // absolute hard ceiling
+    if (w <= 9) return 2;   // 2 early
+    if (w <= 19) return 3;  // 3 mid
+    return 4;               // 4 late
   }
 
   getTsarEvolution(wave = this.currentWave || 1) {
@@ -401,9 +398,12 @@ export class Player {
     this.nukeCount = Math.max(0, (this.nukeCount || 0) - 1);
     this.atomWaveUsed = (this.atomWaveUsed || 0) + 1;
     const baseCd = Math.max(4.5, 6.5 * (1 - Math.min(0.6, this.atomCooldownReduction || 0)));
-    const wastePenalty = !useful && !bossBomb ? 3.5 : 0;
+    const wastePenalty = !useful && !bossBomb ? 6.0 : 0;
+    if (wastePenalty > 0) {
+      this.atomRegenTimer = 0; // Reset active recharge progress on wasted ATOM cast
+    }
     this.atomCooldown = Math.max(this.atomCooldown || 0, baseCd + wastePenalty);
-    return { wasted: !useful && !bossBomb, atomCooldown: this.atomCooldown };
+    return { wasted: !useful && !bossBomb, atomCooldown: this.atomCooldown, wastePenalty };
   }
 
   getDashCooldown(wave = 1) {
@@ -419,8 +419,9 @@ export class Player {
   }
 
   getAtomCooldown(wave = 1) {
-    let cd = Player.ATOM_BASE_COOLDOWN * (1 + 0.04 * Math.min(wave, 20));
-    cd *= (1 - Math.min(0.55, this.atomCooldownReduction || 0));
+    const w = Math.max(1, Number(wave) || 1);
+    let cd = Player.ATOM_BASE_COOLDOWN + Math.min(6, Math.max(0, w - 1) * 0.25); // 24s -> 30s
+    cd *= (1 - Math.min(0.45, this.atomCooldownReduction || 0));
     cd *= (this.atomCooldownPenaltyMult || 1.0) * (this.atomDifficultyCooldownMult || 1.0);
     return Math.max(Player.ATOM_MIN_COOLDOWN, cd);
   }
@@ -495,13 +496,13 @@ export class Player {
     }
 
     if (this.hangarAtomCore === 'wide_burst') {
-      this.atomRadiusMult = 1.35;
+      this.atomRadiusMult = 1.25;
       this.atomDamageMult = 0.92;
-      this.atomShieldDuration = 1.15;
+      this.atomShieldDuration = 1.25;
     } else if (this.hangarAtomCore === 'fortress_core') {
-      this.atomRadiusMult = 0.80;
-      this.atomDamageMult = 0.85;
-      this.atomShieldDuration = 2.80;
+      this.atomRadiusMult = 0.85;
+      this.atomDamageMult = 0.90;
+      this.atomShieldDuration = 1.75;
     } else if (this.hangarAtomCore === 'focused_singularity') {
       this.atomRadiusMult = 0.75;
       this.atomDamageMult = 1.55;

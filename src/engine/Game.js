@@ -4301,8 +4301,8 @@ export class Game {
         const rSq = af.radius * af.radius;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
-          if (!e || distSq(e.x, e.y, af.x, af.y) > rSq) continue;
-          const res = e.takeDamage?.(28);
+          if (!e || e.isElite || distSq(e.x, e.y, af.x, af.y) > rSq) continue;
+          const res = e.takeDamage?.(24);
           this.particles.spawnSparks(e.x, e.y, af.color || '#38f2ff', 4, 140, 2.0);
           if (res?.killed || res === true) {
             this._handleEnemyKilled(i, true);
@@ -4775,8 +4775,9 @@ export class Game {
 
     // Update Boss
     if (this.boss) {
+      const bossDt = worldDt * (this.waveDirectorEval?.bossPatternMult || 1.0);
       this.boss.update(
-        worldDt,
+        bossDt,
         this.player.x,
         this.player.y,
         w,
@@ -6821,8 +6822,8 @@ export class Game {
     this.triggerHaptic([24, 20, 42]);
     if (firedRes.wasted) {
       this.sound.playUiClick?.();
-      this.showToast?.('ATOM WASTED — SAVE FOR BOSSES / BOMBS!', '#ff9f1c', 2.0);
-      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED (+3.5s CD)', '#ff9f1c', 1.0);
+      this.showToast?.('ATOM WASTED — +6s PENALTY! SAVE FOR BOSSES / BOMBS!', '#ff9f1c', 2.0);
+      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED (+6s PENALTY)', '#ff9f1c', 1.0);
     }
     this.onHudSync?.();
 
@@ -6871,8 +6872,9 @@ export class Game {
         this.particles.spawnBulletShatter?.(p.x, p.y);
       }
     }
-    const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.85;
-    this.player.activateAtomShield(((this.player.atomShieldDuration || 1.25) + (atomEvo.shieldBonus || 0)) * ctxShieldScale);
+    const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.88;
+    const clampedShieldDur = Math.max(1.25, Math.min(1.80, ((this.player.atomShieldDuration || 1.25) + (atomEvo.shieldBonus || 0)) * ctxShieldScale));
+    this.player.activateAtomShield(clampedShieldDur);
     if ((atomEvo.overdriveInvuln || 0) > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, atomEvo.overdriveInvuln);
     }
@@ -6886,14 +6888,20 @@ export class Game {
       }
     }
     if (atomEvo.novaBlast) {
-      const novaDmg = Math.round((this.player.getAtomDamage?.(this.waveManager?.wave || 1) || 85) * 0.6);
+      const baseNovaDmg = Math.round((this.player.getAtomDamage?.(this.waveManager?.wave || 1) || 85) * 0.65);
+      const elitePct = atomEvo.eliteDmgPct || 0.40;
       this.particles.spawnShockwave(startX, startY, '#38f2ff', 155, 3.0);
       for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
         const foe = this.enemies[ei];
         if (!foe) continue;
         if (distSq(foe.x, foe.y, startX, startY) <= (155 + (foe.radius || 14)) ** 2) {
-          foe.takeDamage(novaDmg);
-          this._handleEnemyKilled(ei, false);
+          const dmg = foe.isElite
+            ? Math.max(1, Math.round((foe.maxHp || foe.hp || 120) * elitePct))
+            : Math.max(baseNovaDmg, (foe.hp || 60) + 10);
+          foe.takeDamage(dmg);
+          if ((foe.hp || 0) <= 0) {
+            this._handleEnemyKilled(ei, false);
+          }
         }
       }
     }
@@ -6953,33 +6961,37 @@ export class Game {
     const blastX = customX !== null ? customX : this.player.x;
     const blastY = customY !== null ? customY : this.player.y;
 
-    const atomEvoTrig = this.player.getAtomEvolution?.(this.waveManager?.wave || 1) || { shieldBonus: 0, radiusMult: 1.0 };
+    const atomEvoTrig = this.player.getAtomEvolution?.(this.waveManager?.wave || 1) || {
+      shieldBonus: 0, radiusMult: 1.0, eliteDmgPct: 0.35,
+    };
     const ctxTrig = this._lastAtomContext || { heavyPressure: true };
-    const ctxShieldScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.85;
-    const ctxRadScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.84;
-    this.player.activateAtomShield(((this.player.atomShieldDuration || 1.25) + (atomEvoTrig.shieldBonus || 0)) * ctxShieldScaleTrig);
+    const ctxShieldScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.88;
+    const ctxRadScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.88;
+    const trigShieldDur = Math.max(1.25, Math.min(1.80, ((this.player.atomShieldDuration || 1.25) + (atomEvoTrig.shieldBonus || 0)) * ctxShieldScaleTrig));
+    this.player.activateAtomShield(trigShieldDur);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
-    // Ignition + Heavy Shake + Hit-Stop + Atomic Mushroom Detonation + Expanding Shockwave
+    // Ignition + Heavy Shake + Hit-Stop + Atomic Mushroom Detonation + Expanding Tactical Shockwave
     this.nukeFlashTimer = 0.14;
     this.atomShakeTimer = 0.42;
     this.atomSlowMoTimer = 0.28;
     this.chromaticTimer = 0.26;
     this.loop?.triggerHitStop?.(4);
-    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 1.6);
+    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, trigShieldDur);
     this.flashScreen('#fff7ed', 0.14, 0.58);
     const wCol = this._getWeaponAccentColor();
     const radScale = (this.player.atomRadiusMult || 1.0) * (atomEvoTrig.radiusMult || 1.0) * ctxRadScaleTrig;
-    this.particles.spawnShockwave(blastX, blastY, '#ffffff', 220, 3.6);
-    this.particles.spawnShockwave(blastX, blastY, wCol, 155, 2.8);
-    this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.4);
+    const tacticalMaxR = Math.min(Math.max(w, h) * 0.50, Math.round(315 * radScale));
+    this.particles.spawnShockwave(blastX, blastY, '#ffffff', 200, 3.4);
+    this.particles.spawnShockwave(blastX, blastY, wCol, 145, 2.6);
+    this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.2);
     this._spawnAtomBudgetParticles(blastX, blastY, '#ffd700', 6, 310, 2.8);
     this._spawnAtomBudgetParticles(blastX, blastY, '#00E5FF', 4, 250, 2.4);
     this.atomResidualField = {
       x: blastX,
       y: blastY,
-      radius: Math.round(175 * radScale),
+      radius: Math.round(165 * radScale),
       timer: 0.72,
       maxTimer: 0.72,
       tickTimer: 0.15,
@@ -6992,10 +7004,12 @@ export class Game {
       simAge: 0,
       duration: 1.05,
       weaponColor: wCol,
-      maxHeight: Math.min(h * 0.72, blastY + 50),
-      maxCapRadius: Math.max(w * 0.5, h * 0.42),
+      evo: atomEvoTrig,
+      hitEnemyIds: new Set(),
+      maxHeight: Math.min(h * 0.62, blastY + 45),
+      maxCapRadius: Math.min(Math.max(w, h) * 0.44, Math.round(285 * radScale)),
       waveRadius: 18,
-      maxWaveRadius: Math.max(w, h) * 0.58 * 1.75 * radScale,
+      maxWaveRadius: tacticalMaxR,
       waveDuration: 0.45,
       bossHit: false,
       shockHit: true,
@@ -7054,21 +7068,23 @@ export class Game {
     this._tsarParticlesUsed = 0;
     const launchWave = this.waveManager.wave || 1;
     const tsarEvo = this.player.getTsarEvolution?.(launchWave) || {
-      name: 'BASIC TSAR', radiusMult: 1.0, dmgMult: 1.0, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false,
+      name: 'BASIC TSAR', radiusMult: 0.72, dmgMult: 1.0, eliteDmgPct: 0.60, invulnDur: 1.50, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false,
     };
     const releaseX = this.player.x;
     const releaseY = this.player.y;
 
-    this.player.activateAtomShield(2.6 + (tsarEvo.slowMoBonus || 0));
+    const tsarInvuln = Math.max(1.5, Math.min(2.0, tsarEvo.invulnDur || 1.6));
+    this.player.activateAtomShield(tsarInvuln);
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, tsarInvuln);
     this.player._bombBayOpen = true;
     this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
 
     const wColTsar = this._getWeaponAccentColor();
-    const blastDur = 1.75 + (tsarEvo.slowMoBonus || 0);
+    const blastDur = 1.65 + (tsarEvo.slowMoBonus || 0);
     const maxR = tsarEvo.screenWide
-      ? Math.hypot(w, h) * 1.15
-      : Math.max(w, h) * 0.55 * 2.3 * (tsarEvo.radiusMult || 1.0);
+      ? Math.hypot(w, h) * 0.96
+      : Math.max(320, Math.max(w, h) * 0.76 * (tsarEvo.radiusMult || 0.72));
     // TSAR BOMBA Sequence scaled cleanly by TSAR evolution tier
     this.tsarBomba = {
       stage: 'release',
@@ -7076,6 +7092,7 @@ export class Game {
       stageAge: 0,
       blastAge: 0,
       evo: tsarEvo,
+      hitEnemyIds: new Set(),
       weaponColor: wColTsar,
       releaseDuration: 0.35,
       blastDuration: blastDur,
@@ -7092,7 +7109,7 @@ export class Game {
       coreSphereRadius: 0,
       waveRadius: 0,
       iceFlashAlpha: 0,
-      scaleFactor: 2.3 * (tsarEvo.radiusMult || 1.0),
+      scaleFactor: 2.0 * (tsarEvo.radiusMult || 0.72),
     };
 
     this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.32);
@@ -7158,11 +7175,24 @@ export class Game {
         if (!tb._chainFired && tb.blastAge >= 0.25 && (tb.evo?.chainBlasts || 0) > 0) {
           tb._chainFired = true;
           const chainCount = tb.evo.chainBlasts;
+          const chainR = 135;
+          const chainElitePct = Math.min(0.20, (tb.evo?.eliteDmgPct || 0.65) * 0.22);
           for (let ci = 0; ci < chainCount; ci++) {
             const tx = 80 + Math.random() * Math.max(120, w - 160);
             const ty = 80 + Math.random() * Math.max(120, h - 180);
             this.particles.spawnExplosion(tx, ty, '#ff8c1a', 1.8);
-            this.particles.spawnShockwave(tx, ty, '#ff385c', 120, 2.2);
+            this.particles.spawnShockwave(tx, ty, '#ff385c', chainR, 2.2);
+            for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+              const ce = this.enemies[ei];
+              if (!ce) continue;
+              if (distSq(ce.x, ce.y, tx, ty) <= (chainR + (ce.radius || 14)) ** 2) {
+                const cdmg = ce.isElite ? Math.round((ce.maxHp || 150) * chainElitePct) : Math.max(180, (ce.hp || 80) + 10);
+                ce.takeDamage?.(cdmg);
+                if ((ce.hp || 0) <= 0) {
+                  this._handleEnemyKilled(ei, false);
+                }
+              }
+            }
           }
         }
       }
@@ -7186,13 +7216,24 @@ export class Game {
     }
   }
 
+  getTsarBossDamagePct(boss = this.boss) {
+    const bossWave = Math.max(1, Number(boss?.wave || this.waveManager?.wave || 1));
+    let basePct = bossWave <= 9 ? 0.25 : bossWave <= 19 ? 0.24 : bossWave <= 29 ? 0.225 : bossWave <= 39 ? 0.21 : 0.20;
+    const hpScale = Math.max(1.0, Number(boss?.bossConfig?.hpScale || 1.0));
+    if (hpScale > 1.25) {
+      basePct = Math.max(0.20, basePct - 0.01);
+    }
+    return Math.max(0.20, Math.min(0.25, Math.round(basePct * 1000) / 1000));
+  }
+
   _applyTsarDestructionWave() {
     const tb = this.tsarBomba;
     if (!tb) return;
     const r = tb.waveRadius;
     const rSq = r * r;
     const dmgScale = tb.evo?.dmgMult || 1.0;
-    const tsarDamage = Math.round(5 * (this.player.getAtomDamage?.(tb.launchWave) || 85) * dmgScale);
+    const elitePct = Math.max(0.60, Math.min(0.75, tb.evo?.eliteDmgPct || 0.65));
+    const tsarDamage = Math.round(6 * (this.player.getAtomDamage?.(tb.launchWave) || 85) * dmgScale);
 
     for (const p of this.projectiles.active) {
       if (p.isPlayer || p.life <= 0) continue;
@@ -7216,39 +7257,68 @@ export class Game {
     }
     this.neutralizeBossBombsInRadius(tb.x, tb.y, r, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
 
+    if (!tb.hitEnemyIds) tb.hitEnemyIds = new Set();
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      if (!e) continue;
+      if (!e || tb.hitEnemyIds.has(e)) continue;
       if (distSq(e.x, e.y, tb.x, tb.y) <= (r + e.radius) ** 2) {
-        this._currentTsarKills = (this._currentTsarKills || 0) + 1;
-        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentTsarKills);
-        // Point-blank annihilation bonus if enemy was dangerously close to player
-        if (distSq(e.x, e.y, this.player.x, this.player.y) <= 210 * 210) {
-          this.score += 250;
-          this.particles.spawnPopup(e.x, e.y - 18, '☢ POINT-BLANK +250!', '#ffbe4d', 1.25);
-        }
-        // Budgeted heavy crimson/orange atomized particle burst (<= 48 max total)
+        tb.hitEnemyIds.add(e);
         this._spawnTsarBudgetParticles(e.x, e.y, '#FF2A00', 3, 280, 2.8);
-        e.takeDamage?.(tsarDamage);
-        this._handleEnemyKilled(i, false);
+        if (e.isElite) {
+          const eDmg = Math.max(1, Math.round((e.maxHp || e.hp || 180) * elitePct));
+          e.takeDamage?.(eDmg);
+          if ((e.hp || 0) <= 0) {
+            this._currentTsarKills = (this._currentTsarKills || 0) + 1;
+            this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentTsarKills);
+            this._handleEnemyKilled(i, false);
+          } else {
+            this.particles.spawnPopup(e.x, e.y - 20, `☢ -${Math.round(elitePct * 100)}% HP!`, '#ff8c1a', 1.15);
+          }
+        } else {
+          const regDmg = Math.max(tsarDamage, (e.hp || 80) + 25);
+          e.takeDamage?.(regDmg);
+          this._currentTsarKills = (this._currentTsarKills || 0) + 1;
+          this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentTsarKills);
+          if (distSq(e.x, e.y, this.player.x, this.player.y) <= 210 * 210) {
+            this.score += 250;
+            this.particles.spawnPopup(e.x, e.y - 18, '☢ POINT-BLANK +250!', '#ffbe4d', 1.25);
+          }
+          this._handleEnemyKilled(i, false);
+        }
       }
     }
 
     if (this.boss && !tb.bossHit) {
       if (distSq(this.boss.x, this.boss.y, tb.x, tb.y) <= (r + this.boss.radius) ** 2) {
         tb.bossHit = true;
-        if (this.bossBombs) this.bossBombs.length = 0;
+        const bx = this.boss.x;
+        const by = this.boss.y;
+        this.neutralizeBossBombsInRadius(bx, by, r, '☢ TSAR WIPED BOSS BOMBS! ☢');
+        let brokeShield = false;
         for (const node of this.boss.shieldNodes || []) {
+          if (node.alive) brokeShield = true;
           node.alive = false;
           node.hp = 0;
         }
         this.boss.isPhased = false;
         this.bossArrivalTimer = 0;
-        this.boss.hp = 0;
-        this._spawnTsarBudgetParticles(this.boss.x, this.boss.y, '#ffffff', 8, 320, 3.0);
-        this.particles.spawnPopup(this.boss.x, this.boss.y - 60, '☢ BOSS ENEMY ELIMINATED ☢', '#ffd700', 1.85);
+        this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 1.35);
+        this.boss.triggerWeakPoint?.(3.2);
+        this._spawnTsarBudgetParticles(bx, by, '#ffffff', 8, 320, 3.0);
+
+        const targetPct = this.getTsarBossDamagePct(this.boss);
+        const desiredDamage = Math.round((this.boss.maxHp || 4500) * targetPct);
+        const coreInputDamage = Math.max(1, Math.round(desiredDamage / 1.5));
         this._bossKilledByAtom = true;
-        this._handleBossKilled();
+        this._damageBossCore(coreInputDamage, { hitX: bx, hitY: by });
+        if (this.boss) {
+          this._bossKilledByAtom = false;
+          const pctLabel = Math.round(targetPct * 100);
+          const shieldMsg = brokeShield ? 'SHIELD BROKEN · ' : '';
+          this.particles.spawnPopup(bx, by - 58, `☢ ${shieldMsg}-${pctLabel}% BOSS HP! ☢`, '#ff8c1a', 1.6);
+        } else {
+          this.particles.spawnPopup(bx, by - 60, '☢ BOSS FINISHED BY TSAR! ☢', '#ffd700', 1.85);
+        }
       }
     }
   }
@@ -7280,7 +7350,6 @@ export class Game {
 
   _completeTsarBombaWakeUp() {
     const tb = this.tsarBomba;
-    const hadBoss = Boolean(this.boss || tb?.bossHit);
 
     this.player._bombBayOpen = false;
     this.tsarWakeFlash = 0.85;
@@ -7288,26 +7357,20 @@ export class Game {
     this.tsarImpactBannerTimer = Math.max(this.tsarImpactBannerTimer || 0, 1.75);
     this.camera?.clearCinematicFocus?.();
 
-    // Wipe out ALL remaining enemies, boss, portals, danger zones, and hostile projectiles
-    // while this.tsarBomba is still truthy so splitters/mines do not spawn mid-sweep.
-    this.neutralizeBossBombsInRadius(tb?.x || 0, tb?.y || 0, Infinity, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
-    if (this.boss) {
-      this._bossKilledByAtom = true;
-      this._handleBossKilled();
-    }
-    this._drainRemainingEnemies('tsar');
-    this.spawnPortals.length = 0;
-    this.dangerZones.length = 0;
-    this.bossBombs.length = 0;
+    const finR = tb?.maxWaveRadius || 360;
+    this.neutralizeBossBombsInRadius(tb?.x || 0, tb?.y || 0, finR, '☢ TSAR BOMBA WIPED BOSS BOMB! ☢');
     for (const p of this.projectiles.active) {
-      if (!p.isPlayer) p.life = 0;
+      if (!p.isPlayer && (tb?.evo?.shockwaveClear || distSq(p.x, p.y, tb?.x || 0, tb?.y || 0) <= finR * finR)) {
+        p.life = 0;
+      }
     }
 
+    const postInvuln = Math.max(1.5, Math.min(2.0, tb?.evo?.invulnDur || 1.6));
     this.tsarBomba = null;
     this.player.atomShieldActive = false;
-    this.player.atomShieldTimer = 1.6;
-    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, 2.0);
-    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.0);
+    this.player.atomShieldTimer = postInvuln;
+    this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, postInvuln);
+    this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, postInvuln);
     this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
     const tKills = this._currentTsarKills || 0;
     if (tKills >= 10) {
@@ -7315,16 +7378,8 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 62, `☢ TITAN WIPE (${tKills}) +500!`, '#ffbe4d', 1.3);
     }
 
-    // Clear current wave and advance smoothly to the next wave via WaveManager intermission
-    if (!this.isTestFlight) {
-      const launchWave = tb?.launchWave || this.waveManager?.wave || 1;
-      this.waveManager?.completeCurrentWave?.();
-      if (this._waveCompletionTriggeredForWave !== launchWave) {
-        this.onWaveComplete(launchWave, { bossEliminated: hadBoss });
-      }
-    }
     if (this.waveManager) {
-      this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.35);
+      this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.15);
     }
     this._syncAudioState();
     this.onHudSync?.();
@@ -7338,38 +7393,31 @@ export class Game {
    */
   getAtomBossDamagePct(boss = this.boss) {
     const bossWave = Math.max(1, Number(boss?.wave || this.waveManager?.wave || 1));
-    let basePct = 0.50;
-    if (bossWave > 5) {
-      const decay = Math.min(0.30, (bossWave - 5) * 0.0067);
-      basePct = Math.max(0.20, 0.50 - decay);
-    }
-    const hpScale = Math.max(1.0, Number(boss?.bossConfig?.hpScale || 1.0));
-    if (hpScale > 1.05) {
-      basePct = Math.max(0.18, basePct / Math.pow(hpScale, 0.25));
-    }
-    const mult = Math.max(0.5, Number(this.player?.atomDamageMult || 1.0));
-    return Math.max(0.15, Math.min(0.68, Math.round(basePct * mult * 1000) / 1000));
+    let basePct = bossWave <= 9 ? 0.12 : bossWave <= 19 ? 0.11 : bossWave <= 29 ? 0.10 : bossWave <= 39 ? 0.09 : 0.08;
+    const mult = Math.max(0.85, Math.min(1.15, Number(this.player?.atomDamageMult || 1.0)));
+    return Math.max(0.08, Math.min(0.12, Math.round(basePct * mult * 1000) / 1000));
   }
 
   _applyAtomBossHit() {
     if (!this.boss) return;
     const bx = this.boss.x;
     const by = this.boss.y;
-    if (this.bossBombs) this.bossBombs.length = 0;
+    this.neutralizeBossBombsInRadius(bx, by, 420, '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛');
     for (const node of this.boss.shieldNodes || []) {
-      node.alive = false;
-      node.hp = 0;
+      if (!node.alive) continue;
+      node.hp = (node.hp ?? node.maxHp ?? 100) - Math.round((node.maxHp || 100) * 0.40);
+      if (node.hp <= 0) {
+        node.hp = 0;
+        node.alive = false;
+      }
     }
-    this.boss.isPhased = false;
     this.bossArrivalTimer = 0;
-    this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 1.4);
-    this.boss.triggerWeakPoint?.(3.0);
+    this.boss.staggerTimer = Math.max(this.boss.staggerTimer || 0, 0.85);
+    this.boss.triggerWeakPoint?.(2.2);
     this._spawnAtomBudgetParticles(bx, by, '#ffffff', 6, 260, 2.8);
 
-    // Atom Bomb breaks shields and deals 50% Boss max HP early, scaling down in later stages
     const effectivePct = this.getAtomBossDamagePct(this.boss);
     const desiredBossHpDamage = Math.round((this.boss.maxHp || 4500) * effectivePct);
-    // Boss.damageCore multiplies damage by 1.5x while staggerTimer > 0, so normalize to hit the exact target %
     const atomBossDamage = Math.max(1, Math.round(desiredBossHpDamage / 1.5));
 
     this._bossKilledByAtom = true;
@@ -7377,7 +7425,7 @@ export class Game {
     if (this.boss) {
       this._bossKilledByAtom = false;
       const pctLabel = Math.round(effectivePct * 100);
-      this.particles.spawnPopup(bx, by - 58, `⚛ SHIELD SHATTERED · -${pctLabel}% HP! ⚛`, '#00E5FF', 1.45);
+      this.particles.spawnPopup(bx, by - 58, `⚛ TACTICAL HIT · -${pctLabel}% BOSS HP! ⚛`, '#00E5FF', 1.45);
     } else {
       this.particles.spawnPopup(bx, by - 60, '⚛ BOSS ENEMY ELIMINATED ⚛', '#ffd700', 1.85);
     }
@@ -7410,15 +7458,32 @@ export class Game {
       }
     }
 
-    // Sweep-kill enemies like a wave (hard particle cap <= 30)
+    // Sweep enemies inside limited tactical Atom blast radius (regular destroyed, elites 35-45% HP)
+    if (!b.hitEnemyIds) b.hitEnemyIds = new Set();
+    const atomElitePct = Math.max(0.35, Math.min(0.45, b.evo?.eliteDmgPct || 0.38));
+    const atomRegDmg = Math.max(140, this.player.getAtomDamage?.(this.waveManager?.wave || 1) || 140);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      if (!e) continue;
+      if (!e || b.hitEnemyIds.has(e)) continue;
       if (distSq(e.x, e.y, b.x, b.y) <= (r + e.radius) ** 2) {
-        this._currentAtomKills = (this._currentAtomKills || 0) + 1;
-        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
+        b.hitEnemyIds.add(e);
         this._spawnAtomBudgetParticles(e.x, e.y, '#00E5FF', 2, 230, 2.2);
         this._spawnAtomBudgetParticles(e.x, e.y, '#ffffff', 1, 190, 1.8);
+        if (e.isElite) {
+          const eDmg = Math.max(1, Math.round((e.maxHp || e.hp || 140) * atomElitePct));
+          e.takeDamage?.(eDmg);
+          if ((e.hp || 0) <= 0) {
+            this._currentAtomKills = (this._currentAtomKills || 0) + 1;
+            this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
+            this._handleEnemyKilled(i, false);
+          } else {
+            this.particles.spawnPopup(e.x, e.y - 18, `⚛ -${Math.round(atomElitePct * 100)}% HP`, '#38f2ff', 1.0);
+          }
+          continue;
+        }
+        e.takeDamage?.(Math.max(atomRegDmg, (e.hp || 60) + 15));
+        this._currentAtomKills = (this._currentAtomKills || 0) + 1;
+        this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
         if (this.player.atomChainReaction && Math.random() < 0.45) {
           this.score += 120;
           const chainR = 92;
@@ -7460,15 +7525,9 @@ export class Game {
       }
     }
 
-    // Full blast wave extent sweep (b.age >= 0.44s)
+    // Neutralize remaining boss bombs inside tactical blast radius only (no global screen drain)
     if (b.age >= 0.44) {
-      if (this.bossBombs) this.bossBombs.length = 0;
-      if (this.boss && !b.bossHit) {
-        b.bossHit = true;
-        this._applyAtomBossHit();
-      }
-      this._drainRemainingEnemies('atom');
-      this.spawnPortals.length = 0;
+      this.neutralizeBossBombsInRadius(b.x, b.y, r, '⚛ BOSS BOMB DESTROYED BY ATOM! ⚛');
     }
   }
 
