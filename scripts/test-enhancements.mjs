@@ -86,6 +86,15 @@ if (fired.length !== 6) {
   throw new Error(`Expected 8-2=6 safeLaneBarrage bolts (2-column safe gap), got ${fired.length}`);
 }
 
+// 5. PowerUp edge containment keeps pickups inside arena bounds
+const pu = new PowerUp(2, 10, 'double');
+pu.vx = -200;
+pu.vy = -200;
+pu.update(0.2, 300, 400, 1.0, 600, 800);
+if (pu.x < 24 || pu.y < 44) {
+  throw new Error(`Expected PowerUp arena clamping inside margins, got (${pu.x}, ${pu.y})`);
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

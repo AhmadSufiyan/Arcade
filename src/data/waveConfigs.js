@@ -265,9 +265,9 @@ const LATE_WAVE_POOLS = [
  */
 export const WAVE_SPAWN_TABLE = [
   // === ACT 1: First Contact ===
-  { wave: 1,  quota: 22, maxConcurrent: 4, interval: 1.65, speed: 1.00, mix: { scout: 82, fast: 15, elite: 3,  special: 0  }, pattern: 'lanes',             isBreather: false },
-  { wave: 2,  quota: 24, maxConcurrent: 5, interval: 1.50, speed: 1.03, mix: { scout: 75, fast: 18, elite: 5,  special: 2  }, pattern: 'v-lanes',           isBreather: false },
-  { wave: 3,  quota: 26, maxConcurrent: 5, interval: 1.40, speed: 1.06, mix: { scout: 68, fast: 20, elite: 9,  special: 3  }, pattern: 'burst',             isBreather: false },
+  { wave: 1,  quota: 22, maxConcurrent: 4, interval: 1.65, speed: 0.90, mix: { scout: 82, fast: 15, elite: 3,  special: 0  }, pattern: 'lanes',             isBreather: false },
+  { wave: 2,  quota: 24, maxConcurrent: 4, interval: 1.62, speed: 0.95, mix: { scout: 75, fast: 18, elite: 5,  special: 2  }, pattern: 'v-lanes',           isBreather: false },
+  { wave: 3,  quota: 26, maxConcurrent: 5, interval: 1.48, speed: 1.00, mix: { scout: 68, fast: 20, elite: 9,  special: 3  }, pattern: 'burst',             isBreather: false },
   { wave: 4,  quota: 28, maxConcurrent: 6, interval: 1.32, speed: 1.08, mix: { scout: 60, fast: 22, elite: 13, special: 5  }, pattern: 'opposite-lanes',    isBreather: false },
   { wave: 5,  quota: 30, maxConcurrent: 6, interval: 1.25, speed: 1.10, mix: { scout: 52, fast: 24, elite: 16, special: 8  }, pattern: 'formation-support', isBreather: false },
 

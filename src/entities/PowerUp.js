@@ -34,11 +34,11 @@ export class PowerUp {
     // Old: 1.5% (W1-4) -> 4.5% (W5+)
     // New: very rare early -> gradual rise -> hard cap
     let bombChance;
-    if (w <= 4)       bombChance = 0.008;   // 0.8%
-    else if (w <= 8)  bombChance = 0.014;   // 1.4%
-    else if (w <= 14) bombChance = 0.020;   // 2.0%
-    else if (w <= 22) bombChance = 0.026;   // 2.6%
-    else              bombChance = 0.032;   // hard cap 3.2%
+    if (w <= 4)       bombChance = 0.003;   // 0.3% — strictly scarce early so starting charge counts
+    else if (w <= 8)  bombChance = 0.010;   // 1.0%
+    else if (w <= 14) bombChance = 0.016;   // 1.6%
+    else if (w <= 22) bombChance = 0.022;   // 2.2%
+    else              bombChance = 0.028;   // hard cap 2.8%
 
     const roll = rand();
     if (roll < bombChance) return 'bomb';
@@ -77,7 +77,7 @@ export class PowerUp {
    * @param {number} playerY
    * @returns {boolean} false when expired
    */
-  update(dt, playerX, playerY, magnetMult = 1.0) {
+  update(dt, playerX, playerY, magnetMult = 1.0, width = 0, height = 0) {
     this.life -= dt;
     this.pulse += dt * 4.5;
 
@@ -85,19 +85,37 @@ export class PowerUp {
     this.vx *= Math.exp(-2.2 * dt);
     this.vy *= Math.exp(-2.2 * dt);
 
-    // Magnetic attraction when player approaches (Apex Gold chassis extends reach)
+    // Stronger magnetic attraction + arena edge containment so pickups don't strand near borders
     const dx = playerX - this.x;
     const dy = playerY - this.y;
     const dist = Math.hypot(dx, dy);
-    const magnetRadius = 150 * (magnetMult || 1.0);
+    const magnetRadius = 205 * (magnetMult || 1.0);
     if (dist < magnetRadius && dist > 0.01) {
-      const pull = (1 - dist / magnetRadius) * 420;
+      const pull = (1 - dist / magnetRadius) * 560;
       this.vx += (dx / dist) * pull * dt;
       this.vy += (dy / dist) * pull * dt;
     }
 
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+    if (width > 64 && height > 80) {
+      const padX = 24;
+      const padY = 44;
+      if (this.x < padX) {
+        this.x = padX;
+        this.vx = Math.abs(this.vx) * 0.5;
+      } else if (this.x > width - padX) {
+        this.x = width - padX;
+        this.vx = -Math.abs(this.vx) * 0.5;
+      }
+      if (this.y < padY) {
+        this.y = padY;
+        this.vy = Math.abs(this.vy) * 0.5;
+      } else if (this.y > height - padY) {
+        this.y = height - padY;
+        this.vy = -Math.abs(this.vy) * 0.5;
+      }
+    }
     return this.life > 0;
   }
 }

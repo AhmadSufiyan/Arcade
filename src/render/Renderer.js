@@ -478,7 +478,11 @@ export class Renderer {
     }
     this._renderProjectiles(ctx, game.projectiles.active);
     if (!game.boss) {
-      this._renderEnemies(ctx, game.enemies);
+      const wm = game.waveManager;
+      const isFinalStretch = Boolean(
+        wm && !wm.isBossWave && (wm.currentWaveQuota || 0) > 0 && ((wm.currentWaveQuota - (wm.currentWaveKills || 0)) <= 4)
+      );
+      this._renderEnemies(ctx, game.enemies, isFinalStretch);
     }
     if (game.goldenCourier) {
       this._renderGoldenCourier(ctx, game.goldenCourier);
@@ -490,6 +494,23 @@ export class Renderer {
       this._renderBossBombs(ctx, game.bossBombs, game.player);
     }
     if (game.state !== 'GAME_OVER') {
+      if (game.state === 'PLAYING' && (game.dashReadyFlashTimer || 0) > 0 && game.player) {
+        const dProg = Math.min(1, game.dashReadyFlashTimer / 0.45);
+        const dRad = 22 + (1 - dProg) * 26;
+        ctx.save();
+        ctx.strokeStyle = `rgba(56, 242, 255, ${(dProg * 0.78).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(game.player.x, game.player.y, dRad, 0, Math.PI * 2);
+        ctx.stroke();
+        if (dProg > 0.35) {
+          ctx.font = `800 8.5px ${UI_FONTS.display}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = `rgba(125, 249, 255, ${(dProg * 0.9).toFixed(2)})`;
+          ctx.fillText('⚡ DASH READY', game.player.x, game.player.y - dRad - 6);
+        }
+        ctx.restore();
+      }
       if (game.state === 'PLAYING' && (game.flowStateTimer || 0) > 0 && game.player) {
         const fPulse = 1 + 0.04 * Math.sin(performance.now() * 0.008);
         const fAlpha = Math.min(1, game.flowStateTimer / 0.2) * 0.26;
@@ -2618,8 +2639,19 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderEnemies(ctx, enemies) {
+  _renderEnemies(ctx, enemies, isFinalStretch = false) {
     for (const e of enemies) {
+      if (isFinalStretch && e.type !== 'asteroid') {
+        const fPulse = 0.5 + 0.5 * Math.sin((performance.now ? performance.now() : Date.now()) * 0.012 + (e.x || 0) * 0.05);
+        ctx.save();
+        ctx.strokeStyle = `rgba(56, 242, 255, ${(0.35 + fPulse * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, (e.radius || 16) + 9 + fPulse * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       // Charger laser sight telegraph line (0.8s warning before dash)
       if (e.type === 'charger' && e.state === 'telegraph') {
         ctx.save();
@@ -6876,8 +6908,8 @@ export class Renderer {
     const quota = Math.max(1, wm.currentWaveQuota || 30);
     const progress = Math.max(0, Math.min(1, game.waveDisplayProgress ?? (kills / quota)));
     const pulse = Math.max(0, Math.min(1, game.killProgressPulse || 0));
-    const nearClear = progress >= 0.85;
-    const almostClear = kills >= quota * 0.9 && kills < quota;
+    const nearClear = progress >= 0.80 || (quota - kills) <= 4;
+    const almostClear = kills < quota && (quota - kills) <= 4;
     const barHeight = isMobile ? 7.5 : 9.5;
     const halfW = barWidth / 2;
 
@@ -14016,6 +14048,19 @@ export class Renderer {
         radius: 9,
       });
     } else {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${panelW < 380 ? 7.5 : 8.5}px ${UI_FONTS.mono}`;
+      ctx.fillStyle = UI_PALETTE.textMuted;
+      ctx.fillText(
+        isTouchEnv
+          ? 'CTRL: Drag Stick · Double-Tap/DASH · ATOM · TSAR · SWAP'
+          : 'CTRL: WASD/Mouse · Shift: Dash · Space: Atom · T: Tsar · Q/E: Swap',
+        rightPaneCx,
+        footerY - 7
+      );
+      ctx.restore();
       const resumeLabel = isTouchEnv ? 'RESUME' : 'RESUME (P)';
       this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, UI_PALETTE.cyan, {
         variant: 'solid_cyan',

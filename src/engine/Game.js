@@ -5049,7 +5049,7 @@ export class Game {
       (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0)
     );
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
-      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, activeMagnetMult)) {
+      if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, activeMagnetMult, w, h)) {
         this.powerUps.splice(i, 1);
       }
     }
@@ -8145,9 +8145,26 @@ export class Game {
       this.lastDamagePos = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
     }
     const hadShield = this.player.hp > 30;
-    const isCollision = String(sourceName).includes('COLLISION');
+    const isCollision =
+      String(sourceName).includes('COLLISION') ||
+      String(sourceName).includes('IMPACT') ||
+      String(sourceName).includes('RAM');
+    const curW = this.waveManager?.wave || 1;
+    const earlyCollisionMult = !isCollision
+      ? 1.0
+      : curW <= 2
+        ? 0.55
+        : curW === 3
+          ? 0.75
+          : 1.0;
     const assistDmgMult = this.dailyChallenge ? 1.0 : (Storage.getAssistPrefs?.().damageTakenMult ?? 1.0);
-    const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75) * assistDmgMult));
+    let stabilizedDamage = Math.max(
+      1,
+      Math.round(amount * (this.player.lifeStabilityMult ?? 0.75) * earlyCollisionMult * assistDmgMult)
+    );
+    if (isCollision && curW <= 2 && !String(sourceName).includes('TITAN')) {
+      stabilizedDamage = Math.min(9, stabilizedDamage);
+    }
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
 
     if (this.player.lastWaveEmergencyShield) {
@@ -8175,9 +8192,12 @@ export class Game {
       this.player.lastEmergencyHeal = 0;
     }
 
-    const shakeMag = Math.min(26, Math.max(8, 5 + stabilizedDamage * 0.3));
+    const shakeMag = Math.min(28, Math.max(10, 7 + stabilizedDamage * 0.35));
     this.renderer.addShake(dirX, dirY, shakeMag);
-    this.flashScreen('#ff2d4a', 0.08, 0.34);
+    this.flashScreen('#ff2d4a', 0.12, 0.42);
+    if (!Storage.getReducedMotion?.()) {
+      this.chromaticTimer = Math.max(this.chromaticTimer || 0, 0.24);
+    }
     if ((dirX || 0) !== 0 || (dirY || 0) !== 0) {
       this.player.shieldRippleTimer = 0.28;
       this.player.shieldRippleAngle = Math.atan2(dirY, dirX);
@@ -8202,12 +8222,16 @@ export class Game {
       this.sound.playPlayerHit();
     }
 
+    const shortSource = String(sourceName || 'HOSTILE FIRE')
+      .replace('HULL IMPACT', 'BUMP')
+      .replace('DOCKING RAM', 'RAM')
+      .slice(0, 18);
     this.particles.spawnPopup(
       this.player.x,
-      this.player.y - 22,
-      `-${stabilizedDamage}`,
+      this.player.y - 24,
+      `-${stabilizedDamage} · ${shortSource}`,
       hadShield ? '#38f2ff' : '#ff385c',
-      1.2
+      1.22
     );
 
     if (this.player.lastRedeemedHp > 0) {
