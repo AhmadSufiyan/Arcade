@@ -60,7 +60,7 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
 
   const spawnRate = Math.min(3.5, 0.7 + 0.22 * Math.pow(effW, 0.92) + 0.12 * (effW > 5 ? effW - 5 : 0));
   const maxEnemies = Math.min(30, Math.floor(6 + 2.8 * Math.pow(effW, 0.85) + (w >= 8 ? 4 : 0)));
-  const eliteChance = Math.min(0.4, 0.04 + 0.025 * Math.min(w, 18));
+  const eliteChance = Math.min(0.45, 0.05 + 0.025 * Math.min(w, 18));
 
   const enemyHP = 18 * Math.pow(D, 1.1);
   const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
@@ -73,7 +73,7 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const complexPatternChance = Math.min(0.65, 0.08 + 0.04 * Math.min(w, 16));
   const homingStrength = Math.min(0.75, 0.15 + 0.035 * Math.min(w, 18));
 
-  const dropChance = Math.max(0.11, 0.22 - 0.008 * w);
+  const dropChance = Math.max(0.08, 0.16 - 0.005 * w);
   const hpOrbWeight = Math.max(0.24, 0.45 - 0.014 * w);
   const multiplierOrbWeight = Math.max(0.15, 0.35 - 0.015 * w);
 

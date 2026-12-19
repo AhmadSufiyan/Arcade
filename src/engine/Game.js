@@ -5712,7 +5712,7 @@ export class Game {
               pl.atomCooldown = Math.max(0, pl.atomCooldown - 0.75);
             } else {
               const curW = this.waveManager?.wave || 1;
-              const budgetCap = pl.getAtomWaveBudgetCap?.(curW) ?? (curW < 5 ? 1 : curW < 10 ? 2 : Infinity);
+              const budgetCap = pl.getAtomWaveBudgetCap?.(curW) ?? (curW <= 5 ? 1 : curW <= 10 ? 2 : curW <= 18 ? 3 : 4);
               const budgetOk = (pl.atomWaveUsed || 0) + (pl.nukeCount || 0) < budgetCap;
               if (budgetOk && (pl.nukeCount || 0) < (pl.atomMaxCharges || 2)) {
                 pl.atomRegenTimer = (pl.atomRegenTimer || 0) + 0.75;
@@ -6730,7 +6730,7 @@ export class Game {
     }
     if (this.player.nukeCount <= 0) {
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
-      const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum < 5 ? 1 : waveNum < 10 ? 2 : Infinity);
+      const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum <= 5 ? 1 : waveNum <= 10 ? 2 : waveNum <= 18 ? 3 : 4);
       const waveLimitReached = ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= budgetCap;
       if (waveLimitReached && Number.isFinite(budgetCap)) {
         this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ MAX ${budgetCap}/WAVE — NEXT WAVE`, '#94a3b8', 0.95);
@@ -6789,8 +6789,9 @@ export class Game {
     this._currentAtomKills = 0;
     this.triggerHaptic([24, 20, 42]);
     if (firedRes.wasted) {
-      this.showToast?.('ATOM WASTED — COOLDOWN EXTENDED', '#ff9f1c', 1.8);
-      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED (+2.5s CD)', '#ff9f1c', 1.0);
+      this.sound.playUiClick?.();
+      this.showToast?.('ATOM WASTED — SAVE FOR BOSSES / BOMBS!', '#ff9f1c', 2.0);
+      this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED (+3.5s CD)', '#ff9f1c', 1.0);
     }
     this.onHudSync?.();
 
@@ -7569,12 +7570,14 @@ export class Game {
     }
     this._awardPoints(e.score, e.x, e.y);
 
-    // Scarcer power-up drops scaled by wave formula (dropChance = max(0.06, 0.22 - 0.012 * w))
+    // Scarcer power-up drops scaled by wave formula; only elites/specials drop ATOM bombs
     if (!allowDrop || this.powerUps.length >= 4) return;
-    const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.06, 0.22 - 0.012 * (this.waveManager.wave || 1));
-    const dropChance = e.isElite ? Math.min(1, baseDrop * 4) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
+    const curW = this.waveManager.wave || 1;
+    const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.08, 0.16 - 0.005 * curW);
+    const isSpecialEnemy = ['heavy', 'sniper', 'shielded', 'artillery', 'carrier', 'commander', 'phase_enemy', 'burner', 'elite_drone', 'elite_viper', 'elite_destroyer', 'elite-viper', 'elite-destroyer', 'elite-drone'].includes(e.type);
+    const dropChance = e.isElite ? Math.min(0.85, baseDrop * 3) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
-      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(this.waveManager.wave || 1)));
+      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, { isElite: Boolean(e.isElite), isSpecial: isSpecialEnemy })));
     } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
       this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }
@@ -7643,11 +7646,11 @@ export class Game {
       this.onHudSync?.();
     }
 
-    // Guaranteed celebratory power-up drops
-    for (let i = 0; i < 2; i++) {
-      const type = PowerUp.TYPES[(b.tier + i) % PowerUp.TYPES.length];
-      this.powerUps.push(new PowerUp(b.x + (i === 0 ? -28 : 28), b.y, type));
-    }
+    // Guaranteed celebratory power-up drops (1 ATOM bomb reward + 1 rotating upgrade on boss kill)
+    const canHoldMoreAtom = (this.player.nukeCount || 0) < (this.player.getMaxAtomCharges?.(bossWave) || 2);
+    this.powerUps.push(new PowerUp(b.x - 28, b.y, canHoldMoreAtom ? 'bomb' : 'overdrive'));
+    const secondaryType = PowerUp.TYPES[(b.tier + 1) % PowerUp.TYPES.length];
+    this.powerUps.push(new PowerUp(b.x + 28, b.y, secondaryType === 'bomb' ? 'double' : secondaryType));
   }
 
   addTsarChargeProgress(kills = 1) {

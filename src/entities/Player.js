@@ -254,16 +254,18 @@ export class Player {
 
   getWaveAtomBudget(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w <= 4) return 1;
-    if (w <= 9) return 2;
+    if (w <= 5) return 1;
+    if (w <= 10) return 2;
+    if (w <= 18) return 3;
     return this.getMaxAtomCharges(w);
   }
 
   getAtomWaveBudgetCap(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w <= 4) return 1;
-    if (w <= 9) return 2;
-    return Infinity;
+    if (w <= 5) return 1;
+    if (w <= 10) return 2;
+    if (w <= 18) return 3;
+    return Math.max(4, this.getMaxAtomCharges(w));
   }
 
   getMaxAtomCharges(wave = this.currentWave || 1) {
@@ -350,13 +352,13 @@ export class Player {
       this.atomDifficultyCooldownMult = Math.max(0.75, Math.min(1.5, opts.atomCooldownMult));
     }
     this.syncWaveLifeProgression(w);
-    const baseline = w <= 7 ? 1 : Math.min(this.atomMaxCharges, w >= 14 ? 3 : 2);
-    if (w <= 7) {
+    const baseline = w <= 9 ? 1 : Math.min(this.atomMaxCharges, w >= 18 ? 3 : 2);
+    if (w <= 5) {
       this.nukeCount = Math.min(1, Math.max(1, this.nukeCount || 0));
-    } else if (w <= 9) {
-      this.nukeCount = Math.min(2, Math.max(2, this.nukeCount || 0));
+    } else if (w <= 10) {
+      this.nukeCount = Math.min(2, Math.max(baseline, this.nukeCount || 0));
     } else {
-      // Waves 10+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
+      // Waves 11+: preserve surplus bombs up to evolving atomMaxCharges and guarantee baseline charges
       this.nukeCount = Math.min(this.atomMaxCharges, Math.max(baseline, this.nukeCount || 0));
     }
     if (w >= 5 && (opts?.atomChargeBias || 0) < 0 && this.nukeCount > 1) {
@@ -398,8 +400,8 @@ export class Player {
   onAtomFired({ useful = true, bossBomb = false } = {}) {
     this.nukeCount = Math.max(0, (this.nukeCount || 0) - 1);
     this.atomWaveUsed = (this.atomWaveUsed || 0) + 1;
-    const baseCd = Math.max(3.5, 5.5 * (1 - Math.min(0.6, this.atomCooldownReduction || 0)));
-    const wastePenalty = !useful && !bossBomb ? 2.5 : 0;
+    const baseCd = Math.max(4.5, 6.5 * (1 - Math.min(0.6, this.atomCooldownReduction || 0)));
+    const wastePenalty = !useful && !bossBomb ? 3.5 : 0;
     this.atomCooldown = Math.max(this.atomCooldown || 0, baseCd + wastePenalty);
     return { wasted: !useful && !bossBomb, atomCooldown: this.atomCooldown };
   }

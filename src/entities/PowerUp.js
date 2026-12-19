@@ -23,12 +23,25 @@ export class PowerUp {
     drone: { color: '#38bdf8', short: 'DRN', label: 'ESCORT DRONE' },
   };
 
-  static pickRandomType(wave = 1) {
-    const tuning = getWaveTuning(wave);
-    const hpW = tuning.hpOrbWeight;           // Math.max(0.15, 0.45 - 0.025 * w)
-    const multW = tuning.multiplierOrbWeight; // Math.max(0.12, 0.35 - 0.018 * w)
+  static pickRandomType(wave = 1, opts = null) {
+    const w = Math.max(1, Number(wave) || 1);
+    const tuning = getWaveTuning(w);
+    const hpW = tuning.hpOrbWeight;           // Math.max(0.24, 0.45 - 0.014 * w)
+    const multW = tuning.multiplierOrbWeight; // Math.max(0.15, 0.35 - 0.015 * w)
     const roll = Math.random();
-    if (roll < (wave < 5 ? 0.015 : 0.045)) return 'bomb';
+    const baseBombChance = w <= 4 ? 0.008
+      : w <= 8 ? 0.015
+      : w <= 14 ? 0.022
+      : w <= 22 ? 0.028
+      : 0.035;
+    let bombChance = baseBombChance;
+    if (opts && typeof opts === 'object') {
+      // Only elites / specials / bosses drop ATOM bombs (2x weight for elites/specials, 0 for regular fodder)
+      bombChance = (opts.isElite || opts.isSpecial || opts.allowBomb)
+        ? Math.min(0.06, baseBombChance * (opts.isElite ? 2.0 : 1.5))
+        : 0;
+    }
+    if (roll < bombChance) return 'bomb';
     if (roll < 0.12) return 'drone';
     if (roll < 0.18) return 'magnet';
     if (roll < 0.24) return 'speed';

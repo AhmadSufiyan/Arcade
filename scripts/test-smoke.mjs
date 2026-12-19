@@ -2183,14 +2183,15 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   if (!firstLaunch || game.player.nukeCount !== 0) {
     throw new Error('Expected Wave 1 Atom bomb to fire cleanly and leave 0 charges');
   }
-  // Entering Wave 8 unlocks 2 simultaneous held Atom capacity alongside W5-9 2/wave budget
+  // Entering Wave 8 keeps 1 starting Atom baseline (up to 2 max held capacity & 2/wave budget) without gifting a free 2nd charge
   game.player.resetWaveOrdnance(8);
-  if (game.player.nukeCount !== 2 || game.player.atomWaveUsed !== 0) {
-    throw new Error('Expected Wave 8 ordnance reset to grant 2 Atom bombs');
+  if (game.player.nukeCount !== 1 || game.player.atomWaveUsed !== 0 || game.player.getMaxAtomCharges(8) !== 2) {
+    throw new Error('Expected Wave 8 ordnance reset to keep 1 baseline Atom bomb with 2 max capacity');
   }
-  // Wave 14+ unlocks 3rd max capacity charge and uncapped wave budget
+  // Wave 14+ unlocks 3rd max capacity charge and 3/wave budget cap
   game.player.currentWave = 14;
   game.player.syncWaveLifeProgression(14);
+  game.player.nukeCount = 2;
   const pickOrbW14 = game.player.applyPowerUp('bomb');
   if (!pickOrbW14?.storedBomb || game.player.nukeCount !== 3) {
     throw new Error('Expected post-Wave-14 Atom orb pickup to store 3rd charge cleanly');
@@ -4324,6 +4325,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.startGame();
   game.waveManager.startWave(8);
   game.player.resetWaveOrdnance(8);
+  game.player.applyPowerUp('bomb');
   let hudSyncCount = 0;
   const origHudSync = game.onHudSync;
   game.onHudSync = () => { hudSyncCount++; origHudSync?.(); };
@@ -5607,8 +5609,12 @@ game.sound?.dispose?.();
   }
   tGame.waveManager.startWave(8);
   tGame.player.resetWaveOrdnance(8);
-  if (tGame.player.nukeCount !== 2 || tGame.player.atomWaveUsed !== 0) {
-    throw new Error(`Expected Wave 8 Atom reset to grant 2 charges, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+  if (tGame.player.nukeCount !== 1 || tGame.player.atomWaveUsed !== 0) {
+    throw new Error(`Expected Wave 8 Atom reset to start with 1 baseline charge, got ${tGame.player.nukeCount}/${tGame.player.atomWaveUsed}`);
+  }
+  tGame.player.applyPowerUp('bomb');
+  if (tGame.player.nukeCount !== 2) {
+    throw new Error(`Expected Wave 8 Atom pickup to store 2nd charge up to 2/wave cap, got ${tGame.player.nukeCount}`);
   }
   // Verify Boss Bomb neutralization by Atom grants +1200 score reward & progress
   const scoreBeforeAtomBomb = tGame.score || 0;
@@ -5961,6 +5967,37 @@ game.sound?.dispose?.();
   rRend.render(rGame, 60);
   rGame.analytics?.dispose?.();
   rGame.sound?.dispose?.();
+}
+
+// Regression test: tightened ATOM bomb economy & wave pacing redesign
+{
+  const { PowerUp: TestPowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
+  const { Player: TestPlayer } = (await loadMod('src/entities/Player.js')).namespace;
+  const { getWaveTuning: testWaveTuning } = (await loadMod('src/engine/WaveManager.js')).namespace;
+  const { getWaveSpawnSpec: testSpawnSpec } = (await loadMod('src/data/waveConfigs.js')).namespace;
+
+  // Regular fodder drops must never yield ATOM bombs
+  for (let i = 0; i < 200; i++) {
+    if (TestPowerUp.pickRandomType(5, { isElite: false, isSpecial: false }) === 'bomb') {
+      throw new Error('Expected non-elite/non-special drops to never yield ATOM bombs');
+    }
+  }
+  // Base drop chance & wave mix checks
+  if (testWaveTuning(1).dropChance > 0.16 || testWaveTuning(10).dropChance > 0.12) {
+    throw new Error('Expected tighter early-mid base dropChance');
+  }
+  if (testSpawnSpec(1).mix.special !== 0 || testSpawnSpec(2).mix.special !== 0 || testSpawnSpec(10).mix.elite + testSpawnSpec(10).mix.special < 30) {
+    throw new Error('Expected zero specials on W1-2 and steeper elite+special ramp by W10');
+  }
+  const tp = new TestPlayer(400, 500);
+  if (
+    tp.getAtomWaveBudgetCap(5) !== 1 ||
+    tp.getAtomWaveBudgetCap(10) !== 2 ||
+    tp.getAtomWaveBudgetCap(18) !== 3 ||
+    tp.getAtomWaveBudgetCap(22) !== 4
+  ) {
+    throw new Error('Expected tightened ATOM wave budget caps: W1-5=1, W6-10=2, W11-18=3, W22=4');
+  }
 }
 
 console.log('ALL SMOKE TESTS PASSED');
