@@ -6002,4 +6002,46 @@ game.sound?.dispose?.();
   }
 }
 
+// Regression test: UI & Feedback Redesign (hit markers, kill confirms, HUD gun/scrap pill, low-HP vignette, Hub/Pause/GameOver)
+{
+  const { ParticleSystem: TestParticles } = (await loadMod('src/render/ParticleSystem.js')).namespace;
+  const { Game: TestGame } = (await loadMod('src/engine/Game.js')).namespace;
+  const { Renderer: TestRenderer } = (await loadMod('src/render/Renderer.js')).namespace;
+  const { InputManager: TestInput } = (await loadMod('src/engine/InputManager.js')).namespace;
+  const { SoundEngine: TestSound } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+
+  const ps = new TestParticles();
+  ps.spawnHitMarker(200, 150, true, '#facc15');
+  ps.spawnKillConfirm(210, 160, '#38f2ff');
+  if (ps.hitMarkers.active.length !== 2) {
+    throw new Error(`Expected 2 active hitMarkers (hit + kill confirm), got ${ps.hitMarkers.active.length}`);
+  }
+  ps.update(0.05);
+  ps.render(mockCtx, { width: 1280, height: 720 });
+  ps.clear();
+
+  const uCanvas = mockEl();
+  const uRend = new TestRenderer(uCanvas);
+  const uInp = new TestInput(uCanvas, noop);
+  const uSnd = new TestSound(true, 0);
+  const uGame = new TestGame({ renderer: uRend, input: uInp, sound: uSnd, onHudSync: noop });
+  uGame.startGame(false);
+  uGame.player.hp = 20; // Trigger low-HP vignette + hex shields
+  uGame.coinsEarnedThisRun = 45;
+  uGame.nukeFlashTimer = 0.08;
+  uRend.render(uGame, 60);
+  if (!uRend.buttons.some((b) => b.id === 'bottom_weapon_switch')) {
+    throw new Error('Expected HUD to register clickable bottom_weapon_switch pill with active gun & scrap');
+  }
+  uGame.state = 'PAUSED';
+  uGame.pauseTab = 'loadout';
+  uRend.hoveredButtonId = 'skin_void';
+  uRend.render(uGame, 60);
+  uGame.state = 'GAME_OVER';
+  uGame.deathSeqTimer = 0;
+  uRend.render(uGame, 60);
+  uGame.analytics?.dispose?.();
+  uGame.sound?.dispose?.();
+}
+
 console.log('ALL SMOKE TESTS PASSED');

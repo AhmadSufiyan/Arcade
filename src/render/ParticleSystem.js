@@ -71,6 +71,20 @@ export class ParticleSystem {
       24,
       64
     );
+
+    this.hitMarkers = new ObjectPool(
+      () => ({
+        x: 0,
+        y: 0,
+        life: 0,
+        maxLife: 0.16,
+        size: 6,
+        color: '#38f2ff',
+        isKill: false,
+      }),
+      24,
+      64
+    );
   }
 
   setPerformanceMode(enabled) {
@@ -82,6 +96,29 @@ export class ParticleSystem {
     this.shockwaves.clear();
     this.afterimages.clear();
     this.popups.clear();
+    this.hitMarkers.clear();
+  }
+
+  spawnHitMarker(x, y, isCrit = false, color = null) {
+    const hm = this.hitMarkers.acquire();
+    hm.x = x;
+    hm.y = y;
+    hm.maxLife = isCrit ? 0.20 : 0.14;
+    hm.life = hm.maxLife;
+    hm.size = isCrit ? 8.5 : 5.5;
+    hm.color = color || (isCrit ? '#facc15' : '#38f2ff');
+    hm.isKill = false;
+  }
+
+  spawnKillConfirm(x, y, color = '#38f2ff') {
+    const hm = this.hitMarkers.acquire();
+    hm.x = x;
+    hm.y = y;
+    hm.maxLife = 0.26;
+    hm.life = hm.maxLife;
+    hm.size = 10;
+    hm.color = color || '#38f2ff';
+    hm.isKill = true;
   }
 
   spawnSparks(x, y, color, count = 10, speed = 220, size = 2.4) {
@@ -547,6 +584,11 @@ export class ParticleSystem {
       pop.vy *= Math.exp(-1.8 * dt);
       return true;
     });
+
+    this.hitMarkers.update((hm) => {
+      hm.life -= dt;
+      return hm.life > 0;
+    });
   }
 
   _getGlowStamp(color) {
@@ -695,6 +737,41 @@ export class ParticleSystem {
         ctx.restore();
       }
     }
+    // Hit markers (cyan/gold x-cross) & diamond kill confirms
+    for (const hm of this.hitMarkers.active) {
+      if (hasBounds && (hm.x < -40 || hm.x > vwCull + 40 || hm.y < -40 || hm.y > vhCull + 40)) continue;
+      const ratio = hm.life / Math.max(0.01, hm.maxLife);
+      const prog = 1 - ratio;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ratio * 1.35);
+      ctx.strokeStyle = hm.color;
+      ctx.lineWidth = hm.isKill ? 2.2 : 1.7;
+      if (hm.isKill) {
+        const d = hm.size * (1 + prog * 1.35);
+        ctx.beginPath();
+        ctx.moveTo(hm.x, hm.y - d);
+        ctx.lineTo(hm.x + d, hm.y);
+        ctx.lineTo(hm.x, hm.y + d);
+        ctx.lineTo(hm.x - d, hm.y);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        const s = hm.size * (0.85 + prog * 0.45);
+        const gap = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(hm.x - s, hm.y - s);
+        ctx.lineTo(hm.x - gap, hm.y - gap);
+        ctx.moveTo(hm.x + s, hm.y - s);
+        ctx.lineTo(hm.x + gap, hm.y - gap);
+        ctx.moveTo(hm.x - s, hm.y + s);
+        ctx.lineTo(hm.x - gap, hm.y + gap);
+        ctx.moveTo(hm.x + s, hm.y + s);
+        ctx.lineTo(hm.x + gap, hm.y + gap);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // Floating score / damage popups clamped cleanly away from mobile joystick & action cluster zones

@@ -482,8 +482,19 @@ export class Renderer {
       ctx.restore();
     }
 
-    // ATOM Ignition (0.22 - 0.32s): Sharp white-cyan flash (clamped in Reduced Motion)
+    // ATOM / TSAR brief desaturation & high-contrast impact pulse
     const rmFlash = Boolean(Storage.getReducedMotion?.());
+    const isAtomImpact = game.nukeFlashTimer > 0.04;
+    const isTsarImpact = Boolean(game.tsarBomba && game.tsarBomba.stage === 'blast' && (game.tsarBomba.stageAge || 0) < 0.22);
+    if ((isAtomImpact || isTsarImpact) && !rmFlash) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = 'rgba(200, 210, 225, 0.78)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
+    // ATOM Ignition (0.22 - 0.32s): Sharp white-cyan flash (clamped in Reduced Motion)
     if (game.nukeFlashTimer > 0 && !rmFlash) {
       const flashRatio = Math.min(1, game.nukeFlashTimer / 0.10);
       ctx.save();
@@ -6201,6 +6212,22 @@ export class Renderer {
       const cfg = PowerUp.CONFIG[pu.type] || PowerUp.CONFIG.spread;
       const scale = 1 + Math.sin(pu.pulse) * 0.1;
 
+      // Subtle trailing particle wake behind moving / magnetized pickups
+      const pSpd = Math.hypot(pu.vx || 0, pu.vy || 0);
+      if (pSpd > 14 && !this.performanceMode) {
+        const nx = (pu.vx || 0) / pSpd;
+        const ny = (pu.vy || 0) / pSpd;
+        for (let t = 1; t <= 3; t++) {
+          ctx.save();
+          ctx.globalAlpha = 0.42 - t * 0.11;
+          ctx.fillStyle = cfg.color;
+          ctx.beginPath();
+          ctx.arc(pu.x - nx * t * 6.5, pu.y - ny * t * 6.5, Math.max(1.5, 4.2 - t * 0.8), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       ctx.save();
       ctx.translate(pu.x, pu.y);
       ctx.scale(scale, scale);
@@ -6404,11 +6431,15 @@ export class Renderer {
         ? 1 + 0.14 * lowPulse
         : 1 + 0.04 * Math.sin(Date.now() * 0.006);
 
-    const traceHeartPath = (cx, cy, s) => {
+    const traceHexPath = (cx, cy, s) => {
       ctx.beginPath();
-      ctx.moveTo(cx, cy + s * 0.82);
-      ctx.bezierCurveTo(cx - s * 1.25, cy + s * 0.12, cx - s * 1.12, cy - s * 0.88, cx, cy - s * 0.24);
-      ctx.bezierCurveTo(cx + s * 1.12, cy - s * 0.88, cx + s * 1.25, cy + s * 0.12, cx, cy + s * 0.82);
+      for (let k = 0; k < 6; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 3;
+        const px = cx + Math.cos(a) * s;
+        const py = cy + Math.sin(a) * s;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
       ctx.closePath();
     };
 
@@ -6419,43 +6450,45 @@ export class Renderer {
       const activeScale = segFill > 0 ? beatScale : (isDamaged ? 1.06 : 0.94);
 
       ctx.save();
-      ctx.translate(hx, centerY);
+      ctx.translate(hx, centerY - 1.2);
       ctx.scale(activeScale, activeScale);
 
-      // Empty glass heart backing socket
-      traceHeartPath(0, 0, heartSize);
-      ctx.fillStyle = isDamaged ? 'rgba(127, 29, 29, 0.95)' : 'rgba(15, 23, 42, 0.88)';
+      // Hexagonal player-owned shield cell backing socket
+      traceHexPath(0, 0, heartSize * 0.95);
+      ctx.fillStyle = isDamaged ? 'rgba(127, 29, 29, 0.95)' : 'rgba(10, 22, 44, 0.9)';
       ctx.fill();
-      ctx.strokeStyle = isDamaged ? '#ffffff' : segFill > 0 ? (isLow ? '#ff1e42' : '#fb7185') : 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = isDamaged ? 2.1 : isLow && segFill > 0 ? 1.8 : 1.4;
+      ctx.strokeStyle = isDamaged ? '#ffffff' : segFill > 0 ? (isLow ? '#ff385c' : '#38f2ff') : 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = isDamaged ? 2.0 : isLow && segFill > 0 ? 1.7 : 1.3;
       ctx.stroke();
 
-      // Clipped glowing Crimson-Rose Life Fill inside heart shape
+      // Clipped glowing shield energy fill inside hex cell
       if (segFill > 0) {
         ctx.save();
-        traceHeartPath(0, 0, heartSize);
+        traceHexPath(0, 0, heartSize * 0.95);
         ctx.clip();
-        const fillW = heartSize * 2.5 * segFill;
+        const fillW = heartSize * 2.2 * segFill;
         if (typeof ctx.createLinearGradient === 'function') {
           const hg = ctx.createLinearGradient(0, -heartSize, 0, heartSize);
-          hg.addColorStop(0, isLow ? '#ff99aa' : '#fecdd3');
-          hg.addColorStop(0.42, isLow ? '#ff0f39' : '#f43f5e');
-          hg.addColorStop(1, isLow ? '#7f1d1d' : '#9f1239');
+          hg.addColorStop(0, isLow ? '#ff99aa' : '#a5f3fc');
+          hg.addColorStop(0.5, isLow ? '#ff2d55' : '#38f2ff');
+          hg.addColorStop(1, isLow ? '#881337' : '#0284c7');
           ctx.fillStyle = hg;
         } else {
-          ctx.fillStyle = isLow ? '#ff0f39' : '#f43f5e';
+          ctx.fillStyle = isLow ? '#ff2d55' : '#38f2ff';
         }
-        ctx.fillRect(-heartSize * 1.25, -heartSize, fillW, heartSize * 2.1);
-
-        // Specular gloss dot on top-left lobe
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.beginPath();
-        ctx.arc(-heartSize * 0.42, -heartSize * 0.28, heartSize * 0.16, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(-heartSize * 1.1, -heartSize, fillW, heartSize * 2.1);
         ctx.restore();
       }
       ctx.restore();
     }
+
+    // Continuous thin shield energy bar underneath hexagonal cells
+    const trackW = Math.max(48, heartCount * heartGap - 4);
+    const barY = centerY + heartSize * 0.9 + 1.5;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(x + 2, barY, trackW, 2.5);
+    ctx.fillStyle = isLow ? '#ff385c' : '#38f2ff';
+    ctx.fillRect(x + 2, barY, Math.max(2, trackW * clamped), 2.5);
 
     if (valueLabel) {
       ctx.textAlign = 'left';
@@ -6665,12 +6698,18 @@ export class Renderer {
       ctx.shadowBlur = 0;
     }
 
-    // Kill Counter Text cleanly above bar
-    const label = almostClear ? `${kills} / ${quota} · ALMOST CLEAR` : `${kills} / ${quota}`;
+    // Kill Counter Text cleanly above bar + incoming threat indicator
+    const nextW = (wm.wave || 1) + 1;
+    const bossNextSoon = !wm.isBossWave && progress >= 0.72 && (nextW % 3 === 0 || nextW % 5 === 0);
+    const label = almostClear
+      ? `${kills} / ${quota} · ALMOST CLEAR`
+      : bossNextSoon
+        ? `${kills} / ${quota} · ⚠ BOSS NEXT`
+        : `${kills} / ${quota}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `800 ${isMobile ? 11 : 13}px ${UI_FONTS.mono}`;
-    ctx.fillStyle = nearClear ? '#00ff9d' : '#00f0ff';
+    ctx.fillStyle = bossNextSoon ? '#ff9f1c' : nearClear ? '#00ff9d' : '#00f0ff';
     ctx.fillText(label, 0, -(isMobile ? 9 : 11));
 
     ctx.restore();
@@ -6722,6 +6761,26 @@ export class Renderer {
     const lowPulse = lowShield ? (Math.sin(nowMs * 0.012) + 1) * 0.5 : 0;
     const highIntensity = (game.enemies && game.enemies.length >= 6) || Boolean(game.boss) || lowShield;
 
+    // Soft Low-HP Crimson Edge Vignette & Gentle Pulse (subtle, non-aggressive)
+    if (game.state === 'PLAYING' && hpRatio < 0.35 && !Storage.getReducedMotion?.()) {
+      const vigAlpha = (0.14 + 0.14 * lowPulse) * Math.min(1, (0.35 - hpRatio) / 0.25);
+      ctx.save();
+      if (typeof ctx.createRadialGradient === 'function') {
+        const vg = ctx.createRadialGradient(
+          this.width * 0.5, this.height * 0.5, Math.min(this.width, this.height) * 0.36,
+          this.width * 0.5, this.height * 0.5, Math.max(this.width, this.height) * 0.72
+        );
+        vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vg.addColorStop(1, `rgba(220, 28, 62, ${vigAlpha.toFixed(3)})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
+      ctx.strokeStyle = `rgba(255, 56, 92, ${(0.18 + 0.22 * lowPulse).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, this.width - 3, this.height - 3);
+      ctx.restore();
+    }
+
     // Unified Top HUD Deck Geometry (Left Survival Capsule + Right Scoreboard Capsule share exact height)
     const availTopW = Math.max(190, hudLeft - padX - 8);
     const gaugeW = isMobile
@@ -6764,35 +6823,42 @@ export class Renderer {
       ctx.lineTo(tlX + tlW - 10, tlY + 1.5);
       ctx.stroke();
 
-      // Integrated Slim Dash Charge Bars along lower row inside Survival Capsule
+      // Integrated Diamond Dash Charge Indicators along lower row inside Survival Capsule
       const dMax = Math.max(1, player.dashMaxCharges || 3);
       const dCur = player.dashCharges ?? dMax;
       const dashFullShine = dCur >= dMax || (game.dashReadyFlashTimer || 0) > 0;
       const dashLabelW = 28;
       const dashBarAreaX = tlX + tlPadX + dashLabelW;
-      const dashBarAreaW = Math.max(36, tlW - tlPadX * 2 - dashLabelW);
-      const segGap = 3;
-      const segW = Math.max(6, Math.floor((dashBarAreaW - segGap * (dMax - 1)) / dMax));
       const dashRowY = tlY + tlH - (compactHud ? 7.5 : 9);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.font = `800 7.5px ${UI_FONTS.mono}`;
       ctx.fillStyle = dashFullShine ? '#ffffff' : (hcUi ? '#e2e8f0' : '#94a3b8');
-      ctx.fillText('DASH', tlX + tlPadX, dashRowY + 1.5);
+      ctx.fillText('DASH', tlX + tlPadX, dashRowY + 1);
 
+      const dSpacing = Math.min(14, Math.max(10, Math.floor((tlW - tlPadX * 2 - dashLabelW) / dMax)));
       for (let d = 0; d < dMax; d++) {
-        const sx = dashBarAreaX + d * (segW + segGap);
+        const dx = dashBarAreaX + d * dSpacing + 4;
+        const dy = dashRowY + 0.5;
+        const dr = 3.8;
         const filled = d < dCur;
         ctx.fillStyle = filled ? (dashFullShine ? '#7df9ff' : '#38bdf8') : 'rgba(56, 242, 255, 0.14)';
+        ctx.strokeStyle = filled ? '#bae6fd' : 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 0.9;
         if (filled && dashFullShine) {
           this._applyGlow(ctx, '#38f2ff', 5);
         } else {
           ctx.shadowBlur = 0;
         }
         ctx.beginPath();
-        this._drawRoundedRect(ctx, sx, dashRowY - 0.8, segW, 4.8, 2.4);
+        ctx.moveTo(dx, dy - dr);
+        ctx.lineTo(dx + dr, dy);
+        ctx.lineTo(dx, dy + dr);
+        ctx.lineTo(dx - dr, dy);
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       }
       ctx.shadowBlur = 0;
       ctx.restore();
@@ -7286,6 +7352,42 @@ export class Renderer {
         });
       }
       clusterRightX -= tsarW + 6;
+      rightRowUsed = true;
+    }
+
+    // Active Gun + Live Run Scrap Counter + Radial Heat/Cooldown Ring
+    if (game.state === 'PLAYING' && (!isMobile || clusterRightX - tlRightEdge >= 94)) {
+      const gunMode = player.laserTimer > 0 ? 'laser' : (player.weaponMode || 'bullet');
+      const gunShort = gunMode === 'laser' ? 'LASER' : gunMode === 'shotgun' ? 'FLAK' : gunMode === 'seeker' ? 'SEEKER' : 'BULLET';
+      const gunCol = gunMode === 'laser' ? '#00ffe5' : gunMode === 'shotgun' ? '#ff8822' : gunMode === 'seeker' ? '#c084fc' : '#ffe638';
+      const scrapRun = Math.max(0, Math.round(game.coinsEarnedThisRun || 0));
+      const gunLabel = isMobile ? `⬡${scrapRun} ${gunShort}` : `⬡+${scrapRun} • ${gunShort} [Q]`;
+      const heatRatio = player.laserTimer > 0
+        ? Math.max(0, Math.min(1, player.laserTimer / 6.0))
+        : Math.max(0, Math.min(1, 1 - (player.weaponHeat || 0) / 100));
+      const wGun = this._drawHudPill(ctx, clusterRightX, row2Y, gunLabel, gunCol, heatRatio, tempAlpha);
+      // Small radial weapon readiness/heat ring on left side of gun pill
+      ctx.save();
+      const gDialX = clusterRightX - wGun + 8;
+      const gDialY = row2Y;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(gDialX, gDialY, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = player.isOverheated ? '#ff385c' : gunCol;
+      ctx.beginPath();
+      ctx.arc(gDialX, gDialY, 4.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * heatRatio);
+      ctx.stroke();
+      ctx.restore();
+      this.buttons.push({
+        id: 'bottom_weapon_switch',
+        x: clusterRightX - wGun,
+        y: row2Y - 10,
+        w: wGun,
+        h: 20,
+      });
+      clusterRightX -= wGun + 6;
       rightRowUsed = true;
     }
 
@@ -8343,6 +8445,13 @@ export class Renderer {
       ctx.save();
       ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
       ctx.fillRect(0, 0, this.width, this.height);
+      const tSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+      const ringPulseR = Math.max(panelW, panelH) * (0.48 + 0.08 * Math.sin(tSec * 2.4));
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.24)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cxM, this.height / 2, ringPulseR, 0, Math.PI * 2);
+      ctx.stroke();
       this._drawGlassPanel(ctx, px, py, panelW, panelH, UI_PALETTE.amber);
 
       ctx.textAlign = 'center';
@@ -10991,8 +11100,8 @@ export class Renderer {
     }
 
     if (isPrimary || isResume) {
-      const topC = isResume ? (isHovered || isPressed ? '#6ee7b7' : '#34d399') : (isHovered || isPressed ? '#7df9ff' : '#38e8ff');
-      const botC = isResume ? '#10b981' : '#0284c7';
+      const topC = isResume ? (isHovered || isPressed ? '#a7f3d0' : '#34d399') : (isHovered || isPressed ? '#e0f9ff' : '#38e8ff');
+      const botC = isResume ? '#10b981' : (isHovered ? '#38bdf8' : '#0284c7');
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x, y + h);
         g.addColorStop(0, topC);
@@ -12150,6 +12259,16 @@ export class Renderer {
       maxSize: h < 52 ? 7.8 : 8.6,
       fontType: 'body',
     });
+
+    if (!isUnlocked && typeof Storage.getPilotXp === 'function') {
+      const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
+      const goal = xpGoals[s.key] || 10000;
+      const xpRatio = Math.max(0.06, Math.min(1, (Storage.getPilotXp() || 0) / goal));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(bx + 8, by + h - 3, w - 16, 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(bx + 8, by + h - 3, Math.max(4, (w - 16) * xpRatio), 2);
+    }
     ctx.restore();
   }
 
@@ -12438,10 +12557,19 @@ export class Renderer {
         void: 'Phantom Jets • +20% Dash & Faster Recharge',
         emerald: 'Tank Heavy • +35% Max Shield & Heavy Armor',
       };
+      const hoverTips = {
+        skin_cyan: 'Cyan Interceptor: Balanced thrust, fast recovery & nimble profile.',
+        skin_gold: 'Apex Gold: +15% Scrap yield and expanded orb magnet pull.',
+        skin_crimson: 'Crimson Titan: +15 Max Shield & reinforced collision plating.',
+        skin_void: 'Void Phantom: +20% Dash distance with faster phase cooldown.',
+        toggle_gun: 'Swap primary weapon core between Rapid Vulcan and Piercing Laser.',
+        toggle_autofire: 'Toggle continuous automatic cannon engagement.',
+      };
+      const hoveredTip = hoverTips[this.hoveredButtonId];
       const eq = game.player.skin || 'cyan';
       if (panelH >= 310) {
-        ctx.fillStyle = UI_PALETTE.cyanBright;
-        this._drawFittedText(ctx, passives[eq] || passives.cyan, rightPaneCx, curY + 4, contentW - 8, {
+        ctx.fillStyle = hoveredTip ? UI_PALETTE.amber : UI_PALETTE.cyanBright;
+        this._drawFittedText(ctx, hoveredTip || passives[eq] || passives.cyan, rightPaneCx, curY + 4, contentW - 8, {
           weight: 700,
           maxSize: panelW < 360 ? 8.2 : 9.2,
           fontType: 'body',
@@ -12745,6 +12873,16 @@ export class Renderer {
     ctx.save();
     ctx.fillStyle = 'rgba(5, 6, 15, 0.78)';
     ctx.fillRect(0, 0, this.width, this.height);
+    if (typeof ctx.createRadialGradient === 'function') {
+      const goVig = ctx.createRadialGradient(
+        cx, cy, Math.min(this.width, this.height) * 0.18,
+        cx, cy, Math.max(this.width, this.height) * 0.72
+      );
+      goVig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      goVig.addColorStop(1, 'rgba(159, 18, 57, 0.38)');
+      ctx.fillStyle = goVig;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     const isNarrow = this.width < 440;
     const isShort = this.height < 520;
@@ -13451,9 +13589,13 @@ export class Renderer {
     const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0014;
     const loadout = Storage.getHangarLoadout?.() || { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
     const catalog = Storage.HANGAR_CATALOG || { weapons: [], dash: [], passives: [], atomCore: [] };
-    const titlePal = SKIN_PALETTES[game.player?.skin] || SKIN_PALETTES.cyan;
+    const hoveredSkinKey = this.hoveredButtonId?.startsWith('skin_') ? this.hoveredButtonId.replace('skin_', '') : null;
+    const activeSkinKey = (hoveredSkinKey && SKIN_PALETTES[hoveredSkinKey]) ? hoveredSkinKey : (game.player?.skin || 'cyan');
+    const titlePal = SKIN_PALETTES[activeSkinKey] || SKIN_PALETTES.cyan;
     const skCol = titlePal.main;
     const shipIdentity = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
+    const rankLevel = Storage.getPilotRank?.()?.rank || 1;
+    const rankPulse = 0.5 + 0.5 * Math.sin(nowOrb * (1.5 + rankLevel * 0.25));
 
     ctx.save();
     if (opts.alpha !== undefined && opts.alpha < 1) {
@@ -13461,7 +13603,7 @@ export class Renderer {
     }
     if (typeof ctx.createRadialGradient === 'function') {
       const pg = ctx.createRadialGradient(stageCx, stageCy, 8, stageCx, stageCy, ringR);
-      pg.addColorStop(0, _hexToRgba(skCol, 0.28));
+      pg.addColorStop(0, _hexToRgba(skCol, 0.28 + 0.06 * rankPulse));
       pg.addColorStop(0.55, 'rgba(56, 189, 248, 0.12)');
       pg.addColorStop(1, 'rgba(10, 14, 34, 0)');
       ctx.fillStyle = pg;
@@ -13469,12 +13611,25 @@ export class Renderer {
       ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Outer orbital scanner ring + inner counter-rotating tactical arc + 4 quadrant ticks
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
-    ctx.lineWidth = 1.5;
+    // Outer orbital scanner ring (pulses subtly with Pilot Rank) + inner counter-rotating tactical arc
+    ctx.strokeStyle = _hexToRgba(skCol, 0.26 + 0.18 * rankPulse);
+    ctx.lineWidth = 1.4 + rankLevel * 0.2;
     ctx.beginPath();
     ctx.arc(stageCx, stageCy, ringR, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Subtle idle engine particles drifting below the ship
+    if (!this.performanceMode) {
+      for (let ep = 0; ep < 4; ep++) {
+        const epProg = ((nowOrb * 1.4 + ep * 0.25) % 1);
+        const epY = stageCy + 18 + epProg * 34;
+        const epX = stageCx + Math.sin(nowOrb * 3 + ep * 1.7) * 5;
+        ctx.fillStyle = _hexToRgba(skCol, (1 - epProg) * 0.55);
+        ctx.beginPath();
+        ctx.arc(epX, epY, Math.max(1.2, 3.2 * (1 - epProg)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     ctx.strokeStyle = _hexToRgba(skCol, 0.45);
     ctx.lineWidth = 1.3;

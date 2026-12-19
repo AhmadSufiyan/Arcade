@@ -1948,7 +1948,15 @@ export class Game {
       ? proj.angle
       : Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
     this.particles.hitSparks?.(sx, sy, hitAngle, 6);
+    this.particles.spawnHitMarker?.(sx, sy, Boolean(enemy.isElite || enemy.isBoss), enemy.isElite ? '#facc15' : '#38f2ff');
     this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
+    const dmg = proj ? Math.round(proj.damage || 0) : 0;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (dmg >= 18 && (!enemy._lastDmgPopAt || nowMs - enemy._lastDmgPopAt > 190)) {
+      enemy._lastDmgPopAt = nowMs;
+      const popScale = Math.min(1.25, 0.78 + dmg / 85);
+      this.particles.spawnPopup(sx + (Math.random() - 0.5) * 14, sy - 10, String(dmg), enemy.isElite ? '#fde047' : '#7df9ff', popScale);
+    }
     this.sound.playHitTick?.();
     if (enemy.isElite || enemy.isBoss) {
       this.sound.playEliteHit?.();
@@ -7568,6 +7576,7 @@ export class Game {
     ) {
       this.onWaveComplete(this.waveManager.wave);
     }
+    this.particles.spawnKillConfirm?.(e.x, e.y, e.isElite ? '#facc15' : '#38f2ff');
     this._awardPoints(e.score, e.x, e.y);
 
     // Scarcer power-up drops scaled by wave formula
