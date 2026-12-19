@@ -64,17 +64,17 @@ const p18 = wm.getLiveSpawnPacing(18, 2.0, 1.0);
 wm.startWave(46);
 const p46 = wm.getLiveSpawnPacing(46, 2.0, 1.0);
 const p46Breather = wm.getLiveSpawnPacing(46, 12.0, 1.0);
-if (p1.maxConcurrent !== 5 || p1.spawnInterval !== 1.55) {
-  throw new Error(`Expected Wave 1 table maxConcurrent=5 & interval=1.55s, got ${JSON.stringify(p1)}`);
+if (p1.maxConcurrent !== 4 || p1.spawnInterval !== 1.65) {
+  throw new Error(`Expected Wave 1 table maxConcurrent=4 & interval=1.65s, got ${JSON.stringify(p1)}`);
 }
 if (p5.maxConcurrent !== 6 || p5.spawnInterval !== 1.25) {
   throw new Error(`Expected Wave 5 table maxConcurrent=6 & interval=1.25s, got ${JSON.stringify(p5)}`);
 }
-if (p6.maxConcurrent !== 5 || !p6.isBreatherWave || p6.spawnInterval !== 1.45) {
-  throw new Error(`Expected Wave 6 breather maxConcurrent=5 & interval=1.45s, got ${JSON.stringify(p6)}`);
+if (p6.maxConcurrent !== 5 || !p6.isBreatherWave || p6.spawnInterval !== 1.40) {
+  throw new Error(`Expected Wave 6 breather maxConcurrent=5 & interval=1.40s, got ${JSON.stringify(p6)}`);
 }
-if (p18.maxConcurrent !== 7 || p18.spawnInterval !== 0.95) {
-  throw new Error(`Expected Wave 18 table maxConcurrent=7 & interval=0.95s, got ${JSON.stringify(p18)}`);
+if (p18.maxConcurrent !== 8 || p18.spawnInterval !== 0.90) {
+  throw new Error(`Expected Wave 18 table maxConcurrent=8 & interval=0.90s, got ${JSON.stringify(p18)}`);
 }
 if (p46.maxConcurrent > 8 || p46.isBreatherWave !== true) {
   throw new Error(`Expected Endgame Lv46 breather wave capped <=8, got ${JSON.stringify(p46)}`);
@@ -88,7 +88,7 @@ const p10Hard = wm.getLiveSpawnPacing(10, 2.0, 1.0);
 wm.setRunConfig('easy', 'campaign');
 wm.startWave(10);
 const p10Easy = wm.getLiveSpawnPacing(10, 2.0, 1.0);
-if (p10Hard.maxConcurrent !== 7 || p10Hard.spawnInterval !== 1.05 || p10Easy.maxConcurrent !== 5 || p10Easy.spawnInterval !== 1.3) {
+if (p10Hard.maxConcurrent !== 8 || p10Hard.spawnInterval !== 0.95 || p10Easy.maxConcurrent !== 6 || p10Easy.spawnInterval !== 1.2) {
   throw new Error(`Expected Hard (+1 / -0.1s) and Easy (-1 / +0.15s) hooks on W10, got hard=${JSON.stringify(p10Hard)}, easy=${JSON.stringify(p10Easy)}`);
 }
 const eval50 = DifficultyDirector.evaluateWave(50, 'nightmare', 'campaign');
@@ -109,7 +109,7 @@ wm.startWave(50);
 const p50 = wm.getLiveSpawnPacing(50, 2.0, 1.0);
 wm.startWave(65);
 const p65 = wm.getLiveSpawnPacing(65, 2.0, 1.0);
-if (p50.maxConcurrent !== 8 || p50.spawnInterval !== 0.78 || p65.maxConcurrent > 8 || p65.spawnInterval < 0.7) {
+if (p50.maxConcurrent !== 11 || p50.spawnInterval !== 0.74 || p65.maxConcurrent > 14 || p65.spawnInterval < 0.5) {
   throw new Error(`Expected Wave 50 & Endless 65 clean relay caps, got p50=${JSON.stringify(p50)}, p65=${JSON.stringify(p65)}`);
 }
 for (let s = 0; s < 30; s++) {

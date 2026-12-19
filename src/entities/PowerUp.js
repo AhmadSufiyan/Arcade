@@ -23,30 +23,30 @@ export class PowerUp {
     drone: { color: '#38bdf8', short: 'DRN', label: 'ESCORT DRONE' },
   };
 
-  static pickRandomType(wave = 1, opts = null) {
+  static pickRandomType(wave = 1) {
+    const tuning = getWaveTuning(wave);
+    const hpW = tuning.hpOrbWeight;
+    const multW = tuning.multiplierOrbWeight;
     const w = Math.max(1, Number(wave) || 1);
-    const tuning = getWaveTuning(w);
-    const hpW = tuning.hpOrbWeight;           // Math.max(0.24, 0.45 - 0.014 * w)
-    const multW = tuning.multiplierOrbWeight; // Math.max(0.15, 0.35 - 0.015 * w)
+
+    // --- BOMB ECONOMY (tightened) ---
+    // Old: 1.5% (W1-4) -> 4.5% (W5+)
+    // New: very rare early -> gradual rise -> hard cap
+    let bombChance;
+    if (w <= 4)       bombChance = 0.008;   // 0.8%
+    else if (w <= 8)  bombChance = 0.014;   // 1.4%
+    else if (w <= 14) bombChance = 0.020;   // 2.0%
+    else if (w <= 22) bombChance = 0.026;   // 2.6%
+    else              bombChance = 0.032;   // hard cap 3.2%
+
     const roll = Math.random();
-    const baseBombChance = w <= 4 ? 0.008
-      : w <= 8 ? 0.015
-      : w <= 14 ? 0.022
-      : w <= 22 ? 0.028
-      : 0.035;
-    let bombChance = baseBombChance;
-    if (opts && typeof opts === 'object') {
-      // Only elites / specials / bosses drop ATOM bombs (2x weight for elites/specials, 0 for regular fodder)
-      bombChance = (opts.isElite || opts.isSpecial || opts.allowBomb)
-        ? Math.min(0.06, baseBombChance * (opts.isElite ? 2.0 : 1.5))
-        : 0;
-    }
     if (roll < bombChance) return 'bomb';
-    if (roll < 0.12) return 'drone';
-    if (roll < 0.18) return 'magnet';
-    if (roll < 0.24) return 'speed';
-    if (roll < 0.30) return 'bait_core';
-    // Scale HP & Multiplier orb shares dynamically as wave rises
+
+    if (roll < 0.11) return 'drone';
+    if (roll < 0.17) return 'magnet';
+    if (roll < 0.23) return 'speed';
+    if (roll < 0.29) return 'bait_core';
+
     const rem = Math.random() * (hpW + multW + 0.55);
     if (rem < hpW) {
       return Math.random() < 0.68 ? 'shield' : 'health';

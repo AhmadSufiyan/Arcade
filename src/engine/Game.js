@@ -7570,14 +7570,13 @@ export class Game {
     }
     this._awardPoints(e.score, e.x, e.y);
 
-    // Scarcer power-up drops scaled by wave formula; only elites/specials drop ATOM bombs
+    // Scarcer power-up drops scaled by wave formula
     if (!allowDrop || this.powerUps.length >= 4) return;
     const curW = this.waveManager.wave || 1;
-    const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.08, 0.16 - 0.005 * curW);
-    const isSpecialEnemy = ['heavy', 'sniper', 'shielded', 'artillery', 'carrier', 'commander', 'phase_enemy', 'burner', 'elite_drone', 'elite_viper', 'elite_destroyer', 'elite-viper', 'elite-destroyer', 'elite-drone'].includes(e.type);
+    const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.09, 0.185 - 0.0075 * curW);
     const dropChance = e.isElite ? Math.min(0.85, baseDrop * 3) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
-      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, { isElite: Boolean(e.isElite), isSpecial: isSpecialEnemy })));
+      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW)));
     } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
       this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }

@@ -14,9 +14,9 @@ import { getWaveConfig, getWaveSpawnSpec } from '../data/waveConfigs.js';
  */
 export function getWaveDifficulty(wave, comboPeak = 0, scoreThisWave = 0) {
   const w = Math.max(1, Number(wave) || 1);
-  const effW = w <= 16 ? w : 16 + Math.sqrt(w - 16) * 1.8;
-  const d = 1 + 0.12 * Math.pow(effW - 1, 1.15);
-  const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
+  const effW = w <= 14 ? w : 14 + Math.sqrt(w - 14) * 2.05;
+  const d = 1 + 0.135 * Math.pow(effW - 1, 1.18);
+  const p = 1 + Math.min(0.40, (comboPeak || 0) / 45 + (scoreThisWave || 0) / 22000);
   return d * p;
 }
 
@@ -53,14 +53,14 @@ export function getSpawnSettings(wave) {
  */
 export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDifficulty = null, isBossRush = false) {
   const w = Math.max(1, Number(wave) || 1);
-  const effW = w <= 16 ? w : 16 + Math.sqrt(w - 16) * 1.8;
-  const d = 1 + 0.12 * Math.pow(effW - 1, 1.15);
-  const p = 1 + Math.min(0.35, (comboPeak || 0) / 50 + (scoreThisWave || 0) / 25000);
+  const effW = w <= 14 ? w : 14 + Math.sqrt(w - 14) * 2.05;
+  const d = 1 + 0.135 * Math.pow(effW - 1, 1.18);
+  const p = 1 + Math.min(0.40, (comboPeak || 0) / 45 + (scoreThisWave || 0) / 22000);
   const D = overrideDifficulty !== null && overrideDifficulty > 0 ? overrideDifficulty : d * p;
 
   const spawnRate = Math.min(3.5, 0.7 + 0.22 * Math.pow(effW, 0.92) + 0.12 * (effW > 5 ? effW - 5 : 0));
   const maxEnemies = Math.min(30, Math.floor(6 + 2.8 * Math.pow(effW, 0.85) + (w >= 8 ? 4 : 0)));
-  const eliteChance = Math.min(0.45, 0.05 + 0.025 * Math.min(w, 18));
+  const eliteChance = Math.min(0.45, 0.05 + 0.028 * Math.min(w, 20));
 
   const enemyHP = 18 * Math.pow(D, 1.1);
   const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
@@ -73,7 +73,7 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const complexPatternChance = Math.min(0.65, 0.08 + 0.04 * Math.min(w, 16));
   const homingStrength = Math.min(0.75, 0.15 + 0.035 * Math.min(w, 18));
 
-  const dropChance = Math.max(0.08, 0.16 - 0.005 * w);
+  const dropChance = Math.max(0.09, 0.185 - 0.0075 * w);
   const hpOrbWeight = Math.max(0.24, 0.45 - 0.014 * w);
   const multiplierOrbWeight = Math.max(0.15, 0.35 - 0.015 * w);
 
@@ -691,14 +691,14 @@ export class WaveManager {
     const isBreatherWave = Boolean(spec.isBreather) && !isBoss;
     const inBreatherWindow = !isBoss && (waveTimer % 15) >= 10;
 
-    const rawCap = Math.max(4, Math.min(10, spec.maxConcurrent + (preset.concurrentOffset || 0)));
+    const rawCap = Math.max(4, Math.min(14, spec.maxConcurrent + (preset.concurrentOffset || 0)));
     let maxConcurrent = rawCap;
     if (inBreatherWindow) {
       maxConcurrent = Math.max(3, Math.floor(maxConcurrent * 0.6));
     }
 
     const pScale = Math.max(1.0, Math.min(1.18, Number(playerPowerMult) || 1.0));
-    let spawnInterval = Math.max(0.55, (spec.interval + (preset.intervalOffset || 0)) / pScale);
+    let spawnInterval = Math.max(0.50, (spec.interval + (preset.intervalOffset || 0)) / pScale);
     if (inBreatherWindow) spawnInterval += 0.5;
 
     const burstCap = w <= 10 ? 3 : 4;

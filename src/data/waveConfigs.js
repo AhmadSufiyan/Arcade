@@ -260,83 +260,151 @@ const LATE_WAVE_POOLS = [
 ];
 
 /**
- * Balanced 50-Wave Pacing Table using Relay Squads (maxConcurrent 4-8) + compact quotas (22-48).
- * Extended cleanly for Endless+ (51+) via getWaveSpawnSpec(wave).
+ * Balanced 50-Wave Pacing Table using Relay Squads + Act structure (breathers every 5 waves).
+ * Extended cleanly for Endless+ (51+) via generateExtendedWave(wave).
  */
 export const WAVE_SPAWN_TABLE = [
-  { wave: 1, quota: 24, maxConcurrent: 5, interval: 1.55, speed: 1.02, mix: { scout: 77, fast: 18, elite: 5, special: 0 }, pattern: 'lanes', isBreather: false },
-  { wave: 2, quota: 26, maxConcurrent: 5, interval: 1.45, speed: 1.04, mix: { scout: 72, fast: 20, elite: 8, special: 0 }, pattern: 'v-lanes', isBreather: false },
-  { wave: 3, quota: 28, maxConcurrent: 6, interval: 1.35, speed: 1.07, mix: { scout: 62, fast: 22, elite: 12, special: 4 }, pattern: 'burst', isBreather: false },
-  { wave: 4, quota: 30, maxConcurrent: 6, interval: 1.30, speed: 1.08, mix: { scout: 57, fast: 24, elite: 14, special: 5 }, pattern: 'opposite-lanes', isBreather: false },
-  { wave: 5, quota: 32, maxConcurrent: 6, interval: 1.25, speed: 1.10, mix: { scout: 52, fast: 26, elite: 15, special: 7 }, pattern: 'formation-support', isBreather: false },
-  { wave: 6, quota: 28, maxConcurrent: 5, interval: 1.45, speed: 1.06, mix: { scout: 55, fast: 27, elite: 12, special: 6 }, pattern: 'breather', isBreather: true },
-  { wave: 7, quota: 34, maxConcurrent: 6, interval: 1.20, speed: 1.12, mix: { scout: 46, fast: 28, elite: 18, special: 8 }, pattern: 'mixed-formation', isBreather: false },
-  { wave: 8, quota: 36, maxConcurrent: 6, interval: 1.15, speed: 1.13, mix: { scout: 40, fast: 28, elite: 22, special: 10 }, pattern: 'lane-elite', isBreather: false },
-  { wave: 9, quota: 35, maxConcurrent: 6, interval: 1.20, speed: 1.12, mix: { scout: 41, fast: 29, elite: 21, special: 9 }, pattern: 'burst-directed', isBreather: false },
-  { wave: 10, quota: 38, maxConcurrent: 6, interval: 1.15, speed: 1.15, mix: { scout: 36, fast: 30, elite: 22, special: 12 }, pattern: 'act1-climax', isBreather: false },
-  { wave: 11, quota: 32, maxConcurrent: 6, interval: 1.30, speed: 1.12, mix: { scout: 40, fast: 35, elite: 17, special: 8 }, pattern: 'breather', isBreather: true },
-  { wave: 12, quota: 35, maxConcurrent: 6, interval: 1.20, speed: 1.15, mix: { scout: 32, fast: 32, elite: 25, special: 11 }, pattern: 'dual-lane', isBreather: false },
-  { wave: 13, quota: 36, maxConcurrent: 7, interval: 1.15, speed: 1.15, mix: { scout: 28, fast: 32, elite: 27, special: 13 }, pattern: 'formation-support', isBreather: false },
-  { wave: 14, quota: 38, maxConcurrent: 7, interval: 1.10, speed: 1.18, mix: { scout: 26, fast: 30, elite: 30, special: 14 }, pattern: 'opposite-directed', isBreather: false },
-  { wave: 15, quota: 40, maxConcurrent: 7, interval: 1.05, speed: 1.18, mix: { scout: 24, fast: 29, elite: 31, special: 16 }, pattern: 'dense-formation', isBreather: false },
-  { wave: 16, quota: 34, maxConcurrent: 6, interval: 1.25, speed: 1.15, mix: { scout: 28, fast: 32, elite: 24, special: 16 }, pattern: 'breather', isBreather: true },
-  { wave: 17, quota: 38, maxConcurrent: 7, interval: 1.00, speed: 1.20, mix: { scout: 22, fast: 28, elite: 34, special: 16 }, pattern: 'sawtooth', isBreather: false },
-  { wave: 18, quota: 40, maxConcurrent: 7, interval: 0.95, speed: 1.20, mix: { scout: 20, fast: 25, elite: 37, special: 18 }, pattern: 'complex-formation', isBreather: false },
-  { wave: 19, quota: 42, maxConcurrent: 7, interval: 0.92, speed: 1.22, mix: { scout: 18, fast: 25, elite: 40, special: 17 }, pattern: 'elite-push', isBreather: false },
-  { wave: 20, quota: 44, maxConcurrent: 7, interval: 0.90, speed: 1.25, mix: { scout: 15, fast: 25, elite: 40, special: 20 }, pattern: 'act2-climax', isBreather: false },
+  // === ACT 1: First Contact ===
+  { wave: 1,  quota: 22, maxConcurrent: 4, interval: 1.65, speed: 1.00, mix: { scout: 82, fast: 15, elite: 3,  special: 0  }, pattern: 'lanes',             isBreather: false },
+  { wave: 2,  quota: 24, maxConcurrent: 5, interval: 1.50, speed: 1.03, mix: { scout: 75, fast: 18, elite: 5,  special: 2  }, pattern: 'v-lanes',           isBreather: false },
+  { wave: 3,  quota: 26, maxConcurrent: 5, interval: 1.40, speed: 1.06, mix: { scout: 68, fast: 20, elite: 9,  special: 3  }, pattern: 'burst',             isBreather: false },
+  { wave: 4,  quota: 28, maxConcurrent: 6, interval: 1.32, speed: 1.08, mix: { scout: 60, fast: 22, elite: 13, special: 5  }, pattern: 'opposite-lanes',    isBreather: false },
+  { wave: 5,  quota: 30, maxConcurrent: 6, interval: 1.25, speed: 1.10, mix: { scout: 52, fast: 24, elite: 16, special: 8  }, pattern: 'formation-support', isBreather: false },
 
-  // Act 2 -> Act 3 Mastery (Waves 21-40)
-  { wave: 21, quota: 36, maxConcurrent: 6, interval: 1.15, speed: 1.22, mix: { scout: 18, fast: 25, elite: 37, special: 20 }, pattern: 'breather', isBreather: true },
-  { wave: 22, quota: 40, maxConcurrent: 7, interval: 1.05, speed: 1.24, mix: { scout: 16, fast: 26, elite: 38, special: 20 }, pattern: 'dual-lane', isBreather: false },
-  { wave: 23, quota: 42, maxConcurrent: 7, interval: 1.00, speed: 1.25, mix: { scout: 15, fast: 25, elite: 40, special: 20 }, pattern: 'opposite-directed', isBreather: false },
-  { wave: 24, quota: 44, maxConcurrent: 7, interval: 0.95, speed: 1.26, mix: { scout: 14, fast: 24, elite: 40, special: 22 }, pattern: 'dense-formation', isBreather: false },
-  { wave: 25, quota: 45, maxConcurrent: 7, interval: 0.92, speed: 1.28, mix: { scout: 12, fast: 24, elite: 42, special: 22 }, pattern: 'act2-finale', isBreather: false },
-  { wave: 26, quota: 38, maxConcurrent: 6, interval: 1.10, speed: 1.24, mix: { scout: 16, fast: 24, elite: 38, special: 22 }, pattern: 'breather', isBreather: true },
-  { wave: 27, quota: 42, maxConcurrent: 7, interval: 1.00, speed: 1.28, mix: { scout: 14, fast: 24, elite: 40, special: 22 }, pattern: 'sawtooth', isBreather: false },
-  { wave: 28, quota: 44, maxConcurrent: 7, interval: 0.95, speed: 1.30, mix: { scout: 12, fast: 24, elite: 42, special: 22 }, pattern: 'complex-formation', isBreather: false },
-  { wave: 29, quota: 45, maxConcurrent: 8, interval: 0.92, speed: 1.32, mix: { scout: 12, fast: 22, elite: 42, special: 24 }, pattern: 'elite-push', isBreather: false },
-  { wave: 30, quota: 46, maxConcurrent: 8, interval: 0.90, speed: 1.34, mix: { scout: 10, fast: 22, elite: 44, special: 24 }, pattern: 'sector-climax', isBreather: false },
-  { wave: 31, quota: 40, maxConcurrent: 6, interval: 1.05, speed: 1.28, mix: { scout: 14, fast: 22, elite: 40, special: 24 }, pattern: 'breather', isBreather: true },
-  { wave: 32, quota: 43, maxConcurrent: 7, interval: 0.95, speed: 1.32, mix: { scout: 12, fast: 22, elite: 42, special: 24 }, pattern: 'formation-support', isBreather: false },
-  { wave: 33, quota: 45, maxConcurrent: 7, interval: 0.92, speed: 1.34, mix: { scout: 10, fast: 22, elite: 43, special: 25 }, pattern: 'opposite-directed', isBreather: false },
-  { wave: 34, quota: 46, maxConcurrent: 8, interval: 0.90, speed: 1.35, mix: { scout: 10, fast: 20, elite: 44, special: 26 }, pattern: 'complex-formation', isBreather: false },
-  { wave: 35, quota: 46, maxConcurrent: 8, interval: 0.88, speed: 1.36, mix: { scout: 10, fast: 20, elite: 44, special: 26 }, pattern: 'sector-climax', isBreather: false },
-  { wave: 36, quota: 40, maxConcurrent: 7, interval: 1.00, speed: 1.30, mix: { scout: 12, fast: 22, elite: 40, special: 26 }, pattern: 'breather', isBreather: true },
-  { wave: 37, quota: 44, maxConcurrent: 7, interval: 0.92, speed: 1.35, mix: { scout: 10, fast: 20, elite: 44, special: 26 }, pattern: 'sawtooth', isBreather: false },
-  { wave: 38, quota: 46, maxConcurrent: 8, interval: 0.88, speed: 1.37, mix: { scout: 10, fast: 20, elite: 45, special: 25 }, pattern: 'dense-formation', isBreather: false },
-  { wave: 39, quota: 47, maxConcurrent: 8, interval: 0.85, speed: 1.38, mix: { scout: 8, fast: 20, elite: 46, special: 26 }, pattern: 'elite-push', isBreather: false },
-  { wave: 40, quota: 48, maxConcurrent: 8, interval: 0.84, speed: 1.40, mix: { scout: 8, fast: 20, elite: 45, special: 27 }, pattern: 'act3-finale', isBreather: false },
+  { wave: 6,  quota: 26, maxConcurrent: 5, interval: 1.40, speed: 1.07, mix: { scout: 55, fast: 24, elite: 14, special: 7  }, pattern: 'breather',          isBreather: true  },
 
-  // Act 4 Endgame Citadel (Waves 41-50)
-  { wave: 41, quota: 42, maxConcurrent: 7, interval: 0.98, speed: 1.34, mix: { scout: 12, fast: 20, elite: 42, special: 26 }, pattern: 'breather', isBreather: true },
-  { wave: 42, quota: 44, maxConcurrent: 7, interval: 0.90, speed: 1.38, mix: { scout: 10, fast: 20, elite: 44, special: 26 }, pattern: 'dual-lane', isBreather: false },
-  { wave: 43, quota: 46, maxConcurrent: 8, interval: 0.86, speed: 1.40, mix: { scout: 8, fast: 20, elite: 45, special: 27 }, pattern: 'formation-support', isBreather: false },
-  { wave: 44, quota: 47, maxConcurrent: 8, interval: 0.84, speed: 1.41, mix: { scout: 8, fast: 18, elite: 46, special: 28 }, pattern: 'opposite-directed', isBreather: false },
-  { wave: 45, quota: 48, maxConcurrent: 8, interval: 0.82, speed: 1.42, mix: { scout: 8, fast: 18, elite: 46, special: 28 }, pattern: 'sector-climax', isBreather: false },
-  { wave: 46, quota: 42, maxConcurrent: 7, interval: 0.95, speed: 1.35, mix: { scout: 10, fast: 20, elite: 42, special: 28 }, pattern: 'breather', isBreather: true },
-  { wave: 47, quota: 46, maxConcurrent: 8, interval: 0.84, speed: 1.42, mix: { scout: 8, fast: 18, elite: 46, special: 28 }, pattern: 'sawtooth', isBreather: false },
-  { wave: 48, quota: 47, maxConcurrent: 8, interval: 0.82, speed: 1.43, mix: { scout: 8, fast: 18, elite: 46, special: 28 }, pattern: 'complex-formation', isBreather: false },
-  { wave: 49, quota: 48, maxConcurrent: 8, interval: 0.80, speed: 1.44, mix: { scout: 6, fast: 18, elite: 48, special: 28 }, pattern: 'elite-push', isBreather: false },
-  { wave: 50, quota: 50, maxConcurrent: 8, interval: 0.78, speed: 1.45, mix: { scout: 6, fast: 16, elite: 48, special: 30 }, pattern: 'act4-climax', isBreather: false },
+  // === ACT 2: Escalation ===
+  { wave: 7,  quota: 32, maxConcurrent: 6, interval: 1.18, speed: 1.12, mix: { scout: 45, fast: 26, elite: 20, special: 9  }, pattern: 'mixed-formation',   isBreather: false },
+  { wave: 8,  quota: 34, maxConcurrent: 6, interval: 1.12, speed: 1.14, mix: { scout: 38, fast: 26, elite: 24, special: 12 }, pattern: 'lane-elite',        isBreather: false },
+  { wave: 9,  quota: 36, maxConcurrent: 7, interval: 1.10, speed: 1.15, mix: { scout: 35, fast: 25, elite: 26, special: 14 }, pattern: 'burst-directed',    isBreather: false },
+  { wave: 10, quota: 40, maxConcurrent: 7, interval: 1.05, speed: 1.18, mix: { scout: 30, fast: 24, elite: 28, special: 18 }, pattern: 'act1-climax',       isBreather: false },
+
+  { wave: 11, quota: 30, maxConcurrent: 6, interval: 1.28, speed: 1.12, mix: { scout: 38, fast: 26, elite: 24, special: 12 }, pattern: 'breather',          isBreather: true  },
+
+  // === ACT 3: Mid-game ===
+  { wave: 12, quota: 36, maxConcurrent: 7, interval: 1.10, speed: 1.16, mix: { scout: 28, fast: 26, elite: 30, special: 16 }, pattern: 'dual-lane',         isBreather: false },
+  { wave: 13, quota: 38, maxConcurrent: 7, interval: 1.05, speed: 1.18, mix: { scout: 24, fast: 24, elite: 32, special: 20 }, pattern: 'formation-support', isBreather: false },
+  { wave: 14, quota: 40, maxConcurrent: 8, interval: 1.00, speed: 1.20, mix: { scout: 20, fast: 24, elite: 34, special: 22 }, pattern: 'opposite-directed', isBreather: false },
+  { wave: 15, quota: 44, maxConcurrent: 8, interval: 0.95, speed: 1.22, mix: { scout: 16, fast: 22, elite: 36, special: 26 }, pattern: 'dense-formation',   isBreather: false },
+
+  { wave: 16, quota: 32, maxConcurrent: 6, interval: 1.20, speed: 1.15, mix: { scout: 25, fast: 25, elite: 30, special: 20 }, pattern: 'breather',          isBreather: true  },
+
+  // === ACT 4 ===
+  { wave: 17, quota: 40, maxConcurrent: 8, interval: 0.95, speed: 1.22, mix: { scout: 18, fast: 22, elite: 36, special: 24 }, pattern: 'sawtooth',          isBreather: false },
+  { wave: 18, quota: 42, maxConcurrent: 8, interval: 0.90, speed: 1.24, mix: { scout: 15, fast: 22, elite: 38, special: 25 }, pattern: 'complex-formation', isBreather: false },
+  { wave: 19, quota: 44, maxConcurrent: 8, interval: 0.88, speed: 1.26, mix: { scout: 12, fast: 20, elite: 40, special: 28 }, pattern: 'elite-push',        isBreather: false },
+  { wave: 20, quota: 48, maxConcurrent: 9, interval: 0.85, speed: 1.28, mix: { scout: 10, fast: 18, elite: 42, special: 30 }, pattern: 'act2-climax',       isBreather: false },
+
+  { wave: 21, quota: 34, maxConcurrent: 7, interval: 1.12, speed: 1.20, mix: { scout: 18, fast: 22, elite: 36, special: 24 }, pattern: 'breather',          isBreather: true  },
+
+  // === ACT 5 ===
+  { wave: 22, quota: 42, maxConcurrent: 8, interval: 0.92, speed: 1.26, mix: { scout: 12, fast: 20, elite: 40, special: 28 }, pattern: 'dual-lane',         isBreather: false },
+  { wave: 23, quota: 44, maxConcurrent: 8, interval: 0.88, speed: 1.28, mix: { scout: 10, fast: 18, elite: 42, special: 30 }, pattern: 'opposite-directed', isBreather: false },
+  { wave: 24, quota: 46, maxConcurrent: 9, interval: 0.85, speed: 1.30, mix: { scout: 8,  fast: 18, elite: 44, special: 30 }, pattern: 'dense-formation',   isBreather: false },
+  { wave: 25, quota: 50, maxConcurrent: 9, interval: 0.82, speed: 1.32, mix: { scout: 6,  fast: 16, elite: 46, special: 32 }, pattern: 'act2-finale',       isBreather: false },
+
+  { wave: 26, quota: 36, maxConcurrent: 7, interval: 1.05, speed: 1.24, mix: { scout: 14, fast: 20, elite: 38, special: 28 }, pattern: 'breather',          isBreather: true  },
+
+  { wave: 27, quota: 44, maxConcurrent: 9, interval: 0.88, speed: 1.30, mix: { scout: 10, fast: 18, elite: 42, special: 30 }, pattern: 'sawtooth',          isBreather: false },
+  { wave: 28, quota: 46, maxConcurrent: 9, interval: 0.85, speed: 1.32, mix: { scout: 8,  fast: 16, elite: 44, special: 32 }, pattern: 'complex-formation', isBreather: false },
+  { wave: 29, quota: 48, maxConcurrent: 9, interval: 0.82, speed: 1.34, mix: { scout: 6,  fast: 16, elite: 46, special: 32 }, pattern: 'elite-push',        isBreather: false },
+  { wave: 30, quota: 52, maxConcurrent: 10, interval: 0.78, speed: 1.36, mix: { scout: 5,  fast: 15, elite: 48, special: 32 }, pattern: 'sector-climax',     isBreather: false },
+
+  // === ACT 6: Deep Space ===
+  { wave: 31, quota: 38, maxConcurrent: 7,  interval: 1.00, speed: 1.28, mix: { scout: 14, fast: 20, elite: 40, special: 26 }, pattern: 'breather',          isBreather: true  },
+
+  { wave: 32, quota: 44, maxConcurrent: 8,  interval: 0.90, speed: 1.32, mix: { scout: 10, fast: 18, elite: 44, special: 28 }, pattern: 'formation-support', isBreather: false },
+  { wave: 33, quota: 46, maxConcurrent: 9,  interval: 0.86, speed: 1.34, mix: { scout: 8,  fast: 18, elite: 45, special: 29 }, pattern: 'opposite-directed', isBreather: false },
+  { wave: 34, quota: 48, maxConcurrent: 9,  interval: 0.84, speed: 1.36, mix: { scout: 7,  fast: 16, elite: 46, special: 31 }, pattern: 'dense-formation',   isBreather: false },
+  { wave: 35, quota: 52, maxConcurrent: 10, interval: 0.80, speed: 1.38, mix: { scout: 5,  fast: 15, elite: 48, special: 32 }, pattern: 'act3-climax',       isBreather: false },
+
+  { wave: 36, quota: 40, maxConcurrent: 7,  interval: 0.98, speed: 1.30, mix: { scout: 12, fast: 20, elite: 40, special: 28 }, pattern: 'breather',          isBreather: true  },
+
+  { wave: 37, quota: 46, maxConcurrent: 9,  interval: 0.88, speed: 1.36, mix: { scout: 8,  fast: 16, elite: 46, special: 30 }, pattern: 'sawtooth',          isBreather: false },
+  { wave: 38, quota: 48, maxConcurrent: 9,  interval: 0.84, speed: 1.38, mix: { scout: 6,  fast: 16, elite: 47, special: 31 }, pattern: 'complex-formation', isBreather: false },
+  { wave: 39, quota: 50, maxConcurrent: 10, interval: 0.82, speed: 1.40, mix: { scout: 5,  fast: 15, elite: 48, special: 32 }, pattern: 'elite-push',        isBreather: false },
+  { wave: 40, quota: 54, maxConcurrent: 10, interval: 0.78, speed: 1.42, mix: { scout: 4,  fast: 14, elite: 50, special: 32 }, pattern: 'sector-climax',     isBreather: false },
+
+  { wave: 41, quota: 42, maxConcurrent: 8,  interval: 0.95, speed: 1.34, mix: { scout: 12, fast: 18, elite: 42, special: 28 }, pattern: 'breather',          isBreather: true  },
+
+  { wave: 42, quota: 48, maxConcurrent: 9,  interval: 0.86, speed: 1.40, mix: { scout: 7,  fast: 16, elite: 46, special: 31 }, pattern: 'dual-lane',         isBreather: false },
+  { wave: 43, quota: 50, maxConcurrent: 10, interval: 0.82, speed: 1.42, mix: { scout: 5,  fast: 15, elite: 48, special: 32 }, pattern: 'opposite-directed', isBreather: false },
+  { wave: 44, quota: 52, maxConcurrent: 10, interval: 0.80, speed: 1.44, mix: { scout: 4,  fast: 14, elite: 50, special: 32 }, pattern: 'dense-formation',   isBreather: false },
+  { wave: 45, quota: 56, maxConcurrent: 11, interval: 0.76, speed: 1.46, mix: { scout: 3,  fast: 13, elite: 52, special: 32 }, pattern: 'act4-climax',       isBreather: false },
+
+  { wave: 46, quota: 44, maxConcurrent: 8,  interval: 0.92, speed: 1.36, mix: { scout: 10, fast: 18, elite: 42, special: 30 }, pattern: 'breather',          isBreather: true  },
+
+  { wave: 47, quota: 50, maxConcurrent: 10, interval: 0.82, speed: 1.44, mix: { scout: 5,  fast: 14, elite: 49, special: 32 }, pattern: 'sawtooth',          isBreather: false },
+  { wave: 48, quota: 52, maxConcurrent: 10, interval: 0.78, speed: 1.46, mix: { scout: 4,  fast: 14, elite: 50, special: 32 }, pattern: 'complex-formation', isBreather: false },
+  { wave: 49, quota: 54, maxConcurrent: 11, interval: 0.76, speed: 1.48, mix: { scout: 3,  fast: 13, elite: 52, special: 32 }, pattern: 'elite-push',        isBreather: false },
+  { wave: 50, quota: 58, maxConcurrent: 11, interval: 0.74, speed: 1.50, mix: { scout: 2,  fast: 12, elite: 54, special: 32 }, pattern: 'final-climax',      isBreather: false },
 ];
+
+/**
+ * Generates a wave config for any wave > 50 using the same design rules.
+ * Keeps breathers every 5 waves and continues the escalation curve.
+ */
+export function generateExtendedWave(wave) {
+  const w = Math.max(51, Math.floor(wave));
+  const isBreather = (w % 5 === 1);           // 51, 56, 61...
+  const isClimax   = (w % 5 === 0);           // 55, 60, 65...
+
+  // Base values at wave 50
+  let quota         = 58 + Math.floor((w - 50) * 1.15);
+  let maxConcurrent = Math.min(14, 11 + Math.floor((w - 50) / 8));
+  let interval      = Math.max(0.55, 0.74 - (w - 50) * 0.008);
+  let speed         = Math.min(1.85, 1.50 + (w - 50) * 0.012);
+
+  // Mix - keep elite + special high
+  let elite   = Math.min(58, 54 + Math.floor((w - 50) * 0.4));
+  let special = 32;
+  let fast    = Math.max(8, 12 - Math.floor((w - 50) * 0.15));
+  let scout   = Math.max(1, 100 - elite - special - fast);
+
+  if (isBreather) {
+    quota         = Math.floor(quota * 0.72);
+    maxConcurrent = Math.max(7, maxConcurrent - 3);
+    interval     += 0.18;
+    speed        *= 0.92;
+    elite        = Math.max(38, elite - 10);
+    special      = Math.max(24, special - 4);
+    scout        = 100 - elite - special - fast;
+  }
+
+  if (isClimax) {
+    quota         = Math.floor(quota * 1.08);
+    maxConcurrent = Math.min(14, maxConcurrent + 1);
+    interval     *= 0.92;
+  }
+
+  // Pattern cycling
+  const patterns = [
+    'formation-support', 'opposite-directed', 'dense-formation',
+    'sawtooth', 'complex-formation', 'elite-push',
+    'dual-lane', 'sector-climax', 'act-climax',
+  ];
+  const pattern = isBreather ? 'breather'
+                : isClimax   ? 'final-climax'
+                : patterns[(w - 51) % patterns.length];
+
+  return {
+    wave: w,
+    quota,
+    maxConcurrent,
+    interval: +interval.toFixed(2),
+    speed: +speed.toFixed(2),
+    mix: { scout, fast, elite, special },
+    pattern,
+    isBreather,
+  };
+}
 
 export function getWaveSpawnSpec(waveNumber) {
   const w = Math.max(1, Math.floor(Number(waveNumber) || 1));
   if (w <= WAVE_SPAWN_TABLE.length) {
     return WAVE_SPAWN_TABLE[w - 1];
   }
-  const extra = w - 50;
-  const isBreather = w % 5 === 1;
-  return {
-    wave: w,
-    quota: Math.min(56, (isBreather ? 44 : 50) + Math.floor(extra * 0.4)),
-    maxConcurrent: isBreather ? 7 : 8,
-    interval: Math.round(Math.max(0.75, (isBreather ? 0.95 : 0.78) - extra * 0.002) * 100) / 100,
-    speed: Math.round(Math.min(1.48, (isBreather ? 1.38 : 1.45) + extra * 0.002) * 100) / 100,
-    mix: { scout: 6, fast: 16, elite: 48, special: 30 },
-    pattern: isBreather ? 'breather' : 'complex-formation',
-    isBreather,
-  };
+  return generateExtendedWave(w);
 }
 
 /**

@@ -262,20 +262,20 @@ export class Player {
 
   getAtomWaveBudgetCap(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    if (w <= 5) return 1;
+    if (w <= 5)  return 1;
     if (w <= 10) return 2;
     if (w <= 18) return 3;
-    return Math.max(4, this.getMaxAtomCharges(w));
+    return 4;                // soft cap (was Infinity)
   }
 
   getMaxAtomCharges(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    let cap = Player.ATOM_MAX_CHARGES;
-    if (w >= 8) cap += 1;
-    if (w >= 14) cap += 1;
-    if (w >= 22) cap += 1;
-    if (w >= 30) cap += 1;
-    return cap;
+    let cap = Player.ATOM_MAX_CHARGES; // usually 1 (scales up to 5)
+    if (w >= 10) cap += 1;
+    if (w >= 16) cap += 1;
+    if (w >= 24) cap += 1;
+    if (w >= 32) cap += 1;
+    return Math.min(cap, 5); // absolute hard ceiling
   }
 
   getTsarEvolution(wave = this.currentWave || 1) {
