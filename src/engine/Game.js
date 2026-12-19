@@ -107,6 +107,7 @@ export class Game {
     onHudSync,
     onOpenHowToPlay,
     onOpenSavePrivacy,
+    onOpenTouchCustomizer,
     onRequestExitConfirm,
     onInstallPwa,
     onTriggerAppUpdate,
@@ -120,6 +121,7 @@ export class Game {
     this.onHudSync = onHudSync;
     this.onOpenHowToPlay = onOpenHowToPlay;
     this.onOpenSavePrivacy = onOpenSavePrivacy;
+    this.onOpenTouchCustomizer = onOpenTouchCustomizer;
     this.onRequestExitConfirm = onRequestExitConfirm;
     this.onInstallPwa = onInstallPwa;
     this.onTriggerAppUpdate = onTriggerAppUpdate;
@@ -365,6 +367,7 @@ export class Game {
     this.bossKillsThisRun = 0;
     this.bossAttemptsThisRun = 0;
     this.runSurvivalSeconds = 0;
+    this._survivalBeaconBucket = 0;
     this.dashUsesThisRun = 0;
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
@@ -400,6 +403,14 @@ export class Game {
       (alpha, fps) => this._render(alpha, fps)
     );
     this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
+    this.loop.reducedMotion = Boolean(Storage.getReducedMotion?.());
+    this.loop.onVfxBudgetChange = (scale) => {
+      if (Storage.getAdaptiveVfx?.() === false) {
+        this.particles?.setVfxBudget?.(1.0);
+        return;
+      }
+      this.particles?.setVfxBudget?.(scale);
+    };
     this.loop.onAutoPerfChange = (reduced) => {
       const userLow = (Storage.getVfxTier?.() || 'HIGH') === 'LOW';
       this.renderer.autoPerfReduced = Boolean(reduced);
@@ -413,6 +424,7 @@ export class Game {
     this._started = true;
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
+    this.particles?.setViewportBounds?.(this.renderer.width, this.renderer.height);
     this.monetization?.init?.();
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
@@ -652,6 +664,7 @@ export class Game {
     this.lastDamagePos = null;
     this.bossAttemptsThisRun = 0;
     this.runSurvivalSeconds = 0;
+    this._survivalBeaconBucket = 0;
     this.dashUsesThisRun = 0;
     this.perfectDodgesThisRun = 0;
     this.atomUsesThisRun = 0;
@@ -1432,6 +1445,51 @@ export class Game {
           picks.has('orb_magnet') &&
           (picks.has('combo_keeper') || picks.has('scanner_boost') || picks.has('rapid_fire')),
       },
+      {
+        id: 'PRISM_REFRACTOR',
+        short: '💎PRISM',
+        label: '💎 EVOLUTION: PRISM REFRACTOR (SPLITTING SHARDS)',
+        color: '#38f2ff',
+        met:
+          (picks.has('piercing_rounds') || perks.has('piercing_core') || pl.hangarWeapon === 'rail') &&
+          (picks.has('spread_module') || (pl.spreadTier || 0) >= 2 || perks.has('split_shot')),
+      },
+      {
+        id: 'GATLING_NOVA',
+        short: '🔥NOVA',
+        label: '🔥 EVOLUTION: GATLING NOVA (CRIT TRACER EVERY 5TH SHOT)',
+        color: '#fb923c',
+        met:
+          (picks.has('rapid_fire') || picks.has('weapon_overclock') || picks.has('fire_rate')) &&
+          (picks.has('crit_chance') || picks.has('damage_boost') || perks.has('overcharge')),
+      },
+      {
+        id: 'AEGIS_CAPACITOR',
+        short: '🛡AEGIS',
+        label: '🛡 SYNERGY: AEGIS CAPACITOR (+20% ATOM RECHARGE AT HIGH HP)',
+        color: '#22d3ee',
+        met:
+          (picks.has('shield_recharge') || picks.has('phase_stabilizer')) &&
+          (picks.has('atom_recharge') || picks.has('dash_cooldown')),
+      },
+      {
+        id: 'GRAVITY_VORTEX',
+        short: '🌌VORTEX',
+        label: '🌌 EVOLUTION: GRAVITY VORTEX (+15% ATOM RADIUS & PULL)',
+        color: '#c084fc',
+        met:
+          (pl.hangarAtomCore === 'gravity' || picks.has('orb_magnet') || picks.has('magnet_range')) &&
+          (picks.has('atom_recharge') || picks.has('damage_boost')),
+      },
+      {
+        id: 'OVERCLOCK_BARRAGE',
+        short: '🚀BARRAGE',
+        label: '🚀 EVOLUTION: OVERCLOCK BARRAGE (BONUS SEEKER SALVO)',
+        color: '#facc15',
+        met:
+          (picks.has('damage_boost') || picks.has('weapon_overclock')) &&
+          (picks.has('fire_rate') || picks.has('rapid_fire')),
+      },
     ];
   }
 
@@ -1453,6 +1511,11 @@ export class Game {
     for (const syn of this._computeSynergyStates(null)) {
       if (syn.met && !this.activeSynergies.has(syn.id)) {
         this.activeSynergies.add(syn.id);
+        if (syn.id === 'AEGIS_CAPACITOR') {
+          pl.atomCooldownReduction = Math.min(0.55, (pl.atomCooldownReduction || 0) + 0.16);
+        } else if (syn.id === 'GRAVITY_VORTEX') {
+          pl.atomRadiusMult = Math.round(((pl.atomRadiusMult || 1.0) * 1.15) * 100) / 100;
+        }
         if (!silent) {
           this.showToast(syn.label, syn.color, 2.6);
           this.sound.playComboChime?.(4);
@@ -2517,7 +2580,7 @@ export class Game {
         return;
       }
       if (hitId === 'cycle_mode') {
-        const order = ['standard', 'campaign', 'endless', 'boss_rush', 'daily'];
+        const order = ['standard', 'campaign', 'survival', 'endless', 'boss_rush', 'daily'];
         this.gameMode = order[(order.indexOf(this.gameMode) + 1) % order.length];
         const m = DifficultyDirector.getMode(this.gameMode);
         const extra = this.gameMode === 'campaign' ? ` [LV ${this.campaignLevel || 1}]` : '';
@@ -2638,6 +2701,14 @@ export class Game {
         this.particles.setPerformanceMode?.(nextTier === 'LOW');
         this.renderer.setVfxTier?.(nextTier);
         this.showToast(`VFX QUALITY: ${nextTier}`, nextTier === 'ULTRA' ? '#42ff9e' : nextTier === 'MED' ? '#ffe638' : '#ff9f1c');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_adaptive_vfx') {
+        const nextAd = Storage.toggleAdaptiveVfx?.();
+        this.particles?.setVfxBudget?.(nextAd ? (this.loop.vfxBudgetScale || 1.0) : 1.0);
+        this.showToast(`ADAPTIVE VFX: ${nextAd ? 'ON (AUTO-SCALE)' : 'OFF'}`, nextAd ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -2774,6 +2845,12 @@ export class Game {
         return;
       }
 
+      if (hitId === 'open_touch_customizer') {
+        this.sound.playUiClick?.();
+        this.onOpenTouchCustomizer?.();
+        return;
+      }
+
       if (hitId === 'toggle_move_guide') {
         const nowHidden = Storage.toggleHideMoveGesture?.();
         if (nowHidden) {
@@ -2876,6 +2953,7 @@ export class Game {
 
       if (hitId === 'toggle_reduced_motion') {
         const reduced = Storage.toggleReducedMotion?.() || false;
+        this.loop.reducedMotion = Boolean(reduced);
         if (reduced && (Storage.getScreenShake?.() ?? 1.0) > 0.25) {
           Storage.setScreenShake?.(0.25);
         }
@@ -2883,6 +2961,29 @@ export class Game {
           `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
           reduced ? '#42ff9e' : '#94a3b8'
         );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_assist_proj') {
+        const nextVal = Storage.cycleAssistProjSpeed?.() ?? 1.0;
+        const pct = Math.round(nextVal * 100);
+        this.showToast(`ENEMY SHOT SPEED: ${pct}%${pct < 100 ? ' (ASSIST)' : ''}`, pct < 100 ? '#42ff9e' : '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_assist_dmg') {
+        const nextVal = Storage.cycleAssistDamageTaken?.() ?? 1.0;
+        const pct = Math.round(nextVal * 100);
+        this.showToast(`DAMAGE TAKEN: ${pct}%${pct < 100 ? ' (ASSIST)' : ''}`, pct < 100 ? '#42ff9e' : '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_visual_cues') {
+        const on = Storage.toggleVisualAudioCues?.() || false;
+        this.showToast(`VISUAL AUDIO CUES: ${on ? 'ON' : 'OFF'}`, on ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -3351,6 +3452,14 @@ export class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
     this.runSurvivalSeconds = (this.runSurvivalSeconds || 0) + dt;
+    if (this.gameMode === 'survival') {
+      const nextBeaconBucket = Math.floor(this.runSurvivalSeconds / 45);
+      if (nextBeaconBucket > (this._survivalBeaconBucket || 0)) {
+        this._survivalBeaconBucket = nextBeaconBucket;
+        this.powerUps.push(new PowerUp(Math.max(48, Math.min(w - 48, w * (0.25 + Math.random() * 0.5))), -24, 'health'));
+        this.showToast?.('🛠 SURVIVAL REPAIR BEACON INBOUND', '#42ff9e', 2.2);
+      }
+    }
 
     // Periodic background checkpoint so closing the tab/app mid-run preserves progress
     this._sessionSaveTimer -= dt;
@@ -3893,10 +4002,31 @@ export class Game {
             this.sound.playMachineGun(this.player.overdriveTier, { isFirstShot: isBurstStart, pan: shotPan });
           }
 
+          this._playerShotCounter = (this._playerShotCounter || 0) + 1;
+          const hasGatlingNova = Boolean(this.activeSynergies?.has('GATLING_NOVA')) && this._playerShotCounter % 5 === 0;
+          const hasOverclockBarrage = Boolean(this.activeSynergies?.has('OVERCLOCK_BARRAGE')) && this._playerShotCounter % 10 === 0;
+          if (hasOverclockBarrage) {
+            const mp = this.projectiles.acquire();
+            initProjectile(mp, {
+              x: firstShot.x,
+              y: firstShot.y,
+              vx: Math.cos(this.player.angle) * 520,
+              vy: Math.sin(this.player.angle) * 520,
+              angle: this.player.angle,
+              damage: Math.round((firstShot.damage || 16) * 1.45),
+              isPlayer: true,
+              kind: 'seeker',
+              color: '#facc15',
+              pierce: 0,
+              isCrit: true,
+            });
+          }
           for (const s of shots) {
             const p = this.projectiles.acquire();
             let bulletColor;
-            if (s.color) {
+            if (hasGatlingNova) {
+              bulletColor = '#fb923c';
+            } else if (s.color) {
               bulletColor = s.color;
             } else if (s.kind === 'laser') {
               bulletColor = this.player.overdriveTier >= 2 ? '#ff3df2' : '#00ffe5';
@@ -3919,12 +4049,12 @@ export class Game {
               vx: s.vx,
               vy: s.vy,
               angle: s.angle,
-              damage: s.damage,
+              damage: hasGatlingNova ? Math.round((s.damage || 14) * 1.65) : s.damage,
               isPlayer: true,
               kind: s.kind,
               color: bulletColor,
               pierce: s.pierce || 0,
-              isCrit: Boolean(s.isCrit),
+              isCrit: Boolean(s.isCrit || hasGatlingNova),
             });
 
             if (s.kind === 'bullet' || s.kind === 'shotgun') {
@@ -4435,10 +4565,16 @@ export class Game {
           const comboPeak = this.waveComboPeak || this.combo || 1;
           this.waveStartScore = this.score;
           this.waveComboPeak = 1;
+          if (this.gameMode === 'survival' && nextWave > 1 && (nextWave - 1) % 5 === 0) {
+            const endBonus = 50 * Math.max(1, Math.floor((nextWave - 1) / 5));
+            this.bonusScrapEarned = (this.bonusScrapEarned || 0) + endBonus;
+            Storage.addScrap?.(endBonus);
+            this.showToast?.(`⏱ ENDURANCE W${nextWave - 1}: +⬡ ${endBonus} SURVIVAL SCRAP!`, '#fb923c', 2.5);
+          }
           if (nextWave >= 15) {
             // Relative shield capacity & hull stabilization boost for late-game waves (15+, 25+)
             this.player.maxHp = Math.min(200, (this.player.maxHp || 100) + 4);
-            this.player.heal(10);
+            if (this.gameMode !== 'survival') this.player.heal(10);
           }
           if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
             const clearedCfg = this.waveManager.currentLevelConfig;
@@ -4874,6 +5010,27 @@ export class Game {
         p.tintStrength = (p.tintStrength ?? 0) + (targetTint - (p.tintStrength ?? 0)) * lerpRate;
       }
       const alive = updateProjectile(p, worldDt, w, h, this.enemies, this.boss, this.player);
+      if (alive && !p.isPlayer && p.splitAfter > 0 && !p._didSplit && ((p.maxLife || 3) - p.life) >= p.splitAfter) {
+        p._didSplit = true;
+        const baseA = Math.atan2(p.vy, p.vx);
+        const baseSpd = Math.max(120, Math.hypot(p.vx, p.vy) * 0.92);
+        for (const off of [-0.55, 0.55]) {
+          const sp = this.projectiles.acquire();
+          initProjectile(sp, {
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(baseA + off) * baseSpd,
+            vy: Math.sin(baseA + off) * baseSpd,
+            isPlayer: false,
+            damage: Math.max(8, Math.round((p.damage || 16) * 0.65)),
+            color: '#e879f9',
+            kind: 'crystal',
+            radius: 4.5,
+            maxLife: 2.2,
+          });
+        }
+        this.particles.spawnSparks(p.x, p.y, '#e879f9', 5, 160, 2.0);
+      }
       if (alive && p.kind === 'missile' && Math.random() < 0.6) {
         this.particles.spawnSparks(p.x, p.y, '#ff7b29', 1, 55, 1.8);
       }
@@ -5663,6 +5820,24 @@ export class Game {
               if (res.killed || (typeof res === 'boolean' && res)) {
                 this._handleEnemyKilled(i);
               }
+              // PRISM_REFRACTOR: refract 1 secondary shard perpendicularly on direct hit
+              if (!p._isRefracted && this.activeSynergies?.has('PRISM_REFRACTOR')) {
+                const refA = hitAngle + (Math.random() < 0.5 ? 0.42 : -0.42);
+                const refP = this.projectiles.acquire();
+                initProjectile(refP, {
+                  x: p.x,
+                  y: p.y,
+                  vx: Math.cos(refA) * 640,
+                  vy: Math.sin(refA) * 640,
+                  angle: refA,
+                  damage: Math.max(6, Math.round(effDmg * 0.45)),
+                  isPlayer: true,
+                  kind: 'laser',
+                  color: '#38f2ff',
+                  pierce: 0,
+                  _isRefracted: true,
+                });
+              }
             }
             break;
           }
@@ -6041,6 +6216,21 @@ export class Game {
         this.player.vy += (dy / dist) * pull;
         this.particles.spawnShockwave(evt.x ?? this.player.x, evt.y ?? this.player.y, '#7c3aed', 90, 2.5);
       }
+    } else if (evt.type === 'boss_lane_sweep') {
+      const rw = Math.max(320, this.renderer.width || 640);
+      const rh = Math.max(240, this.renderer.height || 480);
+      if (!this.envHazards) this.envHazards = [];
+      this.envHazards.push({
+        kind: 'laser_sweep',
+        isHorizontal: true,
+        pos: Math.round(rh * (0.48 + Math.random() * 0.28)),
+        width: 26,
+        warnTimer: 1.15,
+        activeTimer: 1.35,
+        damage: 20,
+        color: evt.color || '#38f2ff',
+      });
+      this.sound.playTelegraphWarning?.('sniper');
     } else if (evt.type === 'boss_thermal_zone') {
       const rw = Math.max(320, this.renderer.width || 640);
       const rh = Math.max(240, this.renderer.height || 480);
@@ -6464,11 +6654,12 @@ export class Game {
       this.loop.triggerHitStop(3);
       this.sound.playExplosion(1.6);
       this.sound.playPhaseBreak?.();
+      this.sound.duckMusic?.(0.68, 0.35);
       // Phase-break shockwave clears nearby hostile bullets for readable transition breathing room
       const bx = this.boss.x;
       const by = this.boss.y;
       for (const p of this.projectiles.active) {
-        if (!p.isPlayer && p.life > 0 && distSq(bx, by, p.x, p.y) <= 185 * 185) {
+        if (!p.isPlayer && p.life > 0 && distSq(bx, by, p.x, p.y) <= 300 * 300) {
           p.life = 0;
         }
       }
@@ -7605,14 +7796,17 @@ export class Game {
         : e.type === 'asteroid'
           ? 1.4
           : 1.25;
-    this.particles.spawnKillEffect(e.x, e.y, e.color, scale, e.isElite);
+    this.particles.spawnLayeredExplosion(e.x, e.y, e.color, scale, e.isElite);
     const shakeIntensity = e.isElite ? 14 : (4.5 * scale);
     this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, shakeIntensity);
     if ((e.type !== 'swarmer' || e.isElite) && allowDrop) {
-      this.loop.triggerHitStop(e.isElite ? 5 : 2);
+      this.loop.triggerHitStop(e.isElite ? 4 : 2);
     }
     if (allowDrop) {
       this.sound.playExplosion(e.isElite ? 2.2 : scale);
+      if (e.isElite) {
+        this.sound.duckMusic?.(0.76, 0.22);
+      }
     }
 
     if (e.isElite) {
@@ -7667,7 +7861,7 @@ export class Game {
     const baseDrop = this.waveManager.tuning?.dropChance ?? Math.max(0.09, 0.185 - 0.0075 * curW);
     const dropChance = e.isElite ? Math.min(0.85, baseDrop * 3) : e.type === 'swarmer' ? baseDrop * 0.65 : baseDrop;
     if (Math.random() < dropChance) {
-      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW)));
+      this.powerUps.push(new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, () => this.waveManager.getDailyRandom())));
     } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
       this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }
@@ -7952,7 +8146,8 @@ export class Game {
     }
     const hadShield = this.player.hp > 30;
     const isCollision = String(sourceName).includes('COLLISION');
-    const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75)));
+    const assistDmgMult = this.dailyChallenge ? 1.0 : (Storage.getAssistPrefs?.().damageTakenMult ?? 1.0);
+    const stabilizedDamage = Math.max(1, Math.round(amount * (this.player.lifeStabilityMult ?? 0.75) * assistDmgMult));
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
 
     if (this.player.lastWaveEmergencyShield) {

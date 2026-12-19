@@ -7,6 +7,9 @@ import { ObjectPool } from '../engine/ObjectPool.js';
 export class ParticleSystem {
   constructor() {
     this.performanceMode = false;
+    this.vfxBudgetScale = 1.0;
+    this.viewportW = 1920;
+    this.viewportH = 1200;
     this._glowStamps = new Map();
     this.particles = new ObjectPool(
       () => ({
@@ -91,6 +94,31 @@ export class ParticleSystem {
     this.performanceMode = !!enabled;
   }
 
+  setVfxBudget(scale) {
+    const num = Number(scale);
+    this.vfxBudgetScale = Number.isFinite(num) ? Math.max(0.2, Math.min(1.0, num)) : 1.0;
+  }
+
+  setViewportBounds(w, h) {
+    if (Number.isFinite(w) && w > 0) this.viewportW = w;
+    if (Number.isFinite(h) && h > 0) this.viewportH = h;
+  }
+
+  _getEffectiveScale() {
+    const perfFloor = this.performanceMode ? 0.45 : 1.0;
+    return Math.max(0.2, Math.min(1.0, this.vfxBudgetScale * perfFloor));
+  }
+
+  _scaleCount(count, minCount = 1) {
+    const eff = this._getEffectiveScale();
+    if (eff >= 0.98) return count;
+    return Math.max(minCount, Math.round(count * eff));
+  }
+
+  _isInViewport(x, y, margin = 64) {
+    return x >= -margin && y >= -margin && x <= this.viewportW + margin && y <= this.viewportH + margin;
+  }
+
   clear() {
     this.particles.clear();
     this.shockwaves.clear();
@@ -122,7 +150,8 @@ export class ParticleSystem {
   }
 
   spawnSparks(x, y, color, count = 10, speed = 220, size = 2.4) {
-    const finalCount = this.performanceMode ? Math.max(3, Math.round(count * 0.5)) : count;
+    if (!this._isInViewport(x, y, 72)) return;
+    const finalCount = this._scaleCount(count, 2);
     for (let i = 0; i < finalCount; i++) {
       const p = this.particles.acquire();
       const angle = Math.random() * Math.PI * 2;
@@ -168,7 +197,7 @@ export class ParticleSystem {
    * Phase Dash perpendicular cyan slash burst (14-18 particles, #7DF9FF).
    */
   spawnDashSlashSparks(x, y, dirX = 0, dirY = -1) {
-    const count = this.performanceMode ? 8 : 15;
+    const count = this._scaleCount(15, 5);
     const perpX = -dirY;
     const perpY = dirX;
     for (let i = 0; i < count; i++) {
@@ -194,7 +223,8 @@ export class ParticleSystem {
    * Atom bullet shatter particles (5-6 cyan/white shards, fast drag).
    */
   spawnBulletShatter(x, y) {
-    const count = this.performanceMode ? 3 : 6;
+    if (!this._isInViewport(x, y, 48)) return;
+    const count = this._scaleCount(6, 2);
     for (let i = 0; i < count; i++) {
       const p = this.particles.acquire();
       const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
@@ -215,7 +245,8 @@ export class ParticleSystem {
   }
 
   spawnMuzzleFlash(x, y, angle) {
-    const flashCount = this.performanceMode ? 1 : 3;
+    if (this._getEffectiveScale() < 0.35) return;
+    const flashCount = this._scaleCount(3, 1);
     for (let i = 0; i < flashCount; i++) {
       const p = this.particles.acquire();
       const spread = (Math.random() - 0.5) * 0.45;
@@ -239,7 +270,8 @@ export class ParticleSystem {
    * Nuclear missile orange-yellow rocket engine exhaust flame & smoke trail.
    */
   spawnRocketPlume(x, y) {
-    const count = this.performanceMode ? 1 : 3;
+    if (this._getEffectiveScale() < 0.32 || !this._isInViewport(x, y, 48)) return;
+    const count = this._scaleCount(3, 1);
     for (let i = 0; i < count; i++) {
       const p = this.particles.acquire();
       const spread = (Math.random() - 0.5) * 0.4;
@@ -261,13 +293,12 @@ export class ParticleSystem {
   }
 
   spawnExplosion(x, y, color, scale = 1) {
-    const baseSparkCount = Math.round(14 * scale);
-    const sparkCount = this.performanceMode ? Math.max(4, Math.round(baseSparkCount * 0.5)) : baseSparkCount;
+    if (!this._isInViewport(x, y, 120)) return;
+    const sparkCount = this._scaleCount(Math.round(14 * scale), 3);
     this.spawnSparks(x, y, color, sparkCount, 260 * Math.sqrt(scale), 2.6);
 
     // Geometric hull debris shards
-    const baseShardCount = Math.round(5 * scale);
-    const shardCount = this.performanceMode ? Math.max(2, Math.round(baseShardCount * 0.5)) : baseShardCount;
+    const shardCount = this._scaleCount(Math.round(5 * scale), 2);
     for (let i = 0; i < shardCount; i++) {
       const p = this.particles.acquire();
       const angle = Math.random() * Math.PI * 2;
@@ -333,7 +364,7 @@ export class ParticleSystem {
 
     // 3. Radiating starburst flare rays
     const baseRays = isElite ? 10 : 6;
-    const rayCount = this.performanceMode ? Math.max(3, Math.round(baseRays * 0.5)) : baseRays;
+    const rayCount = this._scaleCount(baseRays, 2);
     const baseAngle = Math.random() * Math.PI * 2;
     for (let i = 0; i < rayCount; i++) {
       const ray = this.particles.acquire();
@@ -354,6 +385,30 @@ export class ParticleSystem {
     }
   }
 
+  spawnLayeredExplosion(x, y, color = '#ff6a00', scale = 1.4, isElite = false) {
+    this.spawnKillEffect(x, y, color, scale, isElite);
+    if (this._getEffectiveScale() >= 0.45) {
+      const emberCount = this._scaleCount(isElite ? 10 : 6, 2);
+      for (let i = 0; i < emberCount; i++) {
+        const p = this.particles.acquire();
+        const a = Math.random() * Math.PI * 2;
+        const spd = (45 + Math.random() * 90) * Math.sqrt(scale);
+        p.x = x;
+        p.y = y;
+        p.vx = Math.cos(a) * spd;
+        p.vy = Math.sin(a) * spd;
+        p.size = 2.2 + Math.random() * 2.0;
+        p.maxLife = 0.45 + Math.random() * 0.35;
+        p.life = p.maxLife;
+        p.color = i % 2 === 0 ? '#fde047' : '#fb923c';
+        p.drag = 1.8;
+        p.kind = 'circle';
+        p.angle = a;
+        p.spin = 0;
+      }
+    }
+  }
+
   spawnShockwave(x, y, color, maxRadius = 70, lineWidth = 2.5) {
     const sw = this.shockwaves.acquire();
     sw.x = x;
@@ -370,7 +425,7 @@ export class ParticleSystem {
    * Radial neon geometric shards (triangles & hexagons) for wave-clear feedback.
    */
   spawnGeometricExplosion(x, y, color = '#00f0ff', count = 22) {
-    const finalCount = this.performanceMode ? Math.max(8, Math.round(count * 0.5)) : count;
+    const finalCount = this._scaleCount(count, 6);
     const palette = [color, '#00ff9d', '#ffffff'];
     for (let i = 0; i < finalCount; i++) {
       const p = this.particles.acquire();
@@ -413,7 +468,7 @@ export class ParticleSystem {
   }
 
   speedLines(x, y, angle, count = 7) {
-    const finalCount = this.performanceMode ? Math.max(3, Math.round(count * 0.5)) : count;
+    const finalCount = this._scaleCount(count, 2);
     for (let i = 0; i < finalCount; i++) {
       const spread = (Math.random() - 0.5) * 0.9;
       const a = angle + Math.PI + spread;

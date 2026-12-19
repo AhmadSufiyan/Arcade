@@ -228,6 +228,43 @@
     </div>
   </div>
 
+  <!-- Touch Layout & Joystick Position Customizer Overlay -->
+  <div id="touchCustomizerModal" class="touch-customizer-modal hidden" aria-modal="true" role="dialog" aria-labelledby="touchCustomizerTitle">
+    <div class="touch-customizer-card">
+      <div class="touch-customizer-head">
+        <div id="touchCustomizerTitle" class="touch-customizer-title">TOUCH HUD &amp; STICK CUSTOMIZER</div>
+        <span id="touchCustomizerOrient" class="touch-customizer-orient">PORTRAIT</span>
+      </div>
+      <div class="touch-customizer-hint">Drag the Joystick or Weapon Cluster below to position them for this orientation.</div>
+      <div class="touch-customizer-grid">
+        <label class="touch-customizer-field">
+          <span>STICK SIZE: <strong id="tcStickScaleVal">100%</strong></span>
+          <input id="tcStickScale" type="range" min="0.75" max="1.35" step="0.05" value="1" />
+        </label>
+        <label class="touch-customizer-field">
+          <span>BUTTONS SIZE: <strong id="tcClusterScaleVal">100%</strong></span>
+          <input id="tcClusterScale" type="range" min="0.75" max="1.35" step="0.05" value="1" />
+        </label>
+        <label class="touch-customizer-field">
+          <span>SENSITIVITY: <strong id="tcSensVal">1.15x</strong></span>
+          <input id="tcSens" type="range" min="0.60" max="2.20" step="0.05" value="1.15" />
+        </label>
+        <label class="touch-customizer-field">
+          <span>DEADZONE: <strong id="tcDeadzoneVal">5px</strong></span>
+          <input id="tcDeadzone" type="range" min="0" max="4" step="1" value="1" />
+        </label>
+      </div>
+      <div class="touch-curve-row">
+        <canvas id="tcCurveCanvas" width="84" height="44" aria-hidden="true"></canvas>
+        <div id="tcCurveMeta" class="touch-curve-meta">Response Curve: t^0.78 | Smooth inner precision &amp; full outer reach.</div>
+      </div>
+      <div class="touch-customizer-actions">
+        <button id="btnResetTouchLayout" class="hud-btn exit-btn-cancel" type="button">RESET POS</button>
+        <button id="btnDoneTouchLayout" class="hud-btn exit-btn-confirm" type="button">SAVE &amp; DONE</button>
+      </div>
+    </div>
+  </div>
+
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <script type="module" src="src/main.js?v=20261219a"></script>
 </body>

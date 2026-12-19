@@ -242,11 +242,14 @@ export class DifficultyDirector {
     const atomCooldownMult = clamp((preset.atomCdPresetMult || 1.0) * adaptive.atomCooldownMult, 0.78, 1.50);
     const bossBombPressure = clamp((preset.bossBombPressureMult || 1.0) * adaptive.bossBombPressure, 0.82, 1.35);
 
+    const assistProjMult = mode.id === 'daily'
+      ? 1.0
+      : Math.max(0.65, Math.min(1.15, Number(perfStats.assistPrefs?.enemyProjSpeedMult) || 1.0));
     const isEndless = mode.id === 'survival' || mode.id === 'endless';
     const spawnRate = Math.min(1.65, (0.72 + Math.min(20, w - 1) * 0.032) * preset.spawnRateMult * (isEndless ? 1.08 : 1.0));
     const enemyHealth = Math.min(2.35, (1.0 + Math.min(22, w - 1) * 0.045) * preset.hpMult);
     const enemySpeed = Math.min(1.52, (1.0 + Math.min(24, w - 1) * 0.018) * preset.speedMult * adaptive.enemySpeedMult);
-    const projectileSpeed = Math.min(1.45, (1.0 + Math.min(20, w - 1) * 0.020) * preset.projSpeedMult * adaptive.projSpeedMult);
+    const projectileSpeed = Math.min(1.45, (1.0 + Math.min(20, w - 1) * 0.020) * preset.projSpeedMult * adaptive.projSpeedMult * assistProjMult);
     const eliteChance = Math.min(0.40, Math.max(0, (w - 4) * 0.024) + preset.eliteBonus + adaptive.eliteBonus);
 
     const rawBudget = (stage.threatBudgetBase + w * 2.2) * preset.hpMult * adaptive.spawnBudgetMult;
@@ -267,6 +270,7 @@ export class DifficultyDirector {
       enemyHealth,
       enemySpeed,
       projectileSpeed,
+      assistProjMult,
       eliteChance,
       threatBudget,
       maxEnemies,

@@ -437,7 +437,8 @@ export class Enemy {
         this.preFireWarn = false;
         this.fireTimer = this.isElite ? 1.65 + Math.random() * 0.55 : 2.1 + Math.random() * 0.9;
         const aimA = Math.atan2(dy, dx);
-        const offsets = this.isElite ? [-0.13, 0.13] : [0];
+        const crossOffset = !this.isElite && this.wave >= 3 && Math.random() < 0.45 ? (this.flankSide || 1) * 0.14 : 0;
+        const offsets = this.isElite ? [-0.13, 0.13] : [crossOffset];
         for (const off of offsets) {
           const sa = aimA + off;
           onFire({
@@ -624,18 +625,23 @@ export class Enemy {
       if (this.fireTimer <= 0) {
         this.preFireWarn = false;
         this.fireTimer = this.fireCooldown || 2.1;
-        onFire({
-          x: this.x + dirX * (this.radius + 4),
-          y: this.y + dirY * (this.radius + 4),
-          vx: dirX * (this.boltSpeed || 185),
-          vy: dirY * (this.boltSpeed || 185),
-          isPlayer: false,
-          damage: this.boltDamage || 14,
-          color: '#fde047',
-          kind: 'plasma',
-          radius: 5.5,
-          maxLife: 3.0,
-        });
+        const aimA = Math.atan2(dy, dx);
+        const fan = this.wave >= 4 ? [-0.22, 0, 0.22] : [0];
+        for (const off of fan) {
+          const sa = aimA + off;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 4),
+            y: this.y + Math.sin(sa) * (this.radius + 4),
+            vx: Math.cos(sa) * (this.boltSpeed || 185),
+            vy: Math.sin(sa) * (this.boltSpeed || 185),
+            isPlayer: false,
+            damage: this.boltDamage || 14,
+            color: '#fde047',
+            kind: 'plasma',
+            radius: 5.5,
+            maxLife: 3.0,
+          });
+        }
       }
       return;
     }
@@ -1046,6 +1052,7 @@ export class Enemy {
               homingTurnRate: this.homingTurnRate || 2.1,
               radius: 6.4,
               maxLife: 3.4,
+              splitAfter: spOff === 0 && this.wave >= 4 ? 0.72 : 0,
             });
           }
         } else {

@@ -530,12 +530,12 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .touch-overlay .left-control-deck {
-  transform: scale(var(--touch-scale));
+  transform: translate(var(--stick-dx, 0px), var(--stick-dy, 0px)) scale(calc(var(--touch-scale, 1) * var(--stick-scale, 1)));
   transform-origin: bottom left;
 }
 
 .touch-overlay .mobile-action-cluster {
-  transform: scale(var(--touch-scale));
+  transform: translate(var(--cluster-dx, 0px), var(--cluster-dy, 0px)) scale(calc(var(--touch-scale, 1) * var(--cluster-scale, 1)));
   transform-origin: bottom right;
 }
 
@@ -2483,4 +2483,128 @@ body[data-colorblind="tritanopia"] canvas {
   .mobile-action-btn {
     transition: none !important;
   }
+}
+
+/* Touch Layout Customizer Modal & Drag Handles */
+.touch-overlay.customizing-layout {
+  display: block !important;
+  opacity: 1 !important;
+  z-index: 62 !important;
+  pointer-events: auto !important;
+}
+
+.touch-overlay.customizing-layout .left-control-deck,
+.touch-overlay.customizing-layout .mobile-action-cluster {
+  pointer-events: auto !important;
+  cursor: grab;
+  outline: 2px dashed rgba(56, 242, 255, 0.78);
+  outline-offset: 8px;
+  border-radius: 20px;
+  background: rgba(5, 16, 36, 0.34);
+  touch-action: none;
+}
+
+.touch-overlay.customizing-layout .left-control-deck *,
+.touch-overlay.customizing-layout .mobile-action-cluster * {
+  pointer-events: none !important;
+}
+
+.touch-customizer-modal {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  width: min(94vw, 430px);
+  pointer-events: auto;
+}
+
+.touch-customizer-modal.hidden {
+  display: none !important;
+}
+
+.touch-customizer-card {
+  background: rgba(5, 13, 30, 0.92);
+  border: 1.5px solid rgba(56, 242, 255, 0.55);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 24px rgba(56, 242, 255, 0.16);
+  backdrop-filter: blur(12px);
+  color: #e2e8f0;
+  font-family: inherit;
+}
+
+.touch-customizer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.touch-customizer-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #38f2ff;
+}
+
+.touch-customizer-orient {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 242, 255, 0.14);
+  border: 1px solid rgba(56, 242, 255, 0.4);
+  color: #bae6fd;
+}
+
+.touch-customizer-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 10px;
+}
+
+.touch-customizer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.touch-customizer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.touch-customizer-field input[type="range"] {
+  width: 100%;
+  accent-color: #38f2ff;
+}
+
+.touch-curve-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(10, 24, 52, 0.7);
+  border: 1px solid rgba(56, 242, 255, 0.22);
+}
+
+.touch-curve-meta {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #94a3b8;
+}
+
+.touch-customizer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -23,7 +23,8 @@ export class PowerUp {
     drone: { color: '#38bdf8', short: 'DRN', label: 'ESCORT DRONE' },
   };
 
-  static pickRandomType(wave = 1) {
+  static pickRandomType(wave = 1, rng = Math.random) {
+    const rand = typeof rng === 'function' ? rng : Math.random;
     const tuning = getWaveTuning(wave);
     const hpW = tuning.hpOrbWeight;
     const multW = tuning.multiplierOrbWeight;
@@ -39,7 +40,7 @@ export class PowerUp {
     else if (w <= 22) bombChance = 0.026;   // 2.6%
     else              bombChance = 0.032;   // hard cap 3.2%
 
-    const roll = Math.random();
+    const roll = rand();
     if (roll < bombChance) return 'bomb';
 
     if (roll < 0.11) return 'drone';
@@ -47,14 +48,14 @@ export class PowerUp {
     if (roll < 0.23) return 'speed';
     if (roll < 0.29) return 'bait_core';
 
-    const rem = Math.random() * (hpW + multW + 0.55);
+    const rem = rand() * (hpW + multW + 0.55);
     if (rem < hpW) {
-      return Math.random() < 0.68 ? 'shield' : 'health';
+      return rand() < 0.68 ? 'shield' : 'health';
     }
     if (rem < hpW + multW) {
-      return Math.random() < 0.5 ? 'overdrive' : 'spread';
+      return rand() < 0.5 ? 'overdrive' : 'spread';
     }
-    return Math.random() < 0.5 ? 'missile' : 'laser';
+    return rand() < 0.5 ? 'missile' : 'laser';
   }
 
   constructor(x, y, type) {

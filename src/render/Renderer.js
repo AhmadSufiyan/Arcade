@@ -291,7 +291,7 @@ export class Renderer {
   addShake(dirX, dirY, magnitude) {
     let shakeScale = Storage.getScreenShake?.() ?? 1.0;
     if (Storage.getReducedMotion?.()) {
-      shakeScale = Math.min(shakeScale, 0.2);
+      shakeScale = 0;
     }
     if (shakeScale <= 0) return;
     const effMag = magnitude * shakeScale;
@@ -388,7 +388,7 @@ export class Renderer {
     const atomShakeMag = (game.atomShakeTimer || 0) > 0 ? (game.atomShakeTimer / 0.25) * 9.0 : 0;
     const tsarShakeMag = (game.tsarShakeTimer || 0) > 0 ? (game.tsarShakeTimer / 0.40) * 16.5 : 0;
     let bombShakeScale = Storage.getScreenShake?.() ?? 1.0;
-    if (Storage.getReducedMotion?.()) bombShakeScale = Math.min(bombShakeScale, 0.2);
+    if (Storage.getReducedMotion?.()) bombShakeScale = 0;
     const totalShakeMag = Math.max(baseShakeMag, (atomShakeMag + tsarShakeMag) * bombShakeScale);
     if (totalShakeMag > 0.05) {
       const bias = Math.sin(performance.now() * 0.09) * totalShakeMag * 0.65;
@@ -7397,6 +7397,38 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Accessibility Visual Audio Cue Pill (for muted / deaf / HoH play)
+    if (Storage.getAssistPrefs?.().visualAudioCues) {
+      const hasSniperLock = Array.isArray(game.enemies) && game.enemies.some((en) => en?.state === 'telegraph');
+      const hasBossBombCue = Boolean(game.bossBombs && game.bossBombs.length > 0);
+      const cueLabel = hasBossBombCue
+        ? '🔊 BOMB INCOMING — ATOM COUNTER!'
+        : hasSniperLock
+          ? '🔊 TELEGRAPH LOCK — DASH READY'
+          : (game.tsarChargeKills || 0) >= 100 || (player.tsarCount || 0) > 0
+            ? '🔊 TSAR SUPERWEAPON READY'
+            : null;
+      if (cueLabel) {
+        const cueW = Math.min(this.width - 28, 224);
+        const cueX = Math.round(this.width * 0.5 - cueW * 0.5);
+        const cueY = Math.max(barTop + 42, (compactHud ? 46 : 56));
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 18, 0.90)';
+        ctx.strokeStyle = hasBossBombCue ? '#ff385c' : hasSniperLock ? '#facc15' : '#38f2ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cueX, cueY, cueW, 18, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `800 9.5px ${UI_FONTS.display}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillText(cueLabel, cueX + cueW * 0.5, cueY + 9);
+        ctx.restore();
+      }
+    }
+
     // Stored Atom & Tsar triggers on desktop (radial cooldown wipe + ready pulse + Boss Bomb counter urgency)
     const hasActiveBossBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
     const curWave = waveManager.wave || 1;
@@ -10065,6 +10097,7 @@ export class Renderer {
       endless: 'MODE: ENDLESS',
       survival: 'MODE: ENDLESS',
       boss_rush: 'MODE: RUSH',
+      survival: 'MODE: SURV',
       daily: 'MODE: DAILY',
     };
     const curDiff = game.difficultyMode || 'normal';
@@ -10854,9 +10887,10 @@ export class Renderer {
       const modeCards = [
         { id: 'standard', name: 'ARCADE', sub: 'Classic endless arcade waves & bosses', mult: '100% PTS', col: UI_PALETTE.cyan },
         { id: 'campaign', name: `CAMPAIGN (LV ${game.campaignLevel || 1})`, sub: '50 sectors across 5 cosmic worlds', mult: 'STORY', col: UI_PALETTE.violet },
+        { id: 'survival', name: 'SURVIVAL', sub: 'Endurance clock; repair beacons every 45s', mult: 'ENDURANCE', col: '#fb923c' },
         { id: 'endless', name: 'ENDLESS DRIFT', sub: 'Scaling void swarm endurance run', mult: '125% PTS', col: UI_PALETTE.emerald },
         { id: 'boss_rush', name: 'BOSS RUSH', sub: 'Back-to-back dreadnought encounters', mult: '150% PTS', col: UI_PALETTE.amber },
-        { id: 'daily', name: 'DAILY OPS', sub: 'Featured mutator challenge run', mult: 'DAILY ★', col: UI_PALETTE.magenta },
+        { id: 'daily', name: 'DAILY OPS', sub: 'Seeded mutator challenge run', mult: 'DAILY ★', col: UI_PALETTE.magenta },
       ];
       const inX = mX + 14;
       const inW = mW - 28;
@@ -11553,7 +11587,14 @@ export class Renderer {
     if (detH >= 42) {
       ctx.fillStyle = UI_PALETTE.amber;
       const rew = selObj.rewards || {};
-      const milTag = rew.milestone ? `  •  UNLOCK: ${rew.milestone}` : '';
+      const nextUnlockLvl = !rew.milestone
+        ? CAMPAIGN_LEVELS.find((l) => l.id > selObj.id && l.rewards?.milestone)
+        : null;
+      const milTag = rew.milestone
+        ? `  •  UNLOCK: ${rew.milestone}`
+        : nextUnlockLvl
+          ? `  •  NEXT UNLOCK LV${nextUnlockLvl.id}: ${nextUnlockLvl.rewards.milestone}`
+          : '';
       const totalStars = Storage.getTotalCampaignStars?.() || 0;
       const nextStarMs = (Storage.STAR_MILESTONES || []).find((m) => totalStars < m.stars);
       const starGoalTxt = nextStarMs
@@ -13876,6 +13917,7 @@ export class Renderer {
         { id: 'toggle_stick_mode', label: stickText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'cycle_touch_opacity', label: touchOpText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
@@ -13894,6 +13936,8 @@ export class Renderer {
       const curVfx = Storage.getVfxTier?.() || 'MED';
       const perfText = `VFX: ${curVfx}`;
       const vfxActive = curVfx !== 'LOW';
+      const adaptiveOn = Storage.getAdaptiveVfx?.() !== false;
+      const adaptiveText = adaptiveOn ? 'ADAPTIVE VFX: ON' : 'ADAPTIVE VFX: OFF';
       const sfxOn = !game.sound.muted;
       const sfxText = sfxOn ? 'SFX: ON' : 'SFX: MUTED';
       const musicPct = Math.round((game.sound.musicVolume ?? 1.0) * 100);
@@ -13915,6 +13959,10 @@ export class Renderer {
       const textScaleText = largeTextOn ? 'TEXT: LARGE' : 'TEXT: STD';
       const monoOn = Boolean(Storage.getMonoAudio?.());
       const monoText = monoOn ? 'AUDIO: MONO' : 'AUDIO: STEREO';
+      const assist = Storage.getAssistPrefs?.() || { enemyProjSpeedMult: 1.0, damageTakenMult: 1.0, visualAudioCues: false };
+      const assistProjText = `SHOT SPD: ${Math.round(assist.enemyProjSpeedMult * 100)}%`;
+      const assistDmgText = `DMG TAKEN: ${Math.round(assist.damageTakenMult * 100)}%`;
+      const cuePillsText = assist.visualAudioCues ? 'AUDIO CUES: ON' : 'AUDIO CUES: OFF';
       const autoPick = Storage.getAutoPickPerks?.() || false;
       const autoPickText = autoPick ? 'AUTO-DRAFT: ON' : 'AUTO-DRAFT: OFF';
       const showFps = Boolean(Storage.getShowFps?.());
@@ -13923,6 +13971,7 @@ export class Renderer {
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
+        { id: 'toggle_adaptive_vfx', label: adaptiveText, color: adaptiveOn ? UI_PALETTE.emerald : '#64748b', variant: adaptiveOn ? 'active' : 'off' },
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
@@ -13932,6 +13981,9 @@ export class Renderer {
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.cyan : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
         { id: 'toggle_mono_audio', label: monoText, color: monoOn ? UI_PALETTE.cyan : '#64748b', variant: monoOn ? 'active' : 'off' },
+        { id: 'cycle_assist_proj', label: assistProjText, color: assist.enemyProjSpeedMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.enemyProjSpeedMult < 0.99 ? 'active' : 'off' },
+        { id: 'cycle_assist_dmg', label: assistDmgText, color: assist.damageTakenMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.damageTakenMult < 0.99 ? 'active' : 'off' },
+        { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
       ];

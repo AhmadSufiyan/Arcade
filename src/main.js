@@ -1,5 +1,5 @@
 import { Game } from './engine/Game.js';
-import { InputManager } from './engine/InputManager.js';
+import { InputManager, applyTouchLayoutToOverlay, computeStickResponse } from './engine/InputManager.js';
 import { Storage } from './engine/Storage.js';
 import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
@@ -237,6 +237,20 @@ const saveBackupStatus = document.getElementById('saveBackupStatus');
 const btnExportSave = document.getElementById('btnExportSave');
 const btnImportSave = document.getElementById('btnImportSave');
 const btnCloseSavePrivacy = document.getElementById('btnCloseSavePrivacy');
+const touchCustomizerModal = document.getElementById('touchCustomizerModal');
+const touchCustomizerOrient = document.getElementById('touchCustomizerOrient');
+const tcStickScale = document.getElementById('tcStickScale');
+const tcStickScaleVal = document.getElementById('tcStickScaleVal');
+const tcClusterScale = document.getElementById('tcClusterScale');
+const tcClusterScaleVal = document.getElementById('tcClusterScaleVal');
+const tcSens = document.getElementById('tcSens');
+const tcSensVal = document.getElementById('tcSensVal');
+const tcDeadzone = document.getElementById('tcDeadzone');
+const tcDeadzoneVal = document.getElementById('tcDeadzoneVal');
+const tcCurveCanvas = document.getElementById('tcCurveCanvas');
+const tcCurveMeta = document.getElementById('tcCurveMeta');
+const btnResetTouchLayout = document.getElementById('btnResetTouchLayout');
+const btnDoneTouchLayout = document.getElementById('btnDoneTouchLayout');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -411,10 +425,167 @@ function closeSavePrivacyModal() {
 }
 
 function isDomModalOpen() {
-  return Boolean(tutorialModalOpen || exitConfirmOpen || savePrivacyOpen);
+  return Boolean(tutorialModalOpen || exitConfirmOpen || savePrivacyOpen || touchCustomizerOpen);
 }
 
+let touchCustomizerOpen = false;
+const DEADZONE_STEPS = [4, 5, 7, 9, 11];
+
+function drawStickCurvePreview() {
+  if (!tcCurveCanvas) return;
+  const ctx = tcCurveCanvas.getContext?.('2d');
+  if (!ctx) return;
+  const w = tcCurveCanvas.width;
+  const h = tcCurveCanvas.height;
+  const sens = input.joystickSensitivity || 1.15;
+  const dz = input.joystickDeadzone || 5;
+  const maxR = 60;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(4, 12, 28, 0.9)';
+  ctx.fillRect(0, 0, w, h);
+
+  // Deadzone shaded band
+  const dzRatio = dz / maxR;
+  ctx.fillStyle = 'rgba(255, 77, 109, 0.22)';
+  ctx.fillRect(0, 0, w * dzRatio, h);
+
+  // Response curve line
+  ctx.strokeStyle = '#38f2ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 30; i++) {
+    const dist = (i / 30) * maxR;
+    const resp = computeStickResponse(dist, maxR, dz, sens);
+    const px = (i / 30) * (w - 4) + 2;
+    const py = h - 3 - resp.mag * (h - 6);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  if (tcCurveMeta) {
+    tcCurveMeta.textContent = `Curve t^0.78 | Sens ${sens.toFixed(2)}x | DZ ${dz}px (${Math.round(dzRatio * 100)}% deadband)`;
+  }
+}
+
+function syncTouchCustomizerInputs() {
+  const orient = Storage.getCurrentOrientationKey();
+  const layout = Storage.getTouchLayout(orient);
+  if (touchCustomizerOrient) touchCustomizerOrient.textContent = orient.toUpperCase();
+  if (tcStickScale) tcStickScale.value = String(layout.stickScale);
+  if (tcStickScaleVal) tcStickScaleVal.textContent = `${Math.round(layout.stickScale * 100)}%`;
+  if (tcClusterScale) tcClusterScale.value = String(layout.clusterScale);
+  if (tcClusterScaleVal) tcClusterScaleVal.textContent = `${Math.round(layout.clusterScale * 100)}%`;
+  const sens = Storage.getJoystickSensitivity?.() ?? 1.15;
+  if (tcSens) tcSens.value = String(sens);
+  if (tcSensVal) tcSensVal.textContent = `${sens.toFixed(2)}x`;
+  const dz = Storage.getJoystickDeadzone?.() ?? 5;
+  const dzIdx = Math.max(0, DEADZONE_STEPS.indexOf(dz));
+  if (tcDeadzone) tcDeadzone.value = String(dzIdx);
+  if (tcDeadzoneVal) tcDeadzoneVal.textContent = `${dz}px`;
+  applyTouchLayoutToOverlay(touchOverlay, layout);
+  drawStickCurvePreview();
+}
+
+function openTouchCustomizerModal() {
+  if (!touchCustomizerModal || !touchOverlay) return;
+  touchCustomizerOpen = true;
+  touchOverlay.classList.add('customizing-layout');
+  touchOverlay.classList.remove('hidden', 'menu-inactive');
+  touchCustomizerModal.classList.remove('hidden');
+  syncTouchCustomizerInputs();
+}
+
+function closeTouchCustomizerModal() {
+  if (!touchCustomizerModal) return;
+  touchCustomizerOpen = false;
+  touchCustomizerModal.classList.add('hidden');
+  touchOverlay?.classList.remove('customizing-layout');
+  syncHudUI();
+}
+
+function bindTouchDragHandle(el, kind) {
+  if (!el) return;
+  let dragId = null;
+  let startX = 0;
+  let startY = 0;
+  let baseDx = 0;
+  let baseDy = 0;
+
+  el.addEventListener('pointerdown', (e) => {
+    if (!touchCustomizerOpen) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    const cur = Storage.getTouchLayout();
+    baseDx = kind === 'stick' ? cur.stickDx : cur.clusterDx;
+    baseDy = kind === 'stick' ? cur.stickDy : cur.clusterDy;
+    el.setPointerCapture?.(e.pointerId);
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!touchCustomizerOpen || e.pointerId !== dragId) return;
+    e.preventDefault();
+    const dx = baseDx + (e.clientX - startX);
+    const dy = baseDy + (e.clientY - startY);
+    const patch = kind === 'stick' ? { stickDx: dx, stickDy: dy } : { clusterDx: dx, clusterDy: dy };
+    const next = Storage.setTouchLayout(Storage.getCurrentOrientationKey(), patch);
+    applyTouchLayoutToOverlay(touchOverlay, next);
+  });
+
+  const endDrag = (e) => {
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+  };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+}
+
+bindTouchDragHandle(leftControlDeck, 'stick');
+bindTouchDragHandle(mobileActionCluster, 'cluster');
+
+tcStickScale?.addEventListener('input', () => {
+  const v = parseFloat(tcStickScale.value) || 1;
+  Storage.setTouchLayout(Storage.getCurrentOrientationKey(), { stickScale: v });
+  syncTouchCustomizerInputs();
+});
+tcClusterScale?.addEventListener('input', () => {
+  const v = parseFloat(tcClusterScale.value) || 1;
+  Storage.setTouchLayout(Storage.getCurrentOrientationKey(), { clusterScale: v });
+  syncTouchCustomizerInputs();
+});
+tcSens?.addEventListener('input', () => {
+  const v = parseFloat(tcSens.value) || 1.15;
+  Storage.setJoystickSensitivity?.(v);
+  input.setJoystickSensitivity?.(v);
+  syncTouchCustomizerInputs();
+});
+tcDeadzone?.addEventListener('input', () => {
+  const idx = Math.max(0, Math.min(DEADZONE_STEPS.length - 1, parseInt(tcDeadzone.value, 10) || 1));
+  const dz = DEADZONE_STEPS[idx];
+  Storage.setJoystickDeadzone?.(dz);
+  input.setJoystickDeadzone?.(dz);
+  syncTouchCustomizerInputs();
+});
+btnResetTouchLayout?.addEventListener('click', () => {
+  Storage.resetTouchLayout(Storage.getCurrentOrientationKey());
+  syncTouchCustomizerInputs();
+  game?.showToast?.('POSITION RESET FOR THIS ORIENTATION', '#38f2ff');
+});
+btnDoneTouchLayout?.addEventListener('click', () => {
+  sound.playUiClick?.();
+  closeTouchCustomizerModal();
+  game?.showToast?.('TOUCH LAYOUT SAVED', '#42ff9e');
+});
+
 function closeDomModals() {
+  if (touchCustomizerOpen) {
+    closeTouchCustomizerModal();
+    return;
+  }
   if (savePrivacyOpen) {
     closeSavePrivacyModal();
     return;
@@ -659,9 +830,10 @@ function syncHudUI() {
     const stickMode = Storage.getJoystickMode?.() || 'fixed';
     touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
     touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
+    applyTouchLayoutToOverlay(touchOverlay, Storage.getTouchLayout());
     touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
-    touchOverlay.classList.toggle('hidden', !effectiveTouchVisible);
-    touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING');
+    touchOverlay.classList.toggle('hidden', !effectiveTouchVisible && !touchCustomizerOpen);
+    touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING' && !touchCustomizerOpen);
   }
   if (virtualJoystick) {
     const showJoyHint = game.state === 'PLAYING' && (game.moveGestureHintTimer || 0) > 0 && !game.waveChoiceOffer;
@@ -779,6 +951,7 @@ game = new Game({
   onHudSync: syncHudUI,
   onOpenHowToPlay: openHowToPlay,
   onOpenSavePrivacy: openSavePrivacyModal,
+  onOpenTouchCustomizer: openTouchCustomizerModal,
   onRequestExitConfirm: openExitConfirm,
   onInstallPwa: triggerPwaInstall,
   onTriggerAppUpdate: triggerAppUpdate,

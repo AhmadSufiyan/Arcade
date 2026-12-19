@@ -1,6 +1,42 @@
 import { Storage } from './Storage.js';
 
 /**
+ * Pure stick curve math: maps raw deflection distance to normalized [0..1] magnitude.
+ */
+export function computeStickResponse(dist, maxRadius = 60, deadzonePx = 5, sens = 1.15) {
+  const safeMax = Math.max(20, Number(maxRadius) || 60);
+  const safeDz = Math.max(4, Math.min(safeMax - 4, Number(deadzonePx) || 5));
+  const safeSens = Math.max(0.6, Math.min(2.2, Number(sens) || 1.15));
+  const clampedDist = Math.min(safeMax, Math.max(0, Number(dist) || 0));
+  if (clampedDist <= safeDz) {
+    return { active: false, normalized: 0, mag: 0, clampedDist };
+  }
+  const t = (clampedDist - safeDz) / (safeMax - safeDz);
+  const curved = Math.pow(t, 0.78);
+  return {
+    active: true,
+    normalized: t,
+    mag: Math.min(1, curved * safeSens),
+    clampedDist,
+  };
+}
+
+/**
+ * Apply custom touch stick/cluster position offsets & scale CSS vars safely.
+ */
+export function applyTouchLayoutToOverlay(touchOverlay, layout = null) {
+  if (!touchOverlay?.style?.setProperty) return null;
+  const clean = Storage.clampTouchLayout(layout || Storage.getTouchLayout());
+  touchOverlay.style.setProperty('--stick-dx', `${clean.stickDx}px`);
+  touchOverlay.style.setProperty('--stick-dy', `${clean.stickDy}px`);
+  touchOverlay.style.setProperty('--stick-scale', String(clean.stickScale));
+  touchOverlay.style.setProperty('--cluster-dx', `${clean.clusterDx}px`);
+  touchOverlay.style.setProperty('--cluster-dy', `${clean.clusterDy}px`);
+  touchOverlay.style.setProperty('--cluster-scale', String(clean.clusterScale));
+  return clean;
+}
+
+/**
  * Manages keyboard, mouse/pointer, dual-stick touch controls, and Gamepad API.
  * Supports complete independent control of ship flight direction and weapon fire direction.
  * Edge-triggered queries (`wasPressed`) are consumed cleanly once per fixed tick.
@@ -348,10 +384,9 @@ export class InputManager {
           cy = rect.top + rect.height / 2;
         }
 
-        // --- improved virtual stick response ---
-        const maxRadius = Math.max(52, Math.min(72, (rect.width || 96) * 0.48)); // scale with UI size
-        const sens = Math.max(0.6, Math.min(2.2, this.joystickSensitivity || 1.15)); // wider usable range, slightly higher default feel
-        const deadzonePx = Math.max(4, Math.min(14, this.joystickDeadzone || 5));   // slightly tighter default
+        const maxRadius = Math.max(52, Math.min(72, (rect.width || 96) * 0.48));
+        const sens = Math.max(0.6, Math.min(2.2, this.joystickSensitivity || 1.15));
+        const deadzonePx = Math.max(4, Math.min(14, this.joystickDeadzone || 5));
 
         let dx = clientX - cx;
         let dy = clientY - cy;
@@ -363,22 +398,18 @@ export class InputManager {
           dist = maxRadius;
         }
 
-        if (dist <= deadzonePx) {
+        const resp = computeStickResponse(dist, maxRadius, deadzonePx, sens);
+        if (!resp.active) {
           this.touchMoveX = 0;
           this.touchMoveY = 0;
           this.touchMoveActive = false;
           moveWrap?.classList?.remove('is-moving');
-          // tiny visual feedback inside deadzone
           moveKnob.style.transform = `translate(calc(-50% + ${dx * 0.4}px), calc(-50% + ${dy * 0.4}px))`;
           return;
         }
 
-        // Remap deadzone -> full radius, then apply gentle power curve for better low-end control
-        const t = (dist - deadzonePx) / (maxRadius - deadzonePx);          // 0..1
-        const curved = Math.pow(t, 0.78);                                  // <1 = more responsive near center
-        const mag = Math.min(1, curved * sens);                            // no artificial 0.9 clamp
-
-        const lerp = 0.55; // higher = snappier
+        const mag = resp.mag;
+        const lerp = 0.55;
         this.touchMoveX = this.touchMoveX * (1 - lerp) + (dx / dist) * mag * lerp;
         this.touchMoveY = this.touchMoveY * (1 - lerp) + (dy / dist) * mag * lerp;
         this.touchMoveActive = true;

@@ -160,6 +160,32 @@ export const BossPatterns = {
     }
   },
 
+  safeLaneBarrage(boss, width, speed = 205, onFire, colorOverride = null) {
+    if (!onFire) return;
+    const col = colorOverride || boss.accentColor || '#38f2ff';
+    const w = Math.max(320, width || 640);
+    const cols = 8;
+    const safeGap = (Math.floor((boss.age || 0) * 1.3) % Math.max(2, cols - 2)) + 1;
+    const yStart = Math.max(60, boss.y + 24);
+    for (let c = 0; c < cols; c++) {
+      if (c === safeGap || c === safeGap + 1) continue;
+      const bx = 36 + (c / (cols - 1)) * (w - 72);
+      onFire({
+        x: bx,
+        y: yStart,
+        vx: 0,
+        vy: speed,
+        isPlayer: false,
+        damage: 11 * (boss.decaScale || 1),
+        color: col,
+        kind: 'crystal',
+        radius: 5.4,
+        maxLife: 4.0,
+        sourceName: boss.name,
+      });
+    }
+  },
+
   predictAdaptiveTarget(history = [], fallbackX = 0, fallbackY = 0) {
     if (!Array.isArray(history) || history.length < 2) {
       return { x: fallbackX, y: fallbackY };
@@ -191,7 +217,7 @@ export const BossPatterns = {
 
     // Galaxy Sovereign / Chaos Architect remix earlier signatures dynamically
     if (power === 'commandPreviousMechanics' || power === 'seededComplexPatterns') {
-      const remixPool = ['dualRotatingRings', 'cascadingBulletFlowers', 'closingWalls', 'homingBarrage', 'spiralBullets'];
+      const remixPool = ['dualRotatingRings', 'cascadingBulletFlowers', 'closingWalls', 'homingBarrage', 'spiralBullets', 'safeLaneSweep'];
       power = remixPool[(boss._catalogPowerIndex + (boss.phase || 1)) % remixPool.length];
     }
 
@@ -220,6 +246,12 @@ export const BossPatterns = {
       BossPatterns.flower(boss, Math.min(7, 3 + (boss.phase || 1)), spd, boss.age * 0.9, onFire, col);
     } else if (power === 'closingWalls' || power === 'horizontalWaves' || power === 'edgePressure' || power === 'nullWaves') {
       BossPatterns.closingWalls(boss, width, Math.round(spd * 0.78), onFire, col);
+      if ((boss.phase || 1) >= 2) {
+        onEvent?.({ type: 'boss_lane_sweep', color: col });
+      }
+    } else if (power === 'safeLaneSweep' || power === 'sweepBeams' || power === 'sweepingLaser') {
+      BossPatterns.safeLaneBarrage(boss, width, Math.round(spd * 0.92), onFire, col);
+      onEvent?.({ type: 'boss_lane_sweep', color: col });
     } else if (power === 'minionSpawn' || power === 'continuousDroneSpawn' || power === 'phantomEscorts') {
       onSummon?.({ type: (boss.tier || 1) >= 3 ? 'mirror_drone' : 'swarmer', count: Math.min(3, 1 + Math.floor((boss.phase || 1) / 2)) });
     } else if (power === 'delayedNovas' || power === 'warningRings' || power === 'snareFields' || power === 'overheat' || power === 'explosiveVents') {

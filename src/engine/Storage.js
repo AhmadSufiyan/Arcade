@@ -388,7 +388,21 @@ export class Storage {
         dashCooldownFactor: 0.75,
       },
     ];
-    return challenges[dayInt % challenges.length];
+    const pick = challenges[dayInt % challenges.length];
+    return { ...pick, seed: dayInt };
+  }
+
+  /**
+   * Deterministic mulberry32 PRNG for reproducible Daily Challenge waves and drops.
+   */
+  static createSeededRng(seed = 1) {
+    let t = (Number(seed) || 1) >>> 0;
+    return () => {
+      t += 0x6D2B79F5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
   static getHandedness() {
@@ -444,6 +458,29 @@ export class Storage {
     const cur = Storage.getVfxTier();
     const next = cur === 'LOW' ? 'MED' : cur === 'MED' ? 'ULTRA' : 'LOW';
     Storage.setVfxTier(next);
+    return next;
+  }
+
+  static ADAPTIVE_VFX_KEY = 'sog_adaptive_vfx_v1';
+
+  static getAdaptiveVfx() {
+    try {
+      const val = localStorage.getItem(Storage.ADAPTIVE_VFX_KEY);
+      return val === null ? true : val === 'true';
+    } catch {
+      return true;
+    }
+  }
+
+  static setAdaptiveVfx(enabled) {
+    try {
+      localStorage.setItem(Storage.ADAPTIVE_VFX_KEY, String(Boolean(enabled)));
+    } catch (_) { }
+  }
+
+  static toggleAdaptiveVfx() {
+    const next = !Storage.getAdaptiveVfx();
+    Storage.setAdaptiveVfx(next);
     return next;
   }
 
@@ -715,6 +752,71 @@ export class Storage {
   static ONE_THUMB_KEY = 'sog_one_thumb_v1';
   static TOUCH_OPACITY_KEY = 'sog_touch_opacity_v1';
   static TOUCH_OFFSET_KEY = 'sog_touch_offset_v1';
+  static TOUCH_LAYOUT_KEY = 'sog_touch_layout_v1';
+
+  static getCurrentOrientationKey() {
+    if (typeof window !== 'undefined' && window.innerWidth > window.innerHeight) {
+      return 'landscape';
+    }
+    return 'portrait';
+  }
+
+  static clampTouchLayout(raw = {}) {
+    const clamp = (v, lo, hi, fallback = 0) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 100) / 100)) : fallback;
+    };
+    return {
+      stickDx: clamp(raw.stickDx, -180, 220, 0),
+      stickDy: clamp(raw.stickDy, -260, 80, 0),
+      stickScale: clamp(raw.stickScale, 0.75, 1.35, 1.0),
+      clusterDx: clamp(raw.clusterDx, -220, 180, 0),
+      clusterDy: clamp(raw.clusterDy, -260, 80, 0),
+      clusterScale: clamp(raw.clusterScale, 0.75, 1.35, 1.0),
+    };
+  }
+
+  static getTouchLayout(orient = Storage.getCurrentOrientationKey()) {
+    const key = orient === 'landscape' ? 'landscape' : 'portrait';
+    try {
+      const raw = localStorage.getItem(Storage.TOUCH_LAYOUT_KEY);
+      if (!raw) return Storage.clampTouchLayout();
+      const parsed = JSON.parse(raw);
+      return Storage.clampTouchLayout(parsed?.[key] || {});
+    } catch {
+      return Storage.clampTouchLayout();
+    }
+  }
+
+  static setTouchLayout(orient = Storage.getCurrentOrientationKey(), patch = {}) {
+    const key = orient === 'landscape' ? 'landscape' : 'portrait';
+    try {
+      let all = {};
+      const raw = localStorage.getItem(Storage.TOUCH_LAYOUT_KEY);
+      if (raw) {
+        all = JSON.parse(raw) || {};
+      }
+      const prev = Storage.clampTouchLayout(all[key] || {});
+      const next = Storage.clampTouchLayout({ ...prev, ...patch });
+      all[key] = next;
+      localStorage.setItem(Storage.TOUCH_LAYOUT_KEY, JSON.stringify(all));
+      return next;
+    } catch {
+      return Storage.clampTouchLayout(patch);
+    }
+  }
+
+  static resetTouchLayout(orient = null) {
+    try {
+      if (!orient) {
+        localStorage.removeItem(Storage.TOUCH_LAYOUT_KEY);
+        return Storage.clampTouchLayout();
+      }
+      return Storage.setTouchLayout(orient, Storage.clampTouchLayout());
+    } catch {
+      return Storage.clampTouchLayout();
+    }
+  }
 
   static getExpandedHitbox() {
     try {
@@ -904,6 +1006,7 @@ export class Storage {
     Storage.setJoystickMode('fixed');
     Storage.setTouchOpacity(1.0);
     Storage.setHapticsEnabled(true);
+    Storage.resetTouchLayout();
   }
 
   static getJoystickMode() {
@@ -1017,6 +1120,70 @@ export class Storage {
     const next = !Storage.getReducedMotion();
     Storage.setReducedMotion(next);
     return next;
+  }
+
+  static ASSIST_PREFS_KEY = 'sog_assist_prefs_v1';
+
+  static getAssistPrefs() {
+    const clamp = (v, lo, hi, fb) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 100) / 100)) : fb;
+    };
+    try {
+      const raw = localStorage.getItem(Storage.ASSIST_PREFS_KEY);
+      if (!raw) return { enemyProjSpeedMult: 1.0, damageTakenMult: 1.0, visualAudioCues: false };
+      const p = JSON.parse(raw) || {};
+      return {
+        enemyProjSpeedMult: clamp(p.enemyProjSpeedMult, 0.65, 1.15, 1.0),
+        damageTakenMult: clamp(p.damageTakenMult, 0.5, 1.5, 1.0),
+        visualAudioCues: Boolean(p.visualAudioCues),
+      };
+    } catch {
+      return { enemyProjSpeedMult: 1.0, damageTakenMult: 1.0, visualAudioCues: false };
+    }
+  }
+
+  static setAssistPrefs(patch = {}) {
+    const cur = Storage.getAssistPrefs();
+    const clamp = (v, lo, hi, fb) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 100) / 100)) : fb;
+    };
+    const next = {
+      enemyProjSpeedMult: clamp(patch.enemyProjSpeedMult ?? cur.enemyProjSpeedMult, 0.65, 1.15, 1.0),
+      damageTakenMult: clamp(patch.damageTakenMult ?? cur.damageTakenMult, 0.5, 1.5, 1.0),
+      visualAudioCues: patch.visualAudioCues !== undefined ? Boolean(patch.visualAudioCues) : cur.visualAudioCues,
+    };
+    try {
+      localStorage.setItem(Storage.ASSIST_PREFS_KEY, JSON.stringify(next));
+    } catch (_) { }
+    return next;
+  }
+
+  static cycleAssistProjSpeed() {
+    const steps = [1.0, 0.85, 0.70, 1.10];
+    const cur = Storage.getAssistPrefs().enemyProjSpeedMult;
+    const idx = steps.findIndex((s) => Math.abs(s - cur) < 0.03);
+    const next = steps[(idx + 1) % steps.length];
+    return Storage.setAssistPrefs({ enemyProjSpeedMult: next }).enemyProjSpeedMult;
+  }
+
+  static cycleAssistDamageTaken() {
+    const steps = [1.0, 0.75, 0.50, 1.25];
+    const cur = Storage.getAssistPrefs().damageTakenMult;
+    const idx = steps.findIndex((s) => Math.abs(s - cur) < 0.03);
+    const next = steps[(idx + 1) % steps.length];
+    return Storage.setAssistPrefs({ damageTakenMult: next }).damageTakenMult;
+  }
+
+  static toggleVisualAudioCues() {
+    const cur = Storage.getAssistPrefs().visualAudioCues;
+    return Storage.setAssistPrefs({ visualAudioCues: !cur }).visualAudioCues;
+  }
+
+  static isAssistedRun() {
+    const p = Storage.getAssistPrefs();
+    return p.enemyProjSpeedMult < 0.99 || p.damageTakenMult < 0.99;
   }
 
   static BATTERY_SAVER_KEY = 'aether_drift_battery_saver_v1';

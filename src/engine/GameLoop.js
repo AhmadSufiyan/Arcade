@@ -28,6 +28,9 @@ export class GameLoop {
     this._highFpsStreak = 0;
     this.autoPerfActive = false;
     this.onAutoPerfChange = null;
+    this.vfxBudgetScale = 1.0;
+    this.onVfxBudgetChange = null;
+    this.reducedMotion = false;
 
     this._tick = this._tick.bind(this);
   }
@@ -37,6 +40,7 @@ export class GameLoop {
    * @param {number} frames
    */
   triggerHitStop(frames) {
+    if (this.reducedMotion) return;
     if (frames > this._hitStopFrames) {
       this._hitStopFrames = frames;
     }
@@ -112,6 +116,19 @@ export class GameLoop {
       this._fpsFrames = 0;
       this._fpsTimer = 0;
       if (this.targetFps >= 60) {
+        let nextBudget = this.vfxBudgetScale;
+        if (this.fps < 42) {
+          nextBudget = Math.max(0.25, nextBudget - 0.22);
+        } else if (this.fps < 52) {
+          nextBudget = Math.max(0.35, nextBudget - 0.14);
+        } else if (this.fps >= 56 && nextBudget < 1.0) {
+          nextBudget = Math.min(1.0, nextBudget + 0.12);
+        }
+        nextBudget = Math.round(nextBudget * 100) / 100;
+        if (Math.abs(nextBudget - this.vfxBudgetScale) >= 0.05) {
+          this.vfxBudgetScale = nextBudget;
+          this.onVfxBudgetChange?.(this.vfxBudgetScale);
+        }
         if (this.fps < 48) {
           this._lowFpsStreak += 1;
           this._highFpsStreak = 0;

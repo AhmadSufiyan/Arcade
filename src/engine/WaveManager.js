@@ -1,4 +1,5 @@
 import { DifficultyDirector } from './DifficultyDirector.js';
+import { Storage } from './Storage.js';
 import { LevelManager } from './LevelManager.js';
 import { ModeManager } from './ModeManager.js';
 import { ThreatBudget } from './ThreatBudget.js';
@@ -281,11 +282,18 @@ export class WaveManager {
     this.intermissionTimer = 0;
     this.waveClearedData = null;
     this._spawnQueue = [];
+    if (this.gameMode === 'daily') {
+      const dailySeed = Storage.getDailyChallenge?.()?.seed || 1;
+      this._dailyRng = Storage.createSeededRng?.((dailySeed ^ (waveNumber * 2654435761)) >>> 0) || null;
+    } else {
+      this._dailyRng = null;
+    }
+    const assistPrefs = this.gameMode === 'daily' ? null : Storage.getAssistPrefs?.();
     this.directorEval = DifficultyDirector.evaluateWave(
       waveNumber,
       this.difficultyMode || 'normal',
       this.gameMode || 'standard',
-      perfStats
+      { ...perfStats, assistPrefs }
     );
     this.stage = this.directorEval.stage;
     const preset = this.directorEval.preset;
@@ -307,7 +315,7 @@ export class WaveManager {
       eliteChance: tableEliteChance,
       enemyHP: baseTuning.enemyHP * preset.hpMult,
       speedMult: Math.min(1.62, baseTuning.speedMult * preset.speedMult),
-      projSpeedScale: baseTuning.projSpeedScale * preset.projSpeedMult,
+      projSpeedScale: baseTuning.projSpeedScale * preset.projSpeedMult * (this.directorEval.assistProjMult || 1.0),
       dropChance: Math.max(0.07, baseTuning.dropChance * this.directorEval.dropMult),
       repairAmount: Math.round(baseTuning.repairAmount * this.directorEval.recoveryMult),
       difficultyMode: this.difficultyMode,
@@ -884,7 +892,7 @@ export class WaveManager {
                 adaptiveEntry = { ...spawnNowEntry, isElite: true, eliteTitle: 'BOUNTY ACE' };
               }
             }
-            const enriched = !adaptiveEntry.isElite && adaptiveEntry.type !== 'asteroid' && Math.random() < eliteChance
+            const enriched = !adaptiveEntry.isElite && adaptiveEntry.type !== 'asteroid' && this.getDailyRandom() < eliteChance
               ? { ...adaptiveEntry, isElite: true, eliteTitle: 'ELITE VANGUARD' }
               : adaptiveEntry;
             onSpawn(enriched);
@@ -915,5 +923,12 @@ export class WaveManager {
         maxTimer: interDur,
       };
     }
+  }
+
+  getDailyRandom() {
+    if (this.gameMode === 'daily' && typeof this._dailyRng === 'function') {
+      return this._dailyRng();
+    }
+    return Math.random();
   }
 }

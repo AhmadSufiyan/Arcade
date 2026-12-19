@@ -46,6 +46,11 @@ export function initProjectile(p, opts) {
   p.trailStrength = 0;
   p.tintStrength = 0;
   p.accelRate = opts.accelRate ?? 0;
+  p.splitAfter = opts.splitAfter ?? 0;
+  p._didSplit = false;
+  p._isRefracted = Boolean(opts._isRefracted);
+  p.pierce = opts.pierce ?? 0;
+  p.isCrit = Boolean(opts.isCrit);
   p._flowSparked = false;
 }
 

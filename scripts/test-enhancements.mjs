@@ -1,0 +1,94 @@
+import { createVmLoader, installTestBrowserGlobals } from './_vm-loader.mjs';
+
+installTestBrowserGlobals();
+const loadMod = createVmLoader();
+
+const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
+const { computeStickResponse, applyTouchLayoutToOverlay } = (await loadMod('src/engine/InputManager.js')).namespace;
+const { DifficultyDirector } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
+const { ParticleSystem } = (await loadMod('src/render/ParticleSystem.js')).namespace;
+const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
+const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
+
+// 1. Touch Layout Persistence (Portrait vs Landscape) & Clamping + Stick Response Curve
+Storage.resetTouchLayout();
+Storage.setTouchLayout('portrait', { stickDx: 45, stickDy: -999, stickScale: 2.0 });
+Storage.setTouchLayout('landscape', { stickDx: -30, clusterScale: 0.85 });
+const pLayout = Storage.getTouchLayout('portrait');
+const lLayout = Storage.getTouchLayout('landscape');
+if (pLayout.stickDx !== 45 || pLayout.stickDy !== -260 || pLayout.stickScale !== 1.35) {
+  throw new Error(`Touch layout portrait clamping failed: ${JSON.stringify(pLayout)}`);
+}
+if (lLayout.stickDx !== -30 || lLayout.clusterScale !== 0.85) {
+  throw new Error(`Touch layout landscape isolation failed: ${JSON.stringify(lLayout)}`);
+}
+const mockOverlay = {
+  style: {
+    vars: {},
+    setProperty(k, v) { this.vars[k] = v; },
+  },
+};
+applyTouchLayoutToOverlay(mockOverlay, pLayout);
+if (mockOverlay.style.vars['--stick-dx'] !== '45px' || mockOverlay.style.vars['--stick-scale'] !== '1.35') {
+  throw new Error(`Overlay CSS var application failed: ${JSON.stringify(mockOverlay.style.vars)}`);
+}
+
+const insideDz = computeStickResponse(4, 60, 5, 1.15);
+const edgeStick = computeStickResponse(60, 60, 5, 1.15);
+if (insideDz.active !== false || insideDz.mag !== 0) {
+  throw new Error('Expected deflection <= deadzone to stay inactive');
+}
+if (!edgeStick.active || edgeStick.mag !== 1) {
+  throw new Error(`Expected full deflection to hit magnitude 1.0, got ${edgeStick.mag}`);
+}
+
+// 2. Adaptive VFX Budget Governor & P0 Priority Preservation + Off-screen Culling
+const ps = new ParticleSystem();
+ps.setViewportBounds(400, 700);
+ps.setVfxBudget(0.35);
+ps.spawnSparks(800, 200, '#38f2ff', 20, 200); // offscreen -> culled
+if (ps.particles.active.length !== 0) {
+  throw new Error(`Expected offscreen sparks to be culled, got ${ps.particles.active.length}`);
+}
+ps.spawnHitMarker(200, 300, true, '#facc15');
+if (ps.hitMarkers.active.length !== 1) {
+  throw new Error('Expected P0 hitMarkers never to be culled at low VFX budget');
+}
+ps.spawnLayeredExplosion(200, 300, '#ff6a00', 1.2, true);
+if (ps.shockwaves.active.length < 1 || ps.particles.active.length < 2) {
+  throw new Error('Expected layered explosion to emit shockwave + scaled debris under budget');
+}
+
+// 3. Accessibility Assist Clamping & Daily Isolation + Seeded RNG Determinism
+const assist = Storage.setAssistPrefs({ enemyProjSpeedMult: 0.2, damageTakenMult: 0.75, visualAudioCues: true });
+if (assist.enemyProjSpeedMult !== 0.65 || assist.damageTakenMult !== 0.75 || !assist.visualAudioCues) {
+  throw new Error(`Assist prefs clamping failed: ${JSON.stringify(assist)}`);
+}
+const assistedEval = DifficultyDirector.evaluateWave(5, 'normal', 'standard', { assistPrefs: assist });
+const dailyEval = DifficultyDirector.evaluateWave(5, 'normal', 'daily', { assistPrefs: assist });
+if (!(assistedEval.projectileSpeed < dailyEval.projectileSpeed)) {
+  throw new Error('Expected Daily Challenge to ignore assist slowdown while Standard applies it');
+}
+Storage.setAssistPrefs({ enemyProjSpeedMult: 1.0, damageTakenMult: 1.0, visualAudioCues: false });
+
+const rngA = Storage.createSeededRng(20261219);
+const rngB = Storage.createSeededRng(20261219);
+const picksA = Array.from({ length: 6 }, () => PowerUp.pickRandomType(8, rngA));
+const picksB = Array.from({ length: 6 }, () => PowerUp.pickRandomType(8, rngB));
+if (JSON.stringify(picksA) !== JSON.stringify(picksB)) {
+  throw new Error(`Expected deterministic seeded PowerUp picks, got ${picksA} vs ${picksB}`);
+}
+
+// 4. BossPatterns.safeLaneBarrage leaves guaranteed safe corridor
+const fired = [];
+BossPatterns.safeLaneBarrage({ x: 200, y: 90, age: 1.0, name: 'TestBoss', accentColor: '#38f2ff' }, 640, 210, (b) => fired.push(b));
+if (fired.length !== 6) {
+  throw new Error(`Expected 8-2=6 safeLaneBarrage bolts (2-column safe gap), got ${fired.length}`);
+}
+
+console.log('ENHANCEMENT SUITE PASSED:', {
+  portraitLayout: pLayout,
+  assistSlowdownApplied: assistedEval.assistProjMult,
+  seededDailySample: picksA,
+  safeLaneBolts: fired.length,
+});
