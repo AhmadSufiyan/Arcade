@@ -6917,6 +6917,57 @@ export class Renderer {
 
         ctx.fillStyle = '#fef08a';
         ctx.fillText(cfg.short, 0, 0.5);
+      } else if (pu.type === 'shield') {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.30)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(0, -pu.radius * 0.92);
+        ctx.lineTo(pu.radius * 0.82, -pu.radius * 0.45);
+        ctx.lineTo(pu.radius * 0.65, pu.radius * 0.45);
+        ctx.lineTo(0, pu.radius * 0.95);
+        ctx.lineTo(-pu.radius * 0.65, pu.radius * 0.45);
+        ctx.lineTo(-pu.radius * 0.82, -pu.radius * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.moveTo(0, -pu.radius * 0.45);
+        ctx.lineTo(pu.radius * 0.34, 0);
+        ctx.lineTo(0, pu.radius * 0.45);
+        ctx.lineTo(-pu.radius * 0.34, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pu.type === 'overdrive') {
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.78)';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(0, 0, pu.radius + 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        for (const ox of [-4.2, 0, 4.2]) {
+          ctx.beginPath();
+          ctx.roundRect(ox - 1.4, -5.2, 2.8, 10.4, 1.4);
+          ctx.fill();
+        }
+      } else if (pu.type === 'spread') {
+        ctx.fillStyle = 'rgba(8, 47, 73, 0.82)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, 0, pu.radius + 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7df9ff';
+        for (const ox of [-3.4, 3.4]) {
+          ctx.beginPath();
+          ctx.moveTo(ox, -6.2);
+          ctx.lineTo(ox + 2.2, 4.2);
+          ctx.lineTo(ox - 2.2, 4.2);
+          ctx.closePath();
+          ctx.fill();
+        }
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
@@ -8083,11 +8134,19 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, barX, by + 4, 34, 11, 4);
+      ctx.fill();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 7.2px ${UI_FONTS.mono}`;
+      ctx.fillText('BOSS', barX + 17, by + 9.8);
+
       ctx.fillStyle = shieldActive ? '#7df9ff' : '#ff5277';
       const shieldTag = shieldActive ? `🛡 ${game.boss.activeShieldCount} • ` : '';
-      this._drawFittedText(ctx, `${shieldTag}${game.boss.name || 'DREADNOUGHT'}`, this.width / 2, by + 9.5, innerW, {
+      this._drawFittedText(ctx, `${shieldTag}${game.boss.name || 'DREADNOUGHT'}`, this.width / 2 + 12, by + 9.5, innerW - 44, {
         weight: 800,
         maxSize: 10.2,
         fontType: 'display',
@@ -8209,6 +8268,27 @@ export class Renderer {
           ctx.fill();
         }
         ctx.restore();
+
+        // Flanking amber/crimson warning triangles (!) matching Boss Attack banner concept
+        for (const triX of [abX + 18, abX + abW - 18]) {
+          ctx.save();
+          ctx.fillStyle = '#fbbf24';
+          ctx.strokeStyle = '#ff385c';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(triX, abY + 14);
+          ctx.lineTo(triX + 10, abY + 33);
+          ctx.lineTo(triX - 10, abY + 33);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#090d1a';
+          ctx.font = `900 11px ${UI_FONTS.mono}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', triX, abY + 25.5);
+          ctx.restore();
+        }
 
         const bossArchetypeSubs = {
           fractal_warden: 'CRYSTALLINE SENTRY // DESTROY SHARDS FIRST',
@@ -9119,70 +9199,89 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const starsCount = Math.max(1, Math.min(3, m.stars || 3));
-      const starLine = `${'★'.repeat(starsCount)}${'☆'.repeat(3 - starsCount)}`;
-      ctx.fillStyle = '#ffd700';
-      ctx.font = `900 13px ${UI_FONTS.display}`;
-      ctx.fillText(starLine, cxM, py + 15);
 
-      ctx.fillStyle = UI_PALETTE.amber;
-      this._drawFittedText(ctx, `🏆 SECTOR ${m.sector} CLEARED`, cxM, py + 35, panelW - 92, {
-        weight: 900,
-        maxSize: isMobile ? 18 : 22,
-        fontType: 'display',
-      });
-
-      // Glowing Grade S/A/B Laurel Medallion at top-right of Victory panel
-      const gX = px + panelW - 34;
-      const gY = py + 36;
-      ctx.save();
-      ctx.strokeStyle = '#ffd700';
-      ctx.fillStyle = 'rgba(255, 215, 0, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(gX, gY, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 16px ${UI_FONTS.display}`;
-      ctx.fillText(m.grade || 'S', gX, gY + 1);
-      ctx.restore();
-
-      ctx.fillStyle = UI_PALETTE.textSub;
-      const tSecVal = Math.max(0, Math.round(m.elapsedSec || 0));
-      const tFmt = `${Math.floor(tSecVal / 60)}:${String(tSecVal % 60).padStart(2, '0')}`;
-      this._drawFittedText(ctx, `${m.bossName} DEFEATED  •  LV ${m.level}  •  TIME ${tFmt}`, cxM, py + 58, panelW - 28, {
-        weight: 700,
-        maxSize: 10.5,
-        fontType: 'display',
-      });
-
-      const statW = Math.floor((panelW - 44) / 3);
-      const statY = py + 82;
-      const stats = [
-        { label: 'SCORE', val: Number(m.score || 0).toLocaleString('en-IN'), col: UI_PALETTE.cyanBright },
-        { label: 'GRAZES', val: String(m.nearMisses || 0), col: UI_PALETTE.emerald },
-        { label: 'REWARD', val: `+⬡${m.rewardCredits || 0}`, col: UI_PALETTE.amber },
-      ];
-      for (let i = 0; i < stats.length; i++) {
-        const sx = px + 14 + i * (statW + 8);
-        ctx.fillStyle = UI_PALETTE.cardBg;
-        ctx.strokeStyle = UI_PALETTE.hairline;
-        ctx.lineWidth = 1;
+      // Golden Winged Crest + MISSION COMPLETE Ribbon + 3 Stars
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.4;
+      for (const side of [-1, 1]) {
         ctx.beginPath();
-        this._drawRoundedRect(ctx, sx, statY, statW, 46, 9);
+        ctx.moveTo(cxM + side * 44, py + 24);
+        ctx.lineTo(cxM + side * 124, py + 12);
+        ctx.lineTo(cxM + side * 106, py + 32);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
+      }
+      ctx.fillStyle = UI_PALETTE.amber;
+      this._drawFittedText(ctx, `🏆 SECTOR ${m.sector} MISSION COMPLETE`, cxM, py + 28, panelW - 84, {
+        weight: 900,
+        maxSize: isMobile ? 16.5 : 20,
+        fontType: 'display',
+      });
+      const starsCount = Math.max(1, Math.min(3, m.stars || 3));
+      const starLine = `${'★ '.repeat(starsCount)}${'☆ '.repeat(3 - starsCount)}`.trim();
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `900 14px ${UI_FONTS.display}`;
+      ctx.fillText(starLine, cxM, py + 48);
+
+      // Left Telemetry Table + Right Glowing Golden Laurel Grade Medallion
+      const tSecVal = Math.max(0, Math.round(m.elapsedSec || 0));
+      const tFmt = `${Math.floor(tSecVal / 60)}:${String(tSecVal % 60).padStart(2, '0')}`;
+      const rowsLeftX = px + 18;
+      const rowsLeftW = Math.floor(panelW * 0.56);
+      const medCx = px + panelW - Math.floor(panelW * 0.22);
+      const medCy = py + 110;
+      const rowData = [
+        { k: 'LEVEL', v: String(m.level || 10), col: UI_PALETTE.textMain },
+        { k: 'SCORE', v: Number(m.score || 0).toLocaleString('en-IN'), col: UI_PALETTE.cyanBright },
+        { k: 'TIME', v: tFmt, col: UI_PALETTE.textSub },
+        { k: 'BONUS', v: `+⬡${m.rewardCredits || 0}`, col: UI_PALETTE.amber },
+      ];
+      for (let r = 0; r < rowData.length; r++) {
+        const ry = py + 72 + r * 20;
+        ctx.fillStyle = 'rgba(10, 22, 46, 0.72)';
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, rowsLeftX, ry - 8, rowsLeftW, 17, 5);
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.font = `700 8.5px ${UI_FONTS.mono}`;
         ctx.fillStyle = UI_PALETTE.textMuted;
-        this._drawFittedText(ctx, stats[i].label, sx + statW / 2, statY + 14, statW - 8, { weight: 700, maxSize: 8.5, fontType: 'display' });
-        ctx.fillStyle = stats[i].col;
-        this._drawFittedText(ctx, stats[i].val, sx + statW / 2, statY + 32, statW - 8, { weight: 800, maxSize: 12, fontType: 'mono' });
+        ctx.fillText(rowData[r].k, rowsLeftX + 8, ry + 0.5);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = rowData[r].col;
+        ctx.fillText(rowData[r].v, rowsLeftX + rowsLeftW - 8, ry + 0.5);
       }
 
+      // Golden Laurel Wreath Medallion on Right Side
+      ctx.save();
+      ctx.strokeStyle = '#ffd700';
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(medCx, medCy, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(medCx, medCy, 38, Math.PI * 0.18, Math.PI * 0.82);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(medCx, medCy, 38, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.font = `900 32px ${UI_FONTS.display}`;
+      ctx.fillText(m.grade || 'S', medCx, medCy + 2);
+      ctx.restore();
+
+      ctx.textAlign = 'center';
       ctx.fillStyle = UI_PALETTE.emerald;
-      this._drawFittedText(ctx, `★ UNLOCKED: ${m.unlockText}`, cxM, py + 150, panelW - 28, {
+      this._drawFittedText(ctx, `★ UNLOCKED: ${m.unlockText}`, cxM, py + 158, panelW - 28, {
         weight: 800,
-        maxSize: 11,
+        maxSize: 10.6,
         fontType: 'display',
       });
 
@@ -9192,20 +9291,16 @@ export class Renderer {
           ctx,
           `📡 NEXT (${(m.nextSectorName || '').toUpperCase()}): ${m.nextTransmission}`,
           cxM,
-          py + 182,
+          py + 184,
           panelW - 30,
-          {
-            weight: 600,
-            maxSize: 9.8,
-            fontType: 'body',
-          }
+          { weight: 600, maxSize: 9.4, fontType: 'body' }
         );
       }
 
       const btnW = Math.floor((panelW - 40) / 2);
       const btnY = py + panelH - 52;
-      this._drawButton(ctx, 'sector_next', px + 14, btnY, btnW, 36, 'NEXT SECTOR ▶', UI_PALETTE.cyan, { variant: 'primary', fontSize: 11.5, radius: 9 });
-      this._drawButton(ctx, 'sector_hangar', px + 24 + btnW, btnY, btnW, 36, 'VISIT HANGAR', UI_PALETTE.amber, { variant: 'active', fontSize: 11.5, radius: 9 });
+      this._drawButton(ctx, 'sector_next', px + 14, btnY, btnW, 36, 'NEXT SECTOR ▶', UI_PALETTE.amber, { variant: 'gold', fontSize: 11.5, radius: 9 });
+      this._drawButton(ctx, 'sector_hangar', px + 24 + btnW, btnY, btnW, 36, 'VISIT HANGAR', UI_PALETTE.cyan, { variant: 'active', fontSize: 11.5, radius: 9 });
       ctx.restore();
     }
 
@@ -9851,6 +9946,24 @@ export class Renderer {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+
+    // 0. Twin Golden-Amber Swept Wing Emblems flanking SOLDIER OF GALAXY wordmark
+    ctx.save();
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 1.2;
+    const wingSpan = Math.min(maxW * 0.48, 138);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + side * (wingSpan * 0.45), cy - 8);
+      ctx.lineTo(cx + side * wingSpan, cy - 16);
+      ctx.lineTo(cx + side * (wingSpan * 0.82), cy + 2);
+      ctx.lineTo(cx + side * (wingSpan * 0.45), cy + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // 1. Orbital neon cyan-violet swoosh halo behind lettering
     const orbitRx = Math.min(maxW * 0.46, 152);
@@ -10973,22 +11086,23 @@ export class Renderer {
           g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
           g.addColorStop(1, '#047857');
         } else {
-          g.addColorStop(0, isHov ? '#7df9ff' : '#22d3ee');
-          g.addColorStop(0.5, '#0284c7');
-          g.addColorStop(1, '#0369a1');
+          // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
+          g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
+          g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
+          g.addColorStop(1, '#b45309');
         }
         ctx.fillStyle = g;
       } else {
-        ctx.fillStyle = isRes ? '#10b981' : '#0ea5e9';
+        ctx.fillStyle = isRes ? '#10b981' : '#ea580c';
       }
-      ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#bae6fd';
+      ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#fde68a';
       ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
       this._drawChamferRect(ctx, px, py, pw, ph, cut);
       ctx.fill();
       ctx.stroke();
       ctx.save();
-      ctx.globalAlpha = isHov ? 0.42 : 0.24;
-      ctx.strokeStyle = isRes ? '#34d399' : '#38e8ff';
+      ctx.globalAlpha = isHov ? 0.44 : 0.26;
+      ctx.strokeStyle = isRes ? '#34d399' : '#f59e0b';
       ctx.lineWidth = isHov ? 6 : 4;
       ctx.stroke();
       ctx.restore();
@@ -13360,6 +13474,13 @@ export class Renderer {
       }
       ctx.restore();
 
+      // Flanking < / > Skin-Cycle Arrow Buttons inside Hangar 3D Drydock (clear of top badges & bottom stats)
+      if (centerW >= 220 && prevH >= 146) {
+        const navBtnY = Math.max(bodyTop + 76, Math.min(bodyTop + prevH - 68, Math.round(shipCy + 4)));
+        this._drawButton(ctx, 'hangar_prev_skin', centerX + 10, navBtnY, 24, 24, '◀', UI_PALETTE.cyan, { variant: 'active', fontSize: 9.5, radius: 7 });
+        this._drawButton(ctx, 'hangar_next_skin', centerX + centerW - 34, navBtnY, 24, 24, '▶', UI_PALETTE.cyan, { variant: 'active', fontSize: 9.5, radius: 7 });
+      }
+
       // Render animated Atom Core preview wave inside CAD Viewport when testing Atom Core tab
       if ((game.hangarAtomPreviewTimer || 0) > 0) {
         const aProg = Math.max(0, Math.min(1, 1 - game.hangarAtomPreviewTimer / 0.75));
@@ -14748,6 +14869,27 @@ export class Renderer {
         fontSize: tightFont && btnH <= 21 ? 9.0 : undefined,
         radius: 8,
       });
+      // Visual pill toggle thumb for Settings ON/OFF controls
+      if (btnH >= 18 && bw >= 110 && (it.label.endsWith(': ON') || it.label.endsWith(': OFF'))) {
+        const isOn = it.label.endsWith(': ON');
+        const swW = 20;
+        const swH = 10;
+        const swX = bx + bw - swW - 6;
+        const swY = by + (btnH - swH) / 2;
+        ctx.save();
+        ctx.fillStyle = isOn ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.9)';
+        ctx.strokeStyle = isOn ? '#34d399' : '#64748b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, swX, swY, swW, swH, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isOn ? '#4adeb5' : '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(isOn ? swX + swW - 5 : swX + 5, swY + swH / 2, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
     return { rows, btnH };
   }
@@ -14808,9 +14950,28 @@ export class Renderer {
     ctx.textBaseline = 'middle';
 
     if (!isShort) {
-      ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.font = `800 8px ${UI_FONTS.mono}`;
-      ctx.fillText('MISSION DEBRIEF // TELEMETRY LOG', cx, topY + 13);
+      // Crimson Winged Skull Emblem above SIGNAL LOST header
+      ctx.save();
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+      ctx.strokeStyle = '#ff7893';
+      ctx.lineWidth = 1.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + side * 12, topY + 15);
+        ctx.lineTo(cx + side * 56, topY + 8);
+        ctx.lineTo(cx + side * 42, topY + 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ff385c';
+      ctx.beginPath();
+      ctx.arc(cx, topY + 15, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#090d1a';
+      ctx.fillRect(cx - 3.2, topY + 13.5, 2.2, 2.2);
+      ctx.fillRect(cx + 1.0, topY + 13.5, 2.2, 2.2);
+      ctx.restore();
     }
 
     // 1. SIGNAL LOST Header with layered glow & crisp typographic shadow
@@ -15129,8 +15290,8 @@ export class Renderer {
         ctaW,
         retryH,
         retryLabel,
-        UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: 15, radius: 11 }
+        UI_PALETTE.coral,
+        { variant: 'solid_red', fontSize: 15, radius: 11 }
       );
       curY += retryH + (isShort ? 8 : 10);
 
@@ -15713,7 +15874,20 @@ export class Renderer {
     let textCol = isHovered || isPressed ? '#ffffff' : UI_PALETTE.textMain;
     let lineW = isHovered || isPressed ? 1.8 : 1.25;
 
-    if (variant === 'solid_cyan' || variant === 'primary') {
+    if (variant === 'solid_red') {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered || isPressed ? '#fb7185' : '#ef4444');
+        g.addColorStop(1, isHovered || isPressed ? '#dc2626' : '#991b1b');
+        fillCol = g;
+      } else {
+        fillCol = isHovered || isPressed ? '#fb7185' : '#dc2626';
+      }
+      strokeCol = isPressed ? '#ffffff' : '#fca5a5';
+      textCol = '#ffffff';
+      lineW = isHovered || isPressed ? 2.0 : 1.5;
+      this._applyGlow(ctx, 'rgba(239, 68, 68, 0.45)', isHovered || isPressed ? 16 : 9);
+    } else if (variant === 'solid_cyan' || variant === 'primary') {
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x, y + h);
         g.addColorStop(0, isHovered || isPressed ? '#7df9ff' : '#38e8ff');

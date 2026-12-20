@@ -3110,12 +3110,13 @@ export class Game {
         this.showToast(`CHASSIS EQUIPPED: ${skinName.toUpperCase()}`, '#ffd700', 1.8);
         return;
       }
-      if (hitId === 'hangar_cycle_skin') {
+      if (hitId === 'hangar_cycle_skin' || hitId === 'hangar_next_skin' || hitId === 'hangar_prev_skin') {
         const skins = Storage.getUnlockedSkins?.() || [];
         const unlocked = skins.filter((s) => s.unlocked);
         if (unlocked.length > 0) {
-          const curIdx = unlocked.findIndex((s) => s.id === this.player.skin);
-          const next = unlocked[(curIdx + 1) % unlocked.length];
+          const curIdx = Math.max(0, unlocked.findIndex((s) => s.id === this.player.skin));
+          const step = hitId === 'hangar_prev_skin' ? unlocked.length - 1 : 1;
+          const next = unlocked[(curIdx + step) % unlocked.length];
           this.player.setSkin(next.id);
           Storage.setShipSkin?.(next.id);
           Storage.saveCurrentToSlot?.(null, { skin: next.id });
