@@ -207,6 +207,27 @@ testRenderer._setTooltip('open_store', 'Scrap Currency tooltip');
 testRenderer._renderTooltipOverlay(mockCtx);
 testRenderer._renderMoveGestureHint(mockCtx, { moveGestureHintTimer: 5, moveGestureMaxTimer: 6.5, input: { lastInputType: 'keyboard' } }, false, heroP);
 
+// 10. Enemy & Boss Bullet Spawn VFX (Muzzle, Charge, Boss Burst, Trail Rendering)
+const vfxPs = new ParticleSystem();
+vfxPs.setViewportBounds(1280, 720);
+vfxPs.spawnEnemyMuzzle(320, 220, Math.PI * 0.5, '#ff9a3d', 1.25);
+vfxPs.spawnPreFireCharge(320, 220, '#ff385c');
+vfxPs.spawnBossBulletBurst(640, 180, Math.PI * 0.5, '#ff4fd8', 'homing_enemy');
+if (vfxPs.particles.active.length < 10 || vfxPs.shockwaves.active.length < 2) {
+  throw new Error(`Expected enemy/boss spawn VFX particles and shockwaves, got p=${vfxPs.particles.active.length}, sw=${vfxPs.shockwaves.active.length}`);
+}
+testRenderer._renderProjectiles(mockCtx, [
+  { x: 300, y: 300, vx: 0, vy: 220, radius: 5.5, color: '#ff9a3d', isPlayer: false, kind: 'plasma', trailStrength: 0.55, tintStrength: 0.3, timeScale: 1.0 },
+  { x: 420, y: 300, vx: 0, vy: 260, radius: 6, color: '#ff4fd8', isPlayer: false, kind: 'spiral', trailStrength: 0.65, tintStrength: 0.4, timeScale: 0.74 },
+]);
+
+// 11. Screen Overhaul Helpers: 5 Distinct Galaxies, Showcase Fighter & Corner Brackets
+for (let w = 1; w <= 5; w++) {
+  testRenderer._drawGalaxyBackdrop(mockCtx, w, 100, 80, 640, 420, { accent: '#43d9ff', bgTint: '#0d2c48' });
+}
+testRenderer._drawCornerBrackets(mockCtx, 20, 20, 120, 40, 6, '#43d9ff', 1.5);
+testRenderer._drawHeroShowcaseFighter(mockCtx, { player: heroP }, 640, 360, 1.1);
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

@@ -18,6 +18,7 @@ export function createProjectile() {
     kind: 'bullet', // 'bullet' | 'laser' | 'missile' | 'plasma' | 'spiral'
     timeScale: 1.0,
     trailStrength: 0,
+    baseTrailStrength: 0,
     tintStrength: 0,
     accelRate: 0,
   };
@@ -43,8 +44,9 @@ export function initProjectile(p, opts) {
   p.homingWindow = opts.homingWindow ?? 1.15;
   p.homingTurnRate = opts.homingTurnRate ?? 2.1;
   p.timeScale = opts.timeScale ?? 1.0;
-  p.trailStrength = 0;
-  p.tintStrength = 0;
+  p.trailStrength = opts.trailStrength ?? 0;
+  p.baseTrailStrength = opts.baseTrailStrength ?? 0;
+  p.tintStrength = opts.tintStrength ?? 0;
   p.accelRate = opts.accelRate ?? 0;
   p.splitAfter = opts.splitAfter ?? 0;
   p._didSplit = false;

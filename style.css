@@ -2608,3 +2608,215 @@ body[data-colorblind="tritanopia"] canvas {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ================================================================
+   SOG // ORBITAL COMMAND DECK — AAA interface refinement
+   Presentation-only layer: gameplay canvas, input bindings and IDs
+   remain unchanged so the existing mechanics are preserved.
+   ================================================================ */
+:root {
+  --ad-bg: #030713;
+  --ad-panel: rgba(5, 13, 30, .96);
+  --ad-panel-soft: rgba(9, 23, 45, .92);
+  --ad-cyan: #43d9ff;
+  --ad-cyan-bright: #b6f3ff;
+  --ad-purple: #a99aff;
+  --ad-magenta: #ed9bff;
+  --ad-amber: #ffc66d;
+  --ad-green: #4adeb5;
+  --ad-danger: #ff7893;
+  --ad-text: #f4f8ff;
+  --ad-muted: #9aacc3;
+  --ad-border: rgba(125, 211, 252, .27);
+  --ad-radius: 18px;
+  --ad-shadow: 0 18px 48px rgba(0, 0, 0, .48);
+  --ad-glow: 0 0 24px rgba(67, 217, 255, .2);
+}
+
+html, body {
+  background-color: #030713;
+  color: var(--ad-text);
+  overscroll-behavior: none;
+}
+
+#gameCanvas {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(18, 57, 105, .2), transparent 56%),
+    radial-gradient(ellipse at 83% 78%, rgba(83, 45, 145, .12), transparent 44%),
+    #030713;
+}
+
+/* Compact, premium command rail with reliable safe-area spacing. */
+.hud-controls {
+  top: max(10px, env(safe-area-inset-top, 10px));
+  right: max(10px, env(safe-area-inset-right, 10px));
+  gap: 8px;
+  padding: 7px;
+  border: 1px solid rgba(125, 211, 252, .26);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(8, 20, 42, .94), rgba(3, 8, 20, .91));
+  box-shadow: 0 14px 34px rgba(0,0,0,.4), inset 0 1px rgba(255,255,255,.09), 0 0 22px rgba(67,217,255,.08);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.hud-controls .top-icon-btn {
+  width: 46px;
+  height: 46px;
+  min-width: 46px !important;
+  min-height: 46px !important;
+  border-radius: 14px;
+  border: 1px solid rgba(125, 211, 252, .36);
+  background: linear-gradient(155deg, rgba(20, 49, 82, .98), rgba(5, 14, 31, .98));
+  box-shadow: inset 0 1px rgba(255,255,255,.15), 0 6px 16px rgba(0,0,0,.34);
+}
+.hud-controls .top-pause-btn {
+  border-color: rgba(67, 217, 255, .7);
+  background: linear-gradient(155deg, rgba(17, 91, 125, .98), rgba(5, 28, 53, .98));
+  box-shadow: inset 0 1px rgba(255,255,255,.2), 0 0 20px rgba(67,217,255,.16), 0 6px 16px rgba(0,0,0,.34);
+}
+.hud-controls .top-icon-btn:hover,
+.hud-controls .top-icon-btn:focus-visible {
+  border-color: var(--ad-cyan-bright);
+  box-shadow: 0 0 0 2px rgba(67,217,255,.12), 0 0 24px rgba(67,217,255,.25);
+}
+
+/* Unified glass-metal treatment for dialogs and briefing panels. */
+.touch-tutorial-card,
+.exit-confirm-card,
+.touch-customizer-card {
+  background: linear-gradient(150deg, rgba(10, 25, 49, .98), rgba(3, 9, 23, .985));
+  border: 1px solid rgba(125, 211, 252, .32);
+  border-top-color: rgba(182, 243, 255, .62);
+  border-radius: 20px;
+  box-shadow: 0 26px 70px rgba(0,0,0,.72), 0 0 34px rgba(67,217,255,.12), inset 0 1px rgba(255,255,255,.1);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+}
+.tutorial-header-row {
+  border-bottom-color: rgba(125, 211, 252, .24);
+  background: linear-gradient(90deg, rgba(67,217,255,.1), transparent 82%);
+}
+.tutorial-step-tag,
+.tutorial-title,
+.touch-customizer-title,
+.exit-confirm-title {
+  letter-spacing: .105em;
+}
+.tutorial-desc,
+.exit-confirm-desc,
+.touch-customizer-hint,
+.touch-curve-meta {
+  color: #b7c7db;
+  line-height: 1.55;
+}
+.tutorial-dismiss-btn,
+.exit-btn-cancel,
+.exit-btn-confirm,
+.save-btn-import {
+  min-height: 46px;
+  border-radius: 12px;
+  font-weight: 850;
+  letter-spacing: .075em;
+  transition: transform .16s ease, filter .16s ease, box-shadow .16s ease;
+}
+.tutorial-dismiss-btn,
+.exit-btn-confirm,
+.save-btn-import {
+  background: linear-gradient(135deg, #0b7799, #1251a0);
+  border: 1px solid rgba(182,243,255,.72);
+  color: #f4fbff;
+  box-shadow: 0 8px 22px rgba(0, 111, 159, .25), inset 0 1px rgba(255,255,255,.2);
+}
+.tutorial-dismiss-btn:hover,
+.exit-btn-confirm:hover,
+.save-btn-import:hover {
+  filter: brightness(1.12);
+  box-shadow: 0 10px 28px rgba(0, 154, 205, .3), inset 0 1px rgba(255,255,255,.22);
+}
+
+/* Thumb-friendly controls; keep existing placement/customization logic. */
+.mobile-action-btn {
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  border-width: 1.5px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.mobile-action-btn:focus-visible {
+  outline: 2px solid #e5fbff;
+  outline-offset: 4px;
+}
+.mobile-fire-btn {
+  box-shadow: inset 0 2px 5px rgba(255,255,255,.18), 0 0 0 5px rgba(255,76,119,.1), 0 0 32px rgba(255,76,119,.3), 0 10px 22px rgba(0,0,0,.4);
+}
+.virtual-joystick .joystick-base {
+  box-shadow: inset 0 2px 12px rgba(0,0,0,.5), 0 0 0 1px rgba(182,243,255,.12), 0 0 28px rgba(67,217,255,.12);
+}
+
+/* Keyboard focus, selection and readable text for every overlay. */
+button, input, textarea, select { font: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--ad-cyan-bright);
+  outline-offset: 3px;
+}
+.save-backup-input {
+  user-select: text;
+  -webkit-user-select: text;
+  border-color: rgba(125,211,252,.34);
+  background: rgba(2,8,20,.86);
+  color: #f4f8ff;
+}
+.privacy-notice-box {
+  color: #b8c7d9;
+  line-height: 1.55;
+}
+.privacy-link { color: var(--ad-cyan-bright); text-underline-offset: 3px; }
+
+@media (max-width: 560px) {
+  .hud-controls {
+    gap: 6px;
+    padding: 5px;
+    border-radius: 15px;
+  }
+  .hud-controls .top-icon-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    border-radius: 12px;
+  }
+  .touch-tutorial-card {
+    width: min(94vw, 492px);
+    padding: 14px;
+    gap: 11px;
+  }
+  .tutorial-grid { gap: 9px; }
+  .tutorial-desc { font-size: 11px; }
+  .touch-customizer-modal {
+    width: min(94vw, 430px);
+    top: max(8px, env(safe-area-inset-top, 8px));
+  }
+  .touch-customizer-card { padding: 13px; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .touch-tutorial-card {
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
+    padding: 10px 14px;
+    gap: 7px;
+  }
+  .tutorial-grid { gap: 8px; }
+  .tutorial-anim { transform: scale(.82); transform-origin: center; }
+  .tutorial-desc { font-size: 10px; }
+  .hud-controls .top-icon-btn { width: 40px; height: 40px; min-width: 40px !important; min-height: 40px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

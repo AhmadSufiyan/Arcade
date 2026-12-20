@@ -48,7 +48,7 @@ globalThis.innerWidth = 1280;
 globalThis.innerHeight = 720;
 globalThis.devicePixelRatio = 1;
 globalThis.location = { protocol: 'https:' };
-globalThis.navigator = { maxTouchPoints: 0 };
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { maxTouchPoints: 0 } });
 globalThis.addEventListener = noop;
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame = () => 1;
@@ -5508,13 +5508,13 @@ game.sound?.dispose?.();
   const savedNav = globalThis.navigator;
   storageMap.clear();
   globalThis.innerWidth = 390;
-  globalThis.navigator = { maxTouchPoints: 5 };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { maxTouchPoints: 5 } });
   const loadMobMod = makeModuleLoader();
   await loadMobMod('src/main.js');
   globalThis.__AETHER_DRIFT__?.game?.analytics?.dispose?.();
   globalThis.__AETHER_DRIFT__?.game?.sound?.dispose?.();
   globalThis.innerWidth = savedW;
-  globalThis.navigator = savedNav;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: savedNav });
 }
 
 // Regression tests: Crimson Overcharge Portal, Mid-Loop Wave-Complete Enemy Drain, Pause/Resume & GameLoop Recovery

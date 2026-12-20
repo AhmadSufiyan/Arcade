@@ -267,6 +267,89 @@ export class ParticleSystem {
   }
 
   /**
+   * Enemy muzzle flash — short, aggressive, color-matched to the shot.
+   */
+  spawnEnemyMuzzle(x, y, angle, color = '#ff9a3d', intensity = 1) {
+    if (this._getEffectiveScale() < 0.28 || !this._isInViewport(x, y, 48)) return;
+    const count = this._scaleCount(Math.round(4 * intensity), 2);
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const spread = (Math.random() - 0.5) * 0.55;
+      const spd = 90 + Math.random() * 140 * intensity;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle + spread) * spd;
+      p.vy = Math.sin(angle + spread) * spd;
+      p.size = 2.2 + Math.random() * 2.4 * intensity;
+      p.maxLife = 0.10 + Math.random() * 0.09;
+      p.life = p.maxLife;
+      p.color = i % 2 === 0 ? color : '#ffffff';
+      p.drag = 5.8;
+      p.kind = 'spark';
+      p.angle = angle;
+      p.spin = 0;
+    }
+    if (intensity >= 0.85) {
+      this.spawnShockwave(x, y, color, 18 + 10 * intensity, 1.6);
+    }
+  }
+
+  /**
+   * Boss bullet spawn burst — denser, theatrical, dual-tone shockwave for heavy patterns.
+   */
+  spawnBossBulletBurst(x, y, angle, color = '#ff4fd8', kind = 'plasma') {
+    if (this._getEffectiveScale() < 0.25 || !this._isInViewport(x, y, 64)) return;
+    const isHeavy = kind === 'homing_enemy' || kind === 'droplet' || kind === 'spiral';
+    const count = this._scaleCount(isHeavy ? 9 : 6, 3);
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const spread = (Math.random() - 0.5) * (isHeavy ? 1.1 : 0.7);
+      const spd = 70 + Math.random() * (isHeavy ? 180 : 130);
+      p.x = x + (Math.random() - 0.5) * 6;
+      p.y = y + (Math.random() - 0.5) * 6;
+      p.vx = Math.cos(angle + spread) * spd;
+      p.vy = Math.sin(angle + spread) * spd;
+      p.size = 2.8 + Math.random() * 3.2;
+      p.maxLife = 0.18 + Math.random() * 0.16;
+      p.life = p.maxLife;
+      p.color = i % 3 === 0 ? '#ffffff' : color;
+      p.drag = 4.6;
+      p.kind = isHeavy ? 'shard' : 'spark';
+      p.angle = angle + spread;
+      p.spin = (Math.random() - 0.5) * 8;
+    }
+    this.spawnShockwave(x, y, color, isHeavy ? 42 : 28, isHeavy ? 2.8 : 2.1);
+    if (isHeavy && this._getEffectiveScale() > 0.55) {
+      this.spawnShockwave(x, y, '#ffffff', 18, 1.4);
+    }
+  }
+
+  /**
+   * Soft charge-up sparks while an enemy is in pre-fire telegraph.
+   */
+  spawnPreFireCharge(x, y, color = '#ff385c') {
+    if (this._getEffectiveScale() < 0.35 || !this._isInViewport(x, y, 40)) return;
+    const count = this._scaleCount(3, 1);
+    for (let i = 0; i < count; i++) {
+      const p = this.particles.acquire();
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * 45;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = Math.sin(ang) * spd;
+      p.size = 1.8 + Math.random() * 1.6;
+      p.maxLife = 0.22 + Math.random() * 0.12;
+      p.life = p.maxLife;
+      p.color = color;
+      p.drag = 3.2;
+      p.kind = 'spark';
+      p.angle = ang;
+      p.spin = 0;
+    }
+  }
+
+  /**
    * Nuclear missile orange-yellow rocket engine exhaust flame & smoke trail.
    */
   spawnRocketPlume(x, y) {

@@ -4926,12 +4926,27 @@ export class Game {
             ? { ...projOpts, vx: (projOpts.vx || 0) * 0.82, vy: projOpts.vy * 0.82 }
             : projOpts;
           initProjectile(p, finalProjOpts);
+          const shotAngle = Math.atan2(finalProjOpts.vy || 0, finalProjOpts.vx || 0);
+          const shotColor = finalProjOpts.color || e.color || '#ff9a3d';
+          const isElite = Boolean(e.isElite);
+          const intensity = isElite ? 1.25 : 1.0;
+          this.particles.spawnEnemyMuzzle?.(
+            finalProjOpts.x,
+            finalProjOpts.y,
+            shotAngle,
+            shotColor,
+            intensity
+          );
+          p.baseTrailStrength = Math.max(p.baseTrailStrength || 0, isElite ? 0.55 : 0.35);
+          p.trailStrength = Math.max(p.trailStrength || 0, p.baseTrailStrength);
+          p.tintStrength = Math.max(p.tintStrength || 0, 0.3);
           const ePan = Math.max(-0.8, Math.min(0.8, ((projOpts.x / Math.max(1, w)) - 0.5) * 1.4));
           this.sound.playEnemyShot?.(projOpts.kind || 'plasma', ePan);
         },
         (enemy) => {
           this.sound.playTelegraphWarning?.(enemy.type);
           this.particles.spawnSparks(enemy.x, enemy.y, '#ff385c', 8, 140, 1.4);
+          this.particles.spawnPreFireCharge?.(enemy.x, enemy.y, enemy.color || '#ff385c');
         }
       );
     }
@@ -4952,6 +4967,19 @@ export class Game {
             ...projOpts,
             damage: Math.round((projOpts.damage ?? 14) * dmgMult),
           });
+          const shotAngle = Math.atan2(projOpts.vy || 0, projOpts.vx || 0);
+          const shotColor = projOpts.color || this.boss?.color || '#ff4fd8';
+          const kind = projOpts.kind || 'plasma';
+          this.particles.spawnBossBulletBurst?.(
+            projOpts.x,
+            projOpts.y,
+            shotAngle,
+            shotColor,
+            kind
+          );
+          p.baseTrailStrength = Math.max(p.baseTrailStrength || 0, 0.65);
+          p.trailStrength = Math.max(p.trailStrength || 0, p.baseTrailStrength);
+          p.tintStrength = Math.max(p.tintStrength || 0, 0.4);
         },
         (summonOpts) => {
           const maxAdds = this.boss?.getMaxConcurrentAdds?.() ?? 5;
@@ -5031,6 +5059,9 @@ export class Game {
         }
         if ((p.accelRate || 0) > 15 && targetTs >= 0.99) {
           targetTrail = Math.max(targetTrail, 0.5);
+        }
+        if ((p.baseTrailStrength || 0) > 0) {
+          targetTrail = Math.max(targetTrail, p.baseTrailStrength);
         }
         p.timeScale = (p.timeScale ?? 1.0) + (targetTs - (p.timeScale ?? 1.0)) * lerpRate;
         p.trailStrength = (p.trailStrength ?? 0) + (targetTrail - (p.trailStrength ?? 0)) * lerpRate;
