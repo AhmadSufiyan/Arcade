@@ -6766,6 +6766,37 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(dz.x, dz.y, Math.max(4, dz.radius * (1 - ratio)), 0, Math.PI * 2);
       ctx.stroke();
+
+      // Accessible danger icon (!) + directional safe-route dodge chevrons (>> <<)
+      ctx.save();
+      ctx.globalAlpha = 0.85 + 0.15 * pulse;
+      ctx.fillStyle = '#ffbe4d';
+      ctx.strokeStyle = '#ff385c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(dz.x, dz.y - 10);
+      ctx.lineTo(dz.x + 9, dz.y + 7);
+      ctx.lineTo(dz.x - 9, dz.y + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#090d1a';
+      ctx.font = `900 10px ${UI_FONTS.mono}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', dz.x, dz.y + 1.5);
+
+      ctx.strokeStyle = '#43d9ff';
+      ctx.lineWidth = 1.8;
+      for (const dir of [-1, 1]) {
+        const ax = dz.x + dir * (dz.radius + 10);
+        ctx.beginPath();
+        ctx.moveTo(ax - dir * 4, dz.y - 5);
+        ctx.lineTo(ax + dir * 2, dz.y);
+        ctx.lineTo(ax - dir * 4, dz.y + 5);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -9088,17 +9119,41 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const starsCount = Math.max(1, Math.min(3, m.stars || 3));
+      const starLine = `${'★'.repeat(starsCount)}${'☆'.repeat(3 - starsCount)}`;
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `900 13px ${UI_FONTS.display}`;
+      ctx.fillText(starLine, cxM, py + 15);
+
       ctx.fillStyle = UI_PALETTE.amber;
-      this._drawFittedText(ctx, `🏆 SECTOR ${m.sector} CLEARED`, cxM, py + 32, panelW - 28, {
+      this._drawFittedText(ctx, `🏆 SECTOR ${m.sector} CLEARED`, cxM, py + 35, panelW - 92, {
         weight: 900,
-        maxSize: isMobile ? 20 : 25,
+        maxSize: isMobile ? 18 : 22,
         fontType: 'display',
       });
 
+      // Glowing Grade S/A/B Laurel Medallion at top-right of Victory panel
+      const gX = px + panelW - 34;
+      const gY = py + 36;
+      ctx.save();
+      ctx.strokeStyle = '#ffd700';
+      ctx.fillStyle = 'rgba(255, 215, 0, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gX, gY, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 16px ${UI_FONTS.display}`;
+      ctx.fillText(m.grade || 'S', gX, gY + 1);
+      ctx.restore();
+
       ctx.fillStyle = UI_PALETTE.textSub;
-      this._drawFittedText(ctx, `${m.bossName} DEFEATED  •  LEVEL ${m.level}`, cxM, py + 58, panelW - 28, {
+      const tSecVal = Math.max(0, Math.round(m.elapsedSec || 0));
+      const tFmt = `${Math.floor(tSecVal / 60)}:${String(tSecVal % 60).padStart(2, '0')}`;
+      this._drawFittedText(ctx, `${m.bossName} DEFEATED  •  LV ${m.level}  •  TIME ${tFmt}`, cxM, py + 58, panelW - 28, {
         weight: 700,
-        maxSize: 11,
+        maxSize: 10.5,
         fontType: 'display',
       });
 

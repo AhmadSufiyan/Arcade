@@ -228,6 +228,22 @@ for (let w = 1; w <= 5; w++) {
 testRenderer._drawCornerBrackets(mockCtx, 20, 20, 120, 40, 6, '#43d9ff', 1.5);
 testRenderer._drawHeroShowcaseFighter(mockCtx, { player: heroP }, 640, 360, 1.1);
 
+// 12. Consolidated TSAR Source of Truth, Boss-Summon Farm Guard & Danger Zone Shapes
+const tsarP = new Player(400, 300, 'cyan');
+tsarP.tsarBombaCount = 0;
+tsarP.tsarChargeKills = 0;
+for (const w of [1, 10, 30]) {
+  if (tsarP.getTsarKillsNeeded(w) !== tsarP.getTsarChargeTarget(w)) {
+    throw new Error(`Expected unified TSAR charge target on wave ${w}`);
+  }
+}
+tsarP.onEnemyKilled(false, false, { isBossSummon: true });
+tsarP.onEnemyKilled(false, false, { isChild: true });
+if (tsarP.tsarChargeKills !== 0) {
+  throw new Error(`Expected boss summons and splitter children to grant 0 TSAR progress, got ${tsarP.tsarChargeKills}`);
+}
+testRenderer._renderDangerZones(mockCtx, [{ x: 320, y: 240, radius: 52, timer: 0.6, maxTimer: 1.15, color: '#ff5277' }]);
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

@@ -98,6 +98,7 @@ export class Player {
     this.tsarBombaCount = Player.TSAR_BASE_CHARGES;
     this.tsarChargeKills = 0;
     this.tsarKillsNeeded = 28;
+    this.tsarWaveGranted = 0;
 
     // Weapon Heat / Overheat System
     this.weaponHeat = 0;
@@ -288,25 +289,53 @@ export class Player {
     return evo;
   }
 
-  getTsarKillsNeeded(wave = this.currentWave || 1) {
+  getTsarWaveGrantCap(wave = this.currentWave || 1) {
     const w = Math.max(1, Number(wave) || 1);
-    return Math.round(26 + Math.min(18, w * 0.9));
+    return w <= 10 ? 1 : 2;
   }
 
-  onEnemyKilled(isElite = false, isBoss = false) {
-    const maxTsar = this.getMaxTsarCharges(this.currentWave || 1);
-    if ((this.tsarBombaCount || 0) >= maxTsar) return false;
+  getTsarKillsNeeded(wave = this.currentWave || 1) {
+    return this.getTsarChargeTarget(wave);
+  }
+
+  addTsarChargeProgress(progress = 1, wave = this.currentWave || 1, opts = {}) {
+    // Prevent farming TSAR charges from harmless or repeatedly spawned boss adds/splitter fragments
+    if (opts?.isBossSummon || opts?.isChild) {
+      return { granted: 0, target: this.getTsarChargeTarget(wave), progress: this.tsarChargeKills || 0 };
+    }
+    const w = Math.max(1, Number(wave) || 1);
+    const target = this.getTsarChargeTarget(w);
+    const maxTsar = this.getMaxTsarCharges(w);
+    const waveCap = this.getTsarWaveGrantCap(w);
+    const delta = Math.max(0, Number(progress) || 0);
+    if ((this.tsarBombaCount || 0) >= maxTsar || (this.tsarWaveGranted || 0) >= waveCap) {
+      this.tsarChargeKills = Math.min(target - 1, (this.tsarChargeKills || 0) + delta);
+      return { granted: 0, target, progress: this.tsarChargeKills };
+    }
+    this.tsarChargeKills = (this.tsarChargeKills || 0) + delta;
+    let granted = 0;
+    while (
+      this.tsarChargeKills >= target &&
+      (this.tsarBombaCount || 0) < maxTsar &&
+      (this.tsarWaveGranted || 0) < waveCap
+    ) {
+      this.tsarChargeKills -= target;
+      this.tsarBombaCount = Math.min(maxTsar, (this.tsarBombaCount || 0) + 1);
+      this.tsarWaveGranted = (this.tsarWaveGranted || 0) + 1;
+      granted += 1;
+    }
+    if ((this.tsarBombaCount || 0) >= maxTsar || (this.tsarWaveGranted || 0) >= waveCap) {
+      this.tsarChargeKills = Math.min(target - 1, this.tsarChargeKills);
+    }
+    return { granted, target, progress: this.tsarChargeKills };
+  }
+
+  onEnemyKilled(isElite = false, isBoss = false, opts = {}) {
     let progress = 1;
     if (isElite) progress = 2.5;
     if (isBoss) progress = 12;
-    this.tsarChargeKills = (this.tsarChargeKills || 0) + progress;
-    const needed = this.getTsarKillsNeeded(this.currentWave || 1);
-    if (this.tsarChargeKills >= needed) {
-      this.tsarBombaCount = Math.min(maxTsar, (this.tsarBombaCount || 0) + 1);
-      this.tsarChargeKills = 0;
-      return true;
-    }
-    return false;
+    const res = this.addTsarChargeProgress(progress, this.currentWave || 1, opts);
+    return res.granted > 0;
   }
 
   getTsarChargeTarget(wave = this.currentWave || 1) {
@@ -347,6 +376,7 @@ export class Player {
     const w = Math.max(1, Number(wave) || 1);
     this.currentWave = w;
     this.atomWaveUsed = 0;
+    this.tsarWaveGranted = 0;
     this.atomCooldown = 0;
     this.atomRegenTimer = 0;
     this._emergencyShieldUsedWave = 0;

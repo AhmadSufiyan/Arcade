@@ -48,6 +48,7 @@ globalThis.innerWidth = 1280;
 globalThis.innerHeight = 720;
 globalThis.devicePixelRatio = 1;
 globalThis.location = { protocol: 'https:' };
+const origNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { maxTouchPoints: 0 } });
 globalThis.addEventListener = noop;
 globalThis.matchMedia = () => ({ matches: false });
@@ -4048,15 +4049,16 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   const prevGpCb = game.input.onGamepadConnectionChange;
   game.input.onGamepadConnectionChange = (c) => { gpNotified = c; prevGpCb?.(c); };
   game.input.gamepadConnected = true;
-  globalThis.navigator.getGamepads = () => [{ connected: true, axes: [0, 0, 0, 0], buttons: [] }];
+  const setMockGetGamepads = (fn) => Object.defineProperty(globalThis.navigator, 'getGamepads', { configurable: true, writable: true, value: fn });
+  setMockGetGamepads(() => [{ connected: true, axes: [0, 0, 0, 0], buttons: [] }]);
   game.input.pollGamepad();
-  globalThis.navigator.getGamepads = () => [];
+  setMockGetGamepads(() => []);
   game.input.pollGamepad();
   if (gpNotified !== false) {
     throw new Error('Expected pollGamepad() to emit onGamepadConnectionChange when controller state toggles');
   }
   game.input.onGamepadConnectionChange = prevGpCb;
-  delete globalThis.navigator.getGamepads;
+  setMockGetGamepads(undefined);
 
   // 7d. Next-Unlock Goal on Signal Lost
   const unlockGoal = Storage.getNextUnlockGoal();
@@ -5505,7 +5507,7 @@ game.sound?.dispose?.();
 // Regression test: mobile first-run boot (isTouchOrMobile=true, no prior tutorial seen) must not throw TDZ ReferenceError
 {
   const savedW = globalThis.innerWidth;
-  const savedNav = globalThis.navigator;
+  const savedNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   storageMap.clear();
   globalThis.innerWidth = 390;
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { maxTouchPoints: 5 } });
@@ -5514,7 +5516,8 @@ game.sound?.dispose?.();
   globalThis.__AETHER_DRIFT__?.game?.analytics?.dispose?.();
   globalThis.__AETHER_DRIFT__?.game?.sound?.dispose?.();
   globalThis.innerWidth = savedW;
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: savedNav });
+  if (savedNavDesc) Object.defineProperty(globalThis, 'navigator', savedNavDesc);
+  else if (origNavigatorDesc) Object.defineProperty(globalThis, 'navigator', origNavigatorDesc);
 }
 
 // Regression tests: Crimson Overcharge Portal, Mid-Loop Wave-Complete Enemy Drain, Pause/Resume & GameLoop Recovery

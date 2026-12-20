@@ -4626,6 +4626,9 @@ export class Game {
             if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
               const clearedBrief = getSectorBriefing(clearedCfg.id);
               const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
+              const noDmg = !hadWaveDamage && (waveDmgAmount || 0) === 0;
+              const grade = (noDmg && (this.nearMissCount || 0) >= 2) ? 'S' : ((waveDmgAmount || 0) <= 20 ? 'A' : 'B');
+              const stars = grade === 'S' ? 3 : grade === 'A' ? 2 : 1;
               this.sectorClearModal = {
                 sector: Math.round(clearedCfg.id / 10),
                 sectorName: clearedBrief?.sector?.name || '',
@@ -4634,6 +4637,9 @@ export class Game {
                 score: this.score || 0,
                 nearMisses: this.nearMissCount || 0,
                 kills: this.enemiesKilledThisRun || 0,
+                elapsedSec: Math.round(this.waveManager?.waveTimer || 0),
+                grade,
+                stars,
                 rewardCredits: rew.credits || 0,
                 unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
                 nextSectorName: nextBrief?.sector?.name || '',
@@ -4664,6 +4670,10 @@ export class Game {
             atomsRemaining,
             bossBombsNeutralized,
             bossBombsMissed,
+            timeSec: Math.round((this.waveManager?.waveTimer || 0) * 10) / 10,
+            killsThisWave: this.waveManager?.currentWaveKills || 0,
+            tsarWaveGranted: this.player.tsarWaveGranted || 0,
+            bossPhaseReached: this.boss?.phase || 0,
           });
           const dirEval = this.waveManager.directorEval || {};
           this.player.resetWaveOrdnance?.(nextWave, {
@@ -7790,7 +7800,10 @@ export class Game {
     }
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
-    this.addTsarChargeProgress(e.isElite ? 2.5 : 1);
+    this.addTsarChargeProgress(e.isElite ? 2.5 : 1, {
+      isBossSummon: Boolean(e.isBossSummon),
+      isChild: Boolean(e.isChild),
+    });
 
     const waveAlreadyClearing = this._waveCompletionTriggeredForWave === this.waveManager?.wave;
 
@@ -8010,33 +8023,19 @@ export class Game {
     this.powerUps.push(new PowerUp(b.x + 28, b.y, secondaryType === 'bomb' ? 'double' : secondaryType));
   }
 
-  addTsarChargeProgress(kills = 1) {
+  addTsarChargeProgress(kills = 1, opts = {}) {
     if (this.isTestFlight || this.state !== 'PLAYING' || !this.player) return 0;
     const curW = this.waveManager?.wave || 1;
-    const target = this.player.getTsarChargeTarget?.(curW) || 100;
-    const maxTsar = this.player.getMaxTsarCharges?.(curW) ?? 1;
-    if ((this.player.tsarBombaCount || 0) >= maxTsar) {
-      this.tsarChargeKills = Math.min(target - 1, (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0));
-      this.onHudSync?.();
-      return 0;
-    }
-    this.tsarChargeKills = (this.tsarChargeKills || 0) + Math.max(0, Number(kills) || 0);
-    let granted = 0;
-    while (this.tsarChargeKills >= target && (this.player.tsarBombaCount || 0) < maxTsar) {
-      this.tsarChargeKills -= target;
-      this.player.tsarBombaCount = Math.min(maxTsar, (this.player.tsarBombaCount || 0) + 1);
-      granted += 1;
-    }
-    if ((this.player.tsarBombaCount || 0) >= maxTsar) {
-      this.tsarChargeKills = Math.min(target - 1, this.tsarChargeKills);
-    }
-    if (granted > 0) {
+    this.player.tsarChargeKills = this.tsarChargeKills || 0;
+    const res = this.player.addTsarChargeProgress(kills, curW, opts);
+    this.tsarChargeKills = res.progress;
+    if (res.granted > 0) {
       this.particles.spawnShockwave(this.player.x, this.player.y, '#dc2626', 150, 3.2);
-      this.showToast(`☢ TSAR READY — MAKE IT COUNT [T]! (${target} KILLS)`, '#ff385c', 2.6);
+      this.showToast(`☢ TSAR READY — MAKE IT COUNT [T]! (${res.target} KILLS)`, '#ff385c', 2.6);
       this.sound?.playAtomReady?.();
     }
     this.onHudSync?.();
-    return granted;
+    return res.granted;
   }
 
   getStyleRankInfo() {
