@@ -90,6 +90,7 @@ export class Renderer {
 
     // Clickable UI hitboxes in logical pixels for Canvas buttons
     this.buttons = [];
+    this._tooltips = new Map();
     this.hoveredButtonId = null;
     this.pressedButtonId = null;
     this.pressedUntil = 0;
@@ -376,6 +377,8 @@ export class Renderer {
     this.syncRenderDpr(game.state === 'PLAYING');
     const ctx = this.ctx;
     this.buttons.length = 0;
+    if (!this._tooltips) this._tooltips = new Map();
+    else this._tooltips.clear();
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
@@ -573,7 +576,8 @@ export class Renderer {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const arc of game.grazeArcs) {
-        const alpha = Math.max(0, 1 - arc.age / Math.max(0.05, arc.maxAge));
+        const prog = Math.max(0, Math.min(1, arc.age / Math.max(0.05, arc.maxAge)));
+        const alpha = Math.max(0, 1 - prog);
         const mx = (arc.x1 + arc.x2) * 0.5 + (Math.random() - 0.5) * 14;
         const my = (arc.y1 + arc.y2) * 0.5 + (Math.random() - 0.5) * 14;
         ctx.globalAlpha = alpha;
@@ -587,6 +591,17 @@ export class Renderer {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.1;
         ctx.stroke();
+
+        // Crisp near-miss sparkle ring & flash at projectile graze point
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(arc.x2, arc.y2, 5 + prog * 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(arc.x2, arc.y2, 2.2 * alpha, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1008,11 +1023,48 @@ export class Renderer {
       }
     }
 
-    // Always render active Toast banner & Tap Ripples on top (unless Showcase Update Modal holds focus)
+    // Always render active Toast banner, Hover Tooltips & Tap Ripples on top (unless Showcase Update Modal holds focus)
     if (!(game.appUpdateModalOpen && game.appUpdateAvailable)) {
       this._renderToast(ctx, game);
     }
+    this._renderTooltipOverlay(ctx);
     this._renderTapRipples(ctx);
+  }
+
+  _setTooltip(id, text) {
+    if (!id || !text) return;
+    if (!this._tooltips) this._tooltips = new Map();
+    this._tooltips.set(id, text);
+  }
+
+  _renderTooltipOverlay(ctx) {
+    if (!this.hoveredButtonId || !this._tooltips?.size) return;
+    const tipText = this._tooltips.get(this.hoveredButtonId);
+    const btn = this.buttons.find((b) => b.id === this.hoveredButtonId);
+    if (!tipText || !btn) return;
+    const tipW = Math.min(this.width - 24, 340);
+    const tipH = 26;
+    const cx = Math.max(12 + tipW / 2, Math.min(this.width - 12 - tipW / 2, btn.x + btn.w / 2));
+    const tx = cx - tipW / 2;
+    const placeBelow = btn.y < 76;
+    const ty = placeBelow ? Math.min(this.height - tipH - 8, btn.y + btn.h + 8) : Math.max(8, btn.y - tipH - 8);
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 13, 30, 0.96)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, tx, ty, tipW, tipH, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0f2fe';
+    this._drawFittedText(ctx, tipText, cx, ty + tipH / 2 + 0.5, tipW - 14, {
+      weight: 600,
+      maxSize: 9.2,
+      fontType: 'body',
+    });
+    ctx.restore();
   }
 
   _renderTapRipples(ctx) {
@@ -1562,6 +1614,24 @@ export class Renderer {
           -Math.PI / 2 + Math.PI * 2 * ready
         );
         ctx.stroke();
+      }
+
+      // Readable Phase Dash Invulnerability Window Halo
+      if (player.dashTimer > 0 || (player.dashGraceTimer || 0) > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const dashR = Math.round(heroSpriteSpan * 0.48);
+        ctx.strokeStyle = 'rgba(125, 249, 255, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, dashR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, dashR + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // 2. Low-HP Hull Alert Halo only when critical (<= 30% HP) — keeps steady ship silhouette clutter-free
@@ -9238,6 +9308,7 @@ export class Renderer {
    * can steer either by dragging anywhere with their hand or using the joystick.
    */
   _renderMoveGestureHint(ctx, game, isMobile, player) {
+    if (game.input?.lastInputType === 'keyboard') return;
     const timer = Math.max(0, game.moveGestureHintTimer || 0);
     const maxT = Math.max(1, game.moveGestureMaxTimer || 6.5);
     const elapsed = Math.max(0, maxT - timer);
@@ -10366,8 +10437,8 @@ export class Renderer {
     ctx.save();
     ctx.textBaseline = 'middle';
 
-    const diffLabels = { easy: 'DIFF: EASY', normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
-    const diffColors = { easy: UI_PALETTE.emerald, normal: UI_PALETTE.cyan, hard: UI_PALETTE.amber, nightmare: UI_PALETTE.coral };
+    const diffLabels = { cadet: 'DIFF: CADET', easy: 'DIFF: EASY', normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
+    const diffColors = { cadet: '#38f2ff', easy: UI_PALETTE.emerald, normal: UI_PALETTE.cyan, hard: UI_PALETTE.amber, nightmare: UI_PALETTE.coral };
     const modeLabels = {
       standard: 'MODE: ARCADE',
       campaign: `MODE: CAMP L${game.campaignLevel || 1}`,
@@ -10776,6 +10847,42 @@ export class Renderer {
       const coinX = placePillRight(coinW);
       if (coinX > 22 + pilotW + 12) {
         drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
+      }
+      this._setTooltip('open_store', 'Scrap Currency: earn from kills & bounties to unlock Hangar upgrades.');
+      this._setTooltip('open_hangar', 'Ship Hangar: equip Astra-X7 skins, weapons, dashes & Atom cores.');
+      this._setTooltip('open_bounties', 'Daily Bounties: complete rotating objectives for bonus Scrap.');
+      this._setTooltip('open_campaign', 'Sector Map (Levels 1–50): unlock new sectors & defeat bosses.');
+      this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) → Easy → Normal → Hard → Nightmare.');
+      this._setTooltip('open_mode_select', 'Game Mode: Arcade, Campaign, Endless Survival, Boss Rush, or Daily Seed.');
+
+      // Compact Daily Challenge + Pilot Progress pill on desktop header
+      const dailyToday = Storage.getDailyChallenge?.();
+      const totalKillsCareer = career.totalKills || 0;
+      const totalRunsCareer = career.totalRuns || 0;
+      const unlockedShipCount = (Storage.getUnlockedSkins?.() || []).filter((sk) => sk.unlocked).length || 1;
+      if (dailyToday && coinX - (22 + pilotW + 14) >= 220) {
+        const bannerW = Math.min(340, coinX - (22 + pilotW + 24));
+        const bannerX = 22 + pilotW + 12;
+        const dailyText = totalRunsCareer > 0
+          ? `⚡ DAILY: ${dailyToday.name}  •  BEST W${career.highestWave || 1} (${unlockedShipCount}/4 SHIPS)`
+          : `⚡ DAILY: ${dailyToday.name} — ${dailyToday.desc}`;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 17, 38, 0.72)';
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, bannerX, pillY, bannerW, pillH, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#7df9ff';
+        this._drawFittedText(ctx, dailyText, bannerX + bannerW / 2, pillY + pillH / 2 + 0.5, bannerW - 14, {
+          weight: 700,
+          maxSize: 8.6,
+          fontType: 'mono',
+        });
+        ctx.restore();
       }
 
       // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
@@ -14027,6 +14134,7 @@ export class Renderer {
           const row = Math.floor(i / 2);
           const bx = contentX + col * (cardW + cardGap);
           const by = curY + row * (cardH + cardGap);
+          this._setTooltip(s.id, `${s.name} Astra-X7 (${s.trait})${isUnlocked ? ' — Unlocked' : ` — Unlock at ${s.unlockReq}`}`);
           this._drawChassisCard(ctx, s, bx, by, cardW, cardH, game.player.skin === s.key, isUnlocked);
         }
         curY += (cardH + cardGap) * 2 + 4;
@@ -14039,6 +14147,7 @@ export class Renderer {
           const unl = unlockedList.find((u) => u.id === s.key);
           const isUnlocked = unl ? unl.unlocked : true;
           const bx = contentX + i * (cardW + cardGap);
+          this._setTooltip(s.id, `${s.name} Astra-X7 (${s.trait})${isUnlocked ? ' — Unlocked' : ` — Unlock at ${s.unlockReq}`}`);
           this._drawChassisCard(ctx, s, bx, curY, cardW, cardH, game.player.skin === s.key, isUnlocked);
         }
         curY += cardH + 6;
@@ -14263,6 +14372,7 @@ export class Renderer {
         { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
+        { id: 'report_feedback', label: 'REPORT BUG / FEEDBACK', color: UI_PALETTE.amber, variant: 'off' },
       ];
 
       const rowGap = panelH < 300 ? 4 : 7;

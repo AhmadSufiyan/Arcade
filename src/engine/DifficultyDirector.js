@@ -6,6 +6,23 @@ import { getWaveSpawnSpec } from '../data/waveConfigs.js';
  * difficulty presets (easy | normal | hard | nightmare) and game modes (campaign | standard | survival | boss_rush | daily).
  */
 export const DIFFICULTY_PRESETS = {
+  cadet: {
+    id: 'cadet',
+    label: 'CADET',
+    accent: '#38f2ff',
+    hpMult: 0.72,
+    speedMult: 0.86,
+    projSpeedMult: 0.82,
+    spawnRateMult: 0.78,
+    eliteBonus: -0.10,
+    dropBonus: 1.32,
+    scoreMult: 0.75,
+    concurrentOffset: -1,
+    intervalOffset: 0.22,
+    atomCdPresetMult: 0.78,
+    bossBombPressureMult: 0.82,
+    bossPatternMult: 0.86,
+  },
   easy: {
     id: 'easy',
     label: 'EASY',

@@ -806,7 +806,7 @@ function syncHudUI() {
     mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
   }
 
-  const effectiveTouchVisible = touchVisible && !input.gamepadConnected;
+  const effectiveTouchVisible = touchVisible && !input.gamepadConnected && input.lastInputType !== 'keyboard';
   if (touchOverlay) {
     const btnSize = Storage.getTouchButtonSize?.() || 'M';
     if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;

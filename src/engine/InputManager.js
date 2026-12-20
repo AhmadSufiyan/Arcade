@@ -48,8 +48,13 @@ export class InputManager {
    */
   constructor(canvas, onFirstGesture) {
     this.canvas = canvas;
+    if (this.canvas && typeof this.canvas.tabIndex === 'number' && this.canvas.tabIndex < 0) {
+      this.canvas.tabIndex = 0;
+    }
     this._onFirstGesture = onFirstGesture;
     this._unlocked = false;
+    this.lastInputType = null;
+    this.keyboardSessionDetected = false;
 
     this.keysDown = new Set();
     this.keysJustPressed = new Set();
@@ -147,6 +152,8 @@ export class InputManager {
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
       this._notifyGesture();
+      this.lastInputType = 'keyboard';
+      this.keyboardSessionDetected = true;
       if (
         ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(
           e.code
@@ -205,6 +212,13 @@ export class InputManager {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this._notifyGesture();
+      if (e.pointerType === 'touch') {
+        this.lastInputType = 'touch';
+        this.keyboardSessionDetected = false;
+      } else if (this.lastInputType !== 'keyboard') {
+        this.lastInputType = 'mouse';
+      }
+      this.canvas.focus?.({ preventScroll: true });
 
       // iOS Safari explicit permission trigger inside direct user gesture context
       if (

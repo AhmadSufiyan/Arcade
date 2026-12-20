@@ -1191,6 +1191,7 @@ export class Storage {
   static MONO_AUDIO_KEY = 'sog_mono_audio_v1';
   static ROTATE_HINT_KEY = 'sog_rotate_hint_seen_v1';
   static HIDE_MOVE_GESTURE_KEY = 'sog_hide_move_gesture_v1';
+  static ATOM_TIP_SEEN_KEY = 'sog_atom_tip_seen_v1';
   static COLORBLIND_MODE_KEY = 'sog_colorblind_mode_v1';
   static RUN_STREAK_KEY = 'sog_run_streak_v1';
   static DISMISSED_UPDATE_KEY = 'sog_dismissed_update_ver_v1';
@@ -1213,6 +1214,20 @@ export class Storage {
     const nextHide = !Storage.getHideMoveGesture();
     Storage.setHideMoveGesture(nextHide);
     return nextHide;
+  }
+
+  static hasSeenAtomTip() {
+    try {
+      return localStorage.getItem(Storage.ATOM_TIP_SEEN_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static markAtomTipSeen(val = true) {
+    try {
+      localStorage.setItem(Storage.ATOM_TIP_SEEN_KEY, val ? 'true' : 'false');
+    } catch (_) {}
   }
 
   static getDismissedUpdateVersion() {
@@ -1739,12 +1754,35 @@ export class Storage {
       const ready = scrap >= next.cost;
       return {
         kind: 'hangar',
-        title: ready ? `READY TO UNLOCK: ${next.name}` : `NEXT UNLOCK: ${next.name}`,
-        sub: ready ? `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡` : `${Math.max(0, next.cost - scrap).toLocaleString('en-IN')} ⬡ LEFT`,
+        title: ready ? `UNLOCK READY: ${next.name}` : `NEXT UNLOCK: ${next.name}`,
+        sub: ready
+          ? `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡`
+          : `${Math.max(0, next.cost - scrap).toLocaleString('en-IN')} ⬡ SHORT`,
         pct,
         ready,
         color: ready ? '#42ff9e' : '#ffbe4d',
       };
+    }
+    const unlockedSkins = Storage.getUnlockedSkins?.() || [];
+    const xp = Storage.getPilotXp?.() || 0;
+    const xpMilestones = [
+      { id: 'crimson', label: 'CRIMSON SKIN', xpGoal: 3000, color: '#fb7185' },
+      { id: 'gold', label: 'GOLD SKIN', xpGoal: 10000, color: '#fbbf24' },
+      { id: 'void', label: 'VOID SKIN', xpGoal: 25000, color: '#a78bfa' },
+    ];
+    for (const m of xpMilestones) {
+      const entry = unlockedSkins.find((s) => s.id === m.id);
+      if (entry && !entry.unlocked) {
+        const remXp = Math.max(0, m.xpGoal - xp);
+        return {
+          kind: 'skin',
+          title: `FROM ${m.label}: ${remXp.toLocaleString('en-IN')} XP`,
+          sub: `${Math.round(Math.min(100, (xp / m.xpGoal) * 100))}%`,
+          pct: Math.max(0.04, Math.min(1, xp / m.xpGoal)),
+          ready: false,
+          color: m.color,
+        };
+      }
     }
     const rank = Storage.getPilotRank?.() || { name: 'LEGEND', currentXp: 0, nextXp: 1000, progressPct: 1 };
     return {

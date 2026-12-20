@@ -188,6 +188,25 @@ for (let tier = 0; tier <= 4; tier++) {
   testRenderer._renderPlayer(mockCtx, heroP, false, 'ion_cyan', 'interceptor', null);
 }
 
+// 9. Cadet Preset, One-Time Atom Tip Flag, Tooltips & Keyboard-Suppresses-Gesture-Card
+const cadetEval = DifficultyDirector.evaluateWave(1, 'cadet', 'standard');
+if (!cadetEval || cadetEval.hpMult >= 0.85 || cadetEval.projSpeedMult >= 0.90) {
+  throw new Error(`Expected Cadet preset to soften Wave 1, got ${JSON.stringify(cadetEval)}`);
+}
+Storage.markAtomTipSeen(false);
+if (Storage.hasSeenAtomTip()) {
+  throw new Error('Expected hasSeenAtomTip() to start false after reset');
+}
+Storage.markAtomTipSeen(true);
+if (!Storage.hasSeenAtomTip()) {
+  throw new Error('Expected hasSeenAtomTip() to persist true');
+}
+testRenderer.buttons = [{ id: 'open_store', x: 100, y: 20, w: 80, h: 28 }];
+testRenderer.hoveredButtonId = 'open_store';
+testRenderer._setTooltip('open_store', 'Scrap Currency tooltip');
+testRenderer._renderTooltipOverlay(mockCtx);
+testRenderer._renderMoveGestureHint(mockCtx, { moveGestureHintTimer: 5, moveGestureMaxTimer: 6.5, input: { lastInputType: 'keyboard' } }, false, heroP);
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

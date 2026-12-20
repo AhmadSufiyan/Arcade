@@ -706,11 +706,12 @@ export class Game {
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : 4.5;
-    const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.());
+    const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
     this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
 
     this.input?.resetRunStartInput?.();
+    this.input?.canvas?.focus?.({ preventScroll: true });
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
     if (
       !isValid &&
@@ -879,7 +880,11 @@ export class Game {
         this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
       }
       if (!this.isTestFlight && startWave === 1 && !this.isBossPractice) {
-        this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
+        this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.5);
+        if (!Storage.hasSeenAtomTip?.()) {
+          Storage.markAtomTipSeen?.(true);
+          this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
+        }
       }
     }
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
@@ -1699,6 +1704,7 @@ export class Game {
     this._abandonConfirmUntil = 0;
     this.titleSubscreen = null;
     this.input?.resetRunStartInput?.();
+    this.input?.canvas?.focus?.({ preventScroll: true });
     this.loop?.resetTiming?.();
     this.loop?.ensureRunning?.();
     try {
@@ -2575,10 +2581,22 @@ export class Game {
         this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         return;
       }
+      if (hitId === 'report_feedback') {
+        const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
+        const diag = `Soldier of Galaxy Feedback | Wave=${this.waveManager?.wave || 1} | Mode=${this.gameMode || 'standard'} | Diff=${this.difficultyMode || 'normal'} | FPS=${this.renderer?.lastFps ?? 60} | View=${this.renderer?.width || 0}x${this.renderer?.height || 0} | UA=${ua}`;
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(diag).catch(() => {});
+          }
+        } catch (_) {}
+        this.sound?.playUiClick?.();
+        this.showToast('BUG DIAGNOSTICS COPIED TO CLIPBOARD — THANK YOU!', '#42ff9e', 2.4);
+        return;
+      }
       if (hitId === 'cycle_difficulty') {
-        const order = ['easy', 'normal', 'hard', 'nightmare'];
+        const order = ['cadet', 'easy', 'normal', 'hard', 'nightmare'];
         this.difficultyMode = order[(order.indexOf(this.difficultyMode) + 1) % order.length];
-        this.scoresDifficultyTab = this.difficultyMode === 'easy' ? 'normal' : this.difficultyMode;
+        this.scoresDifficultyTab = (this.difficultyMode === 'easy' || this.difficultyMode === 'cadet') ? 'normal' : this.difficultyMode;
         this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         const p = DifficultyDirector.getPreset(this.difficultyMode);
         this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
@@ -3896,7 +3914,11 @@ export class Game {
       this.activeCombatTip = null;
     }
 
-    if (this.moveGestureHintTimer > 0) {
+    if (this.input?.lastInputType === 'keyboard' && this.moveGestureHintTimer > 0) {
+      this.moveGestureHintTimer = 0;
+      this.desktopControlsTimer = Math.max(this.desktopControlsTimer || 0, 4.0);
+      this.onHudSync?.();
+    } else if (this.moveGestureHintTimer > 0) {
       const gestureElapsed = Math.max(0, (this.moveGestureMaxTimer || 6.5) - this.moveGestureHintTimer);
       const canFastFade = gestureElapsed >= 1.8 && (move.hasMove || touch.hasTouchTarget);
       const gestureDecay = canFastFade ? playerDt * 3.5 : playerDt;
@@ -8284,7 +8306,8 @@ export class Game {
       this.player.hp <= (this.player.maxHp || 100) * 0.20
     ) {
       this.lastStandUsed = true;
-      this.lastStandTimer = 0.52;
+      this.lastStandTimer = 0.85;
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.4);
       this.player.dashCharges = Math.min(
         (this.player.dashMaxCharges || 3) + 1,
         (this.player.dashCharges || 0) + 1
@@ -8295,9 +8318,10 @@ export class Game {
           this.particles.spawnSparks(p.x, p.y, '#a855f7', 3, 140, 1.5);
         }
       }
+      this.sound?.playLevelUp?.();
       this.particles.spawnShockwave(this.player.x, this.player.y, '#a855f7', 190, 4.0);
-      this.flashScreen('#a855f7', 0.12, 0.35);
-      this.particles.spawnPopup(this.player.x, this.player.y - 48, '⚡ LAST STAND!', '#e879f9', 1.45);
+      this.flashScreen('#a855f7', 0.14, 0.42);
+      this.particles.spawnPopup(this.player.x, this.player.y - 48, '⚡ LAST STAND — 1.4s INVULN!', '#e879f9', 1.45);
     }
     return true;
   }
