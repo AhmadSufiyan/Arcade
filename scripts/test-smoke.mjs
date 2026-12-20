@@ -1616,7 +1616,7 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   }
   game.background.render(mockCtx);
 
-  // Verify 10% larger B-2 ship draw scale (1.1)
+  // Verify enlarged Astra-X7 hero ship draw scale (>= 1.3x visual boost over legacy 1.1 baseline)
   let capturedShipScale = null;
   const origDrawFighter = game.renderer._drawArmoredFighter;
   game.renderer._drawArmoredFighter = function (...args) {
@@ -1625,8 +1625,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   };
   game.renderer._renderPlayer(mockCtx, game.player, false);
   game.renderer._drawArmoredFighter = origDrawFighter;
-  if (Math.abs((capturedShipScale || 0) - 1.1) > 0.001) {
-    throw new Error(`Expected hero B-2 scale 1.1 (+10%), got ${capturedShipScale}`);
+  if (!capturedShipScale || capturedShipScale < 1.35) {
+    throw new Error(`Expected enlarged hero visual scale (>= 1.35), got ${capturedShipScale}`);
   }
 
   // Verify sensor movement speed reduced by 5% (0.95x)

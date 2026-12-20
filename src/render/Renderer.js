@@ -1514,10 +1514,33 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * Computes visual sprite size for the hero interceptor (~30% larger presence with platform balance)
+   * completely independent of collision hitboxes (player.radius / player.hitboxRadius).
+   */
+  _getHeroVisualSpan(shipIdentityId = 'interceptor') {
+    const baseSpan = shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62;
+    const visualScale = 1.30;
+    const w = Math.max(320, this.width || 1280);
+    const h = Math.max(240, this.height || 720);
+    const isPortraitMobile = w < 560 && h > w;
+    const isLandscapeMobile = w >= 560 && h <= 520;
+    const scaled = baseSpan * visualScale;
+    if (isPortraitMobile) {
+      return Math.round(Math.max(56, Math.min(scaled, w * 0.148 * (baseSpan / 62))));
+    }
+    if (isLandscapeMobile) {
+      return Math.round(Math.max(scaled, Math.min(102, w * 0.115 * (baseSpan / 62))));
+    }
+    return Math.round(Math.max(scaled, Math.min(106, w * 0.088 * (baseSpan / 62))));
+  }
+
   _renderPlayer(ctx, player, isDemo, trailId = 'ion_cyan', shipIdentityId = 'interceptor', game = null) {
+    const heroSpriteSpan = this._getHeroVisualSpan(shipIdentityId);
+    const shipScaleRatio = heroSpriteSpan / 62;
     if (!isDemo) {
       ctx.save();
-      const ringRadius = 24;
+      const ringRadius = Math.max(26, Math.round(heroSpriteSpan * 0.41));
       const ready = player.dashReadyRatio;
 
       // 1. Diegetic Under-Ship Dash Readiness Ring (shown cleanly when recharging or dashing/focused)
@@ -1545,13 +1568,14 @@ export class Renderer {
       const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
       if (hpRatio <= 0.30) {
         const pulseAlpha = 0.28 + 0.52 * ((Math.sin(Date.now() * 0.014) + 1) * 0.5);
+        const lowHpR = Math.round(heroSpriteSpan * 0.49);
         ctx.strokeStyle = `rgba(255, 56, 92, ${pulseAlpha.toFixed(2)})`;
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.arc(player.x, player.y, 31, Math.PI * 0.72, Math.PI * 1.28);
+        ctx.arc(player.x, player.y, lowHpR, Math.PI * 0.72, Math.PI * 1.28);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(player.x, player.y, 31, -Math.PI * 0.28, Math.PI * 0.28);
+        ctx.arc(player.x, player.y, lowHpR, -Math.PI * 0.28, Math.PI * 0.28);
         ctx.stroke();
       }
 
@@ -1750,17 +1774,20 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(player.x, player.y);
-    ctx.rotate(player.angle);
+    const lateralTilt = Math.max(-0.24, Math.min(0.24, (player.bankAngle || 0) * 0.45 + ((player.vx || 0) / 520) * 0.10));
+    ctx.rotate(player.angle + lateralTilt * 0.45);
     if (player.bankAngle && typeof ctx.transform === 'function') {
-      ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.35, 1, 0, 0);
+      ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.36, 1, 0, 0);
+      ctx.scale(1, 1 - Math.min(0.18, Math.abs(player.bankAngle) * 0.32));
     }
 
     // Dynamic Astra-X7 Dual Separated Rear Plasma Thrusters & Outer Wingtip Trails
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const hasMove = Boolean(player.isMoving);
     const relAngle = hasMove ? (player.moveAngle - player.angle) : 0;
     const forwardFactor = hasMove ? Math.cos(relAngle) : 0;
     const lateralFactor = hasMove ? Math.sin(relAngle) : 0;
-    const shipScaleRatio = (shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62) / 62;
+    const wingWidthScale = 1.14;
     const shipTier = isDemo
       ? 3
       : Math.max(
@@ -1777,26 +1804,27 @@ export class Renderer {
     if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const plumeIntensity = player.dashTimer > 0 ? 1.9 : Math.max(0.85, (hasMove ? Math.max(0.85, forwardFactor) : 0.85) * (player.thrustIntensity || 1));
-      const innerLen = 19 + plumeIntensity * 26 + Math.random() * 5;
-      const outerLen = 12 + plumeIntensity * 15 + Math.random() * 4;
+      const flameWave = 0.88 + 0.16 * Math.sin(nowSec * 34);
+      const plumeIntensity = (player.dashTimer > 0 ? 1.95 : Math.max(0.92, (hasMove ? Math.max(0.92, forwardFactor) : 0.92) * (player.thrustIntensity || 1))) * flameWave;
+      const innerLen = (21 + plumeIntensity * 27 + Math.random() * 5) * shipScaleRatio;
+      const outerLen = (13 + plumeIntensity * 16 + Math.random() * 4) * shipScaleRatio;
       const isDash = player.dashTimer > 0;
 
-      // Primary separated twin rear turbine exhausts (y = ±9.1) + secondary outer fin ion vents (y = ±16.8)
+      // Primary separated twin rear turbine exhausts (y = ±9.1 * wingScale) + secondary outer fin ion vents
       const nozzles = [
-        { x: -20.2 * shipScaleRatio, y: -9.1 * shipScaleRatio, len: innerLen, halfW: 3.3 * shipScaleRatio },
-        { x: -20.2 * shipScaleRatio, y: 9.1 * shipScaleRatio, len: innerLen, halfW: 3.3 * shipScaleRatio },
-        { x: -18.5 * shipScaleRatio, y: -16.8 * shipScaleRatio, len: outerLen, halfW: 1.9 * shipScaleRatio },
-        { x: -18.5 * shipScaleRatio, y: 16.8 * shipScaleRatio, len: outerLen, halfW: 1.9 * shipScaleRatio },
+        { x: -20.2 * shipScaleRatio, y: -9.1 * shipScaleRatio * wingWidthScale, len: innerLen, halfW: 3.6 * shipScaleRatio },
+        { x: -20.2 * shipScaleRatio, y: 9.1 * shipScaleRatio * wingWidthScale, len: innerLen, halfW: 3.6 * shipScaleRatio },
+        { x: -18.5 * shipScaleRatio, y: -16.8 * shipScaleRatio * wingWidthScale, len: outerLen, halfW: 2.1 * shipScaleRatio },
+        { x: -18.5 * shipScaleRatio, y: 16.8 * shipScaleRatio * wingWidthScale, len: outerLen, halfW: 2.1 * shipScaleRatio },
       ];
       for (const n of nozzles) {
         const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
         const isAsc = Boolean(player.ascensionUnlocked);
         const isBlade = Boolean(player.phaseBladeActive && isDash);
         grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.26, isBlade ? '#ffd700' : isAsc ? '#ffd700' : isDash ? '#7dd3fc' : '#38f2ff');
-        grad.addColorStop(0.66, isBlade ? '#ff3df2' : isAsc ? '#ff3df2' : isDash ? '#0ea5e9' : '#2563eb');
-        grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
+        grad.addColorStop(0.24, isBlade ? '#ffd700' : isAsc ? '#ffd700' : isDash ? '#7dd3fc' : '#00bfff');
+        grad.addColorStop(0.64, isBlade ? '#ff3df2' : isAsc ? '#ff3df2' : isDash ? '#0ea5e9' : '#2563eb');
+        grad.addColorStop(1, 'rgba(0, 191, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(n.x, n.y - n.halfW);
@@ -1805,10 +1833,10 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // White-cyan ionized exhaust throat & afterburner shock diamond
+        // White-cyan ionized exhaust throat & animated shock diamond
         ctx.fillStyle = isDash ? 'rgba(224, 248, 255, 0.98)' : 'rgba(240, 252, 255, 0.96)';
         ctx.beginPath();
-        ctx.ellipse(n.x - 1.8, n.y, 3.6, n.halfW * 0.68, 0, 0, Math.PI * 2);
+        ctx.ellipse(n.x - 2.0 * shipScaleRatio, n.y, 4.0 * shipScaleRatio, n.halfW * 0.7, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1837,7 +1865,7 @@ export class Renderer {
         const speedMult = (player.speedBoostTimer || 0) > 0 ? 1.35 : 1.0;
         const ribbonLen = (isDash ? 38 : 22) * Math.min(1.6, plumeIntensity) * speedMult;
         for (const side of [-1, 1]) {
-          const ry = side * 9.1 * shipScaleRatio;
+          const ry = side * 9.1 * shipScaleRatio * wingWidthScale;
           const rGrad = ctx.createLinearGradient(-20 * shipScaleRatio, ry, -20 * shipScaleRatio - ribbonLen, ry);
           rGrad.addColorStop(0, isDash ? '#38f2ff' : trailDef.color);
           rGrad.addColorStop(0.5, isDash ? '#0284c7' : trailDef.mid);
@@ -1858,7 +1886,7 @@ export class Renderer {
         ctx.strokeStyle = isDash ? 'rgba(56, 242, 255, 0.85)' : 'rgba(56, 242, 255, 0.54)';
         ctx.lineWidth = isDash ? 2.2 : 1.4;
         for (const side of [-1, 1]) {
-          const tipY = side * 26.8 * shipScaleRatio;
+          const tipY = side * 26.8 * shipScaleRatio * wingWidthScale;
           ctx.beginPath();
           ctx.moveTo(10 * shipScaleRatio, tipY);
           ctx.quadraticCurveTo(
@@ -1917,24 +1945,24 @@ export class Renderer {
             ? '#ffd700'
             : currentSkin.main;
 
-    // Subtle luminous under-hull backdrop halo so Astra-X7 silhouette reads sharply against dark space
+    // Subtle luminous cyan (#00BFFF) under-hull halo so enlarged Astra-X7 stands out clearly against dark space
     if (typeof ctx.createRadialGradient === 'function') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const glowCol = player.isHyperOverdrive ? '#ffd700' : currentSkin.main;
-      const glowGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 40);
-      glowGrad.addColorStop(0, _hexToRgba(glowCol, 0.24));
-      glowGrad.addColorStop(0.55, _hexToRgba(glowCol, 0.08));
+      const glowCol = player.isHyperOverdrive ? '#ffd700' : (currentSkin.id === 'cyan' ? '#00bfff' : currentSkin.main);
+      const auraR = Math.round(heroSpriteSpan * 0.72);
+      const glowGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, auraR);
+      glowGrad.addColorStop(0, _hexToRgba(glowCol, 0.30));
+      glowGrad.addColorStop(0.55, _hexToRgba(glowCol, 0.11));
       glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, 40, 0, Math.PI * 2);
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
     const isBayOpen = Boolean(player._bombBayOpen);
-    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const roll3D = (player.bankAngle || 0) + Math.sin(nowSec * 1.4) * 0.14;
     const pitch3D = Math.max(-0.35, Math.min(0.35, ((player.vy || 0) * -0.00055) + 0.25));
     const kickOffset = !isDemo && (player.recoilFlashTimer || 0) > 0
@@ -1949,8 +1977,14 @@ export class Renderer {
     if (isBoostFast) {
       ctx.scale(isDashing ? 1.10 : 1.05, isDashing ? 0.92 : 0.96);
     }
-    const heroSpriteSpan = shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62;
     const heroSpriteKey = `hero-${player.skin || 'cyan'}`;
+    ctx.save();
+    // Broaden swept wings (+14% lateral span) without altering nose sharpness or collision area
+    ctx.scale(1.0, wingWidthScale);
+    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && !this._isTouchPlatform() && 'shadowBlur' in ctx) {
+      ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : '#00bfff';
+      ctx.shadowBlur = 16;
+    }
     const drewHeroSprite = this._drawCombatSprite(
       ctx,
       heroSpriteKey,
@@ -1963,7 +1997,7 @@ export class Renderer {
     );
     if (!drewHeroSprite) {
       ctx.transform(1.12, -0.05, 0.07, 1.02, 0, 0);
-      this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1, isBayOpen, {
+      this._drawArmoredFighter(ctx, mainColor, currentSkin, 1.1 * shipScaleRatio, isBayOpen, {
         roll: roll3D,
         pitch: pitch3D,
         shipClass: shipIdentityId,
@@ -1972,9 +2006,10 @@ export class Renderer {
         weaponMod: player.weaponMod || 'standard',
       });
     }
+    ctx.restore();
 
-    // Modular separated weapons, glowing rear turbine rings & 5 visible ship upgrade tiers
-    this._renderHeroModules(ctx, player, shipTier, shipScaleRatio, isDemo, currentSkin, nowSec);
+    // Modular separated weapons, glowing cockpit core, rear turbine rings & 5 visible ship upgrade tiers
+    this._renderHeroModules(ctx, player, shipTier, shipScaleRatio, wingWidthScale, isDemo, currentSkin, nowSec);
 
     // Translucent electric-blue Mach phase bow cone across Astra-X7 nose/wings during Phase Dash
     if (!isDemo && isDashing) {
@@ -2176,10 +2211,10 @@ export class Renderer {
 
       ctx.save();
       const hpRatio = Math.max(0, Math.min(1, (player.hp || 0) / (player.maxHp || 100)));
-      const barW = 28;
+      const barW = Math.round(28 * Math.min(1.25, shipScaleRatio));
       const barH = 3.5;
       const bx = player.x - barW / 2 + 4;
-      const by = player.y + 24;
+      const by = player.y + Math.round(heroSpriteSpan * 0.37);
       // Mini Heart Emblem beside ship HP micro-gauge
       const hs = 3.2;
       const hcx = bx - 6;
@@ -2207,7 +2242,7 @@ export class Renderer {
    * Renders separated modular Astra-X7 weapons, dual rear core rings, and 5 visible ship upgrade tiers
    * cleanly over the transparent chassis without altering gameplay hitboxes or ship silhouette.
    */
-  _renderHeroModules(ctx, player, shipTier, s, isDemo, skinPalette, nowSec) {
+  _renderHeroModules(ctx, player, shipTier, s, ws = 1.14, isDemo = false, skinPalette = null, nowSec = 0) {
     const accent = skinPalette?.main || '#38f2ff';
     const isLaser = player?.weaponMode === 'laser';
     const isShotgun = player?.weaponMode === 'shotgun';
@@ -2217,6 +2252,26 @@ export class Renderer {
     const pulse = 0.72 + 0.28 * Math.sin(nowSec * 6.5);
 
     ctx.save();
+    // 0. Enlarged Glowing Central Cockpit Canopy & Energy Core
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (typeof ctx.createRadialGradient === 'function') {
+      const coreGrad = ctx.createRadialGradient(1.2 * s, 0, 0.5, 1.2 * s, 0, 7.6 * s);
+      coreGrad.addColorStop(0, `rgba(224, 248, 255, ${(0.72 * pulse).toFixed(2)})`);
+      coreGrad.addColorStop(0.45, `rgba(0, 191, 255, ${(0.52 * pulse).toFixed(2)})`);
+      coreGrad.addColorStop(1, 'rgba(0, 191, 255, 0)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.ellipse(1.2 * s, 0, 7.6 * s, 3.8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(125, 249, 255, 0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(1.2 * s, 0, 6.2 * s, 2.7 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     // 1. Twin Forward-Facing Plasma Cannons (mounted symmetrically along fuselage shoulders)
     for (const side of [-1, 1]) {
       const cy = side * 4.9 * s;
@@ -2245,12 +2300,12 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const side of [-1, 1]) {
-      const ty = side * 9.1 * s;
+      const ty = side * 9.1 * s * ws;
       ctx.strokeStyle = accent;
-      ctx.globalAlpha = 0.55 + 0.25 * pulse;
-      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.62 + 0.25 * pulse;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(-18.5 * s, ty, 2.7 * s, 0, Math.PI * 2);
+      ctx.arc(-18.5 * s, ty, 2.9 * s, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -2258,7 +2313,7 @@ export class Renderer {
     if (shipTier >= 2) {
       // Tier 2: Dual Wing-Shoulder Spread-Shot Pods
       for (const side of [-1, 1]) {
-        const py = side * 12.2 * s;
+        const py = side * 12.2 * s * ws;
         ctx.fillStyle = '#334155';
         ctx.strokeStyle = '#38f2ff';
         ctx.lineWidth = 1.0;
@@ -2285,12 +2340,12 @@ export class Renderer {
       ctx.globalAlpha = 0.82;
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(3.5 * s, side * 17.5 * s);
-        ctx.lineTo(13.8 * s, side * 24.8 * s);
+        ctx.moveTo(3.5 * s, side * 17.5 * s * ws);
+        ctx.lineTo(13.8 * s, side * 24.8 * s * ws);
         ctx.stroke();
         ctx.fillStyle = '#e0f2fe';
         ctx.beginPath();
-        ctx.arc(14.0 * s, side * 24.8 * s, 1.5 * s, 0, Math.PI * 2);
+        ctx.arc(14.0 * s, side * 24.8 * s * ws, 1.5 * s, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -2306,7 +2361,7 @@ export class Renderer {
         ctx.lineTo(5 * s, side * 5.8 * s);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(-14.2 * s, side * 13.6 * s, 2.2 * s, 0, Math.PI * 2);
+        ctx.arc(-14.2 * s, side * 13.6 * s * ws, 2.2 * s, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -2322,12 +2377,12 @@ export class Renderer {
       ctx.stroke();
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(11.5 * s, side * 23.8 * s);
-        ctx.lineTo(18.5 * s, side * 26.5 * s);
+        ctx.moveTo(11.5 * s, side * 23.8 * s * ws);
+        ctx.lineTo(18.5 * s, side * 26.5 * s * ws);
         ctx.stroke();
         ctx.fillStyle = '#ffd700';
         ctx.beginPath();
-        ctx.arc(18.5 * s, side * 26.5 * s, 1.55 * s, 0, Math.PI * 2);
+        ctx.arc(18.5 * s, side * 26.5 * s * ws, 1.55 * s, 0, Math.PI * 2);
         ctx.fill();
       }
     }

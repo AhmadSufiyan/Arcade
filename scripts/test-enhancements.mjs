@@ -162,7 +162,21 @@ if (typeof globalThis.document === 'undefined') {
   globalThis.document = { createElement: () => ({ getContext: () => mockCtx, width: 1280, height: 720, style: {} }) };
 }
 const testRenderer = new Renderer({ getContext: () => mockCtx, width: 1280, height: 720, style: {} });
+testRenderer.width = 1280;
+testRenderer.height = 720;
+const desktopSpan = testRenderer._getHeroVisualSpan('interceptor');
+testRenderer.width = 390;
+testRenderer.height = 844;
+const mobileSpan = testRenderer._getHeroVisualSpan('interceptor');
+if (desktopSpan < 80 || mobileSpan < 56) {
+  throw new Error(`Expected enlarged Astra-X7 visual spans, got desktop=${desktopSpan}, mobile=${mobileSpan}`);
+}
+testRenderer.width = 1280;
+testRenderer.height = 720;
 const heroP = new Player(400, 300, 'cyan');
+if (heroP.radius !== 14 || heroP.hitboxRadius !== 5.5) {
+  throw new Error(`Expected independent collision radii unchanged, got ${heroP.radius}/${heroP.hitboxRadius}`);
+}
 heroP.atomShieldActive = true;
 heroP.atomShieldTimer = 1.0;
 heroP.dashTimer = 0.12;
