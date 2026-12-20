@@ -29,9 +29,9 @@ if ($action === 'login') {
         exit;
     }
 
-    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
-    $submittedUser = trim($_POST['username'] ?? $raw['username'] ?? (getenv('ADMIN_USER') ?: 'admin'));
-    $submittedPass = trim($_POST['password'] ?? $_POST['passcode'] ?? $raw['password'] ?? $raw['passcode'] ?? '');
+    $raw = ad_read_json_body(16384);
+    $submittedUser = trim(strval($_POST['username'] ?? $raw['username'] ?? (getenv('ADMIN_USER') ?: 'admin')));
+    $submittedPass = trim(strval($_POST['password'] ?? $_POST['passcode'] ?? $raw['password'] ?? $raw['passcode'] ?? ''));
 
     if (ad_verify_admin_credentials($submittedUser, $submittedPass)) {
         ad_clear_failed_logins();
@@ -55,7 +55,7 @@ if ($action === 'logout') {
         echo json_encode(['success' => false, 'error' => 'Method not allowed']);
         exit;
     }
-    $raw = json_decode(file_get_contents('php://input'), true) ?? [];
+    $raw = ad_read_json_body(16384);
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? $raw['csrf_token'] ?? '';
     if ($sessionAuth && !ad_verify_csrf_token($csrf)) {
         http_response_code(403);
@@ -206,10 +206,11 @@ try {
                 $where[] = "(visitor_type = 'repeated' OR total_visits > 1)";
             }
             if (!empty($search)) {
-                $where[] = "(visitor_id LIKE ? OR device_info LIKE ? OR ip_address LIKE ?)";
-                $params[] = "%{$search}%";
-                $params[] = "%{$search}%";
-                $params[] = "%{$search}%";
+                $escaped = ad_escape_like($search);
+                $where[] = "(visitor_id LIKE ? ESCAPE '\\\\' OR device_info LIKE ? ESCAPE '\\\\' OR ip_address LIKE ? ESCAPE '\\\\')";
+                $params[] = "%{$escaped}%";
+                $params[] = "%{$escaped}%";
+                $params[] = "%{$escaped}%";
             }
 
             $whereSql = count($where) > 0 ? "WHERE " . implode(" AND ", $where) : "";
@@ -254,10 +255,11 @@ try {
                 $params[] = $platform;
             }
             if (!empty($search)) {
-                $where[] = "(visitor_id LIKE ? OR session_id LIKE ? OR ship_skin LIKE ?)";
-                $params[] = "%{$search}%";
-                $params[] = "%{$search}%";
-                $params[] = "%{$search}%";
+                $escaped = ad_escape_like($search);
+                $where[] = "(visitor_id LIKE ? ESCAPE '\\\\' OR session_id LIKE ? ESCAPE '\\\\' OR ship_skin LIKE ? ESCAPE '\\\\')";
+                $params[] = "%{$escaped}%";
+                $params[] = "%{$escaped}%";
+                $params[] = "%{$escaped}%";
             }
 
             $whereSql = count($where) > 0 ? "WHERE " . implode(" AND ", $where) : "";
@@ -332,6 +334,12 @@ try {
         }
 
         case 'export_csv': {
+            $csvCsrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? '';
+            if ($sessionAuth && !ad_verify_csrf_token($csvCsrf)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Invalid CSRF token for export']);
+                exit;
+            }
             $type = ($_GET['target'] ?? 'visitors') === 'scores' ? 'scores' : 'visitors';
             header('Content-Type: text/csv; charset=utf-8');
             header('Content-Disposition: attachment; filename="arcade_' . $type . '_' . date('Y-m-d') . '.csv"');

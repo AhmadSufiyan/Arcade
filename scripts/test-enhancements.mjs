@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { createVmLoader, installTestBrowserGlobals } from './_vm-loader.mjs';
 
 installTestBrowserGlobals();
@@ -10,6 +11,7 @@ const { ParticleSystem } = (await loadMod('src/render/ParticleSystem.js')).names
 const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
 const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
 const { Player } = (await loadMod('src/entities/Player.js')).namespace;
+const { Renderer } = (await loadMod('src/render/Renderer.js')).namespace;
 
 // 1. Touch Layout Persistence (Portrait vs Landscape) & Clamping + Stick Response Curve
 Storage.resetTouchLayout();
@@ -131,6 +133,45 @@ if (PowerUp.pickRandomType(12, zeroRng, true) !== 'bomb') {
 }
 if (PowerUp.pickRandomType(12, zeroRng, false) === 'bomb') {
   throw new Error('Expected allowBomb=false never to drop bomb pickup when limit is full');
+}
+
+// 8. Astra-X7 Transparent Hero Sprites (RGBA) & 5-Tier Modular Ship Layer Rendering
+for (const skin of ['cyan', 'crimson', 'gold', 'void']) {
+  const pngBuf = fs.readFileSync(`assets/sprites/hero-${skin}.png`);
+  const pngW = pngBuf.readUInt32BE(16);
+  const pngH = pngBuf.readUInt32BE(20);
+  const colorType = pngBuf[25];
+  if (pngW <= 0 || pngH <= 0 || colorType !== 6) {
+    throw new Error(`Invalid hero-${skin}.png metadata: ${pngW}x${pngH}, colorType=${colorType}`);
+  }
+}
+const noop = () => {};
+const mockCtx = {
+  save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, transform: noop,
+  beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
+  quadraticCurveTo: noop, bezierCurveTo: noop, clip: noop, rect: noop, roundRect: noop,
+  fill: noop, stroke: noop, fillRect: noop, strokeRect: noop, setLineDash: noop,
+  drawImage: noop, fillText: noop, strokeText: noop,
+  createLinearGradient: () => ({ addColorStop: noop }),
+  createRadialGradient: () => ({ addColorStop: noop }),
+};
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, matchMedia: () => ({ matches: false }) };
+}
+if (typeof globalThis.document === 'undefined') {
+  globalThis.document = { createElement: () => ({ getContext: () => mockCtx, width: 1280, height: 720, style: {} }) };
+}
+const testRenderer = new Renderer({ getContext: () => mockCtx, width: 1280, height: 720, style: {} });
+const heroP = new Player(400, 300, 'cyan');
+heroP.atomShieldActive = true;
+heroP.atomShieldTimer = 1.0;
+heroP.dashTimer = 0.12;
+heroP.recoilFlashTimer = 0.05;
+for (let tier = 0; tier <= 4; tier++) {
+  heroP.spreadTier = tier;
+  heroP.overdriveTier = tier;
+  heroP.weaponMode = tier % 2 === 0 ? 'bullet' : 'laser';
+  testRenderer._renderPlayer(mockCtx, heroP, false, 'ion_cyan', 'interceptor', null);
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

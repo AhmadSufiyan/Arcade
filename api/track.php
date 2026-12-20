@@ -321,9 +321,24 @@ try {
             $perksClean = array_map(fn($p) => mb_substr(preg_replace('/[^a-zA-Z0-9_ -]/', '', strval($p)), 0, 32), $perksArr);
             $perksStr = mb_substr(implode(', ', array_filter($perksClean)), 0, 255);
 
-            // Compute bounded server-validated upgrade points earned from run score & progress
+            // Sanity-validate telemetry integrity before crediting upgrade points
+            if (($score > 5000 && $duration < 5) || ($wave > 5 && $duration < 10)) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'error' => 'Run telemetry failed sanity check']);
+                break;
+            }
+            if (!empty($visitorId)) {
+                $scoreRate = ad_ip_rate_limit_check('score_' . $visitorId, $ip, 15, 60, 30, true);
+                if ($scoreRate !== null) {
+                    http_response_code(429);
+                    echo json_encode(['success' => false, 'error' => "Score submission rate limit exceeded. Retry in {$scoreRate}s"]);
+                    break;
+                }
+            }
+
+            // Compute strictly bounded server-validated upgrade points earned from run score & progress
             $basePoints = intval(floor($score / 100)) + max(1, $wave) * 15 + ($maxCombo >= 8 ? 50 : 0);
-            $serverMaxPoints = intval(floor($score / 100)) + $wave * 40 + $bossKills * 60 + 2500;
+            $serverMaxPoints = intval(floor($score / 100)) + $wave * 40 + $bossKills * 60 + 250;
             $rawClientPoints = isset($data['points_earned']) ? intval($data['points_earned']) : $basePoints;
             $pointsEarned = max(0, min($serverMaxPoints, $rawClientPoints));
 
@@ -478,32 +493,75 @@ try {
                 ")->execute([$visitorId, $now, $now, $platform, $ip, $defUnlocks, $defLoadout]);
             }
 
-            $pendingPoints = max(0, min(50000, intval($data['pending_points'] ?? 0)));
-            $clientUnlocks = ad_sanitize_unlocks($data['hangar_unlocks'] ?? []);
-            $current = ad_fetch_visitor_profile($pdo, $visitorId);
-            $mergedUnlocks = ad_sanitize_unlocks(array_merge($current['hangar_unlocks'], $clientUnlocks));
-            $mergedLoadout = isset($data['hangar_loadout'])
-                ? ad_sanitize_loadout($data['hangar_loadout'], $mergedUnlocks)
-                : $current['hangar_loadout'];
+            $syncRate = ad_ip_rate_limit_check('sync_' . $visitorId, $ip, 10, 300, 120, true);
+            if ($syncRate !== null) {
+                http_response_code(429);
+                echo json_encode(['success' => false, 'error' => "Upgrade sync throttled. Retry in {$syncRate}s"]);
+                break;
+            }
 
-            $upd = $pdo->prepare("
-                UPDATE visitors
-                SET scrap_balance = scrap_balance + ?,
-                    total_points_earned = total_points_earned + ?,
-                    hangar_unlocks = ?,
-                    hangar_loadout = ?,
-                    last_visit_at = ?
-                WHERE visitor_id = ?
-            ");
-            $upd->execute([
-                $pendingPoints,
-                $pendingPoints,
-                json_encode($mergedUnlocks),
-                json_encode($mergedLoadout),
-                $now,
-                $visitorId,
-            ]);
-            echo json_encode(['success' => true, 'profile' => ad_fetch_visitor_profile($pdo, $visitorId)]);
+            $pendingPoints = max(0, min(5000, intval($data['pending_points'] ?? 0)));
+            $clientUnlocks = ad_sanitize_unlocks($data['hangar_unlocks'] ?? []);
+            $catalog = ad_hangar_catalog();
+
+            $pdo->beginTransaction();
+            try {
+                $current = ad_fetch_visitor_profile($pdo, $visitorId);
+                $availBalance = max(0, intval($current['scrap_balance'])) + $pendingPoints;
+                $mergedUnlocks = $current['hangar_unlocks'];
+                $spentCost = 0;
+
+                // Only permit adding new paid Hangar unlocks if available scrap balance covers their server catalog cost
+                foreach ($clientUnlocks as $modId) {
+                    if (!in_array($modId, $mergedUnlocks, true) && isset($catalog[$modId])) {
+                        $modCost = max(0, intval($catalog[$modId]['cost'] ?? 0));
+                        if (($availBalance - $spentCost) >= $modCost) {
+                            $spentCost += $modCost;
+                            $mergedUnlocks[] = $modId;
+                        }
+                    }
+                }
+
+                $netDelta = $pendingPoints - $spentCost;
+                $mergedLoadout = isset($data['hangar_loadout'])
+                    ? ad_sanitize_loadout($data['hangar_loadout'], $mergedUnlocks)
+                    : $current['hangar_loadout'];
+
+                $upd = $pdo->prepare("
+                    UPDATE visitors
+                    SET scrap_balance = MAX(0, scrap_balance + ?),
+                        total_points_earned = total_points_earned + ?,
+                        hangar_unlocks = ?,
+                        hangar_loadout = ?,
+                        last_visit_at = ?
+                    WHERE visitor_id = ?
+                ");
+                $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+                if ($driver === 'mysql') {
+                    $upd = $pdo->prepare("
+                        UPDATE visitors
+                        SET scrap_balance = GREATEST(0, CAST(scrap_balance AS SIGNED) + ?),
+                            total_points_earned = total_points_earned + ?,
+                            hangar_unlocks = ?,
+                            hangar_loadout = ?,
+                            last_visit_at = ?
+                        WHERE visitor_id = ?
+                    ");
+                }
+                $upd->execute([
+                    $netDelta,
+                    $pendingPoints,
+                    json_encode($mergedUnlocks),
+                    json_encode($mergedLoadout),
+                    $now,
+                    $visitorId,
+                ]);
+                $pdo->commit();
+                echo json_encode(['success' => true, 'profile' => ad_fetch_visitor_profile($pdo, $visitorId)]);
+            } catch (Exception $syncErr) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $syncErr;
+            }
             break;
         }
 

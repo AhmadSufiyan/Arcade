@@ -992,7 +992,8 @@ $csrfToken = ad_get_csrf_token();
 
     btnExportCsv.addEventListener('click', () => {
       const target = activeTab === 'scores' ? 'scores' : 'visitors';
-      window.location.href = `../api/admin_api.php?action=export_csv&target=${target}`;
+      const csrf = document.querySelector('input[name="csrf_token"]')?.value || '';
+      window.location.href = `../api/admin_api.php?action=export_csv&target=${encodeURIComponent(target)}&csrf_token=${encodeURIComponent(csrf)}`;
     });
 
     // Auto-refresh every 15 seconds

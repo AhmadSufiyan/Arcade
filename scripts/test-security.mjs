@@ -58,16 +58,19 @@ async function run() {
   assert(secPhp.includes('ad_touch_admin_session'), 'Expected admin idle timeout in api/security.php');
   assert(secPhp.includes('Strict-Transport-Security'), 'Expected HSTS header in api/security.php');
   assert(secPhp.includes('Cross-Origin-Opener-Policy'), 'Expected COOP header in api/security.php');
+  assert(secPhp.includes('HTTP_X_FORWARDED_FOR') && secPhp.includes('ad_escape_like'), 'Expected proxy spoof guard & LIKE wildcard escaping in api/security.php');
 
   const trackPhp = readText('api/track.php');
   assert(trackPhp.includes("ad_ip_rate_limit_check('telemetry'"), 'Expected telemetry rate limit in api/track.php');
   assert(!trackPhp.includes('/^https:\\/\\/[a-z0-9-]+\\.onrender\\.com$/i'), 'Expected strict app-specific Render CORS origin regex in api/track.php');
   assert(trackPhp.includes('ad_hangar_catalog') && trackPhp.includes('ad_sanitize_unlocks'), 'Expected server-side Hangar catalog validation in api/track.php');
+  assert(trackPhp.includes('$spentCost') && trackPhp.includes('sanity check'), 'Expected Hangar balance deduction & score sanity checks in api/track.php');
 
   const adminApiPhp = readText('api/admin_api.php');
   assert(adminApiPhp.includes('ad_touch_admin_session'), 'Expected idle timeout check in api/admin_api.php');
   assert(adminApiPhp.includes('PDO::PARAM_INT'), 'Expected bound integer pagination parameters in api/admin_api.php');
   assert(adminApiPhp.includes('$headerRetryAfter'), 'Expected header passcode rate-limiting in api/admin_api.php');
+  assert(adminApiPhp.includes('ad_verify_csrf_token($csvCsrf)') && adminApiPhp.includes('ad_escape_like'), 'Expected CSRF verification on export_csv & LIKE escaping in api/admin_api.php');
 
   const dbPhp = readText('api/db.php');
   assert(dbPhp.includes('ATTR_EMULATE_PREPARES'), 'Expected native prepared statements enabled in api/db.php');

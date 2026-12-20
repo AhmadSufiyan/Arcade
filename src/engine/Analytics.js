@@ -16,7 +16,7 @@ export class Analytics {
     const metaApi =
       (typeof document !== 'undefined' && document.querySelector?.('meta[name="aether-api-url"]')?.getAttribute('content')) ||
       (typeof window !== 'undefined' && window.__AETHER_API_URL__) ||
-      savedOverride ||
+      (this._isSafeApiOverride(savedOverride) ? savedOverride : '') ||
       '';
     this.apiEndpoint = (metaApi && metaApi.trim()) || 'api/track.php';
     this.visitorId = '';
@@ -223,10 +223,28 @@ export class Analytics {
     return id;
   }
 
+  _isSafeApiOverride(url) {
+    const s = String(url || '').trim();
+    if (!s || /[\x00-\x1F\s]/.test(s)) return false;
+    if (/^https:\/\//i.test(s)) return true;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(s)) return true;
+    return false;
+  }
+
   _generateId(prefix = 'id') {
-    const rnd = Math.random().toString(36).substring(2, 10);
-    const time = Date.now().toString(36);
-    return `${prefix}_${time}_${rnd}`;
+    let hex = '';
+    try {
+      const cryptoObj = globalThis.crypto;
+      if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+        const bytes = new Uint8Array(8);
+        cryptoObj.getRandomValues(bytes);
+        hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) { }
+    if (!hex) {
+      hex = Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+    }
+    return `${prefix}_${hex}`;
   }
 
   _sendVisit() {

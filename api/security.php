@@ -18,8 +18,33 @@ function ad_is_https(): bool {
 }
 
 function ad_is_local_request(): bool {
+    // Reject reverse-proxied requests that spoof loopback REMOTE_ADDR
+    foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED', 'HTTP_CF_CONNECTING_IP'] as $hdr) {
+        if (!empty($_SERVER[$hdr])) {
+            return false;
+        }
+    }
     $remote = $_SERVER['REMOTE_ADDR'] ?? '';
-    return in_array($remote, ['127.0.0.1', '::1', 'localhost'], true);
+    $host = strtolower(preg_replace('/:\d+$/', '', strval($_SERVER['HTTP_HOST'] ?? 'localhost')));
+    $localHost = in_array($host, ['localhost', '127.0.0.1', '[::1]', '::1', ''], true);
+    return $localHost && in_array($remote, ['127.0.0.1', '::1', 'localhost'], true);
+}
+
+function ad_read_json_body(int $maxBytes = 16384): array {
+    $raw = @file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+    if ($raw === false || $raw === '' || strlen($raw) > $maxBytes) {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function ad_escape_like(string $term): string {
+    return strtr(mb_substr($term, 0, 80), [
+        '\\' => '\\\\',
+        '%'  => '\\%',
+        '_'  => '\\_',
+    ]);
 }
 
 function ad_start_secure_session(): void {
@@ -29,6 +54,7 @@ function ad_start_secure_session(): void {
     @ini_set('session.use_strict_mode', '1');
     @ini_set('session.use_only_cookies', '1');
     @ini_set('session.cookie_httponly', '1');
+    @ini_set('session.cookie_samesite', 'Lax');
 
     session_set_cookie_params([
         'lifetime' => 0,

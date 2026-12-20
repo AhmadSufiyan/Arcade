@@ -1,4 +1,9 @@
-# Block direct HTTP access to internal PHP libraries and data files
+# Block direct HTTP access to internal PHP libraries, data/sqlite storage, and rate-limit state
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^data(/|$) - [F,L,NC]
+</IfModule>
+
 <FilesMatch "(?i)^(db\.php|security\.php|.*\.(sqlite|db|json|log|bak|sql))$">
     <IfModule mod_authz_core.c>
         Require all denied

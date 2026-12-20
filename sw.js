@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v155';
+const CACHE_NAME = 'aether-drift-v157';
 const ASSETS = [
   './',
   './index.html',
@@ -11,10 +11,10 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/logo.jpg?v=20261206h',
-  './assets/sprites/hero-cyan.png?v=20261219b',
-  './assets/sprites/hero-crimson.png?v=20261219b',
-  './assets/sprites/hero-gold.png?v=20261219b',
-  './assets/sprites/hero-void.png?v=20261219b',
+  './assets/sprites/hero-cyan.png?v=20261220a',
+  './assets/sprites/hero-crimson.png?v=20261220a',
+  './assets/sprites/hero-gold.png?v=20261220a',
+  './assets/sprites/hero-void.png?v=20261220a',
   './assets/sprites/enemy-scout.png?v=20261219b',
   './assets/sprites/enemy-swarmer.png?v=20261219b',
   './assets/sprites/enemy-heavy.png?v=20261219b',

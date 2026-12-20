@@ -6,7 +6,7 @@ export const SHIP_IDENTITIES = {
   interceptor: {
     id: 'interceptor',
     name: 'INTERCEPTOR',
-    identity: 'Balanced Starter',
+    identity: 'Astra-X7 Elite Interceptor',
     tradeoff: 'Balanced speed, durability, and weapons.',
     hpMult: 1.0,
     dmgMult: 1.0,

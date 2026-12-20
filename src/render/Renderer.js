@@ -132,7 +132,11 @@ export class Renderer {
       img.onload = () => {
         entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
       };
-      img.src = `assets/sprites/${key}.png?v=20261219b`;
+      if (key.startsWith('hero-')) {
+        img.src = `assets/sprites/${key}.png?v=20261220a`;
+      } else {
+        img.src = `assets/sprites/${key}.png?v=20261219b`;
+      }
       entry.img = img;
       this._combatSprites[key] = entry;
     }
@@ -1751,34 +1755,47 @@ export class Renderer {
       ctx.transform(1, 0, Math.sin(player.bankAngle) * 0.35, 1, 0, 0);
     }
 
-    // Dynamic B-2 Spirit Stealth Bomber Recessed Quad Plasma Exhausts
+    // Dynamic Astra-X7 Dual Separated Rear Plasma Thrusters & Outer Wingtip Trails
     const hasMove = Boolean(player.isMoving);
     const relAngle = hasMove ? (player.moveAngle - player.angle) : 0;
     const forwardFactor = hasMove ? Math.cos(relAngle) : 0;
     const lateralFactor = hasMove ? Math.sin(relAngle) : 0;
+    const shipScaleRatio = (shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62) / 62;
+    const shipTier = isDemo
+      ? 3
+      : Math.max(
+          1,
+          Math.min(
+            5,
+            1 + Math.max(
+              player.spreadTier || 0,
+              Math.floor(((player.spreadTier || 0) + (player.overdriveTier || 0)) * 0.5)
+            )
+          )
+        );
 
     if (player.dashTimer > 0 || forwardFactor > -0.25 || !hasMove) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const plumeIntensity = player.dashTimer > 0 ? 1.85 : Math.max(0.85, (hasMove ? Math.max(0.85, forwardFactor) : 0.85) * (player.thrustIntensity || 1));
-      const innerLen = 19 + plumeIntensity * 25 + Math.random() * 5;
-      const outerLen = 13 + plumeIntensity * 16 + Math.random() * 4;
+      const plumeIntensity = player.dashTimer > 0 ? 1.9 : Math.max(0.85, (hasMove ? Math.max(0.85, forwardFactor) : 0.85) * (player.thrustIntensity || 1));
+      const innerLen = 19 + plumeIntensity * 26 + Math.random() * 5;
+      const outerLen = 12 + plumeIntensity * 15 + Math.random() * 4;
       const isDash = player.dashTimer > 0;
 
-      // Primary recessed over-wing B-2 stealth exhaust troughs (y = ±6.8) + auxiliary micro-vents (y = ±13.5)
+      // Primary separated twin rear turbine exhausts (y = ±9.1) + secondary outer fin ion vents (y = ±16.8)
       const nozzles = [
-        { x: -14.5, y: -6.8, len: innerLen, halfW: 3.4 },
-        { x: -14.5, y: 6.8, len: innerLen, halfW: 3.4 },
-        { x: -12.0, y: -13.5, len: outerLen, halfW: 2.3 },
-        { x: -12.0, y: 13.5, len: outerLen, halfW: 2.3 },
+        { x: -20.2 * shipScaleRatio, y: -9.1 * shipScaleRatio, len: innerLen, halfW: 3.3 * shipScaleRatio },
+        { x: -20.2 * shipScaleRatio, y: 9.1 * shipScaleRatio, len: innerLen, halfW: 3.3 * shipScaleRatio },
+        { x: -18.5 * shipScaleRatio, y: -16.8 * shipScaleRatio, len: outerLen, halfW: 1.9 * shipScaleRatio },
+        { x: -18.5 * shipScaleRatio, y: 16.8 * shipScaleRatio, len: outerLen, halfW: 1.9 * shipScaleRatio },
       ];
       for (const n of nozzles) {
         const grad = ctx.createLinearGradient(n.x, n.y, n.x - n.len, n.y);
         const isAsc = Boolean(player.ascensionUnlocked);
         const isBlade = Boolean(player.phaseBladeActive && isDash);
         grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.28, isBlade ? '#ffd700' : isAsc ? '#ffd700' : isDash ? '#f472d0' : '#38f2ff');
-        grad.addColorStop(0.68, isBlade ? '#ff3df2' : isAsc ? '#ff3df2' : isDash ? '#9333ea' : '#0284c7');
+        grad.addColorStop(0.26, isBlade ? '#ffd700' : isAsc ? '#ffd700' : isDash ? '#7dd3fc' : '#38f2ff');
+        grad.addColorStop(0.66, isBlade ? '#ff3df2' : isAsc ? '#ff3df2' : isDash ? '#0ea5e9' : '#2563eb');
         grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1789,9 +1806,9 @@ export class Renderer {
         ctx.fill();
 
         // White-cyan ionized exhaust throat & afterburner shock diamond
-        ctx.fillStyle = isDash ? 'rgba(255, 215, 255, 0.96)' : 'rgba(240, 252, 255, 0.98)';
+        ctx.fillStyle = isDash ? 'rgba(224, 248, 255, 0.98)' : 'rgba(240, 252, 255, 0.96)';
         ctx.beginPath();
-        ctx.ellipse(n.x - 2.0, n.y, 3.6, n.halfW * 0.65, 0, 0, Math.PI * 2);
+        ctx.ellipse(n.x - 1.8, n.y, 3.6, n.halfW * 0.68, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1799,56 +1816,56 @@ export class Renderer {
         ctx.strokeStyle = 'rgba(255, 215, 0, 0.55)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
         ctx.stroke();
       }
       if (player.overchargeMode && (player.overchargeChargeTimer || 0) > 0.25) {
         const ch = Math.min(1, player.overchargeChargeTimer / 2.0);
         ctx.fillStyle = `rgba(255, 215, 0, ${(0.35 + 0.55 * ch).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(17, 0, 2.5 + ch * 4.5, 0, Math.PI * 2);
+        ctx.arc(19, 0, 2.5 + ch * 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Twin outer kinetic speed ribbons styled by active Cosmetic Ship Trail
+      // Twin outer kinetic speed ribbons styled by active Cosmetic Ship Trail (or electric blue Phase Dash trail)
       const trailDef = (Storage.SHIP_TRAILS || []).find((t) => t.id === trailId) || {
         color: 'rgba(56, 242, 255, 0.85)',
-        mid: 'rgba(168, 85, 247, 0.48)',
-        tip: 'rgba(251, 146, 60, 0.25)',
+        mid: 'rgba(37, 99, 235, 0.52)',
+        tip: 'rgba(56, 189, 248, 0.22)',
       };
       if (plumeIntensity > 0.35 || isDash || (player.speedBoostTimer || 0) > 0) {
         const speedMult = (player.speedBoostTimer || 0) > 0 ? 1.35 : 1.0;
-        const ribbonLen = (isDash ? 34 : 20) * Math.min(1.6, plumeIntensity) * speedMult;
+        const ribbonLen = (isDash ? 38 : 22) * Math.min(1.6, plumeIntensity) * speedMult;
         for (const side of [-1, 1]) {
-          const ry = side * 13.5;
-          const rGrad = ctx.createLinearGradient(-12, ry, -12 - ribbonLen, ry);
-          rGrad.addColorStop(0, isDash ? '#f472d0' : trailDef.color);
-          rGrad.addColorStop(0.5, isDash ? '#9333ea' : trailDef.mid);
-          rGrad.addColorStop(0.85, trailDef.tip);
+          const ry = side * 9.1 * shipScaleRatio;
+          const rGrad = ctx.createLinearGradient(-20 * shipScaleRatio, ry, -20 * shipScaleRatio - ribbonLen, ry);
+          rGrad.addColorStop(0, isDash ? '#38f2ff' : trailDef.color);
+          rGrad.addColorStop(0.5, isDash ? '#0284c7' : trailDef.mid);
+          rGrad.addColorStop(0.85, isDash ? 'rgba(14, 165, 233, 0.25)' : trailDef.tip);
           rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.strokeStyle = rGrad;
-          ctx.lineWidth = isDash ? 3.2 : ((player.speedBoostTimer || 0) > 0 ? 2.7 : 2.1);
+          ctx.lineWidth = isDash ? 3.5 : ((player.speedBoostTimer || 0) > 0 ? 2.7 : 2.1);
           ctx.beginPath();
-          ctx.moveTo(-12, ry);
-          ctx.lineTo(-12 - ribbonLen, ry + side * (isDash ? 2.6 : 1.2));
+          ctx.moveTo(-20 * shipScaleRatio, ry);
+          ctx.lineTo(-20 * shipScaleRatio - ribbonLen, ry + side * (isDash ? 1.8 : 0.9));
           ctx.stroke();
         }
       }
 
-      // Dynamic banking stealth wingtip ion contrails
+      // Dynamic banking Astra-X7 swept wingtip ion contrails
       if (plumeIntensity > 0.45 || isDash) {
         const bankCurl = (player.bankAngle || 0) * 16;
-        ctx.strokeStyle = isDash ? 'rgba(244, 114, 208, 0.72)' : 'rgba(56, 242, 255, 0.58)';
-        ctx.lineWidth = isDash ? 2.0 : 1.5;
+        ctx.strokeStyle = isDash ? 'rgba(56, 242, 255, 0.85)' : 'rgba(56, 242, 255, 0.54)';
+        ctx.lineWidth = isDash ? 2.2 : 1.4;
         for (const side of [-1, 1]) {
-          const tipY = side * 31.35;
+          const tipY = side * 26.8 * shipScaleRatio;
           ctx.beginPath();
-          ctx.moveTo(-10, tipY);
+          ctx.moveTo(10 * shipScaleRatio, tipY);
           ctx.quadraticCurveTo(
-            -10 - outerLen * 0.75,
+            -4 - outerLen * 0.65,
             tipY + bankCurl * 0.45,
-            -10 - outerLen * 1.6,
-            tipY + side * 0.9 + bankCurl
+            -10 - outerLen * 1.45,
+            tipY + side * 0.8 + bankCurl
           );
           ctx.stroke();
         }
@@ -1888,30 +1905,30 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Skin palettes: High-Contrast Stealth Carbon Composite B-2 with vivid tactical edge illumination
+    // Skin palettes: Astra-X7 Elite Interceptor armor + accent illumination
     const currentSkin = SKIN_PALETTES[player.skin] || SKIN_PALETTES.cyan;
 
     const mainColor =
       player.hitFlashTimer > 0
         ? '#ffffff'
         : player.dashTimer > 0
-          ? '#f472d0'
+          ? '#38f2ff'
           : player.isHyperOverdrive
             ? '#ffd700'
             : currentSkin.main;
 
-    // Subtle luminous under-hull backdrop halo so B-2 stealth silhouette reads sharply against dark space
+    // Subtle luminous under-hull backdrop halo so Astra-X7 silhouette reads sharply against dark space
     if (typeof ctx.createRadialGradient === 'function') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const glowCol = player.isHyperOverdrive ? '#ffd700' : currentSkin.main;
-      const glowGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 38);
-      glowGrad.addColorStop(0, _hexToRgba(glowCol, 0.25));
-      glowGrad.addColorStop(0.55, _hexToRgba(glowCol, 0.09));
+      const glowGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 40);
+      glowGrad.addColorStop(0, _hexToRgba(glowCol, 0.24));
+      glowGrad.addColorStop(0.55, _hexToRgba(glowCol, 0.08));
       glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.arc(0, 0, 40, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1921,7 +1938,7 @@ export class Renderer {
     const roll3D = (player.bankAngle || 0) + Math.sin(nowSec * 1.4) * 0.14;
     const pitch3D = Math.max(-0.35, Math.min(0.35, ((player.vy || 0) * -0.00055) + 0.25));
     const kickOffset = !isDemo && (player.recoilFlashTimer || 0) > 0
-      ? -Math.min(1, player.recoilFlashTimer / 0.08) * 2.8
+      ? -Math.min(1, player.recoilFlashTimer / 0.08) * 2.4
       : 0;
 
     const isDashing = player.dashTimer > 0;
@@ -1930,9 +1947,9 @@ export class Renderer {
     ctx.save();
     if (kickOffset !== 0) ctx.translate(kickOffset, 0);
     if (isBoostFast) {
-      ctx.scale(isDashing ? 1.11 : 1.05, isDashing ? 0.91 : 0.96);
+      ctx.scale(isDashing ? 1.10 : 1.05, isDashing ? 0.92 : 0.96);
     }
-    const heroSpriteSpan = shipIdentityId === 'tank' ? 66 : shipIdentityId === 'phantom' ? 56 : 60;
+    const heroSpriteSpan = shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62;
     const heroSpriteKey = `hero-${player.skin || 'cyan'}`;
     const drewHeroSprite = this._drawCombatSprite(
       ctx,
@@ -1956,51 +1973,92 @@ export class Renderer {
       });
     }
 
-    // Translucent supersonic Mach bow cone across nose/leading wing edges during Phase Dash
+    // Modular separated weapons, glowing rear turbine rings & 5 visible ship upgrade tiers
+    this._renderHeroModules(ctx, player, shipTier, shipScaleRatio, isDemo, currentSkin, nowSec);
+
+    // Translucent electric-blue Mach phase bow cone across Astra-X7 nose/wings during Phase Dash
     if (!isDemo && isDashing) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(244, 114, 208, 0.68)';
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.84)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(8, -26);
-      ctx.quadraticCurveTo(29, -8, 30, 0);
-      ctx.quadraticCurveTo(29, 8, 8, 26);
+      ctx.quadraticCurveTo(30, -9, 32, 0);
+      ctx.quadraticCurveTo(30, 9, 8, 26);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(56, 242, 255, 0.52)';
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.65)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(2, -31);
-      ctx.quadraticCurveTo(24, -10, 26, 0);
-      ctx.quadraticCurveTo(24, 10, 2, 31);
+      ctx.quadraticCurveTo(25, -10, 27, 0);
+      ctx.quadraticCurveTo(25, 10, 2, 31);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Crisp weapon-tinted muzzle starburst right on barrel nose when firing
+    // Twin forward plasma cannon muzzle starbursts (and center rail accent on laser mode) when firing
     if (!isDemo && (player.recoilFlashTimer || 0) > 0) {
       const mProg = Math.min(1, player.recoilFlashTimer / 0.08);
-      const mCol = player.recoilWeaponColor || '#ffbe4d';
+      const mCol = player.recoilWeaponColor || '#38f2ff';
+      const isLaserMode = player.weaponMode === 'laser';
+      const cannonY = 4.9 * shipScaleRatio;
+      const cannonTipX = 23.8 * shipScaleRatio;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = mProg;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(24.5, 0, 2.4 + mProg * 2.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = mCol;
-      ctx.lineWidth = 1.8;
-      const mR = 5.5 + mProg * 4.5;
-      ctx.beginPath();
-      ctx.moveTo(24.5 - mR * 0.4, 0);
-      ctx.lineTo(24.5 + mR, 0);
-      ctx.moveTo(24.5, -mR * 0.75);
-      ctx.lineTo(24.5, mR * 0.75);
-      ctx.stroke();
+      const muzzles = isLaserMode ? [0] : [-cannonY, cannonY];
+      for (const my of muzzles) {
+        const mx = isLaserMode ? 27.5 * shipScaleRatio : cannonTipX;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.9 + mProg * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = mCol;
+        ctx.lineWidth = 1.6;
+        const mR = 4.2 + mProg * 3.8;
+        ctx.beginPath();
+        ctx.moveTo(mx - mR * 0.35, my);
+        ctx.lineTo(mx + mR, my);
+        ctx.moveTo(mx, my - mR * 0.65);
+        ctx.lineTo(mx, my + mR * 0.65);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     ctx.restore();
+
+    // Circular Cyan Energy Barrier (Atom Shield & active protective energy shield)
+    if (!isDemo && (player.atomShieldActive || (player.atomShieldTimer || 0) > 0)) {
+      const shPulse = 0.68 + 0.32 * Math.sin(nowSec * 14);
+      const shR = 32 * shipScaleRatio;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (typeof ctx.createRadialGradient === 'function') {
+        const sg = ctx.createRadialGradient(0, 0, shR * 0.45, 0, 0, shR + 4);
+        sg.addColorStop(0, 'rgba(56, 242, 255, 0.02)');
+        sg.addColorStop(0.75, `rgba(56, 242, 255, ${(0.22 * shPulse).toFixed(2)})`);
+        sg.addColorStop(1, 'rgba(0, 229, 255, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, shR + 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = `rgba(56, 242, 255, ${(0.88 * shPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, shR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, shR - 3, nowSec * 2.4, nowSec * 2.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     // Low-HP critical hull exhaust distress embers (< 30% HP)
     if (!isDemo && (player.hp || 0) / (player.maxHp || 100) <= 0.30) {
@@ -2143,6 +2201,138 @@ export class Renderer {
       ctx.strokeRect(bx - 0.5, by - 0.5, barW + 1, barH + 1);
       ctx.restore();
     }
+  }
+
+  /**
+   * Renders separated modular Astra-X7 weapons, dual rear core rings, and 5 visible ship upgrade tiers
+   * cleanly over the transparent chassis without altering gameplay hitboxes or ship silhouette.
+   */
+  _renderHeroModules(ctx, player, shipTier, s, isDemo, skinPalette, nowSec) {
+    const accent = skinPalette?.main || '#38f2ff';
+    const isLaser = player?.weaponMode === 'laser';
+    const isShotgun = player?.weaponMode === 'shotgun';
+    const recoilPull = !isDemo && (player?.recoilFlashTimer || 0) > 0
+      ? Math.min(1, player.recoilFlashTimer / 0.08) * 1.9
+      : 0;
+    const pulse = 0.72 + 0.28 * Math.sin(nowSec * 6.5);
+
+    ctx.save();
+    // 1. Twin Forward-Facing Plasma Cannons (mounted symmetrically along fuselage shoulders)
+    for (const side of [-1, 1]) {
+      const cy = side * 4.9 * s;
+      const cx0 = (11.5 - recoilPull) * s;
+      const cx1 = (23.6 - recoilPull) * s;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy - 1.35 * s);
+      ctx.lineTo(cx1, cy - 0.85 * s);
+      ctx.lineTo(cx1, cy + 0.85 * s);
+      ctx.lineTo(cx0, cy + 1.35 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing cannon muzzle coil
+      ctx.fillStyle = isLaser ? '#f472d0' : isShotgun ? '#fbbf24' : '#38f2ff';
+      ctx.beginPath();
+      ctx.arc(cx1 - 0.5 * s, cy, 1.35 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Twin Separated Rear Turbine Core Glow Rings
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const side of [-1, 1]) {
+      const ty = side * 9.1 * s;
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.55 + 0.25 * pulse;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-18.5 * s, ty, 2.7 * s, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 3. Five-Tier Visible Ship Upgrade Progression (Tiers 2..5 add hardpoints & luminous wing geometry)
+    if (shipTier >= 2) {
+      // Tier 2: Dual Wing-Shoulder Spread-Shot Pods
+      for (const side of [-1, 1]) {
+        const py = side * 12.2 * s;
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#38f2ff';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(2.5 * s, py - 1.2 * s);
+        ctx.lineTo(12.2 * s, py - 0.5 * s);
+        ctx.lineTo(12.2 * s, py + 0.5 * s);
+        ctx.lineTo(2.5 * s, py + 1.2 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath();
+        ctx.arc(12.2 * s, py, 1.25 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (shipTier >= 3) {
+      // Tier 3: Forward Wingtip Arc Converters
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.82;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(3.5 * s, side * 17.5 * s);
+        ctx.lineTo(13.8 * s, side * 24.8 * s);
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(14.0 * s, side * 24.8 * s, 1.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (shipTier >= 4) {
+      // Tier 4: Dorsal Overdrive Energy Conduits & Stabilizer Rings
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.72 * pulse;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-14 * s, side * 4.2 * s);
+        ctx.lineTo(5 * s, side * 5.8 * s);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14.2 * s, side * 13.6 * s, 2.2 * s, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    if (shipTier >= 5) {
+      // Tier 5: Apex Interceptor Nova Spine & Wingtip Micro-Lances (Gold + Electric Cyan)
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.86 * pulse;
+      ctx.beginPath();
+      ctx.moveTo(-11 * s, 0);
+      ctx.lineTo(17 * s, 0);
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(11.5 * s, side * 23.8 * s);
+        ctx.lineTo(18.5 * s, side * 26.5 * s);
+        ctx.stroke();
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        ctx.arc(18.5 * s, side * 26.5 * s, 1.55 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    ctx.restore();
   }
 
   _drawArmoredFighter(ctx, mainColor, palette, scale = 1, bayOpen = false, view3D = null) {
@@ -13494,7 +13684,7 @@ export class Renderer {
     ctx.stroke();
     ctx.restore();
 
-    // Miniature B-2 Stealth Bomber Preview inside top area of card
+    // Miniature Astra-X7 Interceptor Preview inside top area of card
     ctx.save();
     const shipCx = bx + w / 2;
     const shipCy = by + Math.round(h * 0.34);
