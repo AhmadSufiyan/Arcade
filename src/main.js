@@ -363,7 +363,12 @@ function closeHowToPlay() {
   if (!touchTutorialModal) return;
   tutorialModalOpen = false;
   touchTutorialModal.classList.add('hidden');
-  Storage.setSeenTouchOverlay?.(true);
+  const chkDontShow = document.getElementById('chkBriefingDontShow');
+  if (!chkDontShow || chkDontShow.checked) {
+    Storage.setSeenTouchOverlay?.(true);
+  } else {
+    Storage.setSeenTouchOverlay?.(false);
+  }
 }
 
 function openExitConfirm() {

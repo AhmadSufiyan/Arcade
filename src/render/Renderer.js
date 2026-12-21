@@ -1027,6 +1027,7 @@ export class Renderer {
           this._renderCinematicLetterbox(ctx, game);
         }
         this._renderOffscreenThreats(ctx, game);
+        this._renderHudFlyers(ctx, game.hudFlyers);
         this._renderHUD(ctx, game, fps);
         if (game.debugDirectorOverlay) {
           this._renderDebugDirectorOverlay(ctx, game);
@@ -7617,6 +7618,25 @@ export class Renderer {
     ctx.restore();
   }
 
+  _renderHudFlyers(ctx, flyers) {
+    if (!Array.isArray(flyers) || flyers.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of flyers) {
+      const alpha = Math.max(0.2, 1 - f.t * 0.25);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = f.color || '#38f2ff';
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.size * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.size * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
     // Freeze reported FPS while paused so telemetry stays calm instead of jittering on static frames
@@ -8886,6 +8906,8 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isBombTip ? '#ffbe4d' : '#ffffff';
+      const tipAlpha = !isBombTip && ((game.enemies?.length || 0) >= 6 || Boolean(game.boss)) ? 0.58 : 1.0;
+      ctx.globalAlpha = tipAlpha;
       this._drawFittedText(
         ctx,
         isBombTip ? hudTipText : `💡 ${hudTipText}`,
@@ -11632,6 +11654,44 @@ export class Renderer {
           ctx.restore();
         }
 
+        // Clear "Next Unlock" progress bar directly below the ship showcase (Subway Surfers / Free Fire meta loop)
+        const titleUnlockGoal = Storage.getNextUnlockGoal?.();
+        if (titleUnlockGoal && abilityY - hexR - (chipYPos + 42) >= 26) {
+          const uBarW = Math.min(248, stageW - 24);
+          const uBarH = 18;
+          const uBarX = stageCx - uBarW * 0.5;
+          const uBarY = chipYPos + 42;
+          const uPct = Math.round(Math.max(0, Math.min(1, titleUnlockGoal.pct || 0)) * 100);
+          ctx.save();
+          ctx.fillStyle = 'rgba(8, 16, 36, 0.84)';
+          ctx.strokeStyle = _hexToRgba(titleUnlockGoal.color || '#fbbf24', 0.55);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, uBarX, uBarY, uBarW, uBarH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          const uFill = Math.max(4, Math.round((uBarW - 4) * Math.max(0.04, Math.min(1, titleUnlockGoal.pct || 0))));
+          ctx.fillStyle = _hexToRgba(titleUnlockGoal.color || '#fbbf24', 0.28);
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, uBarX + 2, uBarY + 2, uFill, uBarH - 4, 4);
+          ctx.fill();
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#f8fafc';
+          this._drawFittedText(ctx, `NEXT: ${titleUnlockGoal.title}`, uBarX + 7, uBarY + uBarH * 0.5 + 0.5, uBarW * 0.68, {
+            weight: 800,
+            maxSize: 8.0,
+            fontType: 'mono',
+          });
+          ctx.textAlign = 'right';
+          ctx.fillStyle = titleUnlockGoal.color || '#fbbf24';
+          ctx.font = `800 8px ${UI_FONTS.mono}`;
+          ctx.fillText(`${uPct}%`, uBarX + uBarW - 7, uBarY + uBarH * 0.5 + 0.5);
+          ctx.restore();
+        }
+
         this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
       }
 
@@ -12927,79 +12987,6 @@ export class Renderer {
           dossierY + Math.floor((dossierH - pBtnH) / 2),
           pBtnW,
           pBtnH,
-          '⚡ PRACTICE',
-          UI_PALETTE.amber,
-          { variant: 'gold', fontSize: isTinyH ? 8.2 : 9.4, radius: 8 }
-        );
-      }
-
-      ctx.restore();
-      return;
-    }
-
-    if (activeBadgesTab === 'bosses') {
-      // Full 50-Boss Collection Gallery + Direct Practice
-      const codexStats = Storage.getCodexStats?.() || { enemyKills: {}, bossKills: {} };
-      const encounteredSet = new Set((Storage.getEncounteredBosses?.() || []).map((k) => String(k)));
-      const unlockedCount = BOSS_CATALOG_50.filter(
-        (b) =>
-          encounteredSet.has(b.id) ||
-          encounteredSet.has(String(b.idNum)) ||
-          (codexStats.bossKills?.[b.id] || 0) > 0 ||
-          (codexStats.bossKills?.[String(b.idNum)] || 0) > 0
-      ).length;
-
-      const topBarH = isTinyH ? 26 : 32;
-      const cols = panelW >= 620 ? 4 : 2;
-      const perPage = cols === 4 ? 8 : 6;
-      const totalPages = Math.max(1, Math.ceil(BOSS_CATALOG_50.length / perPage));
-      const page = Math.max(0, Math.min(totalPages - 1, game.bossGalleryPage || 0));
-      const slice = BOSS_CATALOG_50.slice(page * perPage, (page + 1) * perPage);
-
-      // Summary + pagination header bar
-      ctx.fillStyle = UI_PALETTE.cardBg;
-      ctx.strokeStyle = UI_PALETTE.hairline;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, innerX, contentTop, innerW, topBarH, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = UI_PALETTE.amber;
-      ctx.font = `800 ${isTinyH || panelW < 400 ? 9.2 : 10.5}px ${UI_FONTS.display}`;
-      ctx.fillText(
-        `GALACTIC ARCHIVE: ${unlockedCount}/50 ENCOUNTERED`,
-        innerX + 10,
-        contentTop + topBarH / 2
-      );
-
-      const navBtnW = isTinyH ? 50 : 62;
-      const navBtnH = topBarH - 6;
-      this._drawButton(
-        ctx,
-        'boss_gallery_prev',
-        innerX + innerW - navBtnW * 2 - 48,
-        contentTop + 3,
-        navBtnW,
-        navBtnH,
-        '◀ PREV',
-        UI_PALETTE.cyan,
-        { variant: page > 0 ? 'secondary' : 'ghost', fontSize: 8.5, radius: 7 }
-      );
-      ctx.textAlign = 'center';
-      ctx.fillStyle = UI_PALETTE.textSub;
-      ctx.font = `700 9.5px ${UI_FONTS.mono}`;
-      ctx.fillText(
-        `${page + 1}/${totalPages}`,
-        innerX + innerW - navBtnW - 24,
-        contentTop + topBarH / 2
-      );
-      this._drawButton(
-        ctx,
-        'boss_gallery_next',
-        innerX + innerW - navBtnW - 4,
         contentTop + 3,
         navBtnW,
         navBtnH,
@@ -14563,7 +14550,7 @@ export class Renderer {
   _renderPausedOverlay(ctx, game, isTitleSettings = false) {
     const cx = this.width / 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 7, 17, 0.8)';
+    ctx.fillStyle = 'rgba(4, 7, 18, 0.86)';
     ctx.fillRect(0, 0, this.width, this.height);
 
     const isNarrow = this.width < 600;

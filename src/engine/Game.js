@@ -400,6 +400,8 @@ export class Game {
     this.highScores = Storage.getHighScores(this.difficultyMode);
     this.enteringInitials = false;
     this.playerInitials = '';
+    if (Array.isArray(this.hudFlyers)) this.hudFlyers.length = 0;
+    else this.hudFlyers = [];
 
     this._demoSpawnTimer = 0.6;
     this._demoAngle = 0;
@@ -639,6 +641,8 @@ export class Game {
     this._sessionSaveTimer = 1.5;
     this.enteringInitials = false;
     this.playerInitials = '';
+    if (Array.isArray(this.hudFlyers)) this.hudFlyers.length = 0;
+    else this.hudFlyers = [];
 
     this.enemies.length = 0;
     this.boss = null;
@@ -2017,6 +2021,17 @@ export class Game {
     this.camera?.addShake?.(0.45);
     this.particles.spawnShockwave(this.player.x, this.player.y, '#00f0ff', 480, 3.8);
     this.particles.spawnGeometricExplosion?.(this.player.x, this.player.y, '#00f0ff', 22);
+    // Celebratory multi-color hyper-casual confetti burst across screen on wave clear
+    if (!Storage.getReducedMotion?.()) {
+      const rw = this.renderer?.width || 640;
+      const rh = this.renderer?.height || 480;
+      const confettiCols = ['#00f0ff', '#42ff9e', '#ffd700', '#ff3df2', '#ffffff'];
+      for (let ci = 0; ci < 4; ci++) {
+        const cx = rw * (0.2 + ci * 0.2);
+        const cy = rh * 0.28;
+        this.particles.spawnSparks(cx, cy, confettiCols[ci % confettiCols.length], 6, 260, 2.0);
+      }
+    }
     this.waveCompleteSlowMoTimer = opts.bossEliminated ? 0.45 : 0.72;
 
     const repairAmount = Math.max(12, 22 - wNum);
@@ -5303,7 +5318,54 @@ export class Game {
     }
 
     this.particles.update(worldDt);
+    this._updateHudFlyers(dt);
     this.renderer.updateShake(dt);
+  }
+
+  _spawnHudFlyer(x, y, kind = 'score', color = '#38f2ff') {
+    if (Storage.getReducedMotion?.()) return;
+    if (!Array.isArray(this.hudFlyers)) this.hudFlyers = [];
+    if (this.hudFlyers.length >= 24) return;
+    const rw = this.renderer?.width || 640;
+    const tx = Math.max(rw * 0.72, rw - 175);
+    const ty = 26;
+    const dur = 0.48 + Math.random() * 0.14;
+    const spread = (Math.random() - 0.5) * 90;
+    this.hudFlyers.push({
+      sx: x,
+      sy: y,
+      cx: (x + tx) * 0.5 + spread,
+      cy: Math.min(y, ty) - 45 - Math.random() * 35,
+      tx,
+      ty,
+      x,
+      y,
+      t: 0,
+      dur,
+      kind,
+      color,
+      size: kind === 'scrap' ? 4.8 : 3.8,
+    });
+  }
+
+  _updateHudFlyers(dt) {
+    if (!Array.isArray(this.hudFlyers) || this.hudFlyers.length === 0) return;
+    for (let i = this.hudFlyers.length - 1; i >= 0; i--) {
+      const f = this.hudFlyers[i];
+      f.t += dt / Math.max(0.1, f.dur);
+      if (f.t >= 1) {
+        if (this.renderer) {
+          const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          this.renderer._scorePopUntil = Math.max(this.renderer._scorePopUntil || 0, nowMs + 140);
+        }
+        this.hudFlyers.splice(i, 1);
+        continue;
+      }
+      const u = f.t * f.t;
+      const inv = 1 - u;
+      f.x = inv * inv * f.sx + 2 * inv * u * f.cx + u * u * f.tx;
+      f.y = inv * inv * f.sy + 2 * inv * u * f.cy + u * u * f.ty;
+    }
   }
 
   _spawnDoubleFireBonus(w, h) {
@@ -6183,9 +6245,11 @@ export class Game {
             this.score += grazePts;
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
             this.particles.nearMiss?.(p.x, p.y);
-            this.particles.spawnSparks((p.x + pl.x) * 0.5, (p.y + pl.y) * 0.5, '#38bdf8', 4, 140, 1.3);
-            this.particles.spawnPopup(pl.x, pl.y - 38, `NEAR MISS +${grazePts} • -HEAT`, '#67e8f9', 0.95);
-            this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.2);
+            this.particles.spawnSparks((p.x + pl.x) * 0.5, (p.y + pl.y) * 0.5, '#ffbe4d', 6, 175, 1.5);
+            this.particles.spawnPopup(pl.x, pl.y - 38, `⚡ NEAR MISS +${grazePts}`, '#ffbe4d', 1.24);
+            this._spawnHudFlyer?.(pl.x, pl.y - 20, 'score', '#ffbe4d');
+            this.flashScreen('#ffbe4d', 0.055, 0.16);
+            this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');
             this.sound.playGraze?.();
             this.addStylePoints?.(6);
             if (this.nearMissCount % 10 === 0) {
@@ -8160,6 +8224,15 @@ export class Game {
     }
     if (!compactVfx) {
       this.particles.spawnKillConfirm?.(e.x, e.y, e.isElite ? '#facc15' : '#38f2ff');
+      const flyCount = e.isElite ? 3 : 1;
+      for (let fc = 0; fc < flyCount; fc++) {
+        this._spawnHudFlyer?.(
+          e.x + (Math.random() - 0.5) * 14,
+          e.y + (Math.random() - 0.5) * 14,
+          e.isElite && fc === 0 ? 'scrap' : 'score',
+          e.isElite ? '#ffd700' : '#38f2ff'
+        );
+      }
     }
     this._awardPoints(e.score, e.x, e.y);
 
