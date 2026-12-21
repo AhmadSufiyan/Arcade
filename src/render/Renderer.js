@@ -12987,6 +12987,79 @@ export class Renderer {
           dossierY + Math.floor((dossierH - pBtnH) / 2),
           pBtnW,
           pBtnH,
+          '⚡ PRACTICE',
+          UI_PALETTE.amber,
+          { variant: 'gold', fontSize: isTinyH ? 8.2 : 9.4, radius: 8 }
+        );
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    if (activeBadgesTab === 'bosses') {
+      // Full 50-Boss Collection Gallery + Direct Practice
+      const codexStats = Storage.getCodexStats?.() || { enemyKills: {}, bossKills: {} };
+      const encounteredSet = new Set((Storage.getEncounteredBosses?.() || []).map((k) => String(k)));
+      const unlockedCount = BOSS_CATALOG_50.filter(
+        (b) =>
+          encounteredSet.has(b.id) ||
+          encounteredSet.has(String(b.idNum)) ||
+          (codexStats.bossKills?.[b.id] || 0) > 0 ||
+          (codexStats.bossKills?.[String(b.idNum)] || 0) > 0
+      ).length;
+
+      const topBarH = isTinyH ? 26 : 32;
+      const cols = panelW >= 620 ? 4 : 2;
+      const perPage = cols === 4 ? 8 : 6;
+      const totalPages = Math.max(1, Math.ceil(BOSS_CATALOG_50.length / perPage));
+      const page = Math.max(0, Math.min(totalPages - 1, game.bossGalleryPage || 0));
+      const slice = BOSS_CATALOG_50.slice(page * perPage, (page + 1) * perPage);
+
+      // Summary + pagination header bar
+      ctx.fillStyle = UI_PALETTE.cardBg;
+      ctx.strokeStyle = UI_PALETTE.hairline;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, innerX, contentTop, innerW, topBarH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = UI_PALETTE.amber;
+      ctx.font = `800 ${isTinyH || panelW < 400 ? 9.2 : 10.5}px ${UI_FONTS.display}`;
+      ctx.fillText(
+        `GALACTIC ARCHIVE: ${unlockedCount}/50 ENCOUNTERED`,
+        innerX + 10,
+        contentTop + topBarH / 2
+      );
+
+      const navBtnW = isTinyH ? 50 : 62;
+      const navBtnH = topBarH - 6;
+      this._drawButton(
+        ctx,
+        'boss_gallery_prev',
+        innerX + innerW - navBtnW * 2 - 48,
+        contentTop + 3,
+        navBtnW,
+        navBtnH,
+        '◀ PREV',
+        UI_PALETTE.cyan,
+        { variant: page > 0 ? 'secondary' : 'ghost', fontSize: 8.5, radius: 7 }
+      );
+      ctx.textAlign = 'center';
+      ctx.fillStyle = UI_PALETTE.textSub;
+      ctx.font = `700 9.5px ${UI_FONTS.mono}`;
+      ctx.fillText(
+        `${page + 1}/${totalPages}`,
+        innerX + innerW - navBtnW - 24,
+        contentTop + topBarH / 2
+      );
+      this._drawButton(
+        ctx,
+        'boss_gallery_next',
+        innerX + innerW - navBtnW - 4,
         contentTop + 3,
         navBtnW,
         navBtnH,
