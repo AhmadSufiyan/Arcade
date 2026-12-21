@@ -7674,7 +7674,13 @@ export class Renderer {
     const isMobile = this.width < 640;
     const compactHud = Boolean(Storage.getCompactHud?.());
     const padX = isMobile ? 10 : 16;
-    const barTop = Math.max(isMobile ? 6 : 10, Math.floor(hudTop));
+    // On narrow phones the utility toolbar can consume half the viewport.
+    // Move the telemetry deck below it rather than overlap or clip the score.
+    const stackHud = isMobile && rect && hudLeft - padX < 240;
+    if (stackHud) hudLeft = this.width - padX;
+    const barTop = stackHud
+      ? Math.max(6, Math.ceil(rect.bottom) + 5)
+      : Math.max(isMobile ? 6 : 10, Math.floor(hudTop));
 
     const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
     const hpPct = Math.ceil(player.hp);
@@ -7891,24 +7897,25 @@ export class Renderer {
       minSize: 7,
     });
 
-    // Right Single-Line Fitted Score Readout
+    // Two-tier score readout: a quiet label and a high-contrast numeric value.
     const scoreAreaW = Math.max(36, pillW - chipW - 22);
+    const scoreRight = pillX + pillW - 9;
     ctx.textAlign = 'right';
-    ctx.fillStyle = scorePopActive ? '#7df9ff' : '#f8fafc';
-    if (scorePopActive) {
-      ctx.save();
-      const sCx = pillX + pillW - 9;
-      const sCy = chipY + chipH / 2 + 0.5;
-      ctx.translate(sCx, sCy);
-      ctx.scale(1.06, 1.06);
-      ctx.translate(-sCx, -sCy);
-    }
-    this._drawFittedText(ctx, scoreStr, pillX + pillW - 9, chipY + chipH / 2 + 0.5, scoreAreaW, {
-      weight: 900,
-      maxSize: isMobile ? 12.5 : 14,
-      minSize: 7.5,
+    ctx.fillStyle = '#91a4bd';
+    this._drawFittedText(ctx, 'SCORE', scoreRight, pillY + 9, scoreAreaW, {
+      weight: 700, maxSize: isMobile ? 7 : 8, minSize: 6, fontType: 'mono',
     });
-    if (scorePopActive) ctx.restore();
+    ctx.fillStyle = scorePopActive ? '#7df9ff' : '#f8fafc';
+    if (scorePopActive && !Storage.getReducedMotion?.()) {
+      ctx.save();
+      ctx.translate(scoreRight, pillY + pillH * 0.61);
+      ctx.scale(1.04, 1.04);
+      ctx.translate(-scoreRight, -(pillY + pillH * 0.61));
+    }
+    this._drawFittedText(ctx, scoreStr, scoreRight, pillY + pillH * 0.61, scoreAreaW, {
+      weight: 900, maxSize: isMobile ? 14 : 17, minSize: 7.5, fontType: 'mono',
+    });
+    if (scorePopActive && !Storage.getReducedMotion?.()) ctx.restore();
     ctx.restore();
 
     const barX = padX;
@@ -9529,7 +9536,7 @@ export class Renderer {
       ];
       for (let r = 0; r < rowData.length; r++) {
         const ry = py + 72 + r * 20;
-        ctx.fillStyle = 'rgba(10, 22, 46, 0.72)';
+        ctx.fillStyle = rowData[r].k === 'SCORE' ? 'rgba(20, 66, 92, 0.90)' : 'rgba(10, 22, 46, 0.72)';
         ctx.beginPath();
         this._drawRoundedRect(ctx, rowsLeftX, ry - 8, rowsLeftW, 17, 5);
         ctx.fill();
@@ -9539,6 +9546,7 @@ export class Renderer {
         ctx.fillText(rowData[r].k, rowsLeftX + 8, ry + 0.5);
         ctx.textAlign = 'right';
         ctx.fillStyle = rowData[r].col;
+        ctx.font = `${rowData[r].k === 'SCORE' ? '900 11' : '700 8.5'}px ${UI_FONTS.mono}`;
         ctx.fillText(rowData[r].v, rowsLeftX + rowsLeftW - 8, ry + 0.5);
       }
 
@@ -15393,46 +15401,24 @@ export class Renderer {
       curY += 18;
     }
 
-    if (panelW < 360) {
-      ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.cyanBright;
-      this._drawFittedText(
-        ctx,
-        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}`,
-        cx,
-        curY,
-        panelW - 24,
-        { weight: 800, maxSize: 14.5, fontType: 'mono' }
-      );
-      curY += 17;
-      ctx.fillStyle = (game.maxCombo || 1) >= 5 ? '#ff3df2' : UI_PALETTE.amber;
-      this._drawFittedText(ctx, `WAVE ${game.waveManager.wave}   •   BEST COMBO: x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
-        weight: 800,
-        maxSize: 11.5,
-        fontType: 'display',
-      });
-      curY += 17;
-    } else {
-      ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.textMain;
-      this._drawFittedText(
-        ctx,
-        `SCORE: ${game.score.toLocaleString('en-IN')}  •  BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}`,
-        cx,
-        curY,
-        panelW - 24,
-        { weight: 700, maxSize: 12.2, fontType: 'mono' }
-      );
-      curY += isShort ? 15 : 18;
-      ctx.fillStyle = (game.maxCombo || 1) >= 8 ? '#ffffff' : (game.maxCombo || 1) >= 5 ? '#ff3df2' : UI_PALETTE.amber;
-      this._drawFittedText(
-        ctx,
-        `BEST COMBO: x${game.maxCombo || 1}`,
-        cx,
-        curY,
-        panelW - 24,
-        { weight: 900, maxSize: isShort ? 12 : 13.5, fontType: 'display' }
-      );
-      curY += isShort ? 14 : 17;
-    }
+    // Score first, supporting statistics second. Keep the original row budget
+    // so retry and other actions remain reachable on short screens.
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#91a4bd';
+    this._drawFittedText(ctx, 'FINAL SCORE', cx, curY - 3, panelW - 24, {
+      weight: 700, maxSize: isShort ? 8 : 9, fontType: 'mono',
+    });
+    curY += isShort ? 9 : 11;
+    ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.cyanBright;
+    this._drawFittedText(ctx, Number(game.score || 0).toLocaleString('en-IN'), cx, curY, panelW - 24, {
+      weight: 900, maxSize: isShort ? 20 : 26, fontType: 'mono',
+    });
+    curY += isShort ? 14 : 19;
+    ctx.fillStyle = UI_PALETTE.textSub;
+    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  BEST COMBO: x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
+      weight: 700, maxSize: isShort ? 8 : 10, fontType: 'mono',
+    });
+    curY += isShort ? 12 : 16;
 
     // Compact Symmetrical 2-Card Run Telemetry Strip + MVK/Bomb Highlight & Optional 2.5s Mini-Replay
     const scrapProg = (game.deathSeqMax || 0) > 0

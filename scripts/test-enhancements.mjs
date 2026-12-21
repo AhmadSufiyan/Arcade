@@ -353,6 +353,51 @@ if (!(testRenderer._trauma < preDecayTrauma)) {
   throw new Error('Expected updateShake(dt) to smoothly decay trauma');
 }
 
+// 11. Premium UI Pass: Two-Tier HUD Score, Narrow-Phone Toolbar Stack & Game Over Final Score Hierarchy
+const hudTexts = [];
+const spyHudCtx = {
+  ...mockCtx,
+  measureText: (t) => ({ width: String(t).length * 7 }),
+  fillText: (t) => hudTexts.push(String(t)),
+};
+const mockGameForUi = {
+  state: 'PLAYING',
+  score: 12345,
+  maxCombo: 6,
+  combo: 2,
+  enemies: [],
+  enemiesKilledThisRun: 8,
+  nearMissCount: 2,
+  damageTakenThisRun: 10,
+  shotsFiredThisRun: 40,
+  shotsHitThisRun: 30,
+  dashUsesThisRun: 3,
+  highScores: [],
+  player: new Player(180, 420),
+  waveManager: wmTest,
+};
+const origGetEl = globalThis.document?.getElementById;
+try {
+  globalThis.document.getElementById = (id) => (id === 'hudControls'
+    ? { getBoundingClientRect: () => ({ top: 8, left: 160, bottom: 44, height: 36 }) }
+    : origGetEl?.call(globalThis.document, id) || null);
+  testRenderer._hudControlsRect = null;
+  testRenderer._hudControlsRectAt = 0;
+  testRenderer.width = 340;
+  testRenderer.height = 640;
+  testRenderer._renderHUD(spyHudCtx, mockGameForUi, 60);
+} finally {
+  globalThis.document.getElementById = origGetEl;
+}
+if (!hudTexts.includes('SCORE') || !hudTexts.includes('12,345')) {
+  throw new Error(`Expected two-tier SCORE capsule text, got: ${hudTexts.join(' | ')}`);
+}
+const goTexts = [];
+testRenderer._renderGameOverOverlay({ ...spyHudCtx, fillText: (t) => goTexts.push(String(t)) }, mockGameForUi);
+if (!goTexts.includes('FINAL SCORE') || !goTexts.includes('12,345')) {
+  throw new Error(`Expected FINAL SCORE header in Game Over overlay, got: ${goTexts.join(' | ')}`);
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
