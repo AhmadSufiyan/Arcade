@@ -186,7 +186,10 @@ export class Storage {
     { rank: 5, name: 'FLEET MARSHAL', minXp: 50000, nextXp: 100000, badge: '👑' },
   ];
 
+  static _pilotXpPending = null;
+
   static getPilotXp() {
+    if (Storage._pilotXpPending !== null) return Storage._pilotXpPending;
     try {
       const val = localStorage.getItem(Storage.XP_KEY);
       return Math.max(0, parseInt(val, 10) || 0);
@@ -195,10 +198,15 @@ export class Storage {
     }
   }
 
-  static addPilotXp(amount) {
+  static addPilotXp(amount, { deferWrite = false } = {}) {
     try {
       const cur = Storage.getPilotXp();
       const next = cur + Math.max(0, Math.floor(amount || 0));
+      if (deferWrite) {
+        Storage._pilotXpPending = next;
+        return next;
+      }
+      Storage._pilotXpPending = null;
       localStorage.setItem(Storage.XP_KEY, String(next));
       return next;
     } catch {
@@ -2699,6 +2707,12 @@ export class Storage {
   static _bountiesPending = null;
 
   static flushCombatStats() {
+    if (Storage._pilotXpPending !== null) {
+      try {
+        localStorage.setItem(Storage.XP_KEY, String(Storage._pilotXpPending));
+      } catch (_) { }
+      Storage._pilotXpPending = null;
+    }
     if (Storage._codexStatsPending) {
       try {
         localStorage.setItem(Storage.CODEX_STATS_KEY, JSON.stringify(Storage._codexStatsPending));

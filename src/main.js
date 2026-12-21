@@ -754,10 +754,14 @@ function syncHudUI() {
     mobileAtomBadge.textContent = count > 0
       ? (atomReady ? `x${count}` : `${Math.max(1, Math.ceil(atomCd))}s`)
       : ((game.waveManager?.wave || 1) >= 5 ? `${Math.round(ratio * 100)}%` : '0');
+    const atomUsefulNow = Boolean(
+      atomReady &&
+      (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 6 || (game.player.hp / Math.max(1, game.player.maxHp || 100)) < 0.45)
+    );
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
-    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0);
+    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomUsefulNow);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
       atomCooldownRing.style.strokeDashoffset = String(175.93 * (1 - ratio));

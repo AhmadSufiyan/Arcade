@@ -962,8 +962,10 @@ export class WarpEmergence {
     const s = this.scale;
     ctx.scale(s, s);
     ctx.globalAlpha = 0.3 + 0.7 * t;
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 20 * (1 - t);
+    if ((ctx.canvas?.width || 0) > 1000 && 'shadowBlur' in ctx) {
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 20 * (1 - t);
+    }
   }
 }
 

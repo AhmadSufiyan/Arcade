@@ -387,6 +387,109 @@ export class Enemy {
   }
 
   /**
+   * Initializes adaptive behavior FSM state & live difficultyParams overrides cleanly once.
+   */
+  _ensureBehaviorInit() {
+    if (this._fsmInitialized) return;
+    this._fsmInitialized = true;
+
+    const dp = this.opts?.difficultyParams || null;
+    this.difficultyParams = dp;
+    if (dp && !this._diffParamsApplied) {
+      this._diffParamsApplied = true;
+      if (dp.hpMult && dp.hpMult !== 1) {
+        const scaledHp = Math.max(1, Math.round(this.hp * (0.7 + 0.3 * dp.hpMult)));
+        this.hp = scaledHp;
+        this.maxHp = Math.max(this.maxHp || scaledHp, scaledHp);
+      }
+      if (dp.speedMult) {
+        this.speed = this.speed * dp.speedMult;
+      }
+      if (dp.projectileSpeed && this.boltSpeed) {
+        this.boltSpeed = Math.round((this.boltSpeed + dp.projectileSpeed * 0.2) * 0.9);
+      }
+      if (dp.attackCooldownMult && this.fireCooldown) {
+        this.fireCooldown = Math.max(0.55, this.fireCooldown * dp.attackCooldownMult);
+      }
+    }
+
+    const defaultBehavior =
+      this.type === 'scout'
+        ? 'strafe_and_dive'
+        : this.type === 'swarmer'
+          ? 'cloud_encircle'
+          : (this.type === 'heavy' || this.type === 'shielded' || this.type === 'orbiter' || this.type === 'sniper' || this.type === 'artillery')
+            ? 'keep_distance'
+            : null;
+    this.behavior = this.opts?.behavior || this.behavior || defaultBehavior;
+    this.attack = this.opts?.attack || this.attack || 'single';
+    this.params = { ...(this.opts?.params || {}), ...(this.params || {}) };
+    if (this.params.speedScale && this.params.speedScale !== 1 && !this._cardSpeedApplied) {
+      this._cardSpeedApplied = true;
+      this.speed *= this.params.speedScale;
+    }
+
+    this.isTelegraphing = Boolean(this.isTelegraphing);
+    this.telegraphType = this.telegraphType || null;
+    this.telegraphTimer = this.telegraphTimer || 0;
+    this.telegraphDuration = this.telegraphDuration || (dp?.telegraphTime || 0.36);
+    this.glowColor = this.glowColor || null;
+    this.scalePulse = this.scalePulse || 1;
+
+    if (!this.state) {
+      if (this.behavior === 'strafe_and_dive') {
+        this.state = 'enter';
+        this.stateTimer = 0.55;
+        this._strafeDir = this.flankSide || (Math.random() < 0.5 ? -1 : 1);
+      } else if (this.behavior === 'cloud_encircle') {
+        this.state = 'drift';
+        this.stateTimer = 0.95;
+      } else if (this.behavior === 'keep_distance') {
+        this.state = 'approach';
+        this.stateTimer = 1.1;
+      }
+    }
+  }
+
+  /**
+   * Explicit state transition helper for readable enemy FSMs.
+   * @param {string} newState
+   * @param {number} [duration]
+   */
+  changeState(newState, duration = 0) {
+    this.state = newState;
+    this.stateTimer = Math.max(0, Number(duration) || 0);
+    if (!String(newState).includes('telegraph')) {
+      this.isTelegraphing = false;
+      this.telegraphTimer = 0;
+      this.telegraphType = null;
+      this.glowColor = null;
+      this.scalePulse = 1;
+    }
+  }
+
+  /**
+   * Shared multi-purpose enemy telegraph helper ('dive' | 'burst' | 'beam' | 'ring').
+   */
+  startTelegraph(type = 'dive', duration = 0.36, onTelegraph = null) {
+    const dur = Math.max(0.16, Number(duration) || 0.36);
+    this.isTelegraphing = true;
+    this.telegraphType = type;
+    this.telegraphDuration = dur;
+    this.telegraphTimer = dur;
+    this.glowColor =
+      type === 'beam'
+        ? '#ef4444'
+        : type === 'ring'
+          ? '#38bdf8'
+          : type === 'burst'
+            ? '#fbbf24'
+            : '#ff385c';
+    this.scalePulse = 1.18;
+    onTelegraph?.(this);
+  }
+
+  /**
    * @param {number} dt
    * @param {number} playerX
    * @param {number} playerY
@@ -396,9 +499,21 @@ export class Enemy {
    * @param {(enemy: Enemy) => void} [onTelegraph]
    */
   update(dt, playerX, playerY, width, height, onFire, onTelegraph) {
+    this._ensureBehaviorInit();
     this.age += dt;
     this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.telegraphTimer > 0) {
+      this.telegraphTimer = Math.max(0, this.telegraphTimer - dt);
+      const prog = this.telegraphDuration > 0 ? 1 - this.telegraphTimer / this.telegraphDuration : 1;
+      this.scalePulse = 1 + 0.22 * prog;
+      if (this.telegraphTimer <= 0 && !String(this.state || '').includes('telegraph')) {
+        this.isTelegraphing = false;
+        this.telegraphType = null;
+        this.glowColor = null;
+        this.scalePulse = 1;
+      }
+    }
 
     // Record delayed player position snapshot (~0.5s memory trail) for Wave 8+ memory danmaku patterns
     this._memSampleTimer = (this._memSampleTimer || 0) - dt;
@@ -415,27 +530,81 @@ export class Enemy {
     const dirY = dy / dist;
 
     if (this.type === 'scout') {
-      // Agile flanker drift: arcs onto diagonal flanking angles at medium range rather than chasing dead-center
-      const osc = Math.sin(this.age * (this.isElite ? 4.2 : 2.8)) * (this.isElite ? 44 : 26);
-      const perpX = -dirY;
-      const perpY = dirX;
-      const flankBias = dist < 340 && dist > 90 ? this.flankSide * (this.isElite ? 0.78 : 0.62) : 0;
-      const radWeight = dist < 130 ? 0.35 : 1.0;
-      this.vx = dirX * this.speed * radWeight + perpX * (osc + this.speed * flankBias);
-      this.vy = dirY * this.speed * radWeight + perpY * (osc + this.speed * flankBias);
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
-      this.angle = Math.atan2(this.vy, this.vx);
+      const dp = this.difficultyParams;
+      const strafeDur = dp?.strafeDuration ?? 1.85;
+      const teleDur = dp?.telegraphTime ?? 0.36;
+      const diveSpd = dp?.diveSpeed ?? (this.isElite ? 310 : 255);
+      const cdMult = dp?.attackCooldownMult ?? 1.0;
+      const pad = 24;
+
+      if (this.state === 'enter') {
+        this.vx = dirX * this.speed * 0.45 + (this._strafeDir || 1) * this.speed * 0.4;
+        this.vy = Math.max(70, this.speed * 0.85);
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.stateTimer -= dt;
+        if (this.y >= Math.min(height * 0.28, 120) || this.stateTimer <= 0) {
+          this.changeState('strafe', strafeDur);
+        }
+      } else if (this.state === 'strafe') {
+        const horizSpd = (this._strafeDir || 1) * this.speed * 1.12;
+        const bob = Math.sin(this.age * (this.isElite ? 5.2 : 3.8)) * 42;
+        this.vx = horizSpd;
+        this.vy = (playerY > this.y + 180 ? 28 : -16) + bob;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        if (this.x < pad) {
+          this.x = pad;
+          this._strafeDir = 1;
+        } else if (this.x > width - pad) {
+          this.x = width - pad;
+          this._strafeDir = -1;
+        }
+        this.y = Math.max(pad, Math.min(height * 0.62, this.y));
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0 && dist < 480) {
+          this.changeState('telegraph_dive', teleDur);
+          this.diveTargetAngle = Math.atan2(dy, dx);
+          this.vx = 0;
+          this.vy = 0;
+          this.startTelegraph('dive', teleDur, onTelegraph);
+        }
+      } else if (this.state === 'telegraph_dive') {
+        this.stateTimer -= dt;
+        if (this.stateTimer > teleDur * 0.35) {
+          this.diveTargetAngle = Math.atan2(dy, dx);
+        }
+        this.vx = 0;
+        this.vy = 0;
+        if (this.stateTimer <= 0) {
+          this.changeState('dive', 0.72);
+          const diveAng = this.diveTargetAngle ?? Math.atan2(dy, dx);
+          this.vx = Math.cos(diveAng) * diveSpd;
+          this.vy = Math.sin(diveAng) * diveSpd;
+        }
+      } else {
+        // dive
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0 || this.y > height - 48 || this.y < 24 || this.x < 24 || this.x > width - 24) {
+          this.x = Math.max(pad, Math.min(width - pad, this.x));
+          this.y = Math.max(pad, Math.min(height - 54, this.y));
+          this._strafeDir = -(this._strafeDir || 1);
+          this.changeState('strafe', strafeDur);
+        }
+      }
+      this.angle = Math.hypot(this.vx, this.vy) > 5 ? Math.atan2(this.vy, this.vx) : Math.atan2(dy, dx);
 
       this.fireTimer -= dt;
       if (this.isElite) {
-        const nowWarn = dist < 440 && this.fireTimer > 0 && this.fireTimer <= 0.55;
-        if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
+        const nowWarn = dist < 440 && this.fireTimer > 0 && this.fireTimer <= 0.45;
+        if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.45, onTelegraph);
         this.preFireWarn = nowWarn;
       }
       if (this.fireTimer <= 0 && dist < 440) {
         this.preFireWarn = false;
-        this.fireTimer = this.isElite ? 1.65 + Math.random() * 0.55 : 2.1 + Math.random() * 0.9;
+        this.fireTimer = (this.isElite ? 1.65 + Math.random() * 0.55 : 2.1 + Math.random() * 0.9) * cdMult;
         const aimA = Math.atan2(dy, dx);
         const crossOffset = !this.isElite && this.wave >= 3 && Math.random() < 0.45 ? (this.flankSide || 1) * 0.14 : 0;
         const offsets = this.isElite ? [-0.13, 0.13] : [crossOffset];
@@ -444,8 +613,8 @@ export class Enemy {
           onFire({
             x: this.x + Math.cos(sa) * (this.radius + 4),
             y: this.y + Math.sin(sa) * (this.radius + 4),
-            vx: Math.cos(sa) * (this.boltSpeed || 175),
-            vy: Math.sin(sa) * (this.boltSpeed || 175),
+            vx: Math.cos(sa) * (this.boltSpeed || dp?.projectileSpeed || 175),
+            vy: Math.sin(sa) * (this.boltSpeed || dp?.projectileSpeed || 175),
             isPlayer: false,
             damage: this.isElite ? 11 : 8,
             color: this.isElite ? '#4ade80' : '#42ff9e',
@@ -893,26 +1062,71 @@ export class Enemy {
     }
 
     if (this.type === 'swarmer') {
+      const dp = this.difficultyParams;
+      const tightness = dp?.encircleTightness ?? 1.0;
+      const rushChance = dp?.rushChance ?? 0.2;
+      const cdMult = dp?.attackCooldownMult ?? 1.0;
+
       this.wavePhase += this.waveFreq * dt;
       const perpX = -dirY;
       const perpY = dirX;
       const osc = Math.cos(this.wavePhase) * this.waveAmp;
-      this.vx = dirX * this.speed + perpX * osc;
-      this.vy = dirY * this.speed + perpY * osc;
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
+
+      if (this.state === 'drift') {
+        this.vx = dirX * this.speed + perpX * osc;
+        this.vy = dirY * this.speed + perpY * osc;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.stateTimer -= dt;
+        if (dist <= 235 / tightness || this.stateTimer <= 0) {
+          this.changeState('encircle', 1.4 + Math.random() * 0.8);
+        }
+      } else if (this.state === 'encircle') {
+        const orbitDir = this.flankSide || (this.phase > 1.5 ? 1 : -1);
+        const targetRing = 185 / tightness;
+        const radialErr = Math.max(-1, Math.min(1, (dist - targetRing) / 90));
+        this.vx = dirX * this.speed * 0.65 * radialErr + perpX * orbitDir * this.speed * 1.05 + perpX * (osc * 0.35);
+        this.vy = dirY * this.speed * 0.65 * radialErr + perpY * orbitDir * this.speed * 1.05 + perpY * (osc * 0.35);
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          if (Math.random() < rushChance) {
+            this.changeState('rush', 0.65);
+            this.rushAngle = Math.atan2(dy, dx);
+            this.startTelegraph('burst', 0.28, onTelegraph);
+          } else {
+            this.changeState('drift', 0.85);
+          }
+        }
+      } else {
+        // rush
+        const ra = this.rushAngle ?? Math.atan2(dy, dx);
+        const rushSpd = this.speed * 1.75;
+        this.vx = Math.cos(ra) * rushSpd;
+        this.vy = Math.sin(ra) * rushSpd;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0 || dist < 44) {
+          this.changeState('encircle', 1.25);
+        }
+      }
+      this.x = Math.max(18, Math.min(width - 18, this.x));
+      this.y = Math.max(18, Math.min(height - 18, this.y));
       this.angle = Math.atan2(this.vy, this.vx);
 
       // Light forward stream on wave >= 3
       if (this.opts.wave >= 3 || this.isElite) {
         this.fireTimer -= dt;
         if (this.fireTimer <= 0) {
-          this.fireTimer = 1.6 + Math.random() * 0.8;
+          this.fireTimer = (1.6 + Math.random() * 0.8) * cdMult;
+          const bSpd = dp?.projectileSpeed || 190;
           onFire({
             x: this.x + Math.cos(this.angle) * (this.radius + 4),
             y: this.y + Math.sin(this.angle) * (this.radius + 4),
-            vx: Math.cos(this.angle) * 190,
-            vy: Math.sin(this.angle) * 190,
+            vx: Math.cos(this.angle) * bSpd,
+            vy: Math.sin(this.angle) * bSpd,
             isPlayer: false,
             damage: 8,
             color: this.color,
@@ -1116,12 +1330,16 @@ export class Enemy {
     }
 
     if (this.type === 'shielded') {
-      // Shielded Vanguard: frontal barrier advances firmly toward player, protecting escorts behind it
-      const targetDist = 220;
-      const distError = dist - targetDist;
-      const moveSpd = distError > 15 ? this.speed : distError < -15 ? -this.speed * 0.5 : 0;
-      this.vx = dirX * moveSpd;
-      this.vy = dirY * moveSpd;
+      // Shielded Vanguard (keep_distance FSM): maintains standoff band + strafes laterally to cover escorts
+      const dp = this.difficultyParams;
+      const minRange = 175;
+      const maxRange = 250;
+      let moveSpd = 0;
+      if (dist > maxRange) moveSpd = this.speed;
+      else if (dist < minRange) moveSpd = -this.speed * 0.55;
+      const strafe = Math.sin(this.age * 1.9 + (this.phase || 0)) * (this.speed * 0.45);
+      this.vx = dirX * moveSpd + (-dirY) * strafe;
+      this.vy = dirY * moveSpd + dirX * strafe;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.angle = Math.atan2(dy, dx);
@@ -1131,22 +1349,29 @@ export class Enemy {
       this.y = Math.max(pad, Math.min(height - pad, this.y));
 
       this.fireTimer -= dt;
-      this.preFireWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.5;
+      if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.5, onTelegraph);
+      this.preFireWarn = nowWarn;
       if (this.fireTimer <= 0) {
         this.preFireWarn = false;
-        this.fireTimer = this.fireCooldown;
-        onFire({
-          x: this.x + dirX * (this.radius + 6),
-          y: this.y + dirY * (this.radius + 6),
-          vx: dirX * this.boltSpeed,
-          vy: dirY * this.boltSpeed,
-          isPlayer: false,
-          damage: this.boltDamage || 18,
-          color: '#38bdf8',
-          kind: 'plasma',
-          radius: 5.5,
-          maxLife: 3.0,
-        });
+        this.fireTimer = (this.fireCooldown || 2.1) * (dp?.attackCooldownMult ?? 1.0);
+        const burst = Math.min(3, Math.max(1, dp?.burstCount || 1));
+        const baseA = Math.atan2(dy, dx);
+        for (let b = 0; b < burst; b++) {
+          const sa = baseA + (b - (burst - 1) / 2) * 0.16;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 6),
+            y: this.y + Math.sin(sa) * (this.radius + 6),
+            vx: Math.cos(sa) * this.boltSpeed,
+            vy: Math.sin(sa) * this.boltSpeed,
+            isPlayer: false,
+            damage: this.boltDamage || 18,
+            color: '#38bdf8',
+            kind: 'plasma',
+            radius: 5.5,
+            maxLife: 3.0,
+          });
+        }
       }
       return;
     }

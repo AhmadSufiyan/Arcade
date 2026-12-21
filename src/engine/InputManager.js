@@ -353,10 +353,15 @@ export class InputManager {
       onButtonPress?.(el);
       if (!el?.classList) return;
       el.classList.remove('just-pressed');
-      // Force reflow so rapid taps replay animation cleanly
-      if (typeof el.offsetWidth === 'number') void el.offsetWidth;
-      el.classList.add('just-pressed');
-      setTimeout(() => el.classList.remove('just-pressed'), 230);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          el.classList?.add('just-pressed');
+          setTimeout(() => el.classList?.remove('just-pressed'), 230);
+        });
+      } else {
+        el.classList.add('just-pressed');
+        setTimeout(() => el.classList?.remove('just-pressed'), 230);
+      }
     };
 
     let fadeTimer = null;

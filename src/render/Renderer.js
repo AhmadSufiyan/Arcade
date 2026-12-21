@@ -631,14 +631,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    // ATOM / TSAR brief desaturation & high-contrast impact pulse
+    // ATOM / TSAR brief high-contrast impact pulse (GPU-safe source-over tint; avoids 'saturation' readback stalls on mobile GPUs)
     const rmFlash = Boolean(Storage.getReducedMotion?.());
     const isAtomImpact = game.nukeFlashTimer > 0.04;
     const isTsarImpact = Boolean(game.tsarBomba && game.tsarBomba.stage === 'blast' && (game.tsarBomba.stageAge || 0) < 0.22);
     if ((isAtomImpact || isTsarImpact) && !rmFlash) {
       ctx.save();
-      ctx.globalCompositeOperation = 'saturation';
-      ctx.fillStyle = 'rgba(200, 210, 225, 0.78)';
+      ctx.fillStyle = isTsarImpact ? 'rgba(255, 224, 210, 0.20)' : 'rgba(195, 226, 245, 0.22)';
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
@@ -989,6 +988,9 @@ export class Renderer {
         }
         this._renderOffscreenThreats(ctx, game);
         this._renderHUD(ctx, game, fps);
+        if (game.debugDirectorOverlay) {
+          this._renderDebugDirectorOverlay(ctx, game);
+        }
       }
     } catch (hudErr) {
       console.error('HUD render error:', hudErr);
@@ -2954,6 +2956,63 @@ export class Renderer {
     ctx.restore();
   }
 
+  _renderDebugDirectorOverlay(ctx, game) {
+    const wm = game?.waveManager;
+    const ad = wm?.adaptiveDirector;
+    if (!wm || !ad) return;
+    const cards = Array.isArray(wm.selectedCards) ? wm.selectedCards : [];
+    const dp = wm.lastDifficultyParams || {};
+    const stateCounts = {};
+    for (const e of game.enemies || []) {
+      const st = `${e.type}:${e.state || 'idle'}`;
+      stateCounts[st] = (stateCounts[st] || 0) + 1;
+    }
+    const stateSummary = Object.entries(stateCounts)
+      .slice(0, 4)
+      .map(([k, v]) => `${k}×${v}`)
+      .join('  ');
+
+    const bx = 12;
+    const by = Math.max(96, this.height - 178);
+    const bw = Math.min(340, this.width - 24);
+    const bh = 112;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 26, 0.86)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect?.(bx, by, bw, bh, 8);
+    if (!ctx.roundRect) ctx.rect(bx, by, bw, bh);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = `700 10px ${UI_FONTS.mono || 'monospace'}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#7df9ff';
+    ctx.fillText(`AI DIRECTOR [F3]  W${wm.wave}  SEED:${wm.lastWaveSeed ?? '-'}  [F4 REPLAY]`, bx + 8, by + 7);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(
+      `AGGR:${(ad.aggression || 0).toFixed(2)}  THREAT:${ad.lastTargetThreat ?? '-'}  HP:${Math.round((ad.performance?.healthRatio ?? 1) * 100)}%  DMG10s:${Math.round(ad.performance?.recentDamageTaken || 0)}`,
+      bx + 8,
+      by + 23
+    );
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(
+      `SPD×${(dp.speedMult || 1).toFixed(2)}  CD×${(dp.attackCooldownMult || 1).toFixed(2)}  TEL:${(dp.telegraphTime || 0.36).toFixed(2)}s`,
+      bx + 8,
+      by + 39
+    );
+    ctx.fillStyle = '#a5b4fc';
+    const cardStr = cards.length > 0 ? cards.map((c) => `${c.id}[${c.variant}]`).join(', ') : 'classic-wave';
+    ctx.fillText(`CARDS: ${cardStr.slice(0, 44)}`, bx + 8, by + 56);
+    ctx.fillStyle = '#42ff9e';
+    ctx.fillText(`FSM: ${stateSummary || 'no active enemies'}`, bx + 8, by + 73);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`QUEUED:${wm._spawnQueue?.length || 0}  ACTIVE:${game.enemies?.length || 0}`, bx + 8, by + 90);
+    ctx.restore();
+  }
+
   _renderEnemies(ctx, enemies, isFinalStretch = false) {
     for (const e of enemies) {
       if (isFinalStretch && e.type !== 'asteroid') {
@@ -3063,9 +3122,41 @@ export class Renderer {
         ctx.restore();
       }
 
+      // Shared FSM telegraph visual indicator ('dive' | 'burst' | 'beam' | 'ring')
+      if (e.isTelegraphing && e.telegraphTimer > 0) {
+        const dur = Math.max(0.15, e.telegraphDuration || 0.36);
+        const prog = Math.max(0, Math.min(1, 1 - e.telegraphTimer / dur));
+        const pulse = 0.5 + 0.5 * Math.sin((e.age || 0) * 32);
+        const tCol = e.glowColor || '#ff385c';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = tCol;
+        ctx.globalAlpha = 0.35 + prog * 0.55;
+        ctx.lineWidth = 2 + prog * 2;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, (e.radius || 16) + 8 + pulse * 4 + (e.telegraphType === 'ring' ? prog * 18 : 0), 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (e.telegraphType === 'dive' && typeof e.diveTargetAngle === 'number') {
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(
+            e.x + Math.cos(e.diveTargetAngle) * (70 + prog * 55),
+            e.y + Math.sin(e.diveTargetAngle) * (70 + prog * 55)
+          );
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
+      if (e.scalePulse && e.scalePulse !== 1) {
+        ctx.scale(e.scalePulse, e.scalePulse);
+      }
       e.warp?.applyTransform(ctx, e.color);
       if (e.type === 'phase_enemy' && e.isPhased) {
         ctx.globalAlpha = 0.36;
@@ -5541,14 +5632,15 @@ export class Renderer {
     // 8. Tactical Floating Protection HUD Badge
     ctx.restore(); // Back to world-space coordinates
     ctx.save();
-    const tagText = '⚛ ATOM SHIELD // PROTECTED ⚛';
-    ctx.font = 'bold 10px monospace';
+    const shieldRemTxt = (player.atomShieldTimer || 0) > 0.1 ? ` (${player.atomShieldTimer.toFixed(1)}s)` : '';
+    const tagText = `⚛ ATOM SHIELD // PROTECTED${shieldRemTxt}`;
+    ctx.font = 'bold 10.5px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const tagW = (ctx.measureText ? ctx.measureText(tagText).width : tagText.length * 7) + 16;
-    const tagH = 18;
+    const tagW = (ctx.measureText ? ctx.measureText(tagText).width : tagText.length * 7) + 18;
+    const tagH = 19;
     const tagX = player.x - tagW / 2;
-    const tagY = player.y - shieldR - 16;
+    const tagY = player.y - shieldR - 17;
 
     // Badge Backdrop
     ctx.fillStyle = 'rgba(4, 15, 30, 0.88)';
@@ -5919,15 +6011,45 @@ export class Renderer {
   }
 
   _drawFeatheredFirePlume(ctx, cx, cy, r, innerColor, midColor, opacity) {
-    if (r <= 1) return;
-    const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
-    grad.addColorStop(0, innerColor);
-    grad.addColorStop(0.45, midColor);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    if (r <= 1 || opacity <= 0.01) return;
+    if (!this._firePlumeStamps) this._firePlumeStamps = new Map();
+    const key = `${innerColor}|${midColor}`;
+    let stamp = this._firePlumeStamps.get(key);
+    if (!stamp && typeof document !== 'undefined' && typeof document.createElement === 'function' && this._firePlumeStamps.size < 12) {
+      try {
+        const off = document.createElement('canvas');
+        off.width = 64;
+        off.height = 64;
+        const octx = off.getContext?.('2d');
+        if (octx && typeof octx.createRadialGradient === 'function') {
+          const grad = octx.createRadialGradient(32, 32, 1.5, 32, 32, 32);
+          grad.addColorStop(0, innerColor);
+          grad.addColorStop(0.45, midColor);
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          octx.fillStyle = grad;
+          octx.fillRect(0, 0, 64, 64);
+          this._firePlumeStamps.set(key, off);
+          stamp = off;
+        }
+      } catch (_) {}
+    }
     ctx.save();
     ctx.globalAlpha *= opacity;
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    if (stamp && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(stamp, cx - r, cy - r, r * 2, r * 2);
+    } else if (typeof ctx.createRadialGradient === 'function') {
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+      grad.addColorStop(0, innerColor);
+      grad.addColorStop(0.45, midColor);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    } else {
+      ctx.fillStyle = midColor;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -6235,19 +6357,28 @@ export class Renderer {
       const wr = tb.waveRadius;
       ctx.save();
       ctx.globalAlpha = ringAlpha;
-      ctx.lineWidth = 20;
-      if (typeof ctx.createRadialGradient === 'function') {
+      if (this._isGlowEnabled() && !this.performanceMode && typeof ctx.createRadialGradient === 'function') {
+        ctx.lineWidth = 20;
         const rGrad = ctx.createRadialGradient(bx, by, Math.max(1, wr - 14), bx, by, wr + 14);
         rGrad.addColorStop(0, '#8B0000');
         rGrad.addColorStop(0.5, '#FF2A00');
         rGrad.addColorStop(1, '#ff9a3c');
         ctx.strokeStyle = rGrad;
+        ctx.beginPath();
+        ctx.arc(bx, by, wr, 0, Math.PI * 2);
+        ctx.stroke();
       } else {
+        ctx.lineWidth = 14;
         ctx.strokeStyle = '#FF2A00';
+        ctx.beginPath();
+        ctx.arc(bx, by, wr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#ff9a3c';
+        ctx.beginPath();
+        ctx.arc(bx, by, wr + 5, 0, Math.PI * 2);
+        ctx.stroke();
       }
-      ctx.beginPath();
-      ctx.arc(bx, by, wr, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -7350,19 +7481,25 @@ export class Renderer {
       ctx.shadowBlur = 0;
     }
 
-    // Kill Counter Text cleanly above bar + incoming threat indicator
+    // Kill Counter Text cleanly above bar in dark backing pill + incoming threat indicator
     const nextW = (wm.wave || 1) + 1;
     const bossNextSoon = !wm.isBossWave && progress >= 0.72 && (nextW % 3 === 0 || nextW % 5 === 0);
     const label = almostClear
-      ? `${kills} / ${quota} · ALMOST CLEAR`
+      ? `W${wm.wave} • ${kills} / ${quota} · ALMOST CLEAR`
       : bossNextSoon
-        ? `${kills} / ${quota} · ⚠ BOSS NEXT`
-        : `${kills} / ${quota}`;
+        ? `W${wm.wave} • ${kills} / ${quota} · ⚠ BOSS NEXT`
+        : `W${wm.wave} • ${kills} / ${quota}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `800 ${isMobile ? 11 : 13}px ${UI_FONTS.mono}`;
-    ctx.fillStyle = bossNextSoon ? '#ff9f1c' : nearClear ? '#00ff9d' : '#00f0ff';
-    ctx.fillText(label, 0, -(isMobile ? 9 : 11));
+    ctx.font = `800 ${isMobile ? 11.5 : 13}px ${UI_FONTS.mono}`;
+    const lblW = Math.min(barWidth + 40, (ctx.measureText ? ctx.measureText(label).width : label.length * 7.5) + 14);
+    const lblY = -(isMobile ? 10 : 12);
+    ctx.fillStyle = 'rgba(4, 10, 24, 0.78)';
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, -lblW / 2, lblY - 8.5, lblW, 17, 6);
+    ctx.fill();
+    ctx.fillStyle = bossNextSoon ? '#ff9f1c' : nearClear ? '#00ff9d' : '#e0f7ff';
+    ctx.fillText(label, 0, lblY + 0.5);
 
     ctx.restore();
   }
@@ -7872,11 +8009,19 @@ export class Renderer {
     const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
     if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
+      const isAtomHighValue = Boolean(
+        atomReady &&
+        (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 6 || (player.hp / Math.max(1, player.maxHp || 100)) < 0.45)
+      );
       const nukePulse = (Math.sin(nowMs * 0.011) + 1) * 0.5;
-      const bombFlash = hasActiveBossBomb && atomReady ? (Math.sin(nowMs * 0.026) + 1) * 0.5 : 0;
+      const bombFlash = (hasActiveBossBomb || isAtomHighValue) && atomReady ? (Math.sin(nowMs * 0.022) + 1) * 0.5 : 0;
       const readyFlash = (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0;
       const atomCol = atomReady
-        ? (hasActiveBossBomb ? (bombFlash > 0.45 ? '#ff385c' : '#ffd700') : (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c'))
+        ? (hasActiveBossBomb
+            ? (bombFlash > 0.45 ? '#ff385c' : '#ffd700')
+            : isAtomHighValue
+              ? (bombFlash > 0.45 ? '#38f2ff' : '#ffd700')
+              : (readyFlash ? '#ffffff' : nukePulse > 0.45 ? '#ffd700' : '#ff9f1c'))
         : !waveAtomBudgetOk && (player.atomRegenTimer || 0) <= 0
           ? '#64748b'
           : '#94a3b8';
@@ -7891,10 +8036,12 @@ export class Renderer {
           : 0;
       const atomText = atomReady
         ? (hasActiveBossBomb
-          ? `⚛ COUNTER (x${player.nukeCount})`
-          : Number.isFinite(budgetCap)
-            ? `⚛ x${player.nukeCount} (${waveRemBudget}/${budgetCap}W)`
-            : `⚛ x${player.nukeCount}`)
+          ? `⚛ COUNTER [SPC] (x${player.nukeCount})`
+          : isAtomHighValue
+            ? `⚛ READY [SPC] (x${player.nukeCount})`
+            : Number.isFinite(budgetCap)
+              ? `⚛ x${player.nukeCount} (${waveRemBudget}/${budgetCap}W)`
+              : `⚛ x${player.nukeCount}`)
         : player.nukeCount > 0
           ? `⚛ x${player.nukeCount} (${Math.max(1, Math.ceil(waitSec))}s)`
           : canPassiveRegen
@@ -7906,6 +8053,13 @@ export class Renderer {
         this._applyGlow(ctx, hasActiveBossBomb ? '#ff385c' : (readyFlash ? '#ffffff' : '#fbbf24'), hasActiveBossBomb ? 14 + 10 * bombFlash : (readyFlash ? 16 : 6 + 7 * nukePulse));
       }
       const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, atomText, atomCol, cdProgress < 1 ? cdProgress : null, atomReady ? 0.96 : 0.72);
+      if (isAtomHighValue) {
+        ctx.strokeStyle = _hexToRgba(hasActiveBossBomb ? '#ff385c' : '#38f2ff', 0.45 + 0.45 * bombFlash);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, clusterRightX - wUsed - 2, row2Y - 12, wUsed + 4, 24, 11);
+        ctx.stroke();
+      }
       ctx.restore();
 
       // Radial cooldown sweep dial on left edge when recharging
@@ -8419,8 +8573,7 @@ export class Renderer {
 
       // Stage + Wave Change Title Header
       ctx.textAlign = 'center';
-      ctx.shadowColor = accentCol;
-      ctx.shadowBlur = 12;
+      this._applyGlow(ctx, accentCol, 12);
       ctx.fillStyle = isBossW ? '#ffbe4d' : '#ffffff';
       const shortLbl = waveManager.getWaveShortLabel();
       const titleHeader = isBossW
@@ -8515,8 +8668,7 @@ export class Renderer {
       const mainSize = isMobile ? 26 : 38;
       const headline = b.bossEliminated ? 'BOSS ENEMY ELIMINATED' : `WAVE ${b.wave} CLEARED`;
       const headlineCol = b.bossEliminated ? UI_PALETTE.amber : '#00f0ff';
-      ctx.shadowColor = headlineCol;
-      ctx.shadowBlur = 22;
+      this._applyGlow(ctx, headlineCol, 22);
       ctx.fillStyle = headlineCol;
       this._drawFittedText(ctx, headline, this.width / 2, this.height * 0.43, this.width - 28, {
         weight: 900,
@@ -8530,8 +8682,7 @@ export class Renderer {
         const subFade = Math.min(1, ((b.elapsed || 0) - 0.35) * 5);
         ctx.globalAlpha = bannerAlpha * subFade;
         const subSize = isMobile ? 15 : 21;
-        ctx.shadowColor = '#00ff9d';
-        ctx.shadowBlur = 14;
+        this._applyGlow(ctx, '#00ff9d', 14);
         ctx.fillStyle = '#00ff9d';
         const slideUp = (1 - subFade) * 10;
         const subText = b.bossEliminated
@@ -11334,20 +11485,36 @@ export class Renderer {
 
         this._drawHeroShowcaseFighter(ctx, game, stageCx, shipCy, shipScale);
 
-        // Clean interactive Ship Class & Suggestion bar tucked above Ability Hex Row
+        // Clean interactive Ship Class & Stat Tradeoff bar tucked above Ability Hex Row
         const shipIdentity = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
-        const chipW = Math.min(190, stageW - 20);
+        const chipW = Math.min(206, stageW - 20);
+        const chipYPos = Math.max(heroAreaTop + 6, abilityY - hexR - 54);
         this._drawButton(
           ctx,
           'cycle_ship',
           stageCx - chipW * 0.5,
-          Math.max(heroAreaTop + 6, abilityY - hexR - 46),
+          chipYPos,
           chipW,
           24,
           `${shipIdentity.name} CLASS  •  SWITCH ↻`,
           shipIdentity.accent || UI_PALETTE.cyan,
           { variant: 'active', fontSize: 8.8, radius: 8 }
         );
+        if (shipIdentity.tradeoff) {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = UI_PALETTE.textSub;
+          this._drawFittedText(
+            ctx,
+            `${shipIdentity.tradeoff}  •  [H] HANGAR  [G] MISSIONS`,
+            stageCx,
+            chipYPos + 32,
+            Math.min(280, stageW - 12),
+            { weight: 700, maxSize: 8.4, fontType: 'mono' }
+          );
+          ctx.restore();
+        }
 
         this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
       }
@@ -14694,6 +14861,7 @@ export class Renderer {
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
+        { id: 'open_howto', label: isTouchEnv ? 'CONTROLS GUIDE' : 'CONTROLS GUIDE [?]', color: UI_PALETTE.emerald, variant: 'active' },
         { id: 'reset_hud_controls', label: 'RESET HUD DEFAULTS', color: UI_PALETTE.amber, variant: 'secondary' },
       ];
 
@@ -14798,7 +14966,7 @@ export class Renderer {
       ctx.fillText(
         isTouchEnv
           ? 'CTRL: Drag Stick · Double-Tap/DASH · ATOM · TSAR · SWAP'
-          : 'CTRL: WASD/Mouse · Shift: Dash · Space: Atom · T: Tsar · Q/E: Swap',
+          : 'WASD: Move · Shift: Dash · Space: Atom · T: Tsar · Q/E: Gun · ?: Help · C: Controls',
         rightPaneCx,
         footerY - 7
       );
@@ -15211,9 +15379,21 @@ export class Renderer {
     curY += statCellH + (isShort ? 4 : 6);
 
     const highlightText = game.getRunHighlight?.();
+    const goScrapTotal = Storage.getScrap?.() || 0;
+    const goCat = Storage.HANGAR_CATALOG || {};
+    const goUnlocked = new Set(Storage.getHangarUnlocks?.() || []);
+    const goAffordable = [
+      ...(goCat.weapons || []),
+      ...(goCat.dash || []),
+      ...(goCat.passives || []),
+      ...(goCat.atomCore || []),
+    ].filter((m) => (m.cost || 0) > 0 && !goUnlocked.has(m.id) && goScrapTotal >= (m.cost || 0)).length;
     if (highlightText) {
-      ctx.fillStyle = UI_PALETTE.amber;
-      this._drawFittedText(ctx, highlightText, cx, curY, panelW - 24, { weight: 700, maxSize: 10.2, fontType: 'display' });
+      ctx.fillStyle = goAffordable > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
+      const scrapNote = goAffordable > 0
+        ? (shownScrap > 0 ? `  •  +⬡${shownScrap.toLocaleString('en-IN')} SCRAP · UPGRADE READY!` : `  •  ⬡ UPGRADE READY IN HANGAR!`)
+        : (shownScrap > 0 ? `  •  +⬡${shownScrap.toLocaleString('en-IN')} SCRAP EARNED` : '');
+      this._drawFittedText(ctx, `${highlightText}${scrapNote}`, cx, curY, panelW - 24, { weight: 700, maxSize: 10.0, fontType: 'display' });
       curY += isShort ? 14 : 16;
     }
 
@@ -15318,9 +15498,11 @@ export class Renderer {
         curY,
         triW,
         subH,
-        'HANGAR',
-        UI_PALETTE.amber,
-        { variant: 'active', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
+        goAffordable > 0
+          ? (isTouchEnv ? `HANGAR (${goAffordable}★)` : `HANGAR (${goAffordable}★) [H]`)
+          : (isTouchEnv ? 'HANGAR' : 'HANGAR [H]'),
+        goAffordable > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
+        { variant: 'active', fontSize: isTouchEnv ? 9.0 : 9.6, radius: 8 }
       );
       this._drawButton(
         ctx,

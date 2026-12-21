@@ -159,3 +159,397 @@ export function buildDirectorWaveQueue(waveNumber, directorEval) {
 
   return queue;
 }
+
+/**
+ * Deterministic Mulberry32 PRNG for reproducible wave seeds & replay debugging.
+ */
+export class SeededRNG {
+  constructor(seed = 1) {
+    this.state = (Number(seed) >>> 0) || 1;
+  }
+
+  next() {
+    let t = (this.state += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  range(min = 0, max = 1) {
+    return min + this.next() * (max - min);
+  }
+
+  int(min, max) {
+    const lo = Math.ceil(min);
+    const hi = Math.floor(max);
+    return Math.floor(lo + this.next() * Math.max(1, hi - lo + 1));
+  }
+
+  pick(list) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    return list[Math.floor(this.next() * list.length)];
+  }
+}
+
+/**
+ * Hand-authored micro-pattern encounter cards (Hybrid Procedural System).
+ * Combines curated spatial formations with seeded variants and AdaptiveDirector parameters.
+ */
+export const ENCOUNTER_CARDS = [
+  {
+    id: 'horizontal_scouts_01',
+    minWave: 1,
+    baseThreat: 4.5,
+    duration: 7.5,
+    maxSimultaneous: 4,
+    tags: ['teaching', 'horizontal'],
+    variants: ['mirror', 'faster'],
+    spawns: [
+      { type: 'scout', count: 3, delay: 0.2, side: 'top', formation: 'line', behavior: 'strafe_and_dive', attack: 'aimed_burst' },
+    ],
+  },
+  {
+    id: 'teaching_duo_lane',
+    minWave: 1,
+    baseThreat: 5.5,
+    duration: 8.0,
+    maxSimultaneous: 4,
+    tags: ['teaching', 'flank'],
+    variants: ['mirror'],
+    spawns: [
+      { type: 'scout', count: 2, delay: 0.25, side: 'top', formation: 'line', behavior: 'strafe_and_dive', attack: 'single' },
+      { type: 'swarmer', count: 3, delay: 0.9, side: 'left', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+    ],
+  },
+  {
+    id: 'recovery_breather_wave',
+    minWave: 1,
+    baseThreat: 4.0,
+    duration: 6.5,
+    maxSimultaneous: 3,
+    tags: ['recovery', 'teaching'],
+    variants: ['mirror'],
+    spawns: [
+      { type: 'scout', count: 2, delay: 0.4, side: 'top', formation: 'line', behavior: 'strafe_and_dive', attack: 'single' },
+      { type: 'swarmer', count: 2, delay: 1.0, side: 'right', formation: 'line', behavior: 'cloud_encircle', attack: 'none' },
+    ],
+  },
+  {
+    id: 'swarmer_cloud_pincer',
+    minWave: 1,
+    baseThreat: 6.5,
+    duration: 8.5,
+    maxSimultaneous: 6,
+    tags: ['swarm', 'flank'],
+    variants: ['mirror', 'extra_escort', 'faster'],
+    spawns: [
+      { type: 'swarmer', count: 4, delay: 0.2, side: 'left', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+      { type: 'swarmer', count: 4, delay: 0.85, side: 'right', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+    ],
+  },
+  {
+    id: 'shielded_gunner_wall',
+    minWave: 1,
+    baseThreat: 8.5,
+    duration: 9.5,
+    maxSimultaneous: 5,
+    tags: ['ranged', 'heavy'],
+    variants: ['mirror', 'extra_escort'],
+    spawns: [
+      { type: 'shielded', count: 2, delay: 0.35, side: 'top', formation: 'line', behavior: 'keep_distance', attack: 'spread' },
+      { type: 'heavy', count: 1, delay: 1.1, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'burst' },
+    ],
+  },
+  {
+    id: 'orbiter_crossfire',
+    minWave: 2,
+    baseThreat: 8.0,
+    duration: 9.0,
+    maxSimultaneous: 5,
+    tags: ['ranged', 'flank'],
+    variants: ['mirror', 'faster'],
+    spawns: [
+      { type: 'orbiter', count: 2, delay: 0.3, side: 'left', formation: 'pincer', behavior: 'keep_distance', attack: 'aimed_burst' },
+      { type: 'scout', count: 3, delay: 0.9, side: 'right', formation: 'line', behavior: 'strafe_and_dive', attack: 'single' },
+    ],
+  },
+  {
+    id: 'charger_pincer_blitz',
+    minWave: 2,
+    baseThreat: 9.0,
+    duration: 8.5,
+    maxSimultaneous: 5,
+    tags: ['flank', 'rush'],
+    variants: ['mirror', 'faster', 'extra_escort'],
+    spawns: [
+      { type: 'charger', count: 2, delay: 0.35, side: 'left', formation: 'pincer', behavior: 'charger_dash', attack: 'dash' },
+      { type: 'swarmer', count: 3, delay: 0.95, side: 'top', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+    ],
+  },
+  {
+    id: 'sniper_overwatch',
+    minWave: 4,
+    baseThreat: 10.5,
+    duration: 10.5,
+    maxSimultaneous: 5,
+    tags: ['ranged', 'snipe'],
+    variants: ['mirror', 'extra_escort'],
+    spawns: [
+      { type: 'sniper', count: 2, delay: 0.4, side: 'top', formation: 'pincer', behavior: 'keep_distance', attack: 'rail' },
+      { type: 'shielded', count: 1, delay: 1.0, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'spread' },
+    ],
+  },
+  {
+    id: 'artillery_bastion',
+    minWave: 6,
+    baseThreat: 12.0,
+    duration: 11.5,
+    maxSimultaneous: 6,
+    tags: ['heavy', 'ranged', 'zone'],
+    variants: ['mirror', 'extra_escort'],
+    spawns: [
+      { type: 'artillery', count: 1, delay: 0.4, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'ring' },
+      { type: 'charger', count: 2, delay: 0.9, side: 'right', formation: 'pincer', behavior: 'charger_dash', attack: 'dash' },
+      { type: 'swarmer', count: 3, delay: 1.3, side: 'top', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+    ],
+  },
+  {
+    id: 'elite_interceptor_wing',
+    minWave: 7,
+    baseThreat: 13.5,
+    duration: 11.0,
+    maxSimultaneous: 6,
+    tags: ['elite', 'flank', 'rush'],
+    variants: ['mirror', 'faster'],
+    spawns: [
+      { type: 'scout', count: 2, isElite: true, delay: 0.3, side: 'top', formation: 'pincer', behavior: 'strafe_and_dive', attack: 'aimed_burst' },
+      { type: 'phase_enemy', count: 2, delay: 1.05, side: 'right', formation: 'pincer', behavior: 'keep_distance', attack: 'single' },
+    ],
+  },
+];
+
+export function getAvailableCards(request = {}) {
+  const waveNumber = Math.max(1, Number(request.waveNumber || request.wave) || 1);
+  const requiredTags = Array.isArray(request.requiredTags) ? request.requiredTags : [];
+  const forbiddenTags = new Set(Array.isArray(request.forbiddenTags) ? request.forbiddenTags : []);
+
+  const base = ENCOUNTER_CARDS.filter((card) => {
+    if ((card.minWave || 1) > waveNumber) return false;
+    if (card.tags?.some((tag) => forbiddenTags.has(tag))) return false;
+    return true;
+  });
+
+  if (requiredTags.length > 0) {
+    const reqSet = new Set(requiredTags);
+    const tagged = base.filter((card) => card.tags?.some((tag) => reqSet.has(tag)));
+    if (tagged.length > 0) return tagged;
+  }
+
+  if (request.allowRecovery) {
+    const rec = base.filter((card) => !card.tags?.includes('elite'));
+    if (rec.length > 0) return rec;
+  }
+
+  return base.length > 0 ? base : [ENCOUNTER_CARDS[0]];
+}
+
+export function pickVariant(card, request = {}, rng = new SeededRNG(1)) {
+  const variants = Array.isArray(card?.variants) && card.variants.length > 0 ? card.variants : ['base'];
+  const pool = ['base', ...variants];
+  if ((request.aggression || 0) < -0.25) {
+    const gentle = pool.filter((v) => v === 'base' || v === 'mirror');
+    return rng.pick(gentle) || 'base';
+  }
+  return rng.pick(pool) || 'base';
+}
+
+export function calculateSpawnPosition(
+  side = 'top',
+  formation = 'line',
+  index = 0,
+  total = 1,
+  variant = 'base',
+  rng = new SeededRNG(1),
+  width = 960,
+  height = 640
+) {
+  let effectiveSide = side;
+  if (variant === 'mirror') {
+    if (side === 'left') effectiveSide = 'right';
+    else if (side === 'right') effectiveSide = 'left';
+  }
+  const frac = total <= 1 ? 0.5 : (index + 0.5) / total;
+  const jitterX = rng.range(-18, 18);
+  const jitterY = rng.range(-14, 14);
+
+  if (effectiveSide === 'left') {
+    return {
+      x: 24,
+      y: Math.max(48, Math.min(height * 0.65, height * (0.14 + frac * 0.42) + jitterY)),
+    };
+  }
+  if (effectiveSide === 'right') {
+    return {
+      x: Math.max(48, width - 24),
+      y: Math.max(48, Math.min(height * 0.65, height * (0.14 + frac * 0.42) + jitterY)),
+    };
+  }
+  if (effectiveSide === 'center-top') {
+    return {
+      x: Math.max(48, Math.min(width - 48, width * 0.5 + (index - (total - 1) / 2) * 58 + jitterX)),
+      y: -26,
+    };
+  }
+  if (formation === 'v-shape') {
+    const centerOffset = index - (total - 1) / 2;
+    return {
+      x: Math.max(44, Math.min(width - 44, width * 0.5 + centerOffset * 68 + jitterX)),
+      y: -24 - Math.abs(centerOffset) * 26,
+    };
+  }
+  if (formation === 'pincer') {
+    const fromLeft = index % 2 === 0;
+    const xPos = fromLeft ? width * (0.16 + 0.05 * index) : width * (0.84 - 0.05 * index);
+    return {
+      x: Math.max(40, Math.min(width - 40, variant === 'mirror' ? width - xPos : xPos)),
+      y: -24,
+    };
+  }
+  // Default top line
+  const rawX = width * (0.14 + frac * 0.72) + jitterX;
+  return {
+    x: Math.max(40, Math.min(width - 40, variant === 'mirror' ? width - rawX : rawX)),
+    y: -24,
+  };
+}
+
+export function expandCardToSpawns(
+  card,
+  variant = 'base',
+  seed = 1,
+  width = 960,
+  height = 640,
+  difficultyParams = null
+) {
+  const rng = new SeededRNG(seed);
+  const spawns = [];
+  const delayMult = variant === 'faster' ? 0.78 : 1.0;
+  const speedScale = variant === 'faster' ? 1.12 : 1.0;
+
+  for (const item of card.spawns || []) {
+    const count = Math.max(1, item.count || 1);
+    const delay = Math.max(0.18, +((item.delay ?? 0.5) * delayMult).toFixed(2));
+    const coords = [];
+    for (let i = 0; i < count; i++) {
+      coords.push(
+        calculateSpawnPosition(item.side || 'top', item.formation || 'line', i, count, variant, rng, width, height)
+      );
+    }
+    spawns.push({
+      type: item.type,
+      count,
+      delay,
+      formation: item.formation || 'line',
+      side: variant === 'mirror' && item.side === 'left'
+        ? 'right'
+        : variant === 'mirror' && item.side === 'right'
+          ? 'left'
+          : (item.side || 'top'),
+      isElite: Boolean(item.isElite),
+      behavior: item.behavior || null,
+      attack: item.attack || null,
+      coords,
+      x: coords[0]?.x,
+      y: coords[0]?.y,
+      params: {
+        speedScale,
+        ...(item.params || {}),
+      },
+      difficultyParams,
+      cardId: card.id,
+      variant,
+    });
+  }
+
+  if (variant === 'extra_escort') {
+    const escortPos = calculateSpawnPosition('top', 'v-shape', 0, 2, variant, rng, width, height);
+    spawns.push({
+      type: 'swarmer',
+      count: 2,
+      delay: 0.45,
+      formation: 'v-shape',
+      behavior: 'cloud_encircle',
+      attack: 'single',
+      x: escortPos.x,
+      y: escortPos.y,
+      params: { speedScale },
+      difficultyParams,
+      cardId: card.id,
+      variant,
+    });
+  }
+
+  return spawns;
+}
+
+/**
+ * Generates a hybrid procedural wave plan from curated ENCOUNTER_CARDS + deterministic SeededRNG.
+ */
+export function generateWave(request = {}) {
+  const seed = (Number(request.seed) >>> 0) || 1;
+  const rng = new SeededRNG(seed);
+  const stage = Math.max(1, Number(request.stage) || 1);
+  const waveNumber = Math.max(1, Number(request.waveNumber || request.wave) || 1);
+  const targetThreat = Math.max(4, Number(request.targetThreat) || 8);
+  const width = Number(request.width) || 960;
+  const height = Number(request.height) || 640;
+  const maxDuration = Math.max(12, Number(request.durationBudget) || 26);
+
+  const pool = getAvailableCards({ ...request, stage, waveNumber });
+  const selectedCards = [];
+  const spawns = [];
+  let totalThreat = 0;
+  let totalDuration = 0;
+  let lastCardId = null;
+  let guard = 0;
+
+  while (totalThreat < targetThreat && guard < 12) {
+    guard += 1;
+    let candidates = pool.filter((c) => c.id !== lastCardId);
+    if (candidates.length === 0) candidates = pool;
+
+    // Prefer cards that fit remaining threat budget without giant overshoot
+    const remaining = targetThreat - totalThreat;
+    const fit = candidates.filter((c) => c.baseThreat <= remaining * 1.45);
+    const pickPool = fit.length > 0 ? fit : candidates;
+    const card = rng.pick(pickPool) || pool[0];
+    const variant = pickVariant(card, request, rng);
+    const subSeed = (seed ^ Math.imul(guard + 1, 0x9e3779b9)) >>> 0;
+    const cardSpawns = expandCardToSpawns(card, variant, subSeed, width, height, request.difficultyParams || null);
+
+    const threatGain = card.baseThreat * (variant === 'extra_escort' ? 1.15 : variant === 'faster' ? 1.08 : 1.0);
+    selectedCards.push({
+      id: card.id,
+      variant,
+      threat: +threatGain.toFixed(2),
+      spawnCount: cardSpawns.reduce((acc, s) => acc + (s.count || 1), 0),
+    });
+    spawns.push(...cardSpawns);
+    totalThreat += threatGain;
+    totalDuration += card.duration || 8;
+    lastCardId = card.id;
+
+    if (totalDuration >= maxDuration && selectedCards.length >= 2) break;
+  }
+
+  return {
+    seed,
+    stage,
+    waveNumber,
+    targetThreat: +targetThreat.toFixed(2),
+    totalThreat: +totalThreat.toFixed(2),
+    totalDuration: +totalDuration.toFixed(1),
+    selectedCards,
+    spawns,
+  };
+}

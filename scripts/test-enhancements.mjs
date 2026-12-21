@@ -6,7 +6,10 @@ const loadMod = createVmLoader();
 
 const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
 const { computeStickResponse, applyTouchLayoutToOverlay } = (await loadMod('src/engine/InputManager.js')).namespace;
-const { DifficultyDirector } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
+const { DifficultyDirector, AdaptiveDirector, getDifficultyParams } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
+const { ENCOUNTER_CARDS, SeededRNG, expandCardToSpawns, generateWave } = (await loadMod('src/systems/EnemyPatterns.js')).namespace;
+const { WaveManager } = (await loadMod('src/engine/WaveManager.js')).namespace;
+const { Enemy } = (await loadMod('src/entities/Enemy.js')).namespace;
 const { ParticleSystem } = (await loadMod('src/render/ParticleSystem.js')).namespace;
 const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
 const { PowerUp } = (await loadMod('src/entities/PowerUp.js')).namespace;
@@ -244,9 +247,101 @@ if (tsarP.tsarChargeKills !== 0) {
 }
 testRenderer._renderDangerZones(mockCtx, [{ x: 320, y: 240, radius: 52, timer: 0.6, maxTimer: 1.15, color: '#ff5277' }]);
 
+// 6. Hybrid Procedural Encounter Cards + SeededRNG Determinism
+const planA = generateWave({ stage: 1, waveNumber: 1, targetThreat: 9, seed: 424242, requiredTags: ['teaching'] });
+const planB = generateWave({ stage: 1, waveNumber: 1, targetThreat: 9, seed: 424242, requiredTags: ['teaching'] });
+if (!planA.spawns.length || JSON.stringify(planA.selectedCards) !== JSON.stringify(planB.selectedCards)) {
+  throw new Error(`generateWave seed determinism failed: ${JSON.stringify(planA.selectedCards)}`);
+}
+const teachingCardIds = new Set(ENCOUNTER_CARDS.filter((c) => c.tags.includes('teaching')).map((c) => c.id));
+if (!planA.selectedCards.every((c) => teachingCardIds.has(c.id))) {
+  throw new Error(`Expected Stage 1 Wave 1 requiredTags ['teaching'] enforcement, got ${JSON.stringify(planA.selectedCards)}`);
+}
+const mirrorCard = ENCOUNTER_CARDS.find((c) => c.spawns.some((s) => s.side === 'left'));
+const mirroredSpawns = expandCardToSpawns(mirrorCard, 'mirror', 99, 960, 640);
+const leftIdx = mirrorCard.spawns.findIndex((s) => s.side === 'left');
+if (mirroredSpawns[leftIdx].side !== 'right') {
+  throw new Error(`Expected 'mirror' variant to flip left -> right, got ${mirroredSpawns[leftIdx].side}`);
+}
+
+// 7. AdaptiveDirector Aggression Lerp, Safety Rails & getDifficultyParams
+const ad = new AdaptiveDirector();
+ad.reset(12345);
+for (let i = 0; i < 6; i++) {
+  ad.update({ healthRatio: 0.96, recentDamageTaken: 0, dashSuccessRate: 0.85, timeSinceLastHurt: 24 }, 0.6);
+}
+if (!(ad.aggression > 0.25 && ad.aggression <= 1)) {
+  throw new Error(`Expected positive adaptive aggression on strong play, got ${ad.aggression}`);
+}
+const strongReq = ad.getWaveRequest(2, 6);
+ad.reset(12345);
+for (let i = 0; i < 6; i++) {
+  ad.update({ healthRatio: 0.22, recentDamageTaken: 55, dashSuccessRate: 0.1, timeSinceLastHurt: 1 }, 0.6);
+}
+if (!(ad.aggression < -0.25 && ad.aggression >= -1)) {
+  throw new Error(`Expected negative adaptive aggression when low HP/heavy damage, got ${ad.aggression}`);
+}
+const weakReq = ad.getWaveRequest(2, 6);
+if (!(weakReq.targetThreat < strongReq.targetThreat * 0.7)) {
+  throw new Error(`Expected safety rail threat relief: weak=${weakReq.targetThreat} vs strong=${strongReq.targetThreat}`);
+}
+const s1w1Req = ad.getWaveRequest(1, 1);
+if (!s1w1Req.requiredTags.includes('teaching') || !s1w1Req.forbiddenTags.includes('boss')) {
+  throw new Error(`Missing Stage 1 safety rails: ${JSON.stringify(s1w1Req)}`);
+}
+const dpLow = getDifficultyParams(1, 1, -0.8);
+const dpHigh = getDifficultyParams(3, 12, 0.9);
+if (!(dpHigh.diveSpeed > dpLow.diveSpeed && dpHigh.telegraphTime < dpLow.telegraphTime)) {
+  throw new Error(`getDifficultyParams scaling mismatch: low=${JSON.stringify(dpLow)} high=${JSON.stringify(dpHigh)}`);
+}
+
+// 8. WaveManager Replay Last Seed
+const wmTest = new WaveManager();
+wmTest.startWave(5);
+const firstSeed = wmTest.lastWaveSeed;
+const firstCards = JSON.stringify(wmTest.selectedCards);
+const replayedSeed = wmTest.replayLastWaveSeed();
+if (!firstSeed || replayedSeed !== firstSeed || JSON.stringify(wmTest.selectedCards) !== firstCards) {
+  throw new Error(`WaveManager.replayLastWaveSeed mismatch: first=${firstSeed} replayed=${replayedSeed}`);
+}
+
+// 9. Enemy AI FSM Transitions (Scout strafe_and_dive, Swarmer cloud_encircle, Shielded keep_distance) & Shared Telegraph
+const scoutEnemy = new Enemy('scout', 480, 140, 2, { difficultyParams: dpLow });
+const seenScoutStates = new Set();
+let scoutTelegraphs = 0;
+for (let i = 0; i < 95; i++) {
+  scoutEnemy.update(0.05, 480, 520, 960, 640, () => {}, () => { scoutTelegraphs += 1; });
+  seenScoutStates.add(scoutEnemy.state);
+}
+if (!seenScoutStates.has('strafe') || !seenScoutStates.has('telegraph_dive') || !seenScoutStates.has('dive') || scoutTelegraphs < 1) {
+  throw new Error(`Scout strafe_and_dive FSM incomplete: states=${[...seenScoutStates]} telegraphs=${scoutTelegraphs}`);
+}
+
+const swarmerEnemy = new Enemy('swarmer', 300, 140, 2, { difficultyParams: dpHigh });
+const seenSwarmerStates = new Set();
+for (let i = 0; i < 60; i++) {
+  swarmerEnemy.update(0.05, 480, 420, 960, 640, () => {}, () => {});
+  seenSwarmerStates.add(swarmerEnemy.state);
+}
+if (!seenSwarmerStates.has('drift') || !seenSwarmerStates.has('encircle')) {
+  throw new Error(`Swarmer cloud_encircle FSM incomplete: states=${[...seenSwarmerStates]}`);
+}
+
+const shieldedEnemy = new Enemy('shielded', 480, 100, 2, { difficultyParams: dpLow });
+let shieldTelegraphed = false;
+shieldedEnemy.fireTimer = 0.35;
+shieldedEnemy.update(0.05, 480, 500, 960, 640, () => {}, () => { shieldTelegraphed = true; });
+if (shieldedEnemy.behavior !== 'keep_distance' || !shieldedEnemy.isTelegraphing || !shieldTelegraphed) {
+  throw new Error(`Shielded keep_distance / startTelegraph failed: behavior=${shieldedEnemy.behavior}, tele=${shieldedEnemy.isTelegraphing}`);
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
   seededDailySample: picksA,
   safeLaneBolts: fired.length,
+  encounterCardsCount: ENCOUNTER_CARDS.length,
+  replayedSeed,
+  scoutStates: [...seenScoutStates],
+  swarmerStates: [...seenSwarmerStates],
 });

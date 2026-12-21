@@ -433,16 +433,17 @@ export class Player {
     this.atomShieldTimer = Math.max(this.atomShieldTimer, dur);
   }
 
-  onAtomFired({ useful = true, bossBomb = false } = {}) {
+  onAtomFired({ useful = true, bossBomb = false, allowPenalty = true } = {}) {
     this.nukeCount = Math.max(0, (this.nukeCount || 0) - 1);
     this.atomWaveUsed = (this.atomWaveUsed || 0) + 1;
     const baseCd = Math.max(4.5, 6.5 * (1 - Math.min(0.6, this.atomCooldownReduction || 0)));
-    const wastePenalty = !useful && !bossBomb ? 6.0 : 0;
+    const wasted = !useful && !bossBomb;
+    const wastePenalty = wasted && allowPenalty ? 6.0 : 0;
     if (wastePenalty > 0) {
-      this.atomRegenTimer = 0; // Reset active recharge progress on wasted ATOM cast
+      this.atomRegenTimer = 0; // Reset active recharge progress on penalized wasted ATOM cast
     }
     this.atomCooldown = Math.max(this.atomCooldown || 0, baseCd + wastePenalty);
-    return { wasted: !useful && !bossBomb, atomCooldown: this.atomCooldown, wastePenalty };
+    return { wasted, penalized: wastePenalty > 0, atomCooldown: this.atomCooldown, wastePenalty };
   }
 
   getDashCooldown(wave = 1) {
@@ -574,7 +575,7 @@ export class Player {
   }
 
   triggerPerfectDodge() {
-    this.dashGraceTimer = Math.max(this.dashGraceTimer || 0, 0.34);
+    this.dashGraceTimer = Math.max(this.dashGraceTimer || 0, 0.48);
     this.refundDashCooldown(0.65);
   }
 

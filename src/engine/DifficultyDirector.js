@@ -302,3 +302,181 @@ export class DifficultyDirector {
     };
   }
 }
+
+/**
+ * Computes live per-parameter scaling from (stage, wave, aggression [-1..+1]).
+ * Used by both AdaptiveDirector and Enemy FSM behaviors.
+ */
+export function getDifficultyParams(stage = 1, wave = 1, aggression = 0) {
+  const s = Math.max(1, Number(stage) || 1);
+  const w = Math.max(1, Number(wave) || 1);
+  const agg = Math.max(-1, Math.min(1, Number(aggression) || 0));
+  const prog = Math.min(1, ((s - 1) * 5 + (w - 1)) / 24);
+
+  return {
+    speedMult: +Math.max(0.75, Math.min(1.55, 1 + 0.25 * prog + 0.14 * agg)).toFixed(3),
+    diveSpeed: +Math.max(180, 240 + 95 * prog + 45 * agg).toFixed(1),
+    strafeDuration: +Math.max(0.85, 2.1 - 0.55 * prog - 0.35 * agg).toFixed(3),
+    attackCooldownMult: +Math.max(0.58, Math.min(1.35, 1.12 - 0.26 * prog - 0.18 * agg)).toFixed(3),
+    burstCount: Math.max(1, Math.round(1 + prog * 2 + Math.max(0, agg))),
+    projectileSpeed: +Math.max(165, 210 + 90 * prog + 35 * agg).toFixed(1),
+    hpMult: +Math.max(0.75, Math.min(1.85, 1 + 0.45 * prog + 0.18 * agg)).toFixed(3),
+    telegraphTime: +Math.max(0.24, 0.44 - 0.10 * prog - 0.06 * agg).toFixed(3),
+    rushChance: +Math.max(0.05, Math.min(0.65, 0.14 + 0.22 * prog + 0.15 * agg)).toFixed(3),
+    encircleTightness: +Math.max(0.6, Math.min(1.5, 0.85 + 0.30 * prog + 0.20 * agg)).toFixed(3),
+  };
+}
+
+/**
+ * Stateful live performance tracker & encounter-card wave request builder.
+ * Continuously samples combat telemetry and nudges difficulty aggression (-1..+1).
+ */
+export class AdaptiveDirector {
+  constructor() {
+    this.aggression = 0;
+    this.runSeedBase = ((Date.now() >>> 0) ^ 0x9e3779b9) >>> 0;
+    this.forcedSeed = null;
+    this.lastSeed = null;
+    this.lastTargetThreat = 0;
+    this.lastWaveRequest = null;
+    this.performance = {
+      healthRatio: 1,
+      recentDamageTaken: 0,
+      killEfficiency: 1,
+      dashSuccessRate: 0.5,
+      atomEfficiency: 1,
+      timeSinceLastHurt: 0,
+      waveHistory: [],
+    };
+  }
+
+  reset(seedBase = null) {
+    this.aggression = 0;
+    this.runSeedBase = seedBase != null ? (Number(seedBase) >>> 0) : (((Date.now() >>> 0) ^ 0x9e3779b9) >>> 0);
+    this.forcedSeed = null;
+    this.lastSeed = null;
+    this.lastTargetThreat = 0;
+    this.lastWaveRequest = null;
+    this.performance = {
+      healthRatio: 1,
+      recentDamageTaken: 0,
+      killEfficiency: 1,
+      dashSuccessRate: 0.5,
+      atomEfficiency: 1,
+      timeSinceLastHurt: 0,
+      waveHistory: [],
+    };
+  }
+
+  update(playerStats = {}, dt = 0.6) {
+    const p = this.performance;
+    if (playerStats.healthRatio !== undefined) {
+      p.healthRatio = Math.max(0, Math.min(1, Number(playerStats.healthRatio) || 0));
+    }
+    if (playerStats.recentDamageTaken !== undefined) {
+      p.recentDamageTaken = Math.max(0, Number(playerStats.recentDamageTaken) || 0);
+    }
+    if (playerStats.killEfficiency !== undefined) {
+      p.killEfficiency = Math.max(0.2, Math.min(2.5, Number(playerStats.killEfficiency) || 1));
+    }
+    if (playerStats.dashSuccessRate !== undefined) {
+      p.dashSuccessRate = Math.max(0, Math.min(1, Number(playerStats.dashSuccessRate) || 0));
+    }
+    if (playerStats.atomEfficiency !== undefined) {
+      p.atomEfficiency = Math.max(0.2, Math.min(1.5, Number(playerStats.atomEfficiency) || 1));
+    }
+    if (playerStats.timeSinceLastHurt !== undefined) {
+      p.timeSinceLastHurt = Math.max(0, Number(playerStats.timeSinceLastHurt) || 0);
+    }
+
+    let target = 0;
+    target += (p.healthRatio - 0.65) * 1.1;
+    target += Math.min(0.45, p.timeSinceLastHurt / 40);
+    target += (p.dashSuccessRate - 0.4) * 0.5;
+    target += (p.killEfficiency - 1.0) * 0.25;
+    target += (p.atomEfficiency - 1.0) * 0.25;
+    if (p.healthRatio < 0.4) {
+      target -= (0.4 - p.healthRatio) * 2.0;
+    }
+    target -= Math.min(0.65, p.recentDamageTaken / 45);
+    target = Math.max(-1, Math.min(1, target));
+
+    const alpha = Math.max(0.05, Math.min(1, 0.22 * (Math.max(0.1, Number(dt) || 0.6) / 0.6)));
+    this.aggression = Math.max(-1, Math.min(1, this.aggression + (target - this.aggression) * alpha));
+    return this.aggression;
+  }
+
+  makeSeed(stage = 1, waveNumber = 1) {
+    if (this.forcedSeed != null) {
+      const s = Number(this.forcedSeed) >>> 0;
+      this.forcedSeed = null;
+      this.lastSeed = s;
+      return s;
+    }
+    const s = Math.max(1, Math.floor(Number(stage) || 1));
+    const w = Math.max(1, Math.floor(Number(waveNumber) || 1));
+    let hash = (this.runSeedBase ^ Math.imul(s, 0x45d9f3b) ^ Math.imul(w, 0x27d4eb2d)) >>> 0;
+    hash ^= hash >>> 15;
+    hash = Math.imul(hash, 0x2c1b3c6d) >>> 0;
+    hash ^= hash >>> 12;
+    this.lastSeed = hash >>> 0;
+    return this.lastSeed;
+  }
+
+  getWaveRequest(stage = 1, waveNumber = 1, options = {}) {
+    const s = Math.max(1, Math.floor(Number(stage) || 1));
+    const w = Math.max(1, Math.floor(Number(waveNumber) || 1));
+    const p = this.performance;
+
+    let targetThreat = (6 + (s - 1) * 5 + (w - 1) * 2.4) * (1 + 0.22 * this.aggression);
+    if (p.healthRatio < 0.35) {
+      targetThreat *= 0.75;
+    }
+    if (p.timeSinceLastHurt > 18) {
+      targetThreat *= 1.12;
+    }
+
+    const requiredTags = s === 1 && w <= 2 ? ['teaching'] : [];
+    const forbiddenTags = w < 5 && !options.isBossWave ? ['boss'] : [];
+    const seed = options.seed != null ? (Number(options.seed) >>> 0) : this.makeSeed(s, w);
+    this.lastSeed = seed;
+    this.lastTargetThreat = +targetThreat.toFixed(2);
+
+    const req = {
+      stage: s,
+      wave: w,
+      waveNumber: w,
+      targetThreat: this.lastTargetThreat,
+      aggression: +this.aggression.toFixed(3),
+      seed,
+      requiredTags,
+      forbiddenTags,
+      allowRecovery: p.healthRatio < 0.45,
+      maxSimultaneous: Math.min(11, Math.max(4, Math.round(4 + w * 0.45 + Math.max(0, this.aggression) * 1.5))),
+      durationBudget: Math.min(28, 12 + w * 0.8),
+      difficultyParams: getDifficultyParams(s, w, this.aggression),
+    };
+    this.lastWaveRequest = req;
+    return req;
+  }
+
+  onWaveEnd(summary = {}) {
+    this.performance.waveHistory.push({
+      wave: summary.wave || 1,
+      healthRatio: summary.healthRatio ?? this.performance.healthRatio,
+      damageTaken: summary.damageTaken || 0,
+      clearTime: summary.clearTime || 0,
+      aggression: +this.aggression.toFixed(3),
+    });
+    if (this.performance.waveHistory.length > 12) {
+      this.performance.waveHistory.shift();
+    }
+    if (typeof summary.healthRatio === 'number') {
+      if (summary.healthRatio < 0.3) {
+        this.aggression = Math.max(-1, this.aggression - 0.15);
+      } else if (summary.healthRatio > 0.82 && (summary.damageTaken || 0) <= 10) {
+        this.aggression = Math.min(1, this.aggression + 0.08);
+      }
+    }
+  }
+}

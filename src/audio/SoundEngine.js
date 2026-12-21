@@ -210,52 +210,47 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  stopHaptics() {
+    if (this._tsarVibTimer) {
+      clearInterval(this._tsarVibTimer);
+      this._tsarVibTimer = 0;
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(0);
+    } catch (_) {}
+  }
+
   setHapticsEnabled(enabled) {
     this.hapticsEnabled = Boolean(enabled);
     if (!this.hapticsEnabled) {
-      if (this._tsarVibTimer) {
-        clearInterval(this._tsarVibTimer);
-        this._tsarVibTimer = 0;
-      }
-      try {
-        if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(0);
-      } catch (_) {}
+      this.stopHaptics();
     }
   }
 
   /**
    * Device tactile haptic feedback with graceful fallback for non-mobile browsers.
+   * Throttled to prevent Android WebView vibrator IPC stalls during multi-kill bombs.
    * @param {'light'|'medium'|'heavy'|'nuke'|'tsar'} type
    */
   triggerHaptic(type = 'light') {
     if (!this.hapticsEnabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const isPriority = type === 'nuke' || type === 'tsar' || type === 'heavy';
+    if (!isPriority && nowMs - (this._lastHapticMs || 0) < 65) return;
+    if (isPriority && nowMs - (this._lastPriorityHapticMs || 0) < 120) return;
+    this._lastHapticMs = nowMs;
+    if (isPriority) this._lastPriorityHapticMs = nowMs;
     try {
       if (type === 'light') navigator.vibrate(12);
       else if (type === 'medium') navigator.vibrate([24, 18, 24]);
       else if (type === 'heavy') navigator.vibrate([45, 25, 45]);
-      else if (type === 'nuke') navigator.vibrate([80, 40, 180, 60, 260]);
+      else if (type === 'nuke') navigator.vibrate([70, 35, 140]);
       else if (type === 'tsar') {
         if (this._tsarVibTimer) {
           clearInterval(this._tsarVibTimer);
           this._tsarVibTimer = 0;
         }
-        // Continuous 10-second seismic haptic vibration wave
-        const pattern = [420, 50, 420, 50];
-        navigator.vibrate(pattern);
-        if (typeof setInterval === 'function') {
-          let elapsed = 0;
-          this._tsarVibTimer = setInterval(() => {
-            elapsed += 940;
-            if (elapsed >= 10000) {
-              clearInterval(this._tsarVibTimer);
-              this._tsarVibTimer = 0;
-              return;
-            }
-            try {
-              navigator.vibrate?.(pattern);
-            } catch (_) {}
-          }, 940);
-        }
+        navigator.vibrate([120, 40, 220, 40, 140]);
       }
     } catch (_) {}
   }
@@ -574,6 +569,11 @@ export class SoundEngine {
    */
   playExplosion(size = 1) {
     if (!this._ready() || !this.noiseBuffer) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (size < 1.6 && nowMs - (this._lastExplosionMs || 0) < 48) {
+      return;
+    }
+    this._lastExplosionMs = nowMs;
     this.triggerHaptic(size >= 2 ? 'heavy' : 'light');
     const t = this.ctx.currentTime;
     const dur = Math.min(0.88, 0.24 + size * 0.17);
@@ -1443,60 +1443,70 @@ export class SoundEngine {
    *
    * @param {number} delaySec Delay before airborne shockwave arrives (default: 0s when called at shock time)
    */
-  playAtomicBomb(delaySec = 0) {
+  playAtomicBomb(delaySec = 0, { skipHaptic = false } = {}) {
     if (!this._ready()) return;
-    this.triggerHaptic('nuke');
-    this._duckMusic(0.28, 1.45);
-    const t = this.ctx.currentTime;
-    const tShock = t + Math.max(0, delaySec);
-
-    // Layer the massive room-shaking subterranean sub-bass & 100% procedural 4-layer atmospheric airburst synth!
-    this._playNuclearSubBass(tShock);
-
-    // 2. Procedural 4-layer acoustic synthesizer fallback
-    const tSeismic = t + Math.max(0, delaySec - 1.0);
-    const tMach = tShock + 0.16;
-    const tailDuration = 4.4;
-
-    // Distortion curve for acoustic shockwave non-linear steepening
-    if (!this._subDistortionCurve) {
-      const n_samples = 2048;
-      const curve = new Float32Array(n_samples);
-      const k = 16;
-      for (let i = 0; i < n_samples; ++i) {
-        const x = (i * 2) / n_samples - 1;
-        curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
-      }
-      this._subDistortionCurve = curve;
+    if (!skipHaptic) {
+      this.triggerHaptic('nuke');
     }
+    this._duckMusic(0.28, 1.45);
+    try {
+      const t = this.ctx.currentTime;
+      const tShock = t + Math.max(0, delaySec);
 
-    // =========================================================================
-    // 1. Ground-Coupled Seismic Wave (Pre-Shock Rumble: 15 Hz – 60 Hz)
-    //    Arrives first through rock/soil (~3,000-5,000 m/s)
-    // =========================================================================
-    const seismicOsc = this.ctx.createOscillator();
-    const seismicGain = this.ctx.createGain();
-    const seismicFilter = this.ctx.createBiquadFilter();
+      // Layer the massive room-shaking subterranean sub-bass & 100% procedural 4-layer atmospheric airburst synth!
+      this._playNuclearSubBass(tShock);
 
-    seismicOsc.type = 'sine';
-    seismicOsc.frequency.setValueAtTime(22, tSeismic);
-    seismicOsc.frequency.linearRampToValueAtTime(54, tSeismic + 0.6);
-    seismicOsc.frequency.linearRampToValueAtTime(32, tShock);
+      // 2. Procedural 4-layer acoustic synthesizer fallback
+      const hasPreShockWindow = delaySec >= 1.1;
+      const tSeismic = hasPreShockWindow ? t + (delaySec - 1.0) : t;
+      const tMach = tShock + 0.16;
+      const tailDuration = 3.2;
 
-    seismicFilter.type = 'lowpass';
-    seismicFilter.frequency.setValueAtTime(60, tSeismic);
-    seismicFilter.Q.value = 2.4;
+      // Distortion curve for acoustic shockwave non-linear steepening
+      if (!this._subDistortionCurve) {
+        const n_samples = 2048;
+        const curve = new Float32Array(n_samples);
+        const k = 16;
+        for (let i = 0; i < n_samples; ++i) {
+          const x = (i * 2) / n_samples - 1;
+          curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+        }
+        this._subDistortionCurve = curve;
+      }
 
-    seismicGain.gain.setValueAtTime(0.0001, tSeismic);
-    seismicGain.gain.linearRampToValueAtTime(0.44, tShock - 0.05);
-    seismicGain.gain.exponentialRampToValueAtTime(0.001, tShock + 0.2);
+      // =========================================================================
+      // 1. Ground-Coupled Seismic Wave (Pre-Shock Rumble: 15 Hz – 60 Hz)
+      // =========================================================================
+      const seismicOsc = this.ctx.createOscillator();
+      const seismicGain = this.ctx.createGain();
+      const seismicFilter = this.ctx.createBiquadFilter();
 
-    seismicOsc.connect(seismicFilter);
-    seismicFilter.connect(seismicGain);
-    seismicGain.connect(this.masterGain);
+      seismicOsc.type = 'sine';
+      seismicOsc.frequency.setValueAtTime(22, tSeismic);
+      if (hasPreShockWindow) {
+        seismicOsc.frequency.linearRampToValueAtTime(54, tSeismic + 0.6);
+        seismicOsc.frequency.linearRampToValueAtTime(32, tShock);
+      } else {
+        seismicOsc.frequency.linearRampToValueAtTime(52, tShock + 0.08);
+        seismicOsc.frequency.linearRampToValueAtTime(28, tShock + 0.28);
+      }
 
-    seismicOsc.start(tSeismic);
-    seismicOsc.stop(tShock + 0.25);
+      seismicFilter.type = 'lowpass';
+      seismicFilter.frequency.setValueAtTime(60, tSeismic);
+      seismicFilter.Q.value = 2.4;
+
+      const sPeakT = hasPreShockWindow ? Math.max(tSeismic + 0.05, tShock - 0.05) : tShock + 0.05;
+      const sEndT = Math.max(sPeakT + 0.15, tShock + 0.24);
+      seismicGain.gain.setValueAtTime(0.0001, tSeismic);
+      seismicGain.gain.linearRampToValueAtTime(0.44, sPeakT);
+      seismicGain.gain.exponentialRampToValueAtTime(0.001, sEndT);
+
+      seismicOsc.connect(seismicFilter);
+      seismicFilter.connect(seismicGain);
+      seismicGain.connect(this.masterGain);
+
+      seismicOsc.start(tSeismic);
+      seismicOsc.stop(sEndT + 0.05);
 
     // =========================================================================
     // 2. Primary Atmospheric Shock Wave (Initial Crack: 20 Hz – 12,000 Hz)
@@ -1670,6 +1680,7 @@ export class SoundEngine {
       roarSrc.start(tShock);
       roarSrc.stop(tShock + tailDuration);
     }
+    } catch (_) {}
   }
 
   /**
@@ -1760,9 +1771,8 @@ export class SoundEngine {
     const totalTail = 1.9;
 
     try {
-      // 1. Staggered Nuclear Airburst Core
-      this.playAtomicBomb(0);
-      this.playAtomicBomb(0.14);
+      // 1. Primary Nuclear Airburst Core (single pass to avoid mobile WebAudio node overload)
+      this.playAtomicBomb(0, { skipHaptic: true });
 
       // 2. Heavy Subterranean Infrasound Engine (16 Hz - 44 Hz across blast)
       const subGain = this.ctx.createGain();
@@ -1775,7 +1785,7 @@ export class SoundEngine {
 
       subLP.type = 'lowpass';
       subLP.frequency.setValueAtTime(145, t);
-      subLP.exponentialRampToValueAtTime(42, t + totalTail);
+      subLP.frequency.exponentialRampToValueAtTime(42, t + totalTail);
       subLP.Q.value = 3.6;
 
       subGain.gain.setValueAtTime(0.001, t);

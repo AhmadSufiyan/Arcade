@@ -1,9 +1,9 @@
-import { DifficultyDirector } from './DifficultyDirector.js';
+import { AdaptiveDirector, DifficultyDirector, getDifficultyParams } from './DifficultyDirector.js';
 import { Storage } from './Storage.js';
 import { LevelManager } from './LevelManager.js';
 import { ModeManager } from './ModeManager.js';
 import { ThreatBudget } from './ThreatBudget.js';
-import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS } from '../systems/EnemyPatterns.js';
+import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS, generateWave } from '../systems/EnemyPatterns.js';
 import { getWaveConfig, getWaveSpawnSpec } from '../data/waveConfigs.js';
 
 /**
@@ -162,6 +162,42 @@ export class WaveManager {
     this.stage = this.directorEval.stage;
     this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
+    this.adaptiveDirector = new AdaptiveDirector();
+    this.lastWavePlan = null;
+    this.lastWaveSeed = null;
+    this.selectedCards = [];
+    this.lastDifficultyParams = getDifficultyParams(1, 1, 0);
+  }
+
+  updateAdaptiveMetrics(metrics = {}, dt = 0.6) {
+    this.adaptiveDirector?.update(metrics, dt);
+    this.lastDifficultyParams = getDifficultyParams(
+      this.stage?.stage || 1,
+      this.wave || 1,
+      this.adaptiveDirector?.aggression || 0
+    );
+    return this.lastDifficultyParams;
+  }
+
+  getDifficultyParams() {
+    this.lastDifficultyParams = getDifficultyParams(
+      this.stage?.stage || 1,
+      this.wave || 1,
+      this.adaptiveDirector?.aggression || 0
+    );
+    return this.lastDifficultyParams;
+  }
+
+  onWaveCompleted(summary = {}) {
+    this.adaptiveDirector?.onWaveEnd(summary);
+  }
+
+  replayLastWaveSeed() {
+    if (this.lastWaveSeed == null) return null;
+    const seed = this.lastWaveSeed;
+    this.adaptiveDirector.forcedSeed = seed;
+    this.startWave(this.wave || 1);
+    return seed;
   }
 
   setRunConfig(difficultyMode = 'normal', gameMode = 'standard', dailyDateStr = null) {
@@ -199,6 +235,11 @@ export class WaveManager {
     this.stage = this.directorEval.stage;
     this.tuning = getWaveTuning(1, 0, 0);
     this.rerolledWave = false;
+    this.adaptiveDirector?.reset();
+    this.lastWavePlan = null;
+    this.lastWaveSeed = null;
+    this.selectedCards = [];
+    this.lastDifficultyParams = getDifficultyParams(1, 1, 0);
   }
 
   getWaveProgress(activeEnemyCount = 0, boss = null) {
@@ -396,6 +437,21 @@ export class WaveManager {
       }
     }
 
+    // Build hybrid procedural encounter-card wave metadata + live DifficultyParams
+    const adaptiveReq = this.adaptiveDirector.getWaveRequest(
+      this.stage?.stage || 1,
+      waveNumber,
+      {
+        isBossWave: this.isBossWave,
+        seed: this.gameMode === 'daily' && this._dailyRng ? Math.floor(this._dailyRng() * 0xffffffff) : undefined,
+      }
+    );
+    const cardPlan = generateWave(adaptiveReq);
+    this.lastWavePlan = cardPlan;
+    this.lastWaveSeed = cardPlan.seed;
+    this.selectedCards = cardPlan.selectedCards || [];
+    this.lastDifficultyParams = adaptiveReq.difficultyParams;
+
     // Campaign 50-level authored progression (strictly bounded by ThreatBudget)
     if (this._preBuiltCampaignQueue) {
       this._spawnQueue = ThreatBudget.trimQueueToBudget(
@@ -445,30 +501,49 @@ export class WaveManager {
 
     if (waveNumber <= 10 && !(this.gameMode === 'survival' || this.gameMode === 'endless')) {
       for (const entry of cfg.enemies) {
-        this._spawnQueue.push({ ...entry });
+        this._spawnQueue.push({ ...entry, difficultyParams: adaptiveReq.difficultyParams });
       }
       if (waveNumber === 1 && this.densityScale >= 1.1) {
-        this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.8 });
+        this._spawnQueue.push({ type: 'charger', count: 1, delay: 0.8, difficultyParams: adaptiveReq.difficultyParams });
       }
       if (waveNumber === 2 && this.densityScale >= 1.12) {
-        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 0.95 });
+        this._spawnQueue.push({ type: 'sniper', count: 1, delay: 0.95, difficultyParams: adaptiveReq.difficultyParams });
+      }
+      // Append curated encounter-card reinforcement pattern cleanly behind the wave vanguard
+      if (Array.isArray(cardPlan?.spawns) && cardPlan.spawns.length > 0) {
+        for (const cSpawn of cardPlan.spawns.slice(0, 3)) {
+          this._spawnQueue.push({ ...cSpawn, difficultyParams: adaptiveReq.difficultyParams });
+        }
       }
       return;
     }
 
-    // Deep Space Nightmare (Waves 11+, or Endless Wave 5+) combining waveConfigs + Threat Director
+    // Deep Space Nightmare (Waves 11+, or Endless Wave 5+) combining Encounter Cards + Threat Director
     if (waveNumber >= 11 || ((this.gameMode === 'survival' || this.gameMode === 'endless') && waveNumber >= 5)) {
+      const directorQueue = buildDirectorWaveQueue(waveNumber, this.directorEval);
+      const cardSpawns = Array.isArray(cardPlan?.spawns) ? cardPlan.spawns : [];
+      const blended = [];
+      const maxLen = Math.max(directorQueue.length, cardSpawns.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (i < cardSpawns.length) blended.push({ ...cardSpawns[i], difficultyParams: adaptiveReq.difficultyParams });
+        if (i < directorQueue.length) blended.push({ ...directorQueue[i], difficultyParams: adaptiveReq.difficultyParams });
+      }
       this._spawnQueue = ThreatBudget.trimQueueToBudget(
-        buildDirectorWaveQueue(waveNumber, this.directorEval),
+        blended,
         this.directorEval.threatBudget,
         ENEMY_THREAT_COSTS
       );
       return;
     }
 
-    // Fallback explicit waveConfig population
+    // Fallback explicit waveConfig population + encounter cards
     for (const entry of cfg.enemies) {
-      this._spawnQueue.push({ ...entry });
+      this._spawnQueue.push({ ...entry, difficultyParams: adaptiveReq.difficultyParams });
+    }
+    if (Array.isArray(cardPlan?.spawns)) {
+      for (const cSpawn of cardPlan.spawns.slice(0, 2)) {
+        this._spawnQueue.push({ ...cSpawn, difficultyParams: adaptiveReq.difficultyParams });
+      }
     }
   }
 
