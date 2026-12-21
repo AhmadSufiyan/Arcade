@@ -3690,6 +3690,11 @@ export class Game {
       this._lastAtomRegenSec = atomRegenSec;
       this.onHudSync?.();
     }
+    this._hudDomSyncAccum = (this._hudDomSyncAccum || 0) + dt;
+    if (this._hudDomSyncAccum >= 0.08) {
+      this._hudDomSyncAccum = 0;
+      this.onHudSync?.();
+    }
     if (this.damageDirectionIndicator) {
       this.damageDirectionIndicator.timer -= dt;
       if (this.damageDirectionIndicator.timer <= 0) {

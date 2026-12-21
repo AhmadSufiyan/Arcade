@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import { createVmLoader, installTestBrowserGlobals } from './_vm-loader.mjs';
 
 installTestBrowserGlobals();
@@ -414,6 +415,27 @@ testRenderer._drawWeaponCoreEmblem(spyEmblemCtx, 80, 40, 14, 'tsar', 0.6, true, 
 if (['S', 'A', 'B', 'C', 'D'].some((g) => !emblemGrades.includes(g))) {
   throw new Error(`Expected all S/A/B/C/D rank shields to render, got: ${emblemGrades.join(', ')}`);
 }
+
+// 13. Responsive CSS Grid Gameplay Header (Zero Overlap) + Canvas HUD De-Duplication
+const idxHeaderHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const styleGridCss = fs.readFileSync(path.resolve('style.css'), 'utf8');
+for (const id of ['gameplayHeader', 'hdrScoreVal', 'hdrSectorVal', 'hdrHealthFill', 'hdrShieldFill', 'hdrAtomBtn', 'hdrTsarBtn', 'hudControls']) {
+  if (!idxHeaderHtml.includes(`id="${id}"`)) {
+    throw new Error(`Expected index.html to include #${id} inside responsive header`);
+  }
+}
+if (!styleGridCss.includes('.gameplay-header.is-playing-mode') || !styleGridCss.includes('grid-template-areas')) {
+  throw new Error('Expected style.css to configure CSS Grid tracks and grid-template-areas for .gameplay-header');
+}
+const domHudTexts = [];
+mockGameForUi._domHudActive = true;
+mockGameForUi._domHeaderHeight = 82;
+mockGameForUi.player.doubleFireTimer = 2.4;
+testRenderer._renderHUD({ ...spyHudCtx, fillText: (t) => domHudTexts.push(String(t)) }, mockGameForUi, 60);
+if (domHudTexts.includes('SCORE') || !domHudTexts.includes('2X 2.4s')) {
+  throw new Error(`Expected _domHudActive HUD to skip duplicate Canvas SCORE and render active buffs below header, got: ${domHudTexts.join(' | ')}`);
+}
+mockGameForUi._domHudActive = false;
 
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,

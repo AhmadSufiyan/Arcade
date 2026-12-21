@@ -7717,20 +7717,23 @@ export class Renderer {
     }
 
     // Unified Top HUD Deck Geometry (Left Survival Capsule + Right Scoreboard Capsule share exact height)
+    const domHud = Boolean(game._domHudActive);
     const availTopW = Math.max(190, hudLeft - padX - 8);
     const gaugeW = isMobile
       ? Math.min(168, Math.max(114, Math.floor(availTopW * 0.54)))
       : Math.min(220, Math.max(132, hudLeft - padX - 168));
     const gaugeH = compactHud ? (isMobile ? 10.5 : 12.5) : (isMobile ? (this.width < 360 ? 12.5 : 14) : 16);
     const tlPadX = isMobile ? 7 : 10;
-    const tlX = Math.max(4, padX - tlPadX);
-    const tlY = Math.max(5, barTop - 2);
-    const tlW = gaugeW + tlPadX * 2;
-    const tlH = compactHud ? (isMobile ? 28 : 32) : (isMobile ? 36 : 40);
+    const tlX = domHud ? padX : Math.max(4, padX - tlPadX);
+    const tlY = domHud ? 4 : Math.max(5, barTop - 2);
+    const tlW = domHud ? 120 : gaugeW + tlPadX * 2;
+    const tlH = domHud
+      ? Math.max(54, Math.min(114, Math.ceil(game._domHeaderHeight || (isMobile ? 74 : 84))))
+      : (compactHud ? (isMobile ? 28 : 32) : (isMobile ? 36 : 40));
 
     const hcUi = Boolean(Storage.getHighContrastShots?.());
-    // 1. TOP-LEFT SURVIVAL CAPSULE (Hearts % + Integrated Dash Charge Segments)
-    {
+    // 1. TOP-LEFT SURVIVAL CAPSULE (rendered on canvas only when DOM CSS Grid Header is inactive)
+    if (!domHud) {
       ctx.save();
       if (hcUi) {
         ctx.fillStyle = 'rgba(2, 6, 18, 0.96)';
@@ -7821,11 +7824,13 @@ export class Renderer {
     }
 
     // Heart-Shaped Health Meter Row inside Survival Capsule
-    const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
-    const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
-    const isDamagedFlash = (player.hitFlash || 0) > 0;
-    const lifeProg = player.getLifeProgression?.(waveManager?.wave || 1) || { hearts: 5, armorLevel: 0 };
-    this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash, lifeProg.hearts, lifeProg.armorLevel);
+    if (!domHud) {
+      const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
+      const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
+      const isDamagedFlash = (player.hitFlash || 0) > 0;
+      const lifeProg = player.getLifeProgression?.(waveManager?.wave || 1) || { hearts: 5, armorLevel: 0 };
+      this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash, lifeProg.hearts, lifeProg.armorLevel);
+    }
 
     // 2. TOP-RIGHT UNIFIED SCOREBOARD CAPSULE (Wave/Sector Chip + Animated Score + Personal Best + Bottom Progress Rail)
     const isBossAlert = Boolean(waveManager.isBossWave && (game.boss || (game.bossArrivalTimer || 0) > 0));
@@ -7859,12 +7864,13 @@ export class Renderer {
     const tlRightEdge = tlX + tlW;
     const maxPillAvail = Math.max(92, hudLeft - tlRightEdge - 8);
     const desiredPillW = isMobile ? Math.min(168, maxPillAvail) : Math.min(220, maxPillAvail);
-    const pillW = Math.max(88, desiredPillW);
+    const pillW = domHud ? Math.max(200, this.width - padX * 2) : Math.max(88, desiredPillW);
     const pillH = tlH;
-    const pillX = Math.max(tlRightEdge + 4, hudLeft - pillW - 6);
+    const pillX = domHud ? padX : Math.max(tlRightEdge + 4, hudLeft - pillW - 6);
     const pillY = tlY;
 
-    ctx.save();
+    if (!domHud) {
+      ctx.save();
     if (hcUi) {
       ctx.fillStyle = 'rgba(2, 6, 18, 0.96)';
     } else if (typeof ctx.createLinearGradient === 'function') {
@@ -7973,6 +7979,7 @@ export class Renderer {
     });
     if (scorePopActive && !Storage.getReducedMotion?.()) ctx.restore();
     ctx.restore();
+    }
 
     const barX = padX;
     const barW = Math.max(240, pillX + pillW - padX);
@@ -7980,13 +7987,13 @@ export class Renderer {
 
     // 3. CLEAN ROW 2 TELEMETRY (Wide Desktop: Center Top | Mobile: Cleanly Left-Aligned under Survival Capsule so Center Arena stays open)
     const centerGap = pillX - tlRightEdge;
-    const killBarOnTopRow = !isMobile && centerGap >= 196;
+    const killBarOnTopRow = !domHud && !isMobile && centerGap >= 196;
     const killBarW = killBarOnTopRow
       ? Math.min(220, centerGap - 28)
       : Math.min(tlW - 4, Math.max(106, Math.floor(tlW * 0.92)));
     const killBarCenterX = killBarOnTopRow ? (tlRightEdge + pillX) / 2 : tlX + tlW / 2;
     const killBarY = killBarOnTopRow ? tlY + (compactHud ? 14 : 18) : tlY + tlH + (compactHud ? 13 : 17);
-    if (game.state === 'PLAYING' && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush') {
+    if (!domHud && game.state === 'PLAYING' && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush') {
       this._drawKillProgressBar(ctx, game, killBarCenterX, killBarY, killBarW, isMobile);
     }
 
@@ -7999,7 +8006,7 @@ export class Renderer {
       if (game.activeSynergies?.has('TESLA_ESCORT')) chips.push({ text: '⚡TESLA', col: '#a855f7' });
       if (game.activeSynergies?.has('PHASE_WAKE')) chips.push({ text: '🌀WAKE', col: '#38f2ff' });
       if (game.activeSynergies?.has('MAGNETIC_HARVEST')) chips.push({ text: '🧲HARVEST', col: '#42ff9e' });
-      const hasLeftKillBar = !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush';
+      const hasLeftKillBar = !domHud && !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush';
       let chipCurX = tlX + 2;
       const chipCurY = hasLeftKillBar ? tlY + tlH + 31 : tlY + tlH + 10;
       ctx.save();
@@ -8030,7 +8037,7 @@ export class Renderer {
       ctx.font = `800 ${isMobile ? 8.2 : 9}px ${UI_FONTS.mono}`;
       const pW = Math.min(this.width - 24, (ctx.measureText ? ctx.measureText(pTxt).width : pTxt.length * 6) + 18);
       const pX = Math.round((this.width - pW) / 2);
-      const pY = (this.height > 480 ? 34 : 26);
+      const pY = domHud ? tlY + tlH + 6 : (this.height > 480 ? 34 : 26);
       ctx.fillStyle = 'rgba(14, 24, 48, 0.86)';
       ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
       ctx.lineWidth = 1.1;
@@ -8193,7 +8200,7 @@ export class Renderer {
       const frac = Math.min(1, ab.timer / 0.35, (ab.maxTimer - ab.timer + 0.2) / 0.25);
       const abW = Math.min(this.width - 28, 286);
       const abX = Math.round((this.width - abW) / 2);
-      const abY = barTop + (isMobile ? 54 : 46);
+      const abY = domHud ? tlY + tlH + 8 : barTop + (isMobile ? 54 : 46);
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, frac));
       ctx.fillStyle = 'rgba(10, 20, 44, 0.95)';
@@ -8236,7 +8243,7 @@ export class Renderer {
       if (cueLabel) {
         const cueW = Math.min(this.width - 28, 224);
         const cueX = Math.round(this.width * 0.5 - cueW * 0.5);
-        const cueY = Math.max(barTop + 42, (compactHud ? 46 : 56));
+        const cueY = domHud ? tlY + tlH + 8 : Math.max(barTop + 42, (compactHud ? 46 : 56));
         ctx.save();
         ctx.fillStyle = 'rgba(2, 6, 18, 0.90)';
         ctx.strokeStyle = hasBossBombCue ? '#ff385c' : hasSniperLock ? '#facc15' : '#38f2ff';
@@ -8263,7 +8270,7 @@ export class Renderer {
     const atomEvoHud = player.getAtomEvolution?.(curWave) || { tier: 1, short: 'ATOM' };
     const tsarEvoHud = player.getTsarEvolution?.(curWave) || { tier: 1, short: 'TSAR' };
     const showDepletedDesktopAtom = player.nukeCount === 0 && (player.atomWaveUsed || 0) > 0;
-    if ((player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
+    if (!domHud && (player.nukeCount > 0 || (player.atomRegenTimer || 0) > 0 || showDepletedDesktopAtom) && !isMobile) {
       const atomReady = player.nukeCount > 0 && (player.atomCooldown || 0) <= 0;
       const isAtomHighValue = Boolean(
         atomReady &&
@@ -8362,7 +8369,7 @@ export class Renderer {
     const tsarTarget = player.getTsarChargeTarget?.(curWave) || 100;
     const tsarKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
     const tsarFrac = tsarKills / Math.max(1, tsarTarget);
-    if ((tsarCount > 0 || tsarKills > 0) && !isMobile) {
+    if (!domHud && (tsarCount > 0 || tsarKills > 0) && !isMobile) {
       const isReadyTsar = tsarCount > 0;
       const tsarPulse = isReadyTsar ? (Math.sin(nowMs * (hasActiveBossBomb ? 0.026 : 0.011)) + 1) * 0.5 : 0;
       const tsarW = isReadyTsar ? (hasActiveBossBomb ? 128 : 118) : 114;
@@ -8482,7 +8489,7 @@ export class Renderer {
     }
 
     const row2Height = rightRowUsed ? 22 : 0;
-    const killBarBottomOffset = !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush' ? 20 : 0;
+    const killBarBottomOffset = !domHud && !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush' ? 20 : 0;
 
     if (game.state === 'PLAYING' && game.wingmanComms && game.wingmanComms.timer > 0) {
       const wc = game.wingmanComms;

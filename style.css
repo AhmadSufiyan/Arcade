@@ -2847,3 +2847,487 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #cbd5e1;
   cursor: pointer;
 }
+
+/* ============================================================================
+   FUTURISTIC 2-ROW RESPONSIVE CSS GRID GAMEPLAY HEADER
+   Fixed reserved tracks prevent overlaps across desktop, tablet & mobile.
+   ============================================================================ */
+.gameplay-header {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top, 6px));
+  right: max(10px, var(--ad-safe-right, 10px));
+  z-index: 30;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.gameplay-header.is-menu-mode {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.gameplay-header.is-menu-mode .gh-score-box,
+.gameplay-header.is-menu-mode .gh-sector-box,
+.gameplay-header.is-menu-mode .gh-credits-pill,
+.gameplay-header.is-menu-mode .gh-row2 {
+  display: none !important;
+}
+
+.gameplay-header.is-menu-mode .hud-controls,
+.gameplay-header.is-playing-mode .hud-controls {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.gameplay-header.is-playing-mode {
+  left: max(8px, var(--ad-safe-left, 8px));
+  right: max(8px, var(--ad-safe-right, 8px));
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(108px, 0.72fr) minmax(0, 1.15fr);
+  grid-template-areas:
+    "score sector right"
+    "row2  row2   row2";
+  gap: 5px 8px;
+  align-items: stretch;
+}
+
+.gh-cell {
+  min-width: 0;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(10, 22, 48, 0.90) 0%, rgba(4, 10, 24, 0.86) 100%);
+  border: 1px solid rgba(56, 232, 255, 0.36);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, 0.16),
+    0 6px 18px rgba(2, 6, 18, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.gh-score-box {
+  grid-area: score;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+}
+
+.gh-trophy-badge {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(40, 24, 8, 0.78) 0%, rgba(18, 12, 6, 0.86) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+}
+
+.gh-ico-trophy {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.gh-best-tag {
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fde047;
+  line-height: 1.05;
+}
+
+.gh-best-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.gh-score-stack {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.05;
+}
+
+.gh-label-cyan {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #38f2ff;
+  text-transform: uppercase;
+}
+
+.gh-score-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(14px, 2vw, 20px);
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gh-combo-delta {
+  font-size: 9px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gh-combo-delta.is-active {
+  color: #42ff9e;
+  text-shadow: 0 0 8px rgba(66, 255, 158, 0.45);
+}
+
+.gh-sector-box {
+  grid-area: sector;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-color: rgba(56, 232, 255, 0.56);
+  background: linear-gradient(180deg, rgba(16, 36, 74, 0.94) 0%, rgba(6, 15, 36, 0.90) 100%);
+  clip-path: polygon(6% 0%, 94% 0%, 100% 24%, 92% 100%, 8% 100%, 0% 24%);
+}
+
+.gh-sector-box.is-boss-wave {
+  border-color: rgba(255, 56, 92, 0.85);
+  background: linear-gradient(180deg, rgba(64, 14, 30, 0.94) 0%, rgba(28, 6, 16, 0.92) 100%);
+}
+
+.gh-sector-box.is-boss-wave .gh-label-cyan {
+  color: #fda4af;
+}
+
+.gh-sector-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(13px, 1.8vw, 17px);
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+
+.gh-wave-sub {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde047;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.gh-wave-track {
+  width: 82%;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.gh-wave-fill {
+  width: 10%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38f2ff, #a78bfa);
+  transition: width 0.15s ease-out;
+}
+
+.gh-sector-box.is-boss-wave .gh-wave-fill {
+  background: linear-gradient(90deg, #f472d0, #ff385c);
+}
+
+.gh-right-box {
+  grid-area: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 3px 5px 3px 8px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.gh-credits-pill {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(11, 24, 52, 0.90) 0%, rgba(5, 11, 26, 0.88) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.48);
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.16), 0 4px 12px rgba(2, 6, 18, 0.42);
+}
+
+.gh-ico-coin {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.gh-credits-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(12px, 1.5vw, 15px);
+  font-weight: 900;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.gh-row2 {
+  grid-area: row2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(94px, 0.72fr) minmax(94px, 0.72fr);
+  gap: 6px;
+  align-items: stretch;
+}
+
+.gh-bar-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  height: 28px;
+}
+
+.gh-health-box.is-low-hp {
+  border-color: rgba(255, 56, 92, 0.88);
+  box-shadow: 0 0 14px rgba(255, 56, 92, 0.35);
+}
+
+.gh-ico-heart,
+.gh-ico-shield {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.gh-bar-track {
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.gh-bar-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.14s ease-out;
+}
+
+.gh-health-fill {
+  background: linear-gradient(90deg, #dc2626 0%, #fb3758 55%, #fb7185 100%);
+  box-shadow: 0 0 10px rgba(251, 55, 88, 0.45);
+}
+
+.gh-shield-fill {
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 60%, #7df9ff 100%);
+  box-shadow: 0 0 10px rgba(56, 242, 255, 0.45);
+}
+
+.gh-bar-pct {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  color: #f8fafc;
+  min-width: 32px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gh-ability-btn {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 8px;
+  height: 28px;
+  color: #f8fafc;
+  cursor: pointer;
+  font: inherit;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.gh-ability-btn:active {
+  transform: scale(0.96);
+}
+
+.gh-ability-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  z-index: 0;
+  pointer-events: none;
+  transition: width 0.18s ease-out;
+}
+
+.gh-atom-fill {
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.25), rgba(56, 242, 255, 0.42));
+}
+
+.gh-tsar-fill {
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.28), rgba(251, 146, 60, 0.46));
+}
+
+.gh-ico-core {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.gh-ab-txt {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.gh-ab-name {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #e0f2fe;
+}
+
+.gh-ab-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.gh-atom-btn.is-empty,
+.gh-tsar-btn.is-empty {
+  opacity: 0.72;
+}
+
+.gh-atom-btn.is-ready {
+  border-color: #38f2ff;
+  box-shadow: 0 0 14px rgba(56, 242, 255, 0.36);
+}
+
+.gh-tsar-btn {
+  border-color: rgba(248, 113, 113, 0.52);
+  background: linear-gradient(180deg, rgba(46, 12, 16, 0.90) 0%, rgba(20, 6, 10, 0.88) 100%);
+}
+
+.gh-tsar-btn.is-ready {
+  border-color: #fb923c;
+  box-shadow: 0 0 16px rgba(251, 146, 60, 0.45);
+}
+
+.gh-ability-btn.is-boss-alert {
+  border-color: #ff385c;
+  box-shadow: 0 0 18px rgba(255, 56, 92, 0.62);
+}
+
+@media (max-width: 640px) {
+  .gameplay-header.is-playing-mode {
+    grid-template-columns: minmax(0, 1.05fr) minmax(82px, 0.74fr) auto;
+    gap: 4px 5px;
+  }
+  .gh-score-box {
+    padding: 3px 6px 3px 4px;
+    gap: 5px;
+  }
+  .gh-trophy-badge {
+    min-width: 32px;
+    padding: 2px 4px;
+  }
+  .gh-best-num {
+    display: none;
+  }
+  .gh-sector-box {
+    padding: 3px 6px;
+  }
+  .gh-right-box {
+    gap: 4px;
+    padding: 2px 0;
+  }
+  .gh-credits-pill {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .gh-ico-coin {
+    width: 13px;
+    height: 13px;
+  }
+  .gh-credits-num {
+    font-size: 10.5px;
+  }
+  .gh-row2 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    gap: 4px;
+  }
+  .gh-bar-card {
+    padding: 3px 6px;
+    gap: 4px;
+    height: 24px;
+  }
+  .gh-bar-pct {
+    font-size: 9.5px;
+    min-width: 26px;
+  }
+  .gh-ability-btn {
+    padding: 2px 6px;
+    gap: 4px;
+    height: 24px;
+  }
+  .gh-ab-name {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .gh-right-box {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .gh-credits-pill {
+    padding: 2px 6px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .gameplay-header.is-playing-mode {
+    gap: 3px 6px;
+  }
+  .gh-bar-card,
+  .gh-ability-btn {
+    height: 22px;
+  }
+}

@@ -20,6 +20,29 @@ const btnTouch = document.getElementById('btnTouch');
 const btnPause = document.getElementById('btnPause');
 const btnMute = document.getElementById('btnMute');
 const btnFullscreen = document.getElementById('btnFullscreen');
+const gameplayHeader = document.getElementById('gameplayHeader');
+const hdrScoreVal = document.getElementById('hdrScoreVal');
+const hdrBestVal = document.getElementById('hdrBestVal');
+const hdrComboBadge = document.getElementById('hdrComboBadge');
+const hdrSectorBox = document.getElementById('hdrSectorBox');
+const hdrModeTag = document.getElementById('hdrModeTag');
+const hdrSectorVal = document.getElementById('hdrSectorVal');
+const hdrWaveVal = document.getElementById('hdrWaveVal');
+const hdrWaveFill = document.getElementById('hdrWaveFill');
+const hdrCreditsVal = document.getElementById('hdrCreditsVal');
+const hdrHealthBox = document.getElementById('hdrHealthBox');
+const hdrHealthFill = document.getElementById('hdrHealthFill');
+const hdrHealthPct = document.getElementById('hdrHealthPct');
+const hdrShieldBox = document.getElementById('hdrShieldBox');
+const hdrShieldFill = document.getElementById('hdrShieldFill');
+const hdrShieldPct = document.getElementById('hdrShieldPct');
+const hdrAtomBtn = document.getElementById('hdrAtomBtn');
+const hdrAtomFill = document.getElementById('hdrAtomFill');
+const hdrAtomCount = document.getElementById('hdrAtomCount');
+const hdrTsarBtn = document.getElementById('hdrTsarBtn');
+const hdrTsarFill = document.getElementById('hdrTsarFill');
+const hdrTsarCount = document.getElementById('hdrTsarCount');
+const _hdrHudCache = Object.create(null);
 const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
@@ -875,6 +898,125 @@ function syncHudUI() {
       btnPause.disabled = true;
     }
   }
+
+  // Sync Futuristic 2-Row CSS Grid Gameplay Header
+  const hasRealDomHeader = Boolean(gameplayHeader && gameplayHeader.id === 'gameplayHeader');
+  const isGameplayHudVisible = hasRealDomHeader && (game.state === 'PLAYING' || game.state === 'PAUSED');
+  if (hasRealDomHeader) {
+    if (_hdrHudCache.visible !== isGameplayHudVisible) {
+      _hdrHudCache.visible = isGameplayHudVisible;
+      gameplayHeader.classList.toggle('is-playing-mode', isGameplayHudVisible);
+      gameplayHeader.classList.toggle('is-menu-mode', !isGameplayHudVisible);
+    }
+    game._domHudActive = isGameplayHudVisible;
+    if (isGameplayHudVisible && typeof gameplayHeader.getBoundingClientRect === 'function') {
+      const hdrRect = gameplayHeader.getBoundingClientRect();
+      if (hdrRect && hdrRect.bottom > 0) {
+        game._domHeaderHeight = Math.ceil(hdrRect.bottom);
+      }
+    }
+  } else {
+    game._domHudActive = false;
+  }
+
+  if (isGameplayHudVisible && gameplayHeader && game.player) {
+    const p = game.player;
+    const wm = game.waveManager;
+    const curWave = wm?.wave || game.campaignLevel || 1;
+    const curScore = Math.max(0, Math.round(game.score || 0));
+    const bestScore = Math.max(curScore, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
+    const setTxt = (key, el, val) => {
+      if (el && _hdrHudCache[key] !== val) {
+        _hdrHudCache[key] = val;
+        el.textContent = val;
+      }
+    };
+    const setWidth = (key, el, pct) => {
+      const w = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
+      if (el?.style && _hdrHudCache[key] !== w) {
+        _hdrHudCache[key] = w;
+        el.style.width = w;
+      }
+    };
+
+    setTxt('score', hdrScoreVal, curScore.toLocaleString('en-IN'));
+    setTxt('best', hdrBestVal, bestScore.toLocaleString('en-IN'));
+    const comboVal = Math.max(1, game.combo || 1);
+    const comboActive = comboVal > 1 && (game.comboTimer || 0) > 0;
+    const comboStr = comboActive ? `x${comboVal} COMBO` : 'READY';
+    setTxt('combo', hdrComboBadge, comboStr);
+    if (hdrComboBadge?.classList && _hdrHudCache.comboAct !== comboActive) {
+      _hdrHudCache.comboAct = comboActive;
+      hdrComboBadge.classList.toggle('is-active', comboActive);
+    }
+
+    const modeTag = game.isPracticeMode
+      ? 'PRACTICE'
+      : game.gameMode === 'campaign'
+        ? 'SECTOR'
+        : String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ');
+    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
+    const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
+    const isBoss = Boolean(wm?.isBossWave || game.boss);
+    const waveSub = isBoss ? 'BOSS THREAT' : `${Math.round(waveProg * 100)}% CLEAR`;
+    setTxt('modeTag', hdrModeTag, modeTag);
+    setTxt('sectorVal', hdrSectorVal, sectorStr);
+    setTxt('waveVal', hdrWaveVal, waveSub);
+    setWidth('waveFill', hdrWaveFill, waveProg * 100);
+    if (hdrSectorBox?.classList && _hdrHudCache.bossWave !== isBoss) {
+      _hdrHudCache.bossWave = isBoss;
+      hdrSectorBox.classList.toggle('is-boss-wave', isBoss);
+    }
+
+    const totalCredits = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));
+    setTxt('credits', hdrCreditsVal, totalCredits.toLocaleString('en-IN'));
+
+    const hpPct = Math.max(0, Math.min(100, Math.ceil((p.hp / Math.max(1, p.maxHp || 100)) * 100)));
+    const isLowHp = hpPct < 40;
+    setWidth('hpFill', hdrHealthFill, hpPct);
+    setTxt('hpPct', hdrHealthPct, `${hpPct}%`);
+    if (hdrHealthBox?.classList && _hdrHudCache.lowHp !== isLowHp) {
+      _hdrHudCache.lowHp = isLowHp;
+      hdrHealthBox.classList.toggle('is-low-hp', isLowHp);
+    }
+
+    const dMax = Math.max(1, p.dashMaxCharges || 3);
+    const dCur = Math.max(0, Math.min(dMax, p.dashCharges ?? dMax));
+    const shieldPct = Math.round(((dCur + (dCur < dMax ? (1 - Math.max(0, Math.min(1, (p.dashCooldown || 0) / Math.max(0.5, p.dashCooldownMax || 1.8)))) : 0)) / dMax) * 100);
+    setWidth('shFill', hdrShieldFill, shieldPct);
+    setTxt('shPct', hdrShieldPct, `${dCur}/${dMax}`);
+
+    const atomCnt = p.nukeCount || 0;
+    const atomCd = p.atomCooldown || 0;
+    const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, p.atomCooldownReduction || 0)));
+    const atomReady = atomCnt > 0 && atomCd <= 0;
+    const atomCycle = p.getAtomCooldown?.(curWave) || 24;
+    const atomProg = atomCnt > 0
+      ? (atomReady ? 100 : (1 - Math.max(0, Math.min(1, atomCd / cdMax))) * 100)
+      : (curWave >= 5 ? Math.max(0, Math.min(100, ((p.atomRegenTimer || 0) / Math.max(1, atomCycle)) * 100)) : 0);
+    const atomLbl = atomCnt > 0
+      ? (atomReady ? `x${atomCnt}` : `${Math.max(1, Math.ceil(atomCd))}s`)
+      : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0');
+    setTxt('atomCnt', hdrAtomCount, atomLbl);
+    setWidth('atomFill', hdrAtomFill, atomProg);
+    if (hdrAtomBtn?.classList) {
+      hdrAtomBtn.classList.toggle('is-ready', atomReady);
+      hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
+      hdrAtomBtn.classList.toggle('is-boss-alert', atomReady && hasActiveBossBomb);
+    }
+
+    const tsarCnt = p.tsarBombaCount || 0;
+    const tsarTarget = p.getTsarChargeTarget?.(curWave) || 100;
+    const tsarKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
+    const tsarPct = tsarCnt > 0 ? 100 : Math.min(99, Math.round((tsarKills / Math.max(1, tsarTarget)) * 100));
+    setTxt('tsarCnt', hdrTsarCount, tsarCnt > 0 ? `x${tsarCnt}` : `${tsarPct}%`);
+    setWidth('tsarFill', hdrTsarFill, tsarPct);
+    if (hdrTsarBtn?.classList) {
+      hdrTsarBtn.classList.toggle('is-ready', tsarCnt > 0);
+      hdrTsarBtn.classList.toggle('is-empty', tsarCnt === 0);
+      hdrTsarBtn.classList.toggle('is-boss-alert', tsarCnt > 0 && hasActiveBossBomb);
+    }
+  }
 }
 
 let deferredPwaPrompt = null;
@@ -1155,6 +1297,27 @@ if (btnPause) {
   });
   btnPause.addEventListener('click', triggerPauseTap);
 }
+
+const bindHdrTrigger = (btn, handler) => {
+  if (!btn) return;
+  let lastTapAt = 0;
+  const fire = (e) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastTapAt < 240) return;
+    lastTapAt = now;
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    sound.unlock();
+    if (game?.state === 'PLAYING') handler();
+    btn.blur();
+  };
+  btn.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') fire(e);
+  });
+  btn.addEventListener('click', fire);
+};
+bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
+bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
 
 if (btnMute) {
   btnMute.addEventListener('click', () => {
