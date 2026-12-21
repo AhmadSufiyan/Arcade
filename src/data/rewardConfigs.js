@@ -67,10 +67,14 @@ export const RUN_UPGRADE_CARDS = [
 ];
 
 export const ACHIEVEMENTS = [
+  { id: 'first_blood', name: 'FIRST BLOOD', desc: 'Destroy your first hostile craft', credits: 50 },
   { id: 'first_clear', name: 'FIRST BREACH', desc: 'Clear Sector Level 1', credits: 100 },
   { id: 'frontier_boss', name: 'GUARDIAN BREAKER', desc: 'Defeat Frontier Guardian (Level 5)', credits: 250 },
   { id: 'no_damage_level', name: 'UNTOUCHED PILOT', desc: 'Clear any level without taking damage', credits: 300 },
   { id: 'combo_12', name: 'HYPER FLOW', desc: 'Reach x12 Combo in any mode', credits: 200 },
+  { id: 'combo_20', name: 'COMBO MASTER', desc: 'Reach x16+ Max Overdrive Combo', credits: 350 },
+  { id: 'boss_hunter', name: 'BOSS HUNTER', desc: 'Defeat 5 bosses across runs', credits: 400 },
+  { id: 'atomic_expert', name: 'ATOMIC EXPERT', desc: 'Neutralize 3+ Boss Bombs or finish a Boss with ATOM', credits: 350 },
   { id: 'sector_5_clear', name: 'MOONBREAKER', desc: 'Complete Sector 5 (Level 25)', credits: 500 },
   { id: 'campaign_complete', name: 'AETHER SOVEREIGN', desc: 'Defeat Aether Prime (Level 50)', credits: 1500 },
 ];

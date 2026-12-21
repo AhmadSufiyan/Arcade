@@ -23,7 +23,7 @@ import { MonetizationManager } from './MonetizationManager.js';
 import { DifficultyDirector } from './DifficultyDirector.js';
 import { SpawnDirector } from '../systems/SpawnDirector.js';
 import { RewardSystem } from '../systems/RewardSystem.js';
-import { SHIP_IDENTITIES } from '../data/rewardConfigs.js';
+import { ACHIEVEMENTS, SHIP_IDENTITIES } from '../data/rewardConfigs.js';
 import { getBossConfigById, BOSS_LIST } from '../data/bossConfigs.js';
 import { getCatalogBossById, getCatalogBossForWave } from '../data/bossCatalog50.js';
 import { ENEMY_ROLE_INTROS } from '../data/waveConfigs.js';
@@ -400,6 +400,7 @@ export class Game {
     this.highScores = Storage.getHighScores(this.difficultyMode);
     this.enteringInitials = false;
     this.playerInitials = '';
+    this.achievementBanner = null;
     if (Array.isArray(this.hudFlyers)) this.hudFlyers.length = 0;
     else this.hudFlyers = [];
 
@@ -529,6 +530,7 @@ export class Game {
     this._runPointsSettled = false;
     this.lastMissionReport = null;
     this.isBossPractice = Boolean(options?.bossPractice);
+    this.isPracticeMode = Boolean(options?.practiceMode);
     this.revivedThisRun = false;
     this.scrapDoubledThisRun = false;
     const saved = resume ? (this.suspendedRun || Storage.getActiveSession()) : null;
@@ -642,6 +644,7 @@ export class Game {
     this._sessionSaveTimer = 1.5;
     this.enteringInitials = false;
     this.playerInitials = '';
+    this.achievementBanner = null;
     if (Array.isArray(this.hudFlyers)) this.hudFlyers.length = 0;
     else this.hudFlyers = [];
 
@@ -881,6 +884,9 @@ export class Game {
     if (dailyChallengeMode) {
       this.gameMode = 'daily';
     }
+    if (options?.practiceMode && options?.campaignLevelOverride) {
+      this.gameMode = 'campaign';
+    }
     const useCampaignLevel = Boolean(options?.useCampaignLevel);
     if (!isValid && !dailyChallengeMode && this.gameMode === 'campaign' && !useCampaignLevel) {
       this.campaignLevel = 1;
@@ -890,8 +896,11 @@ export class Game {
     const startWave = isValid
       ? saved.wave
       : (this.gameMode === 'campaign' && useCampaignLevel)
-        ? Math.max(1, Math.min(50, this.campaignLevel || 1))
+        ? Math.max(1, Math.min(50, options?.campaignLevelOverride || this.campaignLevel || 1))
         : 1;
+    if (!isValid && options?.campaignLevelOverride) {
+      this.campaignLevel = startWave;
+    }
     this.player.currentWave = startWave;
     if (!isValid) {
       this.player.resetWaveOrdnance?.(startWave);
@@ -1659,7 +1668,7 @@ export class Game {
   }
 
   _saveSession() {
-    if (this.isTestFlight) return;
+    if (this.isTestFlight || this.isPracticeMode) return;
     const snapshot = this._buildSessionSnapshot();
     if (snapshot) {
       Storage.saveActiveSession(snapshot);
@@ -1802,8 +1811,10 @@ export class Game {
 
   returnToTitle() {
     const fromTestFlight = Boolean(this.isTestFlight);
+    const fromPractice = Boolean(this.isPracticeMode);
     this.isTestFlight = false;
-    if (!fromTestFlight && (this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
+    this.isPracticeMode = false;
+    if (!fromTestFlight && !fromPractice && (this.state === 'PLAYING' || this.state === 'PAUSED') && (this.player?.hp || 0) > 0) {
       const snapshot = this._buildSessionSnapshot();
       const banked = this._settleRunPoints?.() || 0;
       if (banked > 0) {
@@ -1818,7 +1829,7 @@ export class Game {
         this.suspendedRun = snapshot;
         Storage.saveActiveSession(snapshot);
       }
-    } else if (!fromTestFlight) {
+    } else if (!fromTestFlight && !fromPractice) {
       if (this.state === 'PLAYING' || this.state === 'PAUSED') {
         const banked = this._settleRunPoints?.() || 0;
         if (banked > 0) {
@@ -1831,6 +1842,10 @@ export class Game {
       }
       this.suspendedRun = null;
     }
+    if (fromPractice) {
+      this.campaignLevel = Storage.getCampaignProgress?.().selectedLevel || 1;
+      this.suspendedRun = null;
+    }
     this.state = 'TITLE';
     this._abandonConfirmUntil = 0;
     this.shotsFiredThisRun = 0;
@@ -1838,7 +1853,7 @@ export class Game {
     this.dashUsesThisRun = 0;
     this.totalDashesAttempted = 0;
     this._lastSrAnnouncement = '';
-    this.titleSubscreen = fromTestFlight ? 'hangar' : null;
+    this.titleSubscreen = fromTestFlight ? 'hangar' : fromPractice ? 'campaign' : null;
     this.titleQuickLoadoutOpen = false;
     this.titleModeSelectOpen = false;
     this.menuSelectedIndex = 0;
@@ -1851,6 +1866,7 @@ export class Game {
   }
 
   _settleRunPoints() {
+    if (this.isTestFlight || this.isPracticeMode) return 0;
     if (this._runPointsSettled) return 0;
     this._runPointsSettled = true;
     const hasProgress =
@@ -2345,7 +2361,14 @@ export class Game {
         if (wasGameOver && this.enteringInitials) {
           this._commitInitials();
         }
-        this.startGame(false, false, false, wasGameOver && this.gameMode === 'campaign' ? { useCampaignLevel: true } : null);
+        this.startGame(
+          false,
+          false,
+          false,
+          wasGameOver && this.gameMode === 'campaign'
+            ? (this.isPracticeMode ? { useCampaignLevel: true, practiceMode: true, campaignLevelOverride: this.campaignLevel } : { useCampaignLevel: true })
+            : null
+        );
         if (wasGameOver && !isInstant) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
@@ -2628,15 +2651,29 @@ export class Game {
       if (hitId && hitId.startsWith('campaign_level_')) {
         const lvlId = parseInt(hitId.replace('campaign_level_', ''), 10);
         const prog = Storage.getCampaignProgress?.() || { highestUnlockedLevel: 1 };
-        const maxUnlocked = Math.max(1, prog.highestUnlockedLevel || 1);
+        const maxReached = Math.max(1, prog.highestUnlockedLevel || 1);
+        const practiceMax = Math.min(50, maxReached + 10);
         if (!Number.isNaN(lvlId)) {
-          if (lvlId <= maxUnlocked) {
-            this.campaignLevel = lvlId;
-            Storage.setSelectedLevel?.(lvlId);
+          if (lvlId <= practiceMax) {
+            this.campaignPracticeLevel = lvlId;
+            if (lvlId <= maxReached) {
+              this.campaignLevel = lvlId;
+              Storage.setSelectedLevel?.(lvlId);
+            }
           } else {
-            this.showToast(`LOCKED — CLEAR LEVEL ${lvlId - 1} FIRST`, '#ff5277', 1.4);
+            this.showToast(`LOCKED — REACH LEVEL ${Math.max(1, lvlId - 10)} FOR +10 PRACTICE`, '#ff5277', 1.6);
           }
         }
+        return;
+      }
+      if (hitId === 'practice_campaign_level') {
+        const prog = Storage.getCampaignProgress?.() || { highestUnlockedLevel: 1, selectedLevel: 1 };
+        const maxReached = Math.max(1, prog.highestUnlockedLevel || 1);
+        const practiceMax = Math.min(50, maxReached + 10);
+        const targetLvl = Math.max(1, Math.min(practiceMax, this.campaignPracticeLevel || this.campaignLevel || prog.selectedLevel || 1));
+        this.gameMode = 'campaign';
+        this.startGame(false, false, false, { useCampaignLevel: true, practiceMode: true, campaignLevelOverride: targetLvl });
+        this.showToast(`🎯 PRACTICE MODE // LEVEL ${targetLvl} (NO REWARDS)`, '#38f2ff', 2.2);
         return;
       }
       if (hitId === 'start_campaign_level') {
@@ -3462,7 +3499,14 @@ export class Game {
         this.input.wasPressed('Space')
       ) {
         const lastWave = this.waveManager?.wave || 1;
-        this.startGame(false, false, false, this.gameMode === 'campaign' ? { useCampaignLevel: true } : null);
+        this.startGame(
+          false,
+          false,
+          false,
+          this.gameMode === 'campaign'
+            ? (this.isPracticeMode ? { useCampaignLevel: true, practiceMode: true, campaignLevelOverride: this.campaignLevel } : { useCampaignLevel: true })
+            : null
+        );
         this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
       } else if (this.input.wasPressed('KeyH')) {
         const lastWave = this.waveManager?.wave || 1;
@@ -3808,6 +3852,10 @@ export class Game {
     }
     if ((this.weaponSwitchFlashTimer || 0) > 0) {
       this.weaponSwitchFlashTimer = Math.max(0, this.weaponSwitchFlashTimer - dt);
+    }
+    if (this.achievementBanner && this.achievementBanner.timer > 0) {
+      this.achievementBanner.timer = Math.max(0, this.achievementBanner.timer - dt);
+      if (this.achievementBanner.timer <= 0) this.achievementBanner = null;
     }
     if (this.grazeArcs && this.grazeArcs.length > 0) {
       for (let i = this.grazeArcs.length - 1; i >= 0; i--) {
@@ -4763,62 +4811,72 @@ export class Game {
           }
           if (this.gameMode === 'campaign' && this.waveManager.currentLevelConfig) {
             const clearedCfg = this.waveManager.currentLevelConfig;
-            const rew = RewardSystem.claimLevelRewards(clearedCfg, {
-              noDamage: !hadWaveDamage,
-              maxCombo: this.maxCombo || 1,
-            });
-            this.lastMissionReport = Storage.recordMissionReport?.({
-              level: clearedCfg.id,
-              score: scoreThisWave,
-              stars: rew.starsEarned,
-              credits: rew.credits,
-              kills: this.waveManager.currentWaveKills || 0,
-              firstClear: rew.isFirstClear,
-              unlocks: rew.newlyUnlocked,
-            });
-            if (rew.credits > 0) {
-              const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
-              const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
-              this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
-            }
-            if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
-              const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
-              this.showToast(`BADGE UNLOCKED: ${achNames}`, '#facc15', 2.6);
-            } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
-              this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
-            }
-            this.spawnSplitWarpPortals(w, h);
-            const bossCfgCleared = this.waveManager.currentBossConfig;
-            if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
-              const clearedBrief = getSectorBriefing(clearedCfg.id);
-              const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
-              const noDmg = !hadWaveDamage && (waveDmgAmount || 0) === 0;
-              const grade = (noDmg && (this.nearMissCount || 0) >= 2) ? 'S' : ((waveDmgAmount || 0) <= 20 ? 'A' : 'B');
-              const stars = grade === 'S' ? 3 : grade === 'A' ? 2 : 1;
-              this.sectorClearModal = {
-                sector: Math.round(clearedCfg.id / 10),
-                sectorName: clearedBrief?.sector?.name || '',
-                level: clearedCfg.id,
-                bossName: bossCfgCleared?.name || 'SECTOR BOSS',
-                score: this.score || 0,
-                nearMisses: this.nearMissCount || 0,
-                kills: this.enemiesKilledThisRun || 0,
-                elapsedSec: Math.round(this.waveManager?.waveTimer || 0),
-                grade,
-                stars,
-                rewardCredits: rew.credits || 0,
-                unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
-                nextSectorName: nextBrief?.sector?.name || '',
-                nextTransmission: nextBrief?.transmission || '',
-              };
-            }
-            if (clearedCfg.id >= 50) {
-              this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
-              this.gameMode = 'endless';
-              this.waveManager.setRunConfig?.(this.difficultyMode, 'endless');
+            if (this.isPracticeMode) {
+              this.particles.spawnPopup(this.player.x, this.player.y - 64, `🎯 PRACTICE L${clearedCfg.id} CLEARED`, '#38f2ff', 1.25);
+              if (clearedCfg.id < 50) {
+                const prog = Storage.getCampaignProgress?.() || { highestUnlockedLevel: 1 };
+                const practiceMax = Math.min(50, Math.max(1, prog.highestUnlockedLevel || 1) + 10);
+                this.campaignPracticeLevel = Math.min(practiceMax, nextWave);
+                this.campaignLevel = this.campaignPracticeLevel;
+              }
             } else {
-              this.campaignLevel = Math.min(50, nextWave);
-              Storage.setSelectedLevel?.(this.campaignLevel);
+              const rew = RewardSystem.claimLevelRewards(clearedCfg, {
+                noDamage: !hadWaveDamage,
+                maxCombo: this.maxCombo || 1,
+              });
+              this.lastMissionReport = Storage.recordMissionReport?.({
+                level: clearedCfg.id,
+                score: scoreThisWave,
+                stars: rew.starsEarned,
+                credits: rew.credits,
+                kills: this.waveManager.currentWaveKills || 0,
+                firstClear: rew.isFirstClear,
+                unlocks: rew.newlyUnlocked,
+              });
+              if (rew.credits > 0) {
+                const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
+                const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
+                this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);
+              }
+              if (rew.unlockedAchievements && rew.unlockedAchievements.length > 0) {
+                const achNames = rew.unlockedAchievements.map((a) => `🏆 ${a.name}`).join(' · ');
+                this.showToast(`BADGE UNLOCKED: ${achNames}`, '#facc15', 2.6);
+              } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
+                this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
+              }
+              this.spawnSplitWarpPortals(w, h);
+              const bossCfgCleared = this.waveManager.currentBossConfig;
+              if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
+                const clearedBrief = getSectorBriefing(clearedCfg.id);
+                const nextBrief = clearedCfg.id < 50 ? getSectorBriefing(clearedCfg.id + 1) : null;
+                const noDmg = !hadWaveDamage && (waveDmgAmount || 0) === 0;
+                const grade = (noDmg && (this.nearMissCount || 0) >= 2) ? 'S' : ((waveDmgAmount || 0) <= 20 ? 'A' : 'B');
+                const stars = grade === 'S' ? 3 : grade === 'A' ? 2 : 1;
+                this.sectorClearModal = {
+                  sector: Math.round(clearedCfg.id / 10),
+                  sectorName: clearedBrief?.sector?.name || '',
+                  level: clearedCfg.id,
+                  bossName: bossCfgCleared?.name || 'SECTOR BOSS',
+                  score: this.score || 0,
+                  nearMisses: this.nearMissCount || 0,
+                  kills: this.enemiesKilledThisRun || 0,
+                  elapsedSec: Math.round(this.waveManager?.waveTimer || 0),
+                  grade,
+                  stars,
+                  rewardCredits: rew.credits || 0,
+                  unlockText: clearedCfg.rewards?.milestone || (clearedCfg.id >= 50 ? 'ALL SECTORS LIBERATED' : `SECTOR ${Math.round(clearedCfg.id / 10) + 1} UNLOCKED`),
+                  nextSectorName: nextBrief?.sector?.name || '',
+                  nextTransmission: nextBrief?.transmission || '',
+                };
+              }
+              if (clearedCfg.id >= 50) {
+                this.showToast('🏆 CAMPAIGN COMPLETE // AETHER PRIME DEFEATED! ENTERING ENDLESS+', '#ffd700', 3.5);
+                this.gameMode = 'endless';
+                this.waveManager.setRunConfig?.(this.difficultyMode, 'endless');
+              } else {
+                this.campaignLevel = Math.min(50, nextWave);
+                Storage.setSelectedLevel?.(this.campaignLevel);
+              }
             }
           }
           if (this.gameMode !== 'campaign' && this.bossKillsThisRun > 0 && nextWave > 1 && (nextWave - 1) % 5 === 0) {
@@ -8249,6 +8307,7 @@ export class Game {
       }
     }
     this._awardPoints(e.score, e.x, e.y);
+    this.tryUnlockAchievement?.('first_blood');
 
     // Scarcer power-up drops scaled by wave formula
     if (!allowDrop || this.powerUps.length >= 4) return;
@@ -8289,6 +8348,13 @@ export class Game {
       if (!p.isPlayer) p.life = 0;
     }
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
+    const careerStats = Storage.getCareerStats?.() || {};
+    if ((careerStats.totalBossKills || 0) + this.bossKillsThisRun >= 5) {
+      this.tryUnlockAchievement?.('boss_hunter');
+    }
+    if ((this.waveBossBombsNeutralized || 0) >= 3 || ((this.atomUsesThisRun || 0) > 0 && (this.atomFiredFlashTimer || 0) > 0)) {
+      this.tryUnlockAchievement?.('atomic_expert');
+    }
     if ((b?.score || 0) >= (this.mostValuableKillScore || 0)) {
       this.mostValuableKillScore = b?.score || 0;
       this.mostValuableKillName = String(b?.name || 'BOSS').split(' // ')[0];
@@ -8410,6 +8476,8 @@ export class Game {
     if (tierOf(this.combo) > tierOf(prevCombo)) {
       this.comboTierPulseTimer = 0.50;
     }
+    if (this.combo >= 12) this.tryUnlockAchievement?.('combo_12');
+    if (this.combo >= 16) this.tryUnlockAchievement?.('combo_20');
     const styleInfo = this.addStylePoints(basePoints >= 250 ? 14 : 8);
 
     const edgeColor = this.combo >= 8 ? '#ff3df2' : this.combo >= 5 ? '#ff3df2' : this.combo >= 3 ? '#ffd700' : '#38f2ff';
@@ -8739,44 +8807,46 @@ export class Game {
     Storage.setLastDeathSource?.(this.terminatedBy);
     this.announceA11y(`Signal lost. Score ${this.score || 0}, Wave ${this.waveManager?.wave || 1}`);
 
-    // Settle run score & bonus salvage into persistent upgrade points cleanly before telemetry submission
-    const scrapEarned = this._settleRunPoints?.() || 0;
+    // Settle run score & bonus salvage into persistent upgrade points cleanly (disabled in Practice Mode)
+    const scrapEarned = this.isPracticeMode ? 0 : (this._settleRunPoints?.() || 0);
 
-    // Telemetry: record run score, upgrade points, survival time, ability usage, and balance stats
-    this.analytics?.onGameOver?.({
-      score: this.score,
-      wave: this.waveManager.wave,
-      maxCombo: this.maxCombo,
-      enemiesKilled: this.enemiesKilledThisRun || 0,
-      bossKills: this.bossKillsThisRun || 0,
-      difficulty: this.difficultyMode || 'normal',
-      gameMode: this.gameMode || 'standard',
-      dashUses: this.dashUsesThisRun || 0,
-      perfectDodges: this.perfectDodgesThisRun || 0,
-      atomUses: this.atomUsesThisRun || 0,
-      damageTaken: this.damageTakenThisRun || 0,
-      nearMisses: this.nearMissCount || 0,
-      bossAttempts: this.bossAttemptsThisRun || 0,
-      pointsEarned: scrapEarned,
-      skin: this.player?.skin || 'cyan',
-      perks: this.player?.perks || [],
-      reason: this.terminatedBy,
-    });
+    if (!this.isPracticeMode) {
+      // Telemetry: record run score, upgrade points, survival time, ability usage, and balance stats
+      this.analytics?.onGameOver?.({
+        score: this.score,
+        wave: this.waveManager.wave,
+        maxCombo: this.maxCombo,
+        enemiesKilled: this.enemiesKilledThisRun || 0,
+        bossKills: this.bossKillsThisRun || 0,
+        difficulty: this.difficultyMode || 'normal',
+        gameMode: this.gameMode || 'standard',
+        dashUses: this.dashUsesThisRun || 0,
+        perfectDodges: this.perfectDodgesThisRun || 0,
+        atomUses: this.atomUsesThisRun || 0,
+        damageTaken: this.damageTakenThisRun || 0,
+        nearMisses: this.nearMissCount || 0,
+        bossAttempts: this.bossAttemptsThisRun || 0,
+        pointsEarned: scrapEarned,
+        skin: this.player?.skin || 'cyan',
+        perks: this.player?.perks || [],
+        reason: this.terminatedBy,
+      });
 
-    Storage.recordBalanceTelemetry?.({
-      survivalSeconds: this.runSurvivalSeconds || 0,
-      damageTaken: this.damageTakenThisRun || 0,
-      wavesCleared: Math.max(0, (this.waveManager.wave || 1) - 1),
-      dashUses: this.dashUsesThisRun || 0,
-      perfectDodges: this.perfectDodgesThisRun || 0,
-      atomUses: this.atomUsesThisRun || 0,
-      bossAttempts: this.bossAttemptsThisRun || 0,
-      bossKills: this.bossKillsThisRun || 0,
-      terminatedBy: this.terminatedBy,
-    });
+      Storage.recordBalanceTelemetry?.({
+        survivalSeconds: this.runSurvivalSeconds || 0,
+        damageTaken: this.damageTakenThisRun || 0,
+        wavesCleared: Math.max(0, (this.waveManager.wave || 1) - 1),
+        dashUses: this.dashUsesThisRun || 0,
+        perfectDodges: this.perfectDodgesThisRun || 0,
+        atomUses: this.atomUsesThisRun || 0,
+        bossAttempts: this.bossAttemptsThisRun || 0,
+        bossKills: this.bossKillsThisRun || 0,
+        terminatedBy: this.terminatedBy,
+      });
+    }
 
     this.lastScrapEarned = scrapEarned;
-    if (scrapEarned > 0) {
+    if (!this.isPracticeMode && scrapEarned > 0) {
       Storage.recordDailyBountyProgress?.('scrap', scrapEarned);
     }
     this.deathSeqTimer = this.maxCombo >= 5 ? 1.55 : 1.15;
@@ -8784,15 +8854,17 @@ export class Game {
     this.scrapCountAnimTimer = 0;
     this.camera?.setCinematicFocus?.(this.player.x, this.player.y, 1.38);
 
-    Storage.recordCareerProgress?.(
-      this.waveManager.wave,
-      this.enemiesKilledThisRun || 0,
-      this.bossKillsThisRun || 0
-    );
-    Storage.recordRunCompleted?.();
-    const finalRunXp = Math.floor(this.score * 0.1);
-    if (finalRunXp > 0) {
-      Storage.addPilotXp?.(finalRunXp);
+    if (!this.isPracticeMode) {
+      Storage.recordCareerProgress?.(
+        this.waveManager.wave,
+        this.enemiesKilledThisRun || 0,
+        this.bossKillsThisRun || 0
+      );
+      Storage.recordRunCompleted?.();
+      const finalRunXp = Math.floor(this.score * 0.1);
+      if (finalRunXp > 0) {
+        Storage.addPilotXp?.(finalRunXp);
+      }
     }
 
     // Multi-stage catastrophic death explosion
@@ -8805,7 +8877,7 @@ export class Game {
     const activeDiff = this.difficultyMode || 'normal';
     this.scoresDifficultyTab = activeDiff;
     this.highScores = Storage.getHighScores(activeDiff);
-    this.enteringInitials = Storage.isHighScore(this.score, activeDiff);
+    this.enteringInitials = this.isPracticeMode ? false : Storage.isHighScore(this.score, activeDiff);
     this.playerInitials = '';
     this._syncAudioState();
     if (this.enteringInitials) {
@@ -9003,6 +9075,55 @@ export class Game {
   /**
    * Compute standout feat badge for Game Over MVP highlight display.
    */
+  tryUnlockAchievement(id) {
+    if (this.isPracticeMode || this.isTestFlight || !id) return false;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def || !Storage.unlockAchievement?.(id)) return false;
+    if ((def.credits || 0) > 0) {
+      Storage.addScrap?.(def.credits);
+    }
+    this.achievementBanner = {
+      id: def.id,
+      name: def.name,
+      desc: def.desc,
+      credits: def.credits || 0,
+      timer: 2.8,
+      maxTimer: 2.8,
+    };
+    this.sound?.playComboChime?.(5);
+    this.onHudSync?.();
+    return true;
+  }
+
+  /**
+   * Computes S / A / B / C / D Mission Report performance grade from kills, waves,
+   * combo peak, boss defeats, damage taken, and weapon accuracy.
+   */
+  getRunPerformanceRank() {
+    const kills = this.enemiesKilledThisRun || 0;
+    const wave = this.waveManager?.wave || 1;
+    const maxCombo = this.maxCombo || 1;
+    const bossKills = this.bossKillsThisRun || 0;
+    const dmg = this.damageTakenThisRun || 0;
+    const shotsFired = this.shotsFiredThisRun || 0;
+    const shotsHit = Math.min(shotsFired, this.shotsHitThisRun || 0);
+    const acc = shotsFired > 0 ? shotsHit / shotsFired : 0.75;
+
+    let pts = 0;
+    pts += Math.min(35, wave * 4);
+    pts += Math.min(25, Math.floor(kills * 0.25));
+    pts += Math.min(20, maxCombo * 1.5);
+    pts += Math.min(20, bossKills * 12);
+    pts += acc >= 0.65 ? 10 : acc >= 0.45 ? 5 : 0;
+    pts -= Math.min(25, Math.floor(dmg / 12));
+
+    if (pts >= 78) return { grade: 'S', color: '#ffd700', label: 'ACE COMMANDER' };
+    if (pts >= 56) return { grade: 'A', color: '#38f2ff', label: 'ELITE PILOT' };
+    if (pts >= 36) return { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
+    if (pts >= 18) return { grade: 'C', color: '#ffbe4d', label: 'CADET' };
+    return { grade: 'D', color: '#94a3b8', label: 'ROOKIE' };
+  }
+
   getRunHighlight() {
     if ((this.bossKillsThisRun || 0) >= 2) return `👑 TITAN SLAYER (${this.bossKillsThisRun} BOSSES)`;
     if ((this.bossKillsThisRun || 0) === 1) return '⚔ BOSS BREAKER';

@@ -73,6 +73,8 @@ export class Renderer {
     this._lastDprCombat = null;
     this._displayedScore = 0;
     this._lastScoreVal = 0;
+    this._displayScore = 0;
+    this._hudScoreInit = false;
     this._scorePopUntil = 0;
     this._letterboxFrac = 0;
     this._lastRenderedStyleRank = 'D';
@@ -1028,7 +1030,12 @@ export class Renderer {
         }
         this._renderOffscreenThreats(ctx, game);
         this._renderHudFlyers(ctx, game.hudFlyers);
-        this._renderHUD(ctx, game, fps);
+        this._liveRenderFrame = true;
+        try {
+          this._renderHUD(ctx, game, fps);
+        } finally {
+          this._liveRenderFrame = false;
+        }
         if (game.debugDirectorOverlay) {
           this._renderDebugDirectorOverlay(ctx, game);
         }
@@ -7820,8 +7827,26 @@ export class Renderer {
     const lifeProg = player.getLifeProgression?.(waveManager?.wave || 1) || { hearts: 5, armorLevel: 0 };
     this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash, lifeProg.hearts, lifeProg.armorLevel);
 
-    // 2. TOP-RIGHT UNIFIED SCOREBOARD CAPSULE (Wave Chip + Single-Line Fitted Score + Bottom Progress Rail)
-    const waveTag = waveManager.isBossWave ? `W${waveManager.wave} ☠` : `W${waveManager.wave}`;
+    // 2. TOP-RIGHT UNIFIED SCOREBOARD CAPSULE (Wave/Sector Chip + Animated Score + Personal Best + Bottom Progress Rail)
+    const isBossAlert = Boolean(waveManager.isBossWave && (game.boss || (game.bossArrivalTimer || 0) > 0));
+    const sectorNum = Math.min(5, Math.max(1, Math.ceil((waveManager.wave || 1) / 10)));
+    const waveTag = isBossAlert
+      ? '☠ BOSS'
+      : waveManager.isBossWave
+        ? `W${waveManager.wave} ☠`
+        : game.gameMode === 'campaign'
+          ? `S${sectorNum}·L${waveManager.wave}`
+          : `W${waveManager.wave}`;
+    const targetScore = Number(game.score || 0);
+    if (!this._hudScoreInit || !this._liveRenderFrame || this._displayScoreGameRef !== game || targetScore < (this._displayScore || 0) || Storage.getReducedMotion?.()) {
+      this._hudScoreInit = true;
+      this._displayScoreGameRef = game;
+      this._displayScore = targetScore;
+    } else if (targetScore > (this._displayScore || 0)) {
+      const diff = targetScore - (this._displayScore || 0);
+      const step = Math.max(1, Math.ceil(diff * 0.28));
+      this._displayScore = Math.min(targetScore, (this._displayScore || 0) + step);
+    }
     if (game.score > (this._lastScoreVal || 0) && this._lastScoreVal > 0 && game.state === 'PLAYING') {
       this._scorePopUntil = nowMs + 180;
     } else if (game.score < (this._lastScoreVal || 0)) {
@@ -7829,7 +7854,8 @@ export class Renderer {
     }
     this._lastScoreVal = game.score;
     const scorePopActive = nowMs < (this._scorePopUntil || 0);
-    const scoreStr = game.score.toLocaleString('en-IN');
+    const scoreStr = Math.round(this._displayScore || 0).toLocaleString('en-IN');
+    const bestTopScore = Math.max(targetScore, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
     const tlRightEdge = tlX + tlW;
     const maxPillAvail = Math.max(92, hudLeft - tlRightEdge - 8);
     const desiredPillW = isMobile ? Math.min(168, maxPillAvail) : Math.min(220, maxPillAvail);
@@ -7843,16 +7869,16 @@ export class Renderer {
       ctx.fillStyle = 'rgba(2, 6, 18, 0.96)';
     } else if (typeof ctx.createLinearGradient === 'function') {
       const pGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
-      pGrad.addColorStop(0, 'rgba(8, 17, 36, 0.88)');
-      pGrad.addColorStop(1, 'rgba(4, 9, 20, 0.82)');
+      pGrad.addColorStop(0, isBossAlert ? 'rgba(54, 12, 28, 0.92)' : 'rgba(8, 17, 36, 0.88)');
+      pGrad.addColorStop(1, isBossAlert ? 'rgba(24, 6, 18, 0.86)' : 'rgba(4, 9, 20, 0.82)');
       ctx.fillStyle = pGrad;
     } else {
       ctx.fillStyle = 'rgba(5, 11, 24, 0.84)';
     }
-    ctx.strokeStyle = waveManager.isBossWave
-      ? (hcUi ? '#ff6b81' : 'rgba(255, 82, 119, 0.82)')
+    ctx.strokeStyle = isBossAlert || waveManager.isBossWave
+      ? (hcUi ? '#ff6b81' : 'rgba(255, 56, 92, 0.92)')
       : (hcUi ? '#e0f2fe' : 'rgba(56, 242, 255, 0.42)');
-    ctx.lineWidth = hcUi ? 1.8 : 1.25;
+    ctx.lineWidth = hcUi ? 1.8 : isBossAlert ? 1.7 : 1.25;
     ctx.beginPath();
     this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
     ctx.fill();
@@ -7864,7 +7890,7 @@ export class Renderer {
     ctx.moveTo(pillX + 10, pillY + 1.5);
     ctx.lineTo(pillX + pillW - 10, pillY + 1.5);
     ctx.stroke();
-    this._drawCornerBrackets(ctx, pillX + 2, pillY + 2, pillW - 4, pillH - 4, 6, waveManager.isBossWave ? '#ff7893' : UI_PALETTE.cyan, 1.2);
+    this._drawCornerBrackets(ctx, pillX + 2, pillY + 2, pillW - 4, pillH - 4, 6, isBossAlert || waveManager.isBossWave ? '#ff7893' : UI_PALETTE.cyan, 1.2);
 
     // Bottom Wave Progress hairline inside Scoreboard Capsule
     if (waveManager?.getWaveProgress) {
@@ -7876,12 +7902,12 @@ export class Renderer {
     }
 
     // Left Wave Chip Badge inside Scoreboard Capsule
-    const chipW = Math.min(44, Math.max(30, Math.floor(pillW * 0.3)));
+    const chipW = Math.min(48, Math.max(30, Math.floor(pillW * 0.31)));
     const chipH = pillH - 14;
     const chipX = pillX + 7;
     const chipY = pillY + 5;
-    ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.22)' : 'rgba(56, 242, 255, 0.14)';
-    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.55)' : 'rgba(56, 242, 255, 0.38)';
+    ctx.fillStyle = waveManager.isBossWave ? 'rgba(255, 56, 92, 0.26)' : 'rgba(56, 242, 255, 0.14)';
+    ctx.strokeStyle = waveManager.isBossWave ? 'rgba(255, 82, 119, 0.65)' : 'rgba(56, 242, 255, 0.38)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     this._drawRoundedRect(ctx, chipX, chipY, chipW, chipH, 6);
@@ -7893,16 +7919,46 @@ export class Renderer {
     ctx.fillStyle = waveManager.isBossWave ? '#fda4af' : '#7dd3fc';
     this._drawFittedText(ctx, waveTag, chipX + chipW / 2, chipY + chipH / 2 + 0.5, chipW - 4, {
       weight: 900,
-      maxSize: isMobile ? 9.5 : 10.5,
-      minSize: 7,
+      maxSize: isMobile ? 9.2 : 10.2,
+      minSize: 6.5,
     });
 
-    // Two-tier score readout: a quiet label and a high-contrast numeric value.
+    // Two-tier score readout: Optional Gold Trophy emblem + Personal Best + SCORE label above animated monospaced score
     const scoreAreaW = Math.max(36, pillW - chipW - 22);
     const scoreRight = pillX + pillW - 9;
+    if (pillW >= 166) {
+      const trX = chipX + chipW + 10;
+      const trY = pillY + pillH * 0.52;
+      ctx.save();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.fillStyle = '#fbbf24';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(trX - 4.5, trY - 5);
+      ctx.lineTo(trX + 4.5, trY - 5);
+      ctx.lineTo(trX + 3, trY + 1);
+      ctx.lineTo(trX - 3, trY + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(trX, trY + 1);
+      ctx.lineTo(trX, trY + 5);
+      ctx.moveTo(trX - 3.5, trY + 5);
+      ctx.lineTo(trX + 3.5, trY + 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const bestLeftX = chipX + chipW + (pillW >= 166 ? 19 : 6);
+    if (pillW >= 156 && bestTopScore > 0) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = targetScore >= bestTopScore && targetScore > 0 ? '#42ff9e' : '#64748b';
+      this._drawFittedText(ctx, `BEST ${bestTopScore.toLocaleString('en-IN')}`, bestLeftX, pillY + 9, Math.max(30, scoreAreaW * 0.48), {
+        weight: 700, maxSize: 7.2, minSize: 5.5, fontType: 'mono',
+      });
+    }
     ctx.textAlign = 'right';
     ctx.fillStyle = '#91a4bd';
-    this._drawFittedText(ctx, 'SCORE', scoreRight, pillY + 9, scoreAreaW, {
+    this._drawFittedText(ctx, 'SCORE', scoreRight, pillY + 9, pillW >= 156 ? scoreAreaW * 0.44 : scoreAreaW, {
       weight: 700, maxSize: isMobile ? 7 : 8, minSize: 6, fontType: 'mono',
     });
     ctx.fillStyle = scorePopActive ? '#7df9ff' : '#f8fafc';
@@ -7964,6 +8020,28 @@ export class Renderer {
         ctx.fillText(chp.text, chipCurX + wChip / 2, chipCurY + 8.5);
         chipCurX += wChip + 4;
       }
+      ctx.restore();
+    }
+
+    // Compact Practice Mode indicator pill in HUD
+    if (game.state === 'PLAYING' && game.isPracticeMode) {
+      const pTxt = `🎯 PRACTICE • L${waveManager?.wave || game.campaignLevel || 1}`;
+      ctx.save();
+      ctx.font = `800 ${isMobile ? 8.2 : 9}px ${UI_FONTS.mono}`;
+      const pW = Math.min(this.width - 24, (ctx.measureText ? ctx.measureText(pTxt).width : pTxt.length * 6) + 18);
+      const pX = Math.round((this.width - pW) / 2);
+      const pY = (this.height > 480 ? 34 : 26);
+      ctx.fillStyle = 'rgba(14, 24, 48, 0.86)';
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, pX, pY, pW, 17, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#7df9ff';
+      ctx.fillText(pTxt, this.width / 2, pY + 8.8);
       ctx.restore();
     }
 
@@ -8106,6 +8184,41 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#bae6fd';
       ctx.fillText(objStr, padX + 8, objY + 9.5);
+      ctx.restore();
+    }
+
+    // Live Floating Achievement Unlocked Toast Banner
+    if (game.state === 'PLAYING' && game.achievementBanner && game.achievementBanner.timer > 0) {
+      const ab = game.achievementBanner;
+      const frac = Math.min(1, ab.timer / 0.35, (ab.maxTimer - ab.timer + 0.2) / 0.25);
+      const abW = Math.min(this.width - 28, 286);
+      const abX = Math.round((this.width - abW) / 2);
+      const abY = barTop + (isMobile ? 54 : 46);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, frac));
+      ctx.fillStyle = 'rgba(10, 20, 44, 0.95)';
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, abX, abY, abW, 38, 9);
+      ctx.fill();
+      ctx.stroke();
+      this._drawAchievementMedallion(ctx, abX + 20, abY + 19, 12.5, ab.id, true);
+      const abTextX = abX + 38 + (abW - 46) / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `900 8px ${UI_FONTS.mono}`;
+      ctx.fillText('ACHIEVEMENT UNLOCKED', abTextX, abY + 11.5);
+      ctx.fillStyle = '#f8fafc';
+      this._drawFittedText(
+        ctx,
+        `${ab.name}${ab.credits > 0 ? ` (+${ab.credits} CR)` : ''}`,
+        abTextX,
+        abY + 25.5,
+        abW - 48,
+        { weight: 800, maxSize: 10.5, fontType: 'display' }
+      );
       ctx.restore();
     }
 
@@ -8297,10 +8410,7 @@ export class Renderer {
         ctx.fillRect(tsarX + 7, row2Y + tsarH / 2 - 3.5, Math.max(2, barProgW * tsarFrac), 2);
       }
 
-      ctx.save();
-      ctx.translate(tsarX + 18, row2Y - 0.5);
-      this._drawRadioactiveIcon(ctx, 8.4, isReadyTsar ? '#dc2626' : '#7f1d1d', isReadyTsar ? '#ff1a1a' : '#ef4444');
-      ctx.restore();
+      this._drawWeaponCoreEmblem(ctx, tsarX + 18, row2Y - 0.5, 7.8, 'tsar', tsarPulse, isReadyTsar);
 
       ctx.font = `900 ${isReadyTsar ? 10.2 : 9.6}px ${UI_FONTS.display}`;
       ctx.textAlign = 'left';
@@ -9578,29 +9688,8 @@ export class Renderer {
         ctx.fillText(rowData[r].v, rowsLeftX + rowsLeftW - 8, ry + 0.5);
       }
 
-      // Golden Laurel Wreath Medallion on Right Side
-      ctx.save();
-      ctx.strokeStyle = '#ffd700';
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(medCx, medCy, 32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(medCx, medCy, 38, Math.PI * 0.18, Math.PI * 0.82);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(medCx, medCy, 38, Math.PI * 1.18, Math.PI * 1.82);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fde047';
-      ctx.font = `900 32px ${UI_FONTS.display}`;
-      ctx.fillText(m.grade || 'S', medCx, medCy + 2);
-      ctx.restore();
+      // Heraldic Winged Rank Shield Medallion on Right Side
+      this._drawRankShield(ctx, medCx, medCy - 2, 28, m.grade || 'S');
 
       ctx.textAlign = 'center';
       ctx.fillStyle = UI_PALETTE.emerald;
@@ -10799,6 +10888,302 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * Draws a 5-sided metallic heraldic rank shield with winged laurel leaves & bottom star
+   * matching the S/A/B/C/D tier emblem design.
+   */
+  _drawRankShield(ctx, cx, cy, radius = 20, grade = 'B') {
+    const g = String(grade || 'B').toUpperCase();
+    const palette = {
+      S: { rim: '#fbbf24', dark: '#451a03', mid: '#92400e', text: '#fef08a', laurel: '#facc15' },
+      A: { rim: '#c084fc', dark: '#2e1065', mid: '#6b21a8', text: '#f3e8ff', laurel: '#d8b4fe' },
+      B: { rim: '#38bdf8', dark: '#0c2348', mid: '#1d4ed8', text: '#bae6fd', laurel: '#60a5fa' },
+      C: { rim: '#4ade80', dark: '#052e16', mid: '#15803d', text: '#dcfce7', laurel: '#4ade80' },
+      D: { rim: '#94a3b8', dark: '#0f172a', mid: '#334155', text: '#e2e8f0', laurel: '#94a3b8' },
+    }[g] || { rim: '#38bdf8', dark: '#0c2348', mid: '#1d4ed8', text: '#bae6fd', laurel: '#60a5fa' };
+
+    const r = Math.max(10, radius);
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Subtle laurel wreath arcs flanking lower base
+    ctx.strokeStyle = palette.laurel;
+    ctx.lineWidth = Math.max(1.5, r * 0.11);
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      for (let leaf = 0; leaf < 4; leaf++) {
+        const a = (Math.PI * 0.58) + leaf * 0.24;
+        const lx = side * Math.sin(a) * (r * 1.16);
+        const ly = Math.cos(a) * (r * 1.05) + r * 0.12;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + side * r * 0.14, ly - r * 0.16);
+        ctx.stroke();
+      }
+    }
+
+    // Shield path
+    const traceShield = (s) => {
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.88, -s * 0.58);
+      ctx.lineTo(s * 0.78, s * 0.36);
+      ctx.lineTo(0, s * 1.02);
+      ctx.lineTo(-s * 0.78, s * 0.36);
+      ctx.lineTo(-s * 0.88, -s * 0.58);
+      ctx.closePath();
+    };
+
+    if (typeof ctx.createLinearGradient === 'function') {
+      const sg = ctx.createLinearGradient(0, -r, 0, r);
+      sg.addColorStop(0, palette.mid);
+      sg.addColorStop(0.55, palette.dark);
+      sg.addColorStop(1, '#020617');
+      ctx.fillStyle = sg;
+    } else {
+      ctx.fillStyle = palette.dark;
+    }
+    ctx.strokeStyle = palette.rim;
+    ctx.lineWidth = Math.max(1.4, r * 0.1);
+    traceShield(r);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner specular trim
+    ctx.strokeStyle = _hexToRgba(palette.text, 0.38);
+    ctx.lineWidth = 0.9;
+    traceShield(r * 0.78);
+    ctx.stroke();
+
+    // Grade letter
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = palette.text;
+    ctx.font = `900 ${Math.round(r * 1.02)}px ${UI_FONTS.display}`;
+    ctx.fillText(g, 0, -r * 0.04);
+
+    // Bottom laurel star apex
+    ctx.fillStyle = palette.rim;
+    ctx.beginPath();
+    ctx.arc(0, r * 1.04, Math.max(1.8, r * 0.13), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Draws vector metallic achievement medallions matched to each award identity.
+   */
+  _drawAchievementMedallion(ctx, cx, cy, r = 14, achId = '', unlocked = false) {
+    const theme = achId.includes('boss') || achId.includes('frontier')
+      ? { rim: '#ef4444', core: '#7f1d1d', icon: 'skull_horn', accent: '#fca5a5' }
+      : achId.includes('first_blood')
+        ? { rim: '#f87171', core: '#334155', icon: 'skull', accent: '#f8fafc' }
+        : achId.includes('combo')
+          ? { rim: '#38f2ff', core: '#1e3a8a', icon: 'bolt', accent: '#bae6fd' }
+          : achId.includes('no_damage')
+            ? { rim: '#60a5fa', core: '#0f172a', icon: 'shield', accent: '#38f2ff' }
+            : achId.includes('atomic')
+              ? { rim: '#22d3ee', core: '#083344', icon: 'atom', accent: '#67e8f9' }
+              : achId.includes('campaign') || achId.includes('sector')
+                ? { rim: '#fbbf24', core: '#78350f', icon: 'crown', accent: '#fef08a' }
+                : { rim: '#facc15', core: '#713f12', icon: 'star', accent: '#fef08a' };
+
+    const rim = unlocked ? theme.rim : '#475569';
+    const core = unlocked ? theme.core : '#0f172a';
+    const accent = unlocked ? theme.accent : '#64748b';
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (!unlocked) ctx.globalAlpha = 0.72;
+
+    // Octagonal / shielded backing medallion
+    ctx.fillStyle = core;
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = Math.max(1.2, r * 0.12);
+    this._drawHexagonPath(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = _hexToRgba(accent, 0.35);
+    ctx.lineWidth = 0.85;
+    this._drawHexagonPath(ctx, 0, 0, r * 0.76);
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(1.1, r * 0.1);
+    const ir = r * 0.52;
+    if (theme.icon === 'bolt') {
+      ctx.beginPath();
+      ctx.moveTo(ir * 0.2, -ir);
+      ctx.lineTo(-ir * 0.45, ir * 0.08);
+      ctx.lineTo(ir * 0.05, ir * 0.08);
+      ctx.lineTo(-ir * 0.2, ir);
+      ctx.lineTo(ir * 0.48, -ir * 0.1);
+      ctx.lineTo(-ir * 0.02, -ir * 0.1);
+      ctx.closePath();
+      ctx.fill();
+    } else if (theme.icon === 'shield') {
+      ctx.beginPath();
+      ctx.moveTo(0, -ir * 0.9);
+      ctx.lineTo(ir * 0.75, -ir * 0.45);
+      ctx.lineTo(ir * 0.62, ir * 0.38);
+      ctx.lineTo(0, ir * 0.92);
+      ctx.lineTo(-ir * 0.62, ir * 0.38);
+      ctx.lineTo(-ir * 0.75, -ir * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    } else if (theme.icon === 'crown') {
+      ctx.beginPath();
+      ctx.moveTo(-ir * 0.85, ir * 0.55);
+      ctx.lineTo(-ir * 0.95, -ir * 0.35);
+      ctx.lineTo(-ir * 0.4, ir * 0.1);
+      ctx.lineTo(0, -ir * 0.72);
+      ctx.lineTo(ir * 0.4, ir * 0.1);
+      ctx.lineTo(ir * 0.95, -ir * 0.35);
+      ctx.lineTo(ir * 0.85, ir * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    } else if (theme.icon === 'atom') {
+      ctx.beginPath();
+      ctx.arc(0, 0, ir * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, ir * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (theme.icon === 'skull' || theme.icon === 'skull_horn') {
+      ctx.beginPath();
+      ctx.arc(0, -ir * 0.12, ir * 0.62, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.lineTo(ir * 0.38, ir * 0.68);
+      ctx.lineTo(-ir * 0.38, ir * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      if (theme.icon === 'skull_horn') {
+        ctx.beginPath();
+        ctx.moveTo(-ir * 0.45, -ir * 0.45);
+        ctx.lineTo(-ir * 0.92, -ir * 0.95);
+        ctx.moveTo(ir * 0.45, -ir * 0.45);
+        ctx.lineTo(ir * 0.92, -ir * 0.95);
+        ctx.stroke();
+      }
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(-ir * 0.24, -ir * 0.08, Math.max(1.2, ir * 0.16), 0, Math.PI * 2);
+      ctx.arc(ir * 0.24, -ir * 0.08, Math.max(1.2, ir * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      for (let p = 0; p < 10; p++) {
+        const rad = p % 2 === 0 ? ir : ir * 0.45;
+        const a = -Math.PI / 2 + (p * Math.PI) / 5;
+        if (p === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders the glowing orbital ATOM core or crimson-armored TSAR target core emblem.
+   */
+  _drawWeaponCoreEmblem(ctx, cx, cy, r = 14, kind = 'atom', pulse = 0.5, active = true, timeSec = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (!active) ctx.globalAlpha = 0.58;
+    if (kind === 'atom') {
+      const cyan = active ? '#38f2ff' : '#64748b';
+      const glow = active ? '#a5f3fc' : '#94a3b8';
+      if (typeof ctx.createRadialGradient === 'function') {
+        const rg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+        rg.addColorStop(0, '#ffffff');
+        rg.addColorStop(0.28, glow);
+        rg.addColorStop(0.65, _hexToRgba(cyan, 0.35));
+        rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = cyan;
+      ctx.lineWidth = Math.max(1.2, r * 0.09);
+      for (let i = 0; i < 3; i++) {
+        ctx.save();
+        ctx.rotate(i * (Math.PI / 3) + timeSec * 0.4);
+        if (typeof ctx.ellipse === 'function') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 0.92, r * 0.34, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Crosshair flare rays
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = Math.max(1, r * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, 0);
+      ctx.lineTo(r * 0.72, 0);
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(0, r * 0.72);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // TSAR crimson/amber armored target core
+      const fire = active ? (pulse > 0.5 ? '#fbbf24' : '#ff4d2e') : '#991b1b';
+      const rim = active ? '#fb923c' : '#7f1d1d';
+      if (typeof ctx.createRadialGradient === 'function') {
+        const tg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+        tg.addColorStop(0, '#ffffff');
+        tg.addColorStop(0.25, '#fde047');
+        tg.addColorStop(0.62, _hexToRgba(fire, 0.72));
+        tg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = Math.max(1.4, r * 0.11);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+      ctx.stroke();
+      // 4 armored rim claws
+      ctx.fillStyle = '#cbd5e1';
+      for (let q = 0; q < 4; q++) {
+        const ang = (q * Math.PI) / 2;
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.18, -r * 0.72);
+        ctx.lineTo(r * 0.18, -r * 0.72);
+        ctx.lineTo(r * 0.12, -r * 0.96);
+        ctx.lineTo(-r * 0.12, -r * 0.96);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      // Inner tactical crosshair
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(1, r * 0.075);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.40, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.68, 0);
+      ctx.lineTo(r * 0.68, 0);
+      ctx.moveTo(0, -r * 0.68);
+      ctx.lineTo(0, r * 0.68);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _drawAbilityShowcaseRow(ctx, game, centerX, centerY, hexR = 32) {
     const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const items = [
@@ -10856,57 +11241,9 @@ export class Renderer {
       ctx.save();
       ctx.translate(hx, hy - 2);
       if (it.id === 'open_atom_showcase') {
-        ctx.strokeStyle = '#67e8f9';
-        ctx.lineWidth = 1.5;
-        for (let r = 0; r < 3; r++) {
-          ctx.save();
-          ctx.rotate(r * (Math.PI / 3) + t * 0.35);
-          if (typeof ctx.ellipse === 'function') {
-            ctx.beginPath();
-            ctx.ellipse(0, 0, hexR * 0.56, hexR * 0.22, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-        ctx.fillStyle = '#e879f9';
-        ctx.beginPath();
-        ctx.arc(0, 0, hexR * 0.19, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, hexR * 0.09, 0, Math.PI * 2);
-        ctx.fill();
+        this._drawWeaponCoreEmblem(ctx, 0, 0, hexR * 0.56, 'atom', 0.8, true, t);
       } else if (it.id === 'open_tsar_showcase') {
-        ctx.rotate(-Math.PI * 0.25);
-        // Exhaust flame
-        ctx.fillStyle = '#fb923c';
-        ctx.beginPath();
-        ctx.moveTo(-hexR * 0.15, 0);
-        ctx.lineTo(-hexR * 0.54, -hexR * 0.13);
-        ctx.lineTo(-hexR * 0.44, 0);
-        ctx.lineTo(-hexR * 0.54, hexR * 0.13);
-        ctx.closePath();
-        ctx.fill();
-        // Missile hull
-        ctx.fillStyle = '#cbd5e1';
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(hexR * 0.48, 0);
-        ctx.lineTo(hexR * 0.14, -hexR * 0.15);
-        ctx.lineTo(-hexR * 0.28, -hexR * 0.15);
-        ctx.lineTo(-hexR * 0.28, hexR * 0.15);
-        ctx.lineTo(hexR * 0.14, hexR * 0.15);
-        ctx.closePath();
-        ctx.fill();
-        // Crimson warhead tip + fins
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.moveTo(hexR * 0.48, 0);
-        ctx.lineTo(hexR * 0.16, -hexR * 0.14);
-        ctx.lineTo(hexR * 0.16, hexR * 0.14);
-        ctx.closePath();
-        ctx.fill();
+        this._drawWeaponCoreEmblem(ctx, 0, 0, hexR * 0.55, 'tsar', (Math.sin(t * 2.2) + 1) * 0.5, true, t);
       } else {
         // Triple glowing speed chevrons >>>
         ctx.lineWidth = 3.2;
@@ -11611,7 +11948,7 @@ export class Renderer {
         drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
         if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
-          drawPlayCta('start_campaign_level', leftX, playY, menuW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+          drawPlayCta('start_campaign_level', leftX, playY, menuW, playH, `RESUME MISSION · L${game.campaignLevel || 1}`, UI_PALETTE.amber);
         } else {
           drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
         }
@@ -11799,7 +12136,7 @@ export class Renderer {
         drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
         if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
-          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `RESUME MISSION · L${game.campaignLevel || 1}`, UI_PALETTE.amber);
         } else {
           drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
         }
@@ -11872,7 +12209,7 @@ export class Renderer {
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
         if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
-          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `RESUME MISSION · L${game.campaignLevel || 1}`, UI_PALETTE.amber);
         } else {
           drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
         }
@@ -12481,10 +12818,11 @@ export class Renderer {
       completedLevels: [],
       credits: 0,
     };
-    const maxUnlocked = Math.max(1, prog.highestUnlockedLevel || 1);
+    const maxReached = Math.max(1, prog.highestUnlockedLevel || 1);
+    const maxUnlocked = Math.min(50, maxReached + 10);
     const completedSet = new Set(prog.completedLevels || []);
     const levelStars = prog.levelStars || {};
-    const selectedLevel = Math.max(1, Math.min(50, game.campaignLevel || prog.selectedLevel || 1));
+    const selectedLevel = Math.max(1, Math.min(maxUnlocked, game.campaignPracticeLevel || game.campaignLevel || prog.selectedLevel || 1));
     const worldIdx = Math.max(1, Math.min(5, game.campaignWorldView || Math.ceil(selectedLevel / 10)));
     const worldMeta = WORLDS.find((w) => w.world === worldIdx) || WORLDS[0];
     const worldStarInfo = Storage.getWorldStarSummary?.(worldIdx) || { earned: 0, total: 30 };
@@ -12508,9 +12846,9 @@ export class Renderer {
       topY,
       panelW,
       headerH,
-      panelW < 380 ? 'WORLD MAP (1–50)' : '5-WORLD CAMPAIGN MAP',
+      panelW < 380 ? 'WORLD MAP (PRACTICE)' : '5-WORLD PRACTICE MAP',
       worldMeta.accent || UI_PALETTE.cyan,
-      `${presHeaderTag}★ ${completedSet.size}/50  •  ⬡ ${scrapCredits.toLocaleString('en-IN')} CR`,
+      `${presHeaderTag}REACHED L${maxReached} (+10: L${maxUnlocked})  •  ★ ${completedSet.size}/50`,
       isTinyH ? 13 : 17.5
     );
 
@@ -12565,16 +12903,16 @@ export class Renderer {
       radius: 10,
     });
 
-    // 4. Footer Actions (Launch | Badges & Trails | Back)
+    // 4. Footer Actions (Practice | Badges & Codex | Back)
     const footBtnH = isTinyH ? 26 : 34;
     const footY = topY + panelH - footBtnH - 8;
     const footGap = 7;
     const footBtnW = Math.min(184, Math.floor((innerW - footGap * 2) / 3));
     const footRowW = footBtnW * 3 + footGap * 2;
     const footStartX = Math.floor(cx - footRowW / 2);
-    this._drawButton(ctx, 'start_campaign_level', footStartX, footY, footBtnW, footBtnH, `LAUNCH L${selectedLevel}`, UI_PALETTE.cyan, {
+    this._drawButton(ctx, 'practice_campaign_level', footStartX, footY, footBtnW, footBtnH, `PRACTICE L${selectedLevel}`, UI_PALETTE.cyan, {
       variant: 'primary',
-      fontSize: isTinyH || panelW < 380 ? 9.8 : 11,
+      fontSize: isTinyH || panelW < 380 ? 9.4 : 10.6,
       radius: 9,
     });
     this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'CODEX' : 'BADGES & CODEX', UI_PALETTE.violet, {
@@ -12630,6 +12968,7 @@ export class Renderer {
       const cy0 = gridTop + row * (cellH + cellGap);
       const cw = col === 4 ? innerW - cellW * 4 - cellGap * 4 : cellW;
       const isUnlocked = lvlNum <= maxUnlocked;
+      const isPracticeWindow = lvlNum > maxReached && lvlNum <= maxUnlocked;
       const isDone = completedSet.has(lvlNum);
       const isSelected = lvlNum === selectedLevel;
       const isBoss = Boolean(lvlObj?.boss);
@@ -12677,6 +13016,9 @@ export class Renderer {
       if (!isUnlocked) {
         ctx.fillStyle = '#64748b';
         ctx.fillText('🔒 LOCKED', cx0 + cw / 2, cy0 + cellH * 0.72);
+      } else if (isPracticeWindow) {
+        ctx.fillStyle = isBoss ? '#f472b6' : '#7df9ff';
+        ctx.fillText(isBoss ? '☠ PRACTICE' : 'PRACTICE', cx0 + cw / 2, cy0 + cellH * 0.72);
       } else if (isDone) {
         const lvlStars = Math.max(1, Math.min(3, Number(levelStars[String(lvlNum)] || 1)));
         const starsTxt = `${'★'.repeat(lvlStars)}${'☆'.repeat(3 - lvlStars)}`;
@@ -13272,24 +13614,30 @@ export class Renderer {
     const achAreaH = bodyH - (showTrailRow ? trailRowH + 8 : 0);
 
     const cols = 2;
-    const rows = 3;
-    const gap = isTinyH ? 4 : 7;
+    const maxDisplay = (!isTinyH && achAreaH >= 170 && ACHIEVEMENTS.length >= 8) ? 8 : 6;
+    const displayAch = ACHIEVEMENTS.slice(0, maxDisplay);
+    const rows = Math.max(1, Math.ceil(displayAch.length / cols));
+    const gap = isTinyH ? 4 : 6;
     const cardW = Math.floor((innerW - gap) / cols);
-    const cardH = Math.max(24, Math.min(72, Math.floor((achAreaH - gap * (rows - 1)) / rows)));
+    const cardH = Math.max(24, Math.min(68, Math.floor((achAreaH - gap * (rows - 1)) / rows)));
 
     const maxClearedLvl = prog.completedLevels?.length ? Math.max(...prog.completedLevels) : 0;
     const careerForAch = Storage.getCareerStats?.() || {};
     const achProgMap = {
+      first_blood: Math.min(1, (careerForAch.totalKills || 0) / 1),
       first_clear: Math.min(1, maxClearedLvl / 1),
       frontier_boss: Math.min(1, maxClearedLvl / 5),
+      boss_hunter: Math.min(1, (careerForAch.totalBossKills || 0) / 5),
+      atomic_expert: achUnlocked.has('atomic_expert') ? 1 : 0,
       sector_5_clear: Math.min(1, maxClearedLvl / 25),
       campaign_complete: Math.min(1, maxClearedLvl / 50),
       combo_12: Math.min(1, (careerForAch.highestCombo || 0) / 12),
+      combo_20: Math.min(1, (careerForAch.highestCombo || 0) / 20),
       no_damage_level: 0,
     };
 
-    for (let i = 0; i < ACHIEVEMENTS.length && i < 6; i++) {
-      const ach = ACHIEVEMENTS[i];
+    for (let i = 0; i < displayAch.length; i++) {
+      const ach = displayAch[i];
       const col = i % cols;
       const row = Math.floor(i / cols);
       const ax = innerX + col * (cardW + gap);
@@ -13306,11 +13654,19 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
+      const hasMedallion = cardH >= 32 && cw >= 120;
+      const medR = hasMedallion ? Math.min(14, Math.max(10, Math.floor(cardH * 0.27))) : 0;
+      if (hasMedallion) {
+        this._drawAchievementMedallion(ctx, ax + 10 + medR, ay + cardH * 0.48, medR, ach.id, isDone);
+      }
+      const txtX = ax + (hasMedallion ? 18 + medR * 2 : 10);
+      const txtW = Math.max(40, cw - (txtX - ax) - 8);
+
       ctx.textAlign = 'left';
       ctx.fillStyle = isDone ? UI_PALETTE.emerald : UI_PALETTE.textMain;
-      this._drawFittedText(ctx, `${isDone ? '🏆' : '🔒'} ${ach.name}`, ax + 10, ay + cardH * (cardH < 36 ? 0.5 : 0.31), cw - 18, {
+      this._drawFittedText(ctx, ach.name, txtX, ay + cardH * (cardH < 36 ? 0.5 : 0.30), txtW, {
         weight: 800,
-        maxSize: cardH < 36 ? 9 : 10.8,
+        maxSize: cardH < 36 ? 9 : 10.6,
         fontType: 'display',
       });
       if (cardH >= 36) {
@@ -13318,19 +13674,19 @@ export class Renderer {
         this._drawFittedText(
           ctx,
           `${panelW < 380 ? `+${ach.credits} CR` : `${ach.desc} (+${ach.credits} CR)`}`,
-          ax + 10,
-          ay + cardH * 0.65,
-          cw - 18,
-          { weight: 600, maxSize: panelW < 380 ? 8.0 : 9.2, fontType: 'body' }
+          txtX,
+          ay + cardH * 0.63,
+          txtW,
+          { weight: 600, maxSize: panelW < 380 ? 8.0 : 9.0, fontType: 'body' }
         );
-        if (cardH >= 48) {
-          const barW = Math.max(40, cw - 20);
+        if (cardH >= 46) {
+          const barW = Math.max(36, txtW);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-          this._drawRoundedRect(ctx, ax + 10, ay + cardH - 8, barW, 3.2, 2);
+          this._drawRoundedRect(ctx, txtX, ay + cardH - 8, barW, 3.2, 2);
           ctx.fill();
           if (achProg > 0) {
             ctx.fillStyle = isDone ? UI_PALETTE.emerald : UI_PALETTE.cyan;
-            this._drawRoundedRect(ctx, ax + 10, ay + cardH - 8, Math.max(4, barW * achProg), 3.2, 2);
+            this._drawRoundedRect(ctx, txtX, ay + cardH - 8, Math.max(4, barW * achProg), 3.2, 2);
             ctx.fill();
           }
         }
@@ -15387,6 +15743,24 @@ export class Renderer {
       ctx.restore();
     }
 
+    // 0. Tactical Eyebrow Tag (MISSION REPORT / PRACTICE REPORT) on top border
+    ctx.save();
+    const reportTag = game.isPracticeMode ? 'PRACTICE REPORT' : 'MISSION REPORT';
+    const repW = isShort ? 104 : 118;
+    ctx.fillStyle = '#091529';
+    ctx.strokeStyle = game.isPracticeMode ? 'rgba(56, 242, 255, 0.55)' : 'rgba(251, 113, 133, 0.58)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, cx - repW / 2, topY - 9, repW, 17, 8.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+    ctx.fillStyle = game.isPracticeMode ? '#7df9ff' : '#fda4af';
+    ctx.fillText(reportTag, cx, topY - 0.5);
+    ctx.restore();
+
     // 1. SIGNAL LOST Header with layered glow & crisp typographic shadow
     const titleSize = isNarrow ? 25 : 33;
     ctx.fillStyle = UI_PALETTE.coral;
@@ -15441,8 +15815,16 @@ export class Renderer {
       curY += 18;
     }
 
-    // Score first, supporting statistics second. Keep the original row budget
-    // so retry and other actions remain reachable on short screens.
+    // Score first + Heraldic Performance Rank Shield (S/A/B/C/D), supporting statistics second.
+    const perfRank = game.getRunPerformanceRank?.() || { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
+    const rankBoxSize = isShort ? 32 : 40;
+    const rankBx = Math.min(cx + panelW / 2 - rankBoxSize - 16, cx + 106);
+    const rankBy = curY - 4;
+    this._drawRankShield(ctx, rankBx + rankBoxSize / 2, rankBy + rankBoxSize * 0.48, rankBoxSize * 0.48, perfRank.grade);
+
+    const survTotal = Math.max(0, Math.floor(game.runSurvivalSeconds || 0));
+    const survMm = String(Math.floor(survTotal / 60)).padStart(2, '0');
+    const survSs = String(survTotal % 60).padStart(2, '0');
     ctx.textAlign = 'center';
     ctx.fillStyle = '#91a4bd';
     this._drawFittedText(ctx, 'FINAL SCORE', cx, curY - 3, panelW - 24, {
@@ -15455,8 +15837,8 @@ export class Renderer {
     });
     curY += isShort ? 14 : 19;
     ctx.fillStyle = UI_PALETTE.textSub;
-    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  BEST COMBO: x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
-      weight: 700, maxSize: isShort ? 8 : 10, fontType: 'mono',
+    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  TIME ${survMm}:${survSs}  •  COMBO x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
+      weight: 700, maxSize: isShort ? 7.8 : 9.4, fontType: 'mono',
     });
     curY += isShort ? 12 : 16;
 
@@ -15689,9 +16071,11 @@ export class Renderer {
       }
 
       const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 34 : 40) : ((canReviveAd || canDoubleAd) ? 42 : 48);
-      const retryLabel = game.gameMode === 'campaign'
-        ? `RETRY CAMPAIGN L${game.campaignLevel || 1}`
-        : (isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)');
+      const retryLabel = game.isPracticeMode
+        ? `RETRY PRACTICE L${game.campaignLevel || 1}`
+        : game.gameMode === 'campaign'
+          ? `RETRY CAMPAIGN L${game.campaignLevel || 1}`
+          : (isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)');
 
       this._drawButton(
         ctx,

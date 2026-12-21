@@ -393,9 +393,26 @@ if (!hudTexts.includes('SCORE') || !hudTexts.includes('12,345')) {
   throw new Error(`Expected two-tier SCORE capsule text, got: ${hudTexts.join(' | ')}`);
 }
 const goTexts = [];
+mockGameForUi.runSurvivalSeconds = 95;
+mockGameForUi.getRunPerformanceRank = () => ({ grade: 'A', color: '#38f2ff', label: 'ACE' });
 testRenderer._renderGameOverOverlay({ ...spyHudCtx, fillText: (t) => goTexts.push(String(t)) }, mockGameForUi);
-if (!goTexts.includes('FINAL SCORE') || !goTexts.includes('12,345')) {
-  throw new Error(`Expected FINAL SCORE header in Game Over overlay, got: ${goTexts.join(' | ')}`);
+if (!goTexts.includes('FINAL SCORE') || !goTexts.includes('12,345') || !goTexts.includes('MISSION REPORT') || !goTexts.includes('A')) {
+  throw new Error(`Expected FINAL SCORE, MISSION REPORT, and Rank in Game Over overlay, got: ${goTexts.join(' | ')}`);
+}
+
+// 12. Concept Artwork Visual Primitives: Rank Shields, Achievement Medallions & ATOM/TSAR Core Emblems
+const emblemGrades = [];
+const spyEmblemCtx = { ...spyHudCtx, fillText: (t) => emblemGrades.push(String(t)) };
+for (const g of ['S', 'A', 'B', 'C', 'D']) {
+  testRenderer._drawRankShield(spyEmblemCtx, 100, 100, 22, g);
+}
+for (const achId of ['first_blood', 'combo_20', 'boss_hunter', 'atomic_expert', 'no_damage_level', 'campaign_complete']) {
+  testRenderer._drawAchievementMedallion(spyEmblemCtx, 60, 60, 14, achId, true);
+}
+testRenderer._drawWeaponCoreEmblem(spyEmblemCtx, 40, 40, 14, 'atom', 0.8, true, 1.2);
+testRenderer._drawWeaponCoreEmblem(spyEmblemCtx, 80, 40, 14, 'tsar', 0.6, true, 1.2);
+if (['S', 'A', 'B', 'C', 'D'].some((g) => !emblemGrades.includes(g))) {
+  throw new Error(`Expected all S/A/B/C/D rank shields to render, got: ${emblemGrades.join(', ')}`);
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {
