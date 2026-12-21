@@ -81,12 +81,14 @@ export class Renderer {
     this._overlayFade = 1;
     this._tapRipples = [];
 
-    // Directional screen shake state
+    // Directional & trauma-based screen shake state
     this._shakeTime = 0;
     this._shakeMaxTime = 0.2;
     this._shakeMag = 0;
     this._shakeDirX = 0;
     this._shakeDirY = 0;
+    this._trauma = 0;
+    this._shakeFreq = 'med';
 
     // Clickable UI hitboxes in logical pixels for Canvas buttons
     this.buttons = [];
@@ -293,12 +295,38 @@ export class Renderer {
   /**
    * Trigger directional camera impulse scaled by impact magnitude.
    */
-  addShake(dirX, dirY, magnitude) {
+  addTrauma(amount = 0.25, dirX = 0, dirY = 0, freq = 'med') {
     let shakeScale = Storage.getScreenShake?.() ?? 1.0;
     if (Storage.getReducedMotion?.()) {
       shakeScale = 0;
     }
     if (shakeScale <= 0) return;
+    const len = Math.hypot(dirX, dirY);
+    if (len > 0.001) {
+      this._shakeDirX = dirX / len;
+      this._shakeDirY = dirY / len;
+    }
+    this._shakeFreq = freq || 'med';
+    this._trauma = Math.max(0, Math.min(1, (this._trauma || 0) + Math.max(0, amount) * shakeScale));
+  }
+
+  addProximityShake(srcX, srcY, targetX, targetY, maxMag = 18, maxRange = 460, freq = 'low') {
+    const dx = targetX - srcX;
+    const dy = targetY - srcY;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= maxRange) return;
+    const falloff = Math.pow(Math.max(0, 1 - dist / maxRange), 1.5);
+    if (falloff <= 0.04) return;
+    this.addShake(dx, dy, maxMag * falloff, freq);
+  }
+
+  addShake(dirX, dirY, magnitude, freq = 'med') {
+    let shakeScale = Storage.getScreenShake?.() ?? 1.0;
+    if (Storage.getReducedMotion?.()) {
+      shakeScale = 0;
+    }
+    if (shakeScale <= 0) return;
+    const capPx = this._isTouchPlatform() ? 19 : 24;
     const effMag = magnitude * shakeScale;
     const len = Math.hypot(dirX, dirY);
     if (len > 0.001) {
@@ -309,15 +337,20 @@ export class Renderer {
       this._shakeDirX = Math.cos(a);
       this._shakeDirY = Math.sin(a);
     }
-    this._shakeMag = Math.min(24, Math.max(this._shakeMag, effMag));
-    this._shakeMaxTime = 0.18 + Math.min(0.25, effMag * 0.012);
+    this._shakeFreq = freq || (magnitude >= 14 ? 'low' : magnitude <= 7 ? 'high' : 'med');
+    this._shakeMag = Math.min(capPx, Math.max(this._shakeMag, effMag));
+    this._shakeMaxTime = 0.14 + Math.min(0.28, effMag * 0.012);
     this._shakeTime = this._shakeMaxTime;
+    this._trauma = Math.max(this._trauma || 0, Math.min(1, effMag / capPx));
   }
 
   updateShake(dt) {
     if (this._shakeTime > 0) {
       this._shakeTime = Math.max(0, this._shakeTime - dt);
       if (this._shakeTime === 0) this._shakeMag = 0;
+    }
+    if ((this._trauma || 0) > 0) {
+      this._trauma = Math.max(0, this._trauma - dt * 2.5);
     }
   }
 
@@ -391,16 +424,23 @@ export class Renderer {
     } else {
       ctx.save();
     }
-    const baseShakeMag = this._shakeTime > 0 ? this._shakeMag * (this._shakeTime / this._shakeMaxTime) : 0;
+    const capPx = this._isTouchPlatform() ? 19 : 24;
+    const linearShakeMag = this._shakeTime > 0 ? this._shakeMag * (this._shakeTime / this._shakeMaxTime) : 0;
+    const traumaShakeMag = ((this._trauma || 0) * (this._trauma || 0)) * capPx;
+    const baseShakeMag = Math.max(linearShakeMag, traumaShakeMag);
     const atomShakeMag = (game.atomShakeTimer || 0) > 0 ? (game.atomShakeTimer / 0.25) * 9.0 : 0;
     const tsarShakeMag = (game.tsarShakeTimer || 0) > 0 ? (game.tsarShakeTimer / 0.40) * 16.5 : 0;
     let bombShakeScale = Storage.getScreenShake?.() ?? 1.0;
     if (Storage.getReducedMotion?.()) bombShakeScale = 0;
-    const totalShakeMag = Math.max(baseShakeMag, (atomShakeMag + tsarShakeMag) * bombShakeScale);
+    const totalShakeMag = Math.min(capPx, Math.max(baseShakeMag, (atomShakeMag + tsarShakeMag) * bombShakeScale));
     if (totalShakeMag > 0.05) {
-      const bias = Math.sin(performance.now() * 0.09) * totalShakeMag * 0.65;
-      const jitterX = (Math.random() - 0.5) * totalShakeMag * 0.9 + (this._shakeDirX || 0) * bias;
-      const jitterY = (Math.random() - 0.5) * totalShakeMag * 0.9 + (this._shakeDirY || 0) * bias;
+      const nowS = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const freqMult = this._shakeFreq === 'high' ? 1.55 : this._shakeFreq === 'low' ? 0.58 : 1.0;
+      const w1 = Math.sin(nowS * 0.095 * freqMult);
+      const w2 = Math.cos(nowS * 0.145 * freqMult);
+      const bias = w1 * totalShakeMag * 0.65;
+      const jitterX = w2 * totalShakeMag * 0.35 + (this._shakeDirX || 0) * bias;
+      const jitterY = Math.sin(nowS * 0.125 * freqMult) * totalShakeMag * 0.35 + (this._shakeDirY || 0) * bias;
       ctx.translate(jitterX, jitterY);
     }
 
@@ -1115,12 +1155,12 @@ export class Renderer {
   _renderOffscreenThreats(ctx, game) {
     if (game.state !== 'PLAYING' || !game.player) return;
     const pad = 18;
-    const threats = [...(game.enemies || [])];
+    const threats = [...(game.enemies || []), ...(game.bossBombs || []).map((b) => ({ ...b, isBombThreat: true }))];
     if (game.boss && game.boss.hp > 0) threats.push(game.boss);
 
     for (let i = 0; i < threats.length; i++) {
       const t = threats[i];
-      if (!t || t.hp <= 0) continue;
+      if (!t || (!t.isBombThreat && t.hp <= 0)) continue;
       // Only render chevrons for targets that are off-screen
       if (t.x >= 0 && t.x <= this.width && t.y >= 0 && t.y <= this.height) continue;
 
@@ -1140,8 +1180,8 @@ export class Renderer {
       const edgeY = screenMidY + relY * s;
       const angle = Math.atan2(t.y - game.player.y, t.x - game.player.x);
 
-      const isUrgent = Boolean(t.isBoss || t.state === 'telegraph' || t.state === 'charge' || t.preFireWarn);
-      const col = isUrgent ? '#ff385c' : t.isElite ? '#facc15' : t.color || '#ff385c';
+      const isUrgent = Boolean(t.isBombThreat || t.isBoss || t.state === 'telegraph' || t.state === 'telegraph_dive' || t.state === 'charge' || t.preFireWarn);
+      const col = t.isBombThreat ? '#ffbe4d' : isUrgent ? '#ff385c' : t.isElite ? '#facc15' : t.color || '#ff385c';
 
       ctx.save();
       ctx.translate(edgeX, edgeY);
@@ -1618,21 +1658,56 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // Readable Phase Dash Invulnerability Window Halo
+      // Readable Phase Dash Invulnerability Window Halo + Trailing Ghost Silhouettes
       if (player.dashTimer > 0 || (player.dashGraceTimer || 0) > 0) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const dashR = Math.round(heroSpriteSpan * 0.48);
-        ctx.strokeStyle = 'rgba(125, 249, 255, 0.85)';
-        ctx.lineWidth = 2.4;
+        const dashR = Math.round(heroSpriteSpan * 0.50);
+        const speedMag = Math.hypot(player.vx || 0, player.vy || 0);
+        if (speedMag > 40) {
+          const nx = (player.vx || 0) / speedMag;
+          const ny = (player.vy || 0) / speedMag;
+          for (let g = 1; g <= 3; g++) {
+            const gx = player.x - nx * g * 13;
+            const gy = player.y - ny * g * 13;
+            ctx.strokeStyle = `rgba(0, 229, 255, ${(0.52 - g * 0.13).toFixed(2)})`;
+            ctx.lineWidth = 2.2 - g * 0.35;
+            ctx.beginPath();
+            ctx.arc(gx, gy, Math.max(10, dashR - g * 4), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = 'rgba(0, 229, 255, 0.12)';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, dashR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 249, 255, 0.92)';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(player.x, player.y, dashR, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(player.x, player.y, dashR + 4, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.font = `800 8px ${UI_FONTS.mono}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e0fbff';
+        ctx.fillText('PHASE INVULN', player.x, player.y + dashR + 11);
+        ctx.restore();
+      } else if ((player.invulnTimer || 0) > 0 && !(player.atomShieldActive || player.atomShieldTimer > 0)) {
+        const invAlpha = 0.25 + 0.35 * ((Math.sin(Date.now() * 0.018) + 1) * 0.5);
+        const invR = Math.round(heroSpriteSpan * 0.46);
+        ctx.save();
+        ctx.strokeStyle = `rgba(66, 255, 158, ${invAlpha.toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, invR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
         ctx.restore();
       }
 
@@ -6446,16 +6521,18 @@ export class Renderer {
     const vhCull = this.height + 40;
     for (const p of projectiles) {
       if (p.x < -40 || p.x > vwCull || p.y < -40 || p.y > vhCull) continue;
-      if (!p.isPlayer && (p.trailStrength || 0) > 0.12 && !this.performanceMode) {
-        const ts = p.trailStrength || 0;
+      const eBoost = !p.isPlayer && highContrastShots ? 1.5 : 0;
+      const drawR = (p.radius || 5) + eBoost;
+      if (!p.isPlayer && ((p.trailStrength || 0) > 0.12 || highContrastShots) && !this.performanceMode) {
+        const ts = highContrastShots ? Math.max(0.6, p.trailStrength || 0.45) : (p.trailStrength || 0);
         const isFastZone = (p.timeScale || 1) > 1.15;
         const isSlowZone = (p.timeScale || 1) < 0.92;
         const tAngle = Math.atan2(p.vy || 0, p.vx || 0);
-        const tLen = 12 + 18 * ts;
+        const tLen = (14 + 20 * ts) * (highContrastShots ? 1.35 : 1.0);
         ctx.save();
-        ctx.globalAlpha = Math.min(0.68, 0.28 + ts * 0.42);
+        ctx.globalAlpha = Math.min(0.74, 0.30 + ts * 0.44);
         ctx.strokeStyle = isFastZone ? '#ff4466' : isSlowZone ? '#00E5FF' : (p.color || '#ff9a3d');
-        ctx.lineWidth = Math.max(1.5, (p.radius || 5) * 0.65);
+        ctx.lineWidth = Math.max(1.8, drawR * 0.7);
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - Math.cos(tAngle) * tLen, p.y - Math.sin(tAngle) * tLen);
@@ -6464,7 +6541,7 @@ export class Renderer {
           ctx.globalAlpha = 0.22;
           ctx.fillStyle = '#00E5FF';
           ctx.beginPath();
-          ctx.arc(p.x - Math.cos(tAngle) * 5, p.y - Math.sin(tAngle) * 5, p.radius || 5, 0, Math.PI * 2);
+          ctx.arc(p.x - Math.cos(tAngle) * 5, p.y - Math.sin(tAngle) * 5, drawR, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -6473,22 +6550,36 @@ export class Renderer {
         ctx.save();
         ctx.globalCompositeOperation = 'source-over';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.1;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, (p.radius || 5) + 3.2, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, drawR + 3.0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (!p.isPlayer) {
-        // Threat-coded outer ring: heavy slow orbs (crimson-violet) vs fast high-speed darts (hot amber)
+        // Threat-coded outer ring & color-blind shape cues (diamond = heavy/homing vs circle = plasma vs bar = rail)
         const isHeavyThreat = (p.damage || 12) >= 20 || (p.radius || 5) >= 8 || p.kind === 'homing_enemy';
-        const isFastThreat = !isHeavyThreat && (p.speed || 0) >= 290;
-        if (isHeavyThreat || isFastThreat) {
+        const isFastThreat = !isHeavyThreat && (p.speed || 0) >= 270;
+        if (isHeavyThreat) {
           ctx.save();
           ctx.globalCompositeOperation = 'source-over';
-          ctx.strokeStyle = isHeavyThreat ? 'rgba(255, 56, 92, 0.78)' : 'rgba(255, 190, 61, 0.78)';
-          ctx.lineWidth = isHeavyThreat ? 1.8 : 1.3;
+          ctx.strokeStyle = 'rgba(255, 56, 92, 0.85)';
+          ctx.lineWidth = 1.9;
+          const hr = drawR + 3.2;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, (p.radius || 5.5) + 2.4, 0, Math.PI * 2);
+          ctx.moveTo(p.x, p.y - hr);
+          ctx.lineTo(p.x + hr, p.y);
+          ctx.lineTo(p.x, p.y + hr);
+          ctx.lineTo(p.x - hr, p.y);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        } else if (isFastThreat) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = 'rgba(255, 190, 61, 0.78)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, drawR + 2.4, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
@@ -6804,24 +6895,46 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       } else {
-        // Standard Enemy Plasma Pellets (Swarmers / Splitters / Shielded)
+        // Standard Enemy Plasma Pellets (directional blur stretch on fast bolts + crisp outline)
+        const spdSq = (p.vx || 0) * (p.vx || 0) + (p.vy || 0) * (p.vy || 0);
+        const effR = (p.radius || 5) + (highContrastShots ? 1.5 : 0);
         ctx.save();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius + 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        if (spdSq >= 48400) {
+          const bAng = Math.atan2(p.vy || 0, p.vx || 0);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(bAng);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
+          ctx.beginPath();
+          ctx.ellipse(-2.5, 0, effR * 1.65 + 1.6, effR + 1.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = p.color || '#ff385c';
+          ctx.beginPath();
+          ctx.ellipse(-2.0, 0, effR * 1.45, effR, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(effR * 0.25, 0, effR * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, effR + 1.5, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = p.color || '#ff385c';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = p.color || '#ff385c';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, effR, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, effR * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -7506,7 +7619,10 @@ export class Renderer {
 
   _renderHUD(ctx, game, fps) {
     const { player, waveManager } = game;
-    this.lastFps = Math.max(0, Math.round(fps || 60));
+    // Freeze reported FPS while paused so telemetry stays calm instead of jittering on static frames
+    if (game.state !== 'PAUSED') {
+      this.lastFps = Math.max(0, Math.round(fps || 60));
+    }
     ctx.save();
 
     // Top-Edge Wave / Boss Progress Hairline Rail
@@ -14424,7 +14540,7 @@ export class Renderer {
       fontType: 'display',
     });
 
-    const traitText = isUnlocked ? s.trait : s.unlockReq;
+    const traitText = isUnlocked ? s.trait : `${s.trait} · ${s.unlockReq}`;
     ctx.fillStyle = subCol;
     this._drawFittedText(ctx, traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9), w - 8, {
       weight: 700,
@@ -14573,15 +14689,18 @@ export class Renderer {
         }
       }
 
-      // Live Telemetry Card pinned to bottom of Left Rail
+      // Live Telemetry & Next Goal Card pinned to bottom of Left Rail
       if (railH >= 200) {
         const curVfxLbl = Storage.getVfxTier?.() || 'MED';
-        const teleBoxY = railTop + railH - 54;
+        const nextGoal = Storage.getNextUnlockGoal?.();
+        const showGoal = Boolean(nextGoal && railH >= 235);
+        const teleH = showGoal ? 58 : 46;
+        const teleBoxY = railTop + railH - teleH - 6;
         ctx.save();
         ctx.fillStyle = 'rgba(11, 22, 46, 0.85)';
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
         ctx.beginPath();
-        this._drawRoundedRect(ctx, railX + 8, teleBoxY, railW - 16, 46, 7);
+        this._drawRoundedRect(ctx, railX + 8, teleBoxY, railW - 16, teleH, 7);
         ctx.fill();
         ctx.stroke();
         ctx.textAlign = 'left';
@@ -14590,9 +14709,21 @@ export class Renderer {
         ctx.fillText('SYSTEM STATUS', railX + 15, teleBoxY + 12);
         ctx.fillStyle = UI_PALETTE.textSub;
         ctx.font = `700 8.5px ${UI_FONTS.mono}`;
-        ctx.fillText(`${this.lastFps ?? 60} FPS • VFX ${curVfxLbl}`, railX + 15, teleBoxY + 26);
+        ctx.fillText(
+          isTitleSettings ? `${this.lastFps ?? 60} FPS • VFX ${curVfxLbl}` : `PAUSED (${this.lastFps ?? 60}) • ${curVfxLbl}`,
+          railX + 15,
+          teleBoxY + 25
+        );
         ctx.fillStyle = UI_PALETTE.amber;
         ctx.fillText(`BEST: WAVE ${career.highestWave || 1}`, railX + 15, teleBoxY + 38);
+        if (showGoal) {
+          ctx.fillStyle = nextGoal.color || '#38f2ff';
+          this._drawFittedText(ctx, `NEXT: ${nextGoal.title}`, railX + 15, teleBoxY + 50, railW - 28, {
+            weight: 700,
+            maxSize: 7.8,
+            fontType: 'mono',
+          });
+        }
         ctx.restore();
       }
 
@@ -14946,7 +15077,13 @@ export class Renderer {
           ctx.textBaseline = 'middle';
           ctx.font = `600 9.5px ${UI_FONTS.mono}`;
           ctx.fillStyle = UI_PALETTE.textMuted;
-          ctx.fillText(`TELEMETRY: ${this.lastFps ?? 60} FPS  •  VFX TIER: ${curVfx}`, rightPaneCx, teleY);
+          ctx.fillText(
+            isTitleSettings
+              ? `TELEMETRY: ${this.lastFps ?? 60} FPS  •  VFX TIER: ${curVfx}`
+              : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED)  •  VFX TIER: ${curVfx}`,
+            rightPaneCx,
+            teleY
+          );
         }
       }
     }
@@ -14990,7 +15127,7 @@ export class Renderer {
         triY,
         triW,
         footerTriH,
-        confirmAbandon ? 'ABANDON?' : 'MAIN MENU',
+        confirmAbandon ? 'CONFIRM EXIT?' : 'MAIN MENU',
         confirmAbandon ? '#ff385c' : '#64748b',
         { variant: confirmAbandon ? 'active' : 'off', radius: 8 }
       );
@@ -15257,19 +15394,25 @@ export class Renderer {
         ? ` • MVK:${game.mostValuableKillName.slice(0, 8)}`
         : '';
     const atomDisc = game.getAtomDisciplineSummary?.() || { grade: 'A', label: 'EFFICIENT', used: game.atomUsesThisRun || 0, neutralized: 0 };
+    const shotsFired = game.shotsFiredThisRun || 0;
+    const shotsHit = Math.min(shotsFired, game.shotsHitThisRun || 0);
+    const accPct = shotsFired > 0 ? Math.round((shotsHit / shotsFired) * 100) : 100;
+    const dashCount = game.dashUsesThisRun || 0;
     const goCards = [
       {
         label: shownScrap > 0
           ? `KILLS:${game.enemiesKilledThisRun || 0} • +⬡${shownScrap.toLocaleString('en-IN')}`
           : `KILLS:${game.enemiesKilledThisRun || 0}${bombTag}`,
         sub: hasReplay
-          ? `ATOM DISC:${atomDisc.label || atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B)`
-          : null,
+          ? `ATOM:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) · ACC:${accPct}%`
+          : `ACC:${accPct}% · DASH:${dashCount}`,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },
       {
         label: `NEAR MISS: ${game.nearMissCount || 0}  •  DMG: ${game.damageTakenThisRun || 0}`,
-        sub: hasReplay ? `BEST COMBO: x${game.maxCombo || 1}` : null,
+        sub: hasReplay
+          ? `DASH:${dashCount} · BEST COMBO: x${game.maxCombo || 1}`
+          : `BEST COMBO: x${game.maxCombo || 1}`,
         col: UI_PALETTE.violet,
       },
     ];

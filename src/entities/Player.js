@@ -1286,7 +1286,13 @@ export class Player {
       effDamage = Math.max(1, Math.round(effDamage * waveArmor));
     }
     this.hp = Math.max(0, this.hp - effDamage);
-    this.invulnTimer = Player.HIT_INVULN_DURATION;
+    const curW = this.currentWave || 1;
+    this.invulnTimer =
+      curW <= 1
+        ? Player.HIT_INVULN_DURATION + 0.55
+        : curW <= 2
+          ? Player.HIT_INVULN_DURATION + 0.25
+          : Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
 
     // Late-game W36+ Emergency Shield when HP drops below 20% (once per wave)

@@ -335,6 +335,24 @@ if (shieldedEnemy.behavior !== 'keep_distance' || !shieldedEnemy.isTelegraphing 
   throw new Error(`Shielded keep_distance / startTelegraph failed: behavior=${shieldedEnemy.behavior}, tele=${shieldedEnemy.isTelegraphing}`);
 }
 
+// 10. Trauma & Proximity-Falloff Screen Shake
+Storage.setScreenShake?.(1.0);
+testRenderer._trauma = 0;
+testRenderer._shakeMag = 0;
+testRenderer.addProximityShake(0, 0, 900, 900, 20, 400);
+if (testRenderer._trauma !== 0 || testRenderer._shakeMag !== 0) {
+  throw new Error(`Expected far proximity shake to produce 0 trauma/mag, got ${testRenderer._trauma}`);
+}
+testRenderer.addProximityShake(100, 100, 180, 100, 20, 400, 'low');
+if (!(testRenderer._trauma > 0 && testRenderer._shakeDirX > 0.9 && testRenderer._shakeFreq === 'low')) {
+  throw new Error(`Expected directional close proximity shake trauma > 0, got trauma=${testRenderer._trauma} dirX=${testRenderer._shakeDirX}`);
+}
+const preDecayTrauma = testRenderer._trauma;
+testRenderer.updateShake(0.12);
+if (!(testRenderer._trauma < preDecayTrauma)) {
+  throw new Error('Expected updateShake(dt) to smoothly decay trauma');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

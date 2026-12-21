@@ -2489,12 +2489,12 @@ export class SoundEngine {
   }
 
   /**
-   * Distinct darker, low-priority hostile shot family so players subconsciously separate danger from player fire.
+   * Distinct darker, low-priority hostile shot family differentiated by enemy archetype & shot kind.
    */
-  playEnemyShot(kind = 'plasma', pan = 0) {
+  playEnemyShot(kind = 'plasma', pan = 0, enemyType = 'scout') {
     if (!this._ready()) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - (this._lastEnemyShotMs || 0) < 95) return;
+    if (now - (this._lastEnemyShotMs || 0) < 90) return;
     this._lastEnemyShotMs = now;
     try {
       const t = this.ctx.currentTime;
@@ -2503,23 +2503,52 @@ export class SoundEngine {
       const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
 
-      osc.type = kind === 'rail' ? 'sawtooth' : 'square';
-      const startF = (kind === 'rail' ? 520 : kind === 'orb' ? 280 : 340) * jitter;
+      const isHeavy = enemyType === 'heavy' || enemyType === 'shielded' || enemyType === 'artillery' || kind === 'homing_enemy';
+      const isRail = kind === 'rail' || enemyType === 'sniper';
+      osc.type = isRail ? 'sawtooth' : isHeavy ? 'triangle' : 'square';
+      const baseFreq = isRail ? 560 : isHeavy ? 220 : kind === 'orb' ? 285 : enemyType === 'scout' ? 390 : 330;
+      const startF = baseFreq * jitter;
       osc.frequency.setValueAtTime(startF, t);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(85, startF * 0.36), t + 0.075);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(75, startF * (isHeavy ? 0.30 : 0.42)), t + (isRail ? 0.11 : 0.075));
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1250, t);
-      filter.Q.value = 1.8;
+      filter.frequency.setValueAtTime(isRail ? 1850 : isHeavy ? 950 : 1320, t);
+      filter.Q.value = 1.9;
 
-      gain.gain.setValueAtTime(0.048, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      gain.gain.setValueAtTime(isRail ? 0.068 : 0.052, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (isRail ? 0.115 : 0.082));
 
       osc.connect(filter);
       filter.connect(gain);
       this._connectSfx(gain, pan * 0.75);
       osc.start(t);
-      osc.stop(t + 0.085);
+      osc.stop(t + 0.125);
+    } catch (_) {}
+  }
+
+  /**
+   * Subtle rate-limited proximity warning beep when a boss bomb approaches the player.
+   */
+  playBombApproachBeep(urgency = 0.5) {
+    if (!this._ready()) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const interval = Math.max(160, Math.round(380 - urgency * 200));
+    if (now - (this._lastBombBeepMs || 0) < interval) return;
+    this._lastBombBeepMs = now;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      const f = 620 + Math.max(0, Math.min(1, urgency)) * 520;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.15, t + 0.055);
+      gain.gain.setValueAtTime(0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+      osc.connect(gain);
+      this._connectSfx(gain, 0);
+      osc.start(t);
+      osc.stop(t + 0.07);
     } catch (_) {}
   }
 

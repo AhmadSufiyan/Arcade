@@ -318,6 +318,10 @@ export class Game {
     this._lastMusicLowHp = false;
     this._lastSrAnnouncement = '';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
@@ -621,6 +625,10 @@ export class Game {
     this._lastMusicLowHp = false;
     this._lastSrAnnouncement = '';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
@@ -1695,6 +1703,10 @@ export class Game {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this.input?.resetRunStartInput?.();
     this.sound?.stopHaptics?.();
     Storage.flushCombatStats?.();
@@ -1709,6 +1721,10 @@ export class Game {
     if (this.state !== 'PAUSED') return false;
     this.state = 'PLAYING';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this.titleSubscreen = null;
     this.input?.resetRunStartInput?.();
     this.input?.canvas?.focus?.({ preventScroll: true });
@@ -1811,6 +1827,10 @@ export class Game {
     }
     this.state = 'TITLE';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this._lastSrAnnouncement = '';
     this.titleSubscreen = fromTestFlight ? 'hangar' : null;
     this.titleQuickLoadoutOpen = false;
@@ -1945,6 +1965,10 @@ export class Game {
     this._lastMusicLowHp = false;
     this._lastSrAnnouncement = '';
     this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
@@ -2031,6 +2055,9 @@ export class Game {
 
   onEnemyHit(enemy, proj = null) {
     if (!enemy) return;
+    if (proj?.isPlayer) {
+      this.shotsHitThisRun = (this.shotsHitThisRun || 0) + 1;
+    }
     enemy.hitFlash = Math.max(enemy.hitFlash || 0, 0.08);
     const sx = proj ? proj.x : enemy.x;
     const sy = proj ? proj.y : enemy.y;
@@ -2042,7 +2069,8 @@ export class Game {
     this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
     const dmg = proj ? Math.round(proj.damage || 0) : 0;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (dmg >= 18 && (!enemy._lastDmgPopAt || nowMs - enemy._lastDmgPopAt > 190)) {
+    const minDmgPop = (this.waveManager?.wave || 1) <= 3 ? 8 : 18;
+    if (dmg >= minDmgPop && (!enemy._lastDmgPopAt || nowMs - enemy._lastDmgPopAt > 190)) {
       enemy._lastDmgPopAt = nowMs;
       const popScale = Math.min(1.25, 0.78 + dmg / 85);
       this.particles.spawnPopup(sx + (Math.random() - 0.5) * 14, sy - 10, String(dmg), enemy.isElite ? '#fde047' : '#7df9ff', popScale);
@@ -2356,10 +2384,14 @@ export class Game {
         if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
           this._abandonConfirmUntil = Date.now() + 3500;
           this.sound.playUiClick?.();
-          this.showToast?.('TAP ABANDON AGAIN TO EXIT RUN', '#ffbe4d', 2.2);
+          this.showToast?.('TAP CONFIRM EXIT AGAIN TO LEAVE RUN', '#ffbe4d', 2.2);
           return;
         }
         this._abandonConfirmUntil = 0;
+    this.shotsFiredThisRun = 0;
+    this.shotsHitThisRun = 0;
+    this.dashUsesThisRun = 0;
+    this.totalDashesAttempted = 0;
         const lastWave = this.waveManager?.wave || 1;
         this.returnToTitle();
         if (wasGameOver) {
@@ -4105,6 +4137,7 @@ export class Game {
           }
 
           this._playerShotCounter = (this._playerShotCounter || 0) + 1;
+          this.shotsFiredThisRun = (this.shotsFiredThisRun || 0) + shots.length;
           const hasGatlingNova = Boolean(this.activeSynergies?.has('GATLING_NOVA')) && this._playerShotCounter % 5 === 0;
           const hasOverclockBarrage = Boolean(this.activeSynergies?.has('OVERCLOCK_BARRAGE')) && this._playerShotCounter % 10 === 0;
           if (hasOverclockBarrage) {
@@ -4188,6 +4221,7 @@ export class Game {
             6.0
           );
           this.dashUsesThisRun = (this.dashUsesThisRun || 0) + 1;
+          this.totalDashesAttempted = (this.totalDashesAttempted || 0) + 1;
 
           // Timed Skill Dash: reward dashing right before a projectile/charger connects
           const px = this.player.x;
@@ -4904,6 +4938,7 @@ export class Game {
         this.particles.spawnShockwave(dz.x, dz.y, dz.color || '#ff5277', dz.radius, 2.6);
         this.particles.spawnSparks(dz.x, dz.y, dz.color || '#ff5277', 10, 210, 2.0);
         this.sound.playExplosion?.(0.9);
+        this.renderer.addProximityShake?.(dz.x, dz.y, this.player.x, this.player.y, 16, 440, 'low');
         if (distSq(dz.x, dz.y, this.player.x, this.player.y) <= dz.radius * dz.radius) {
           this._damagePlayer(dz.damage || 20, this.player.x - dz.x, this.player.y - dz.y, 'ORBITAL MORTAR ZONE');
         }
@@ -5055,7 +5090,7 @@ export class Game {
           p.trailStrength = Math.max(p.trailStrength || 0, p.baseTrailStrength);
           p.tintStrength = Math.max(p.tintStrength || 0, 0.3);
           const ePan = Math.max(-0.8, Math.min(0.8, ((projOpts.x / Math.max(1, w)) - 0.5) * 1.4));
-          this.sound.playEnemyShot?.(projOpts.kind || 'plasma', ePan);
+          this.sound.playEnemyShot?.(projOpts.kind || 'plasma', ePan, e.type);
         },
         (enemy) => {
           this.sound.playTelegraphWarning?.(enemy.type);
@@ -6737,10 +6772,14 @@ export class Game {
       }
       if (shatteredByShot) continue;
 
-      // Collision vs Player Ship
+      // Collision vs Player Ship (plus bomb approach radar beep)
       if (pl && pl.hp > 0) {
+        const bDistSq = distSq(bomb.x, bomb.y, pl.x, pl.y);
+        if (bDistSq <= 240 * 240) {
+          this.sound.playBombApproachBeep?.(1 - Math.sqrt(bDistSq) / 240);
+        }
         const hitR = (bomb.radius || 22) * 0.85 + (pl.hitboxRadius || 7);
-        if (distSq(bomb.x, bomb.y, pl.x, pl.y) <= hitR * hitR) {
+        if (bDistSq <= hitR * hitR) {
           const isDashing = Boolean(pl.dashTimer > 0 || pl.dashGraceTimer > 0);
           if (isDashing && this.boss) {
             // Timed Phase Dash Parry launches Doomsday Bomb right back into the Boss!
@@ -6801,7 +6840,7 @@ export class Game {
           this.particles.spawnExplosion(bx, by, '#ff6a00', 2.1);
           this.particles.spawnPopup(bx, by - 28, '💣 UNCOUNTERED BOMB SHRAPNEL!', '#ff385c', 1.3);
           this.sound.playExplosion?.(1.6);
-          this.renderer.addShake?.(0, -1, 10);
+          this.renderer.addProximityShake?.(bx, by, pl?.x ?? bx, pl?.y ?? by, 20, 520, 'low');
           for (let k = 0; k < bolts; k++) {
             const frac = bolts === 1 ? 0 : (k / (bolts - 1) - 0.5);
             const ang = -Math.PI / 2 + frac * 1.15;
