@@ -9079,34 +9079,60 @@ export class Renderer {
       }
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // 2) Glowing Hero Ship Silhouette in Upper-Center Arena
+      // 2) Glowing Hero Ship Silhouette (or Campaign Mission Clear Report) in Upper-Center Arena
       const shipCy = isShortDraft ? Math.max(78, this.height * 0.20) : Math.max(106, this.height * 0.22);
-      const shipPal = SKIN_PALETTES[player?.skin] || SKIN_PALETTES.cyan || { main: '#38f2ff', wing: '#0284c7', core: '#ffffff' };
-      const pulseAura = 0.75 + 0.25 * Math.sin(nowMs * 0.006);
-      ctx.save();
-      ctx.globalAlpha = easeEnter;
-      if (typeof ctx.createRadialGradient === 'function') {
-        const ag = ctx.createRadialGradient(this.width / 2, shipCy, 4, this.width / 2, shipCy, isShortDraft ? 36 : 52);
-        ag.addColorStop(0, `rgba(56, 242, 255, ${(0.42 * pulseAura).toFixed(2)})`);
-        ag.addColorStop(0.55, `rgba(168, 85, 247, ${(0.20 * pulseAura).toFixed(2)})`);
-        ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = ag;
-        ctx.beginPath();
-        ctx.arc(this.width / 2, shipCy, isShortDraft ? 36 : 52, 0, Math.PI * 2);
-        ctx.fill();
+      if (game.gameMode === 'campaign' && game.lastMissionReport) {
+        const report = game.lastMissionReport;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fbbf24';
+        this._drawFittedText(
+          ctx,
+          '★'.repeat(report.stars) + '☆'.repeat(3 - report.stars),
+          this.width / 2,
+          shipCy - 12,
+          this.width - 32,
+          { weight: 900, maxSize: 25, fontType: 'display' }
+        );
+        ctx.fillStyle = '#e0f2fe';
+        this._drawFittedText(
+          ctx,
+          `SCORE +${report.score.toLocaleString('en-IN')}  •  ${report.kills} KILLS`,
+          this.width / 2,
+          shipCy + 12,
+          this.width - 32,
+          { weight: 800, maxSize: 12, fontType: 'mono' }
+        );
+        ctx.restore();
+      } else {
+        const shipPal = SKIN_PALETTES[player?.skin] || SKIN_PALETTES.cyan || { main: '#38f2ff', wing: '#0284c7', core: '#ffffff' };
+        const pulseAura = 0.75 + 0.25 * Math.sin(nowMs * 0.006);
+        ctx.save();
+        ctx.globalAlpha = easeEnter;
+        if (typeof ctx.createRadialGradient === 'function') {
+          const ag = ctx.createRadialGradient(this.width / 2, shipCy, 4, this.width / 2, shipCy, isShortDraft ? 36 : 52);
+          ag.addColorStop(0, `rgba(56, 242, 255, ${(0.42 * pulseAura).toFixed(2)})`);
+          ag.addColorStop(0.55, `rgba(168, 85, 247, ${(0.20 * pulseAura).toFixed(2)})`);
+          ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath();
+          ctx.arc(this.width / 2, shipCy, isShortDraft ? 36 : 52, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.translate(this.width / 2, shipCy + Math.sin(nowMs * 0.004) * 3);
+        const upgradeHeroSpan = isShortDraft ? 64 : 84;
+        if (!this._drawCombatSprite(ctx, `hero-${player?.skin || 'cyan'}`, 0, 0, upgradeHeroSpan, upgradeHeroSpan, 0, false)) {
+          ctx.rotate(-Math.PI / 2);
+          this._drawArmoredFighter(ctx, shipPal.main || '#38f2ff', shipPal, isShortDraft ? 0.78 : 1.05, false, {
+            roll: Math.sin(nowMs * 0.003) * 0.14,
+            pitch: 0.12,
+            shipClass: game.shipIdentityId || 'interceptor',
+            bossStacks: player?.bossKillPowerStacks || 0,
+          });
+        }
+        ctx.restore();
       }
-      ctx.translate(this.width / 2, shipCy + Math.sin(nowMs * 0.004) * 3);
-      const upgradeHeroSpan = isShortDraft ? 64 : 84;
-      if (!this._drawCombatSprite(ctx, `hero-${player?.skin || 'cyan'}`, 0, 0, upgradeHeroSpan, upgradeHeroSpan, 0, false)) {
-        ctx.rotate(-Math.PI / 2);
-        this._drawArmoredFighter(ctx, shipPal.main || '#38f2ff', shipPal, isShortDraft ? 0.78 : 1.05, false, {
-          roll: Math.sin(nowMs * 0.003) * 0.14,
-          pitch: 0.12,
-          shipClass: game.shipIdentityId || 'interceptor',
-          bossStacks: player?.bossKillPowerStacks || 0,
-        });
-      }
-      ctx.restore();
 
       // 3) Header Title ("CHOOSE YOUR UPGRADE")
       const titleY = shipCy + (isShortDraft ? 30 : 44);
@@ -9116,7 +9142,9 @@ export class Renderer {
       ctx.fillStyle = '#ffffff';
       this._drawFittedText(
         ctx,
-        (game.waveManager?.isBossWave ? '★ POWER SPIKE ★' : '⚡ CHOOSE YOUR UPGRADE'),
+        (game.gameMode === 'campaign' && game.lastMissionReport
+          ? `L${game.lastMissionReport.level} CLEARED · ${'★'.repeat(game.lastMissionReport.stars)} · +${game.lastMissionReport.credits} CR`
+          : (game.waveManager?.isBossWave ? '★ POWER SPIKE ★' : '⚡ CHOOSE YOUR UPGRADE')),
         this.width / 2,
         titleY,
         this.width - 24,
@@ -11582,7 +11610,11 @@ export class Renderer {
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
-        drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
+        if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
+          drawPlayCta('start_campaign_level', leftX, playY, menuW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+        } else {
+          drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
+        }
       }
 
       // Stacked 4 Dark-Glass Command Items: HANGAR | MISSIONS | UPGRADES | SETTINGS
@@ -11766,7 +11798,11 @@ export class Renderer {
         drawPlayCta('resume_suspended', colX, playY, rw, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
-        drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+        if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
+          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+        } else {
+          drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+        }
       }
 
       const gridTop = playY + playH + 6;
@@ -11835,7 +11871,11 @@ export class Renderer {
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'PLAY', UI_PALETTE.cyan);
       } else {
-        drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+        if ((Storage.getCampaignProgress?.().highestUnlockedLevel || 1) > 1) {
+          drawPlayCta('start_campaign_level', colX, playY, colW, playH, `CONTINUE CAMPAIGN · L${game.campaignLevel || 1}`, UI_PALETTE.cyan);
+        } else {
+          drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
+        }
       }
 
       // 2x2 Command Grid: HANGAR | MISSIONS / UPGRADES | SETTINGS + BOUNTIES | HOW TO
@@ -12709,7 +12749,7 @@ export class Renderer {
         : `★${totalStars}/150 MASTERED`;
       this._drawFittedText(
         ctx,
-        `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ <=1 HIT  •  ${starGoalTxt}`,
+        `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ NO DAMAGE  •  ${starGoalTxt}`,
         innerX + 12,
         detY + detH * (showLogLine ? 0.78 : 0.72),
         detTextW,
@@ -15649,7 +15689,9 @@ export class Renderer {
       }
 
       const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 34 : 40) : ((canReviveAd || canDoubleAd) ? 42 : 48);
-      const retryLabel = isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)';
+      const retryLabel = game.gameMode === 'campaign'
+        ? `RETRY CAMPAIGN L${game.campaignLevel || 1}`
+        : (isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)');
 
       this._drawButton(
         ctx,

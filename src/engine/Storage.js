@@ -2356,6 +2356,23 @@ export class Storage {
     return Storage.saveCampaignProgress(cur);
   }
 
+  // Last completed mission report is part of the existing versioned campaign save.
+  // Store only the best rating per level in levelStars; this report describes the latest clear.
+  static recordMissionReport(report) {
+    if (!report || !Number.isInteger(report.level) || report.level < 1 || report.level > 50) return null;
+    const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    const clean = {
+      level: report.level, score: n(report.score), stars: Math.min(3, Math.max(1, n(report.stars))),
+      credits: n(report.credits), kills: n(report.kills), firstClear: Boolean(report.firstClear),
+      unlocks: Array.isArray(report.unlocks) ? report.unlocks.filter(x => typeof x === 'string').slice(0, 20) : [],
+      nextLevel: Math.min(50, report.level + 1), savedAt: Date.now()
+    };
+    const cur = Storage.getCampaignProgress();
+    cur.lastMissionReport = clean;
+    Storage.saveCampaignProgress(cur);
+    return clean;
+  }
+
   static getPrestigeCount() {
     return Storage.getCampaignProgress().prestigeCount || 0;
   }
@@ -2374,6 +2391,7 @@ export class Storage {
     cur.completedLevels = [];
     cur.completedSectors = [];
     cur.levelStars = {};
+    delete cur.lastMissionReport;
     if (!cur.rewardUnlocks.includes(`prestige:p${cur.prestigeCount}`)) {
       cur.rewardUnlocks.push(`prestige:p${cur.prestigeCount}`);
     }

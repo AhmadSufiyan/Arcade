@@ -527,6 +527,7 @@ export class Game {
       }
     }
     this._runPointsSettled = false;
+    this.lastMissionReport = null;
     this.isBossPractice = Boolean(options?.bossPractice);
     this.revivedThisRun = false;
     this.scrapDoubledThisRun = false;
@@ -1815,6 +1816,7 @@ export class Game {
       if (snapshot) {
         snapshot.bankedScrap = this._alreadySettledScrap || banked || 0;
         this.suspendedRun = snapshot;
+        Storage.saveActiveSession(snapshot);
       }
     } else if (!fromTestFlight) {
       if (this.state === 'PLAYING' || this.state === 'PAUSED') {
@@ -1840,7 +1842,8 @@ export class Game {
     this.titleQuickLoadoutOpen = false;
     this.titleModeSelectOpen = false;
     this.menuSelectedIndex = 0;
-    if (!fromTestFlight) Storage.clearActiveSession();
+    // A suspended run must survive returning to the title and a browser reload.
+    if (!fromTestFlight && !this.suspendedRun) Storage.clearActiveSession();
     this._setupTitleDemo();
     this._syncAudioState();
     this.checkPendingAppUpdateModal?.();
@@ -2342,7 +2345,7 @@ export class Game {
         if (wasGameOver && this.enteringInitials) {
           this._commitInitials();
         }
-        this.startGame(false);
+        this.startGame(false, false, false, wasGameOver && this.gameMode === 'campaign' ? { useCampaignLevel: true } : null);
         if (wasGameOver && !isInstant) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
@@ -3417,7 +3420,7 @@ export class Game {
         this.onOpenHowToPlay?.();
         return;
       }
-      const menuActions = [this.suspendedRun ? 'resume_suspended' : 'start', 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
+      const menuActions = [this.suspendedRun ? 'resume_suspended' : (Storage.getCampaignProgress().highestUnlockedLevel > 1 ? 'start_campaign_level' : 'start'), 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
       if (this.input.wasPressed('ArrowUp') || this.input.wasPressed('KeyW')) {
         this.menuSelectedIndex = (this.menuSelectedIndex - 1 + menuActions.length) % menuActions.length;
         return;
@@ -3433,6 +3436,9 @@ export class Game {
         const chosen = menuActions[this.menuSelectedIndex] || 'start';
         if (chosen === 'resume_suspended') {
           this.startGame(true, false, false);
+        } else if (chosen === 'start_campaign_level') {
+          this.gameMode = 'campaign';
+          this.startGame(false, false, false, { useCampaignLevel: true });
         } else if (chosen === 'start') {
           this.startGame(false);
         } else if (chosen === 'open_howto') {
@@ -3456,7 +3462,7 @@ export class Game {
         this.input.wasPressed('Space')
       ) {
         const lastWave = this.waveManager?.wave || 1;
-        this.startGame(false);
+        this.startGame(false, false, false, this.gameMode === 'campaign' ? { useCampaignLevel: true } : null);
         this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
       } else if (this.input.wasPressed('KeyH')) {
         const lastWave = this.waveManager?.wave || 1;
@@ -4761,8 +4767,16 @@ export class Game {
               noDamage: !hadWaveDamage,
               maxCombo: this.maxCombo || 1,
             });
+            this.lastMissionReport = Storage.recordMissionReport?.({
+              level: clearedCfg.id,
+              score: scoreThisWave,
+              stars: rew.starsEarned,
+              credits: rew.credits,
+              kills: this.waveManager.currentWaveKills || 0,
+              firstClear: rew.isFirstClear,
+              unlocks: rew.newlyUnlocked,
+            });
             if (rew.credits > 0) {
-              this.bonusScrapEarned = (this.bonusScrapEarned || 0) + rew.credits;
               const starBadge = rew.starsEarned ? `${'★'.repeat(rew.starsEarned)} ` : '';
               const tag = rew.isFirstClear ? 'FIRST CLEAR' : 'REPLAY';
               this.particles.spawnPopup(this.player.x, this.player.y - 64, `${starBadge}${tag} +${rew.credits} CREDITS`, '#fbbf24', 1.25);

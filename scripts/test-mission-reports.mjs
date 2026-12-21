@@ -1,0 +1,16 @@
+import { createVmLoader, installTestBrowserGlobals } from './_vm-loader.mjs';
+import assert from 'node:assert/strict';
+const map = installTestBrowserGlobals();
+const load = createVmLoader();
+const { Storage } = (await load('src/engine/Storage.js')).namespace;
+map.clear();
+assert.equal(Storage.recordMissionReport({level: 0}), null);
+const report = Storage.recordMissionReport({level: 3, score: 450, stars: 2, credits: 100, kills: 8, firstClear: true, unlocks: ['weapon:test']});
+assert.equal(report.nextLevel, 4);
+assert.equal(Storage.getCampaignProgress().lastMissionReport.score, 450);
+assert.equal(Storage.getScrap(), 0, 'report must not award credits again');
+const code = Storage.exportSaveData();
+map.clear();
+assert.equal(Storage.importSaveData(code).ok, true);
+assert.equal(Storage.getCampaignProgress().lastMissionReport.stars, 2);
+console.log('TEST PASSED: mission report persistence and backup');
