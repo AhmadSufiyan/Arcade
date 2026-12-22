@@ -63,6 +63,8 @@ export class Player {
     this.droneOrbitAngle = 0;
     this.nanoRepairTimer = 0;
     this.overchargeTimer = 0;
+    this.dashSurgeTimer = 0;
+    this._dashSurgeNotified = false;
     this.magnetBoostTimer = 0;
     this.speedBoostTimer = 0;
     this.shieldRippleTimer = 0;
@@ -423,6 +425,18 @@ export class Player {
     );
   }
 
+  get isDashing() {
+    return Boolean(this._isDashingOverride || this.dashTimer > 0 || this.dashGraceTimer > 0);
+  }
+
+  set isDashing(val) {
+    this._isDashingOverride = Boolean(val);
+    if (!val) {
+      this.dashTimer = 0;
+      this.dashGraceTimer = 0;
+    }
+  }
+
   /**
    * Activate impenetrable atomic barrier protecting ship from nuclear detonation.
    * @param {number} [duration]
@@ -623,6 +637,9 @@ export class Player {
     if (this.overchargeTimer > 0) {
       this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
     }
+    if ((this.dashSurgeTimer || 0) > 0) {
+      this.dashSurgeTimer = Math.max(0, this.dashSurgeTimer - dt);
+    }
     if ((this.magnetBoostTimer || 0) > 0) {
       this.magnetBoostTimer = Math.max(0, this.magnetBoostTimer - dt);
     }
@@ -814,8 +831,8 @@ export class Player {
       const dy = input.touchTargetY - this.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 1.2) {
-        const maxFollowSpeed = 820 * focusSpeedMult;
+      if (dist > 0.8) {
+        const maxFollowSpeed = 920 * focusSpeedMult;
         const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
         this.vx = (dx / dist) * speed;
         this.vy = (dy / dist) * speed;
@@ -899,6 +916,7 @@ export class Player {
       this.dashCooldownMax = cd;
       this.dashCooldown = cd;
       this._afterimageTimer = 0;
+      this._dashSurgeNotified = false;
 
       if (Math.hypot(this.vx - this.recoilVx, this.vy - this.recoilVy) > 20) {
         const len = Math.hypot(this.vx - this.recoilVx, this.vy - this.recoilVy);
@@ -975,6 +993,7 @@ export class Player {
       let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.82, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
+      if ((this.dashSurgeTimer || 0) > 0) fireInterval *= 0.82; // Phase Surge (+22% ROF) after bullet cancel
       if (this.isOverheated) fireInterval *= 1.75; // Venting throttle when overheated
       this.fireTimer = fireInterval;
 

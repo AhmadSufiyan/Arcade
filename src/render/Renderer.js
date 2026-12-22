@@ -11480,7 +11480,7 @@ export class Renderer {
     }
   }
 
-  _drawCommandMenuItem(ctx, id, x, y, w, h, label, iconType, color, isHighlighted = false) {
+  _drawCommandMenuItem(ctx, id, x, y, w, h, label, iconType, color, isHighlighted = false, subtitle = '') {
     this.buttons.push({ id, x, y, w, h });
     const isHov = this.hoveredButtonId === id;
     const isPr = this.isButtonPressed(id);
@@ -11572,15 +11572,26 @@ export class Renderer {
     }
     ctx.restore();
 
-    // Label
+    // Label (+ optional tactical card subtitle when card height/width allows)
+    const showSub = Boolean(subtitle) && h >= 34 && w >= 120;
+    const textX = ix + ir + 12;
+    const textMaxW = w - (ix - x + ir + 22);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isHov || isPr ? '#ffffff' : '#e2e8f0';
-    this._drawFittedText(ctx, label, ix + ir + 12, iy + 0.5, w - (ix - x + ir + 22), {
+    this._drawFittedText(ctx, label, textX, showSub ? iy - Math.min(5.5, h * 0.14) : iy + 0.5, textMaxW, {
       weight: 800,
-      maxSize: Math.min(13, Math.max(9.5, h * 0.34)),
+      maxSize: Math.min(13, Math.max(9.5, h * (showSub ? 0.30 : 0.34))),
       fontType: 'display',
     });
+    if (showSub) {
+      ctx.fillStyle = isHov || isPr ? '#bae6fd' : 'rgba(148, 163, 184, 0.88)';
+      this._drawFittedText(ctx, subtitle, textX, iy + Math.min(8.5, h * 0.21), textMaxW, {
+        weight: 600,
+        maxSize: Math.min(8.4, Math.max(7.0, h * 0.20)),
+        fontType: 'mono',
+      });
+    }
 
     ctx.restore();
   }
@@ -12159,13 +12170,13 @@ export class Renderer {
       const itemW = Math.floor(menuW * 0.92);
       const itemX = leftX + Math.floor((menuW - itemW) * 0.5);
 
-      this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#38e8ff', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar');
+      this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#38e8ff', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
       if (affordableCount > 0) {
         drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
       }
-      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign');
-      this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
-      this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
+      this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
 
       // Bottom-left tagline: --- DEFEND THE GALAXY ---
       const tagY = Math.min(this.height - 16, stackTop + (itemH + itemGap) * 4 + 10);
@@ -12343,11 +12354,11 @@ export class Renderer {
       const gGap = 5;
       const gBtnW = Math.floor((colW - gGap) / 2);
       const gBtnH = Math.min(34, Math.max(25, Math.floor((this.height - gridTop - 22) / 2)));
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gridTop, gBtnW, gBtnH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar');
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gridTop, gBtnW, gBtnH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
       if (affordableCount > 0) drawAlertPip(colX + gBtnW - 4, gridTop + 4, '!', UI_PALETTE.emerald);
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign');
-      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
-      this._drawCommandMenuItem(ctx, 'open_settings', colX + gBtnW + gGap, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
+      this._drawCommandMenuItem(ctx, 'open_settings', colX + gBtnW + gGap, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
 
       // Right Hero Stage
       const rLeft = colX + colW + 14;
@@ -12417,11 +12428,11 @@ export class Renderer {
       const gGap = compact ? 6 : 8;
       const subW = Math.floor((colW - gGap) / 2);
       const subH = compact ? 31 : 38;
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, subW, subH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar');
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, subW, subH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
       if (affordableCount > 0) drawAlertPip(colX + subW - 4, gTop + 4, '!', UI_PALETTE.emerald);
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX + subW + gGap, gTop, subW, subH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign');
-      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gTop + subH + gGap, subW, subH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades');
-      this._drawCommandMenuItem(ctx, 'open_settings', colX + subW + gGap, gTop + subH + gGap, subW, subH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings');
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX + subW + gGap, gTop, subW, subH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gTop + subH + gGap, subW, subH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
+      this._drawCommandMenuItem(ctx, 'open_settings', colX + subW + gGap, gTop + subH + gGap, subW, subH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
 
       const utilY = gTop + (subH + gGap) * 2;
       const utilH = compact ? 26 : 30;
@@ -15209,13 +15220,26 @@ export class Renderer {
       fontType: 'display',
     });
 
-    const traitText = isUnlocked ? s.trait : `${s.trait} · ${s.unlockReq}`;
+    const traitText = isUnlocked ? s.trait : (w >= 135 ? `${s.trait} · ${s.unlockReq}` : `UNLOCK: ${s.unlockReq}`);
     ctx.fillStyle = subCol;
     this._drawFittedText(ctx, traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9), w - 8, {
       weight: 700,
       maxSize: h < 52 ? 7.8 : 8.6,
       fontType: 'body',
     });
+
+    if (!isUnlocked && w >= 92 && h >= 54) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+      this._drawRoundedRect(ctx, bx + w - 46, by + 5, 40, 12, 4);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      this._drawFittedText(ctx, 'LOCKED', bx + w - 26, by + 11, 36, {
+        weight: 800,
+        maxSize: 6.8,
+        fontType: 'mono',
+      });
+    }
 
     if (!isUnlocked && typeof Storage.getPilotXp === 'function') {
       const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
@@ -15583,6 +15607,23 @@ export class Renderer {
         fontType: 'mono',
       });
       curY += 11;
+
+      if (!isTitleSettings && curY + rowH + 22 <= bodyMaxY) {
+        const shotsFired = game.shotsFiredThisRun || 0;
+        const accPct = shotsFired > 0 ? Math.min(100, Math.round(((game.shotsHitThisRun || 0) / shotsFired) * 100)) : 100;
+        const dashCnt = game.dashUsesThisRun || 0;
+        const dmgTaken = Math.round(game.damageTakenThisRun || 0);
+        ctx.fillStyle = UI_PALETTE.cyan;
+        this._drawFittedText(
+          ctx,
+          `RUN TELEMETRY: ACC ${accPct}%  •  DASHES: ${dashCnt}  •  DMG: ${dmgTaken}`,
+          rightPaneCx,
+          curY + 4,
+          contentW - 8,
+          { weight: 700, maxSize: panelW < 360 ? 7.8 : 8.6, fontType: 'mono' }
+        );
+        curY += 12;
+      }
 
       const lastDeath = !isTitleSettings ? Storage.getLastDeathInfo?.() : null;
       if (lastDeath?.tip && curY + rowH + 22 <= bodyMaxY) {

@@ -373,7 +373,7 @@ export class WaveManager {
     this.currentWaveKills = 0;
     this.currentWaveQuota = isBossRush ? 1 : getWaveKillQuota(waveNumber);
     this._deferredBossEntry = null;
-    this._spawnTimer = waveNumber === 1 ? 0.32 : this.spawnSettings.initialDelay;
+    this._spawnTimer = this.isBossWave ? 0.6 : 0.25;
     this._bossSpawned = false;
     this.pressureSpikePending = waveNumber >= 2 && !this.isBossWave && !tableSpec.isBreather;
     this.pressureSpikeAlert = 0;

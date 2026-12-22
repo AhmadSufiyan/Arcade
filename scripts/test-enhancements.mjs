@@ -503,7 +503,7 @@ if (!orbAttractor || orbAttractor.cost > 1500 || !heavyCannon || heavyCannon.cos
 
 // 18. Softened Early ATOM Penalty (W1-4 Free of Lockout), Boss Bomb Primer & Breather
 const { Game } = (await loadMod('src/engine/Game.js')).namespace;
-const atomGame = new Game({ renderer: testRenderer, input: { update() {}, wasPressed() { return false; }, wasBombPressed() { return false; }, wasTsarPressed() { return false; }, wasWeaponSwitchPressed() { return false; }, resetRunStartInput() {} }, sound: { playAtomShieldActivate() {}, playAtomCharge() {}, playNukeLaunch() {}, playUiClick() {}, playTelegraphWarning() {}, playAtomReady() {}, setMusicState() {}, setHapticsEnabled() {}, setMonoAudio() {} }, onHudSync() {} });
+const atomGame = new Game({ renderer: testRenderer, input: { update() {}, wasPressed() { return false; }, wasBombPressed() { return false; }, wasTsarPressed() { return false; }, wasWeaponSwitchPressed() { return false; }, resetRunStartInput() {} }, sound: { playAtomShieldActivate() {}, playAtomCharge() {}, playNukeLaunch() {}, playUiClick() {}, playTelegraphWarning() {}, playAtomReady() {}, playExplosion() {}, playComboChime() {}, setMusicState() {}, setHapticsEnabled() {}, setMonoAudio() {} }, onHudSync() {} });
 atomGame.startGame(false);
 atomGame.state = 'PLAYING';
 atomGame._usedAtomUsefully = true;
@@ -523,6 +523,57 @@ if (atomGame.player.nukeCount !== 1 || atomGame.player.atomCooldown !== 0) {
 const atomDiscObj = atomGame.getAtomDisciplineSummary();
 if (!atomDiscObj?.tip) {
   throw new Error('Expected getAtomDisciplineSummary() to include tactical coaching tip');
+}
+
+// 19. Fast Opening Wave Pacing, Phase Dash Fire-Rate Surge, Multi-Kill Shockwave & UI Card/Telemetry Polish
+atomGame.waveManager.startWave(2);
+if (atomGame.waveManager._spawnTimer > 0.3) {
+  throw new Error(`Expected non-boss waves to open quickly (<= 0.3s), got ${atomGame.waveManager._spawnTimer}`);
+}
+const surgePlayer = new Player(200, 300);
+surgePlayer.fireTimer = 0;
+surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() {} });
+const baseInterval = surgePlayer.fireTimer;
+surgePlayer.dashSurgeTimer = 2.5;
+surgePlayer.fireTimer = 0;
+surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() {} });
+const surgeInterval = surgePlayer.fireTimer;
+if (!(surgeInterval < baseInterval * 0.86)) {
+  throw new Error(`Expected dashSurgeTimer to accelerate fire rate, got base=${baseInterval}, surge=${surgeInterval}`);
+}
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+atomGame.player.dashTimer = 0.15;
+const cancelBolt = atomGame.projectiles.acquire();
+cancelBolt.x = atomGame.player.x + 8;
+cancelBolt.y = atomGame.player.y;
+cancelBolt.vx = 0;
+cancelBolt.vy = 100;
+cancelBolt.radius = 5;
+cancelBolt.damage = 10;
+cancelBolt.life = 2.0;
+cancelBolt.isPlayer = false;
+atomGame._resolveCollisions();
+if ((atomGame.player.dashSurgeTimer || 0) < 2.0) {
+  throw new Error(`Expected dash bullet cancel to activate dashSurgeTimer, got ${atomGame.player.dashSurgeTimer}`);
+}
+atomGame._multiKillCount = 0;
+atomGame._multiKillTimer = 0;
+const scoreBeforeMulti = atomGame.score;
+for (let mk = 0; mk < 3; mk++) {
+  atomGame.enemies.push(new Enemy('scout', 240 + mk * 20, 220, 1));
+  atomGame._handleEnemyKilled(atomGame.enemies.length - 1, false, {});
+}
+if (atomGame._multiKillCount !== 3 || atomGame.score <= scoreBeforeMulti + 100) {
+  throw new Error(`Expected 3 rapid kills to trigger multi-kill bonus, count=${atomGame._multiKillCount}, scoreGain=${atomGame.score - scoreBeforeMulti}`);
+}
+const rendererSrcForDeepDive = fs.readFileSync(path.join(process.cwd(), 'src/render/Renderer.js'), 'utf8');
+if (
+  !rendererSrcForDeepDive.includes('SKINS & WEAPONS') ||
+  !rendererSrcForDeepDive.includes('RUN TELEMETRY:') ||
+  !rendererSrcForDeepDive.includes("'LOCKED'")
+) {
+  throw new Error('Expected command card subtitles, Pause run telemetry, and locked frame badge in Renderer.js');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

@@ -281,6 +281,8 @@ export class Game {
     this.waveCompleteBanner = null;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
+    this._multiKillCount = 0;
+    this._multiKillTimer = 0;
     this.waveCompleteSlowMoTimer = 0;
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
@@ -609,6 +611,8 @@ export class Game {
     this.waveCompleteBanner = null;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
+    this._multiKillCount = 0;
+    this._multiKillTimer = 0;
     this.waveCompleteSlowMoTimer = 0;
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
@@ -1970,6 +1974,8 @@ export class Game {
     this.waveCompleteBanner = null;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
+    this._multiKillCount = 0;
+    this._multiKillTimer = 0;
     this.waveCompleteSlowMoTimer = 0;
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
@@ -4026,6 +4032,12 @@ export class Game {
       this._nearMissStreakTimer = Math.max(0, this._nearMissStreakTimer - worldDt);
       if (this._nearMissStreakTimer <= 0) {
         this._nearMissStreak = 0;
+      }
+    }
+    if ((this._multiKillTimer || 0) > 0) {
+      this._multiKillTimer = Math.max(0, this._multiKillTimer - worldDt);
+      if (this._multiKillTimer <= 0) {
+        this._multiKillCount = 0;
       }
     }
     if (this.combo > 1) {
@@ -6334,6 +6346,12 @@ export class Game {
             const cancelPts = 15 * Math.max(1, this.combo || 1);
             this.score += cancelPts;
             this.addStylePoints?.(4);
+            pl.dashSurgeTimer = Math.max(pl.dashSurgeTimer || 0, 2.5);
+            if (!pl._dashSurgeNotified) {
+              pl._dashSurgeNotified = true;
+              this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ PHASE SURGE (+22% ROF)', '#38f2ff', 1.05);
+              this.flashScreen('#38f2ff', 0.04, 0.14);
+            }
             this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 160, 1.5);
             this.particles.spawnPopup(p.x, p.y - 16, `CANCEL +${cancelPts}`, '#7df9ff', 0.9);
             continue;
@@ -8420,6 +8438,18 @@ export class Game {
       this.mostValuableKillName = eLabel;
     }
     this.killProgressPulse = 1.0;
+    this._multiKillTimer = 1.0;
+    this._multiKillCount = (this._multiKillCount || 0) + 1;
+    if (!compactVfx && this._multiKillCount >= 3 && (this._multiKillCount === 3 || this._multiKillCount % 2 === 1)) {
+      const mkBonus = 120 * Math.max(1, this.combo || 1);
+      this.score += mkBonus;
+      const mkLabel = this._multiKillCount >= 5
+        ? `✦ MEGA WIPE x${this._multiKillCount}! +${mkBonus}`
+        : `✦ TRIPLE STRIKE! +${mkBonus}`;
+      this.particles.spawnShockwave(e.x, e.y, '#38f2ff', 68, 2.4);
+      this.particles.spawnPopup(e.x, e.y - 26, mkLabel, '#ffd700', 1.2);
+      this.addStylePoints?.(8);
+    }
     Storage.recordDailyBountyProgress?.('kills', 1, { deferWrite: true });
     Storage.recordDailyBountyProgress?.('combo', this.combo || 1, { mode: 'max', deferWrite: true });
     Storage.recordCodexKill?.(e.type, false, { deferWrite: true });
