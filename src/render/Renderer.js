@@ -7065,11 +7065,22 @@ export class Renderer {
       const cfg = PowerUp.CONFIG[pu.type] || PowerUp.CONFIG.spread;
       const scale = 1 + Math.sin(pu.pulse) * 0.1;
 
-      // Subtle trailing particle wake behind moving / magnetized pickups
+      // Subtle trailing particle wake & golden magnetic pull arc behind moving / magnetized pickups
       const pSpd = Math.hypot(pu.vx || 0, pu.vy || 0);
       if (pSpd > 14 && !this.performanceMode) {
         const nx = (pu.vx || 0) / pSpd;
         const ny = (pu.vy || 0) / pSpd;
+        if (pu.magnetized && pSpd > 90) {
+          ctx.save();
+          ctx.strokeStyle = pu.type === 'coin' ? '#fbbf24' : cfg.color;
+          ctx.globalAlpha = 0.48;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(pu.x, pu.y);
+          ctx.lineTo(pu.x - nx * Math.min(34, pSpd * 0.08), pu.y - ny * Math.min(34, pSpd * 0.08));
+          ctx.stroke();
+          ctx.restore();
+        }
         for (let t = 1; t <= 3; t++) {
           ctx.save();
           ctx.globalAlpha = 0.42 - t * 0.11;
@@ -7651,6 +7662,25 @@ export class Renderer {
       this.lastFps = Math.max(0, Math.round(fps || 60));
     }
     ctx.save();
+
+    // Subtle deep-space tactical coordinate grid overlay during active combat
+    if (game.state === 'PLAYING' && !this.performanceMode && !Storage.getReducedMotion?.()) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.045)';
+      ctx.lineWidth = 1;
+      const step = 48;
+      ctx.beginPath();
+      for (let gx = step; gx < this.width; gx += step) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, this.height);
+      }
+      for (let gy = step; gy < this.height; gy += step) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(this.width, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Top-Edge Wave / Boss Progress Hairline Rail
     if (game.state === 'PLAYING' && waveManager?.getWaveProgress) {
@@ -8718,18 +8748,22 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffbe4d';
+        const bossTitle = game.gameMode === 'campaign'
+          ? `⚠ BOSS WAVE ${waveManager.wave} — SECTOR BOSS ⚠`
+          : `⚠ BOSS ENGAGED: ${game.boss.name || 'DREADNOUGHT'} ⚠`;
         this._drawFittedText(
           ctx,
-          `⚠ BOSS ENGAGED: ${game.boss.name || 'DREADNOUGHT'} ⚠`,
+          bossTitle,
           this.width / 2,
           abY + 18,
           abW - 20,
           { weight: 900, maxSize: isMobile ? 11.2 : 13.5, fontType: 'display' }
         );
         ctx.fillStyle = '#fda4af';
+        const bossSubLine = game.boss.name ? `${String(game.boss.name).toUpperCase()} // ${subArch}` : subArch;
         this._drawFittedText(
           ctx,
-          subArch,
+          bossSubLine,
           this.width / 2,
           abY + 35,
           abW - 20,
@@ -9137,25 +9171,24 @@ export class Renderer {
     if (game.state === 'PLAYING' && game.milestoneUnlockBanner && (game.milestoneUnlockBanner.timer || 0) > 0 && !game.waveChoiceOffer) {
       const mb = game.milestoneUnlockBanner;
       const mAlpha = Math.min(1, mb.timer * 1.4);
-      const mW = Math.min(this.width - 28, 360);
+      const mW = Math.min(this.width - 28, 376);
       const mH = 42;
       const mx = (this.width - mW) / 2;
-      const my = Math.max(82, Math.floor(this.height * 0.17));
+      const my = Math.max(84, (game._domHeaderHeight || 72) + 12);
       ctx.save();
       ctx.globalAlpha = mAlpha;
-      ctx.fillStyle = 'rgba(7, 15, 34, 0.94)';
-      ctx.strokeStyle = mb.color || '#ffd700';
+      ctx.fillStyle = 'rgba(7, 17, 38, 0.94)';
+      ctx.strokeStyle = mb.color || '#38f2ff';
       ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, mx, my, mW, mH, 10);
+      this._drawChamferRect(ctx, mx, my, mW, mH, 9);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = mb.color || '#ffd700';
-      this._drawFittedText(ctx, `★ NEW POWER: ${mb.title} (W${mb.wave})`, this.width / 2, my + 14, mW - 16, {
+      ctx.fillStyle = mb.color || '#38f2ff';
+      this._drawFittedText(ctx, `★ NEW POWER: ${mb.title} (W${mb.wave}) ★`, this.width / 2, my + 14, mW - 16, {
         weight: 900,
-        maxSize: 11.5,
+        maxSize: 11.2,
         fontType: 'display',
       });
       ctx.fillStyle = '#e2e8f0';

@@ -854,7 +854,7 @@ function syncHudUI() {
     touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
     touchOverlay.classList.toggle('one-thumb-mode', isOneThumb);
     if (btnMobileDash && mobileActionCluster && leftControlDeck) {
-      const targetParent = isCompactCtrl && !isOneThumb ? mobileActionCluster : leftControlDeck;
+      const targetParent = (isCompactCtrl || isAutoFireOn) && !isOneThumb ? mobileActionCluster : leftControlDeck;
       if (btnMobileDash.parentNode !== targetParent && typeof targetParent.appendChild === 'function') {
         targetParent.appendChild(btnMobileDash);
       }

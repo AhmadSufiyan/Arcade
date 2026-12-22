@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261221a" />
+  <link rel="stylesheet" href="style.css?v=20261222a" />
   <script src="src/error-handler.js?v=20261208d"></script>
 </head>
 <body>
@@ -45,98 +45,100 @@
     <canvas id="gameCanvas" role="img" aria-label="Soldier Of Galaxy space shooter. Use the on-screen flight controls or keyboard to play."></canvas>
   </div>
 
-  <!-- Responsive 2-Row Futuristic Gameplay Header (CSS Grid) + Embedded Top-Right Controls -->
+  <!-- Unified 3-Zone Chamfered Orbital Header (CSS Grid) + Embedded Top-Right Controls -->
   <header id="gameplayHeader" class="gameplay-header is-menu-mode" role="region" aria-label="Mission telemetry">
-    <!-- Row 1 Left: Best Trophy + Live Score + Combo Delta -->
-    <div class="gh-cell gh-score-box">
-      <div class="gh-trophy-badge" aria-hidden="true">
-        <svg class="gh-ico-trophy" viewBox="0 0 24 24">
-          <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="#fbbf24" stroke="#fef08a" stroke-width="1.2" />
-          <path d="M7 6H4.2a1.8 1.8 0 0 0-1.7 2.2C3 10.2 4.8 11.4 7 11.5M17 6h2.8a1.8 1.8 0 0 1 1.7 2.2c-.5 2-2.3 3.2-4.5 3.3" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" />
-          <path d="M12 14v4M8.5 20h7" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" />
-        </svg>
-        <span class="gh-best-tag">BEST</span>
-        <span id="hdrBestVal" class="gh-best-num">0</span>
-      </div>
-      <div class="gh-score-stack">
-        <span class="gh-label-cyan">SCORE</span>
-        <span id="hdrScoreVal" class="gh-score-num">0</span>
-        <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
-      </div>
-    </div>
-
-    <!-- Row 1 Center: Sector / Level Keystone + Wave Progress -->
-    <div id="hdrSectorBox" class="gh-cell gh-sector-box">
-      <span id="hdrModeTag" class="gh-label-cyan">SECTOR</span>
-      <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
-      <span id="hdrWaveVal" class="gh-wave-sub">WAVE 01</span>
-      <div class="gh-wave-track" aria-hidden="true">
-        <div id="hdrWaveFill" class="gh-wave-fill"></div>
-      </div>
-    </div>
-
-    <!-- Row 1 Right: Scrap Credits + Inline Utility Controls -->
-    <div class="gh-cell gh-right-box">
-      <div class="gh-credits-pill" title="Scrap Credits">
-        <svg class="gh-ico-coin" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" />
-          <path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#78350f" />
-        </svg>
-        <span id="hdrCreditsVal" class="gh-credits-num">0</span>
-      </div>
-      <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
-        <button id="btnFullscreen" class="hud-btn top-icon-btn top-util-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
-          <svg class="hud-svg hud-svg-fs-enter" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Left Zone: LIFE & SHIELD Vitals -->
+    <div class="gh-cell gh-vitals-box">
+      <div id="hdrHealthBox" class="gh-vital-row gh-health-box">
+        <div class="gh-vital-top">
+          <svg class="gh-ico-heart" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
           </svg>
-          <svg class="hud-svg hud-svg-fs-exit" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <button id="btnMute" class="hud-btn top-icon-btn top-util-btn" type="button" title="Mute Audio (M)" aria-label="Mute Audio">
-          <svg class="hud-svg hud-svg-sound-on" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" />
-            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-          <svg class="hud-svg hud-svg-sound-off" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" />
-            <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
-          </svg>
-        </button>
-        <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
-          <svg class="hud-svg hud-svg-pause" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
-            <rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
-          </svg>
-          <svg class="hud-svg hud-svg-play" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" />
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Row 2: Health + Shield/Dash + ATOM + TSAR -->
-    <div class="gh-row2">
-      <div id="hdrHealthBox" class="gh-cell gh-bar-card gh-health-box">
-        <svg class="gh-ico-heart" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
-        </svg>
+          <span class="gh-vital-label">LIFE: <span id="hdrHealthPct" class="gh-bar-pct">100%</span></span>
+        </div>
         <div class="gh-bar-track">
           <div id="hdrHealthFill" class="gh-bar-fill gh-health-fill"></div>
         </div>
-        <span id="hdrHealthPct" class="gh-bar-pct">100%</span>
       </div>
 
-      <div id="hdrShieldBox" class="gh-cell gh-bar-card gh-shield-box">
-        <svg class="gh-ico-shield" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 2.8l7.5 3.2v5.8c0 4.8-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.4-7.5-10.2V6L12 2.8z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.2" />
-        </svg>
+      <div id="hdrShieldBox" class="gh-vital-row gh-shield-box">
+        <div class="gh-vital-top">
+          <svg class="gh-ico-shield" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.8l7.5 3.2v5.8c0 4.8-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.4-7.5-10.2V6L12 2.8z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.2" />
+          </svg>
+          <span class="gh-vital-label">SHIELD: <span id="hdrShieldPct" class="gh-bar-pct">3/3</span></span>
+        </div>
         <div class="gh-bar-track">
           <div id="hdrShieldFill" class="gh-bar-fill gh-shield-fill"></div>
         </div>
-        <span id="hdrShieldPct" class="gh-bar-pct">100%</span>
+      </div>
+    </div>
+
+    <!-- Center Zone: Chamfered Score Keystone + ★ BEST Pill -->
+    <div class="gh-cell gh-score-box gh-score-center">
+      <span class="gh-label-cyan">SCORE</span>
+      <span id="hdrScoreVal" class="gh-score-num">0</span>
+      <div class="gh-best-pill">
+        <span class="gh-best-star" aria-hidden="true">★</span>
+        <span class="gh-best-tag">BEST:</span>
+        <span id="hdrBestVal" class="gh-best-num">0</span>
+      </div>
+      <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
+    </div>
+
+    <!-- Right Zone: Sector/Boss Status + Pause/Utility Controls & Credits -->
+    <div class="gh-cell gh-right-box gh-sector-right-box">
+      <div id="hdrSectorBox" class="gh-sector-box">
+        <span id="hdrModeTag" class="gh-label-cyan">SECTOR</span>
+        <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
+        <span id="hdrWaveVal" class="gh-wave-sub">WAVE 01</span>
+        <div class="gh-wave-track" aria-hidden="true">
+          <div id="hdrWaveFill" class="gh-wave-fill"></div>
+        </div>
       </div>
 
+      <div class="gh-ctrl-credits-stack">
+        <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
+          <button id="btnFullscreen" class="hud-btn top-icon-btn top-util-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+            <svg class="hud-svg hud-svg-fs-enter" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <svg class="hud-svg hud-svg-fs-exit" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button id="btnMute" class="hud-btn top-icon-btn top-util-btn" type="button" title="Mute Audio (M)" aria-label="Mute Audio">
+            <svg class="hud-svg hud-svg-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <svg class="hud-svg hud-svg-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" />
+              <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
+            <svg class="hud-svg hud-svg-pause" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+              <rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+            </svg>
+            <svg class="hud-svg hud-svg-play" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+        <div class="gh-credits-pill" title="Scrap Credits">
+          <svg class="gh-ico-coin" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" />
+            <path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#78350f" />
+          </svg>
+          <span id="hdrCreditsVal" class="gh-credits-num">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop-only sleek ATOM & TSAR bar (hidden on mobile touch where bottom-right stack holds them) -->
+    <div class="gh-row2 gh-desktop-abilities">
       <button id="hdrAtomBtn" class="gh-cell gh-ability-btn gh-atom-btn" type="button" title="Launch ATOM (Space)" aria-label="Launch ATOM">
         <span id="hdrAtomFill" class="gh-ability-fill gh-atom-fill" aria-hidden="true"></span>
         <svg class="gh-ico-core" viewBox="0 0 24 24" aria-hidden="true">
@@ -203,6 +205,7 @@
         <svg class="ctrl-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 15l6-5 6 5M6 10l6-5 6 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
+        <span class="mobile-btn-sub">DASH</span>
       </button>
     </div>
 
@@ -215,7 +218,10 @@
           <circle id="atomCooldownRing" class="cooldown-fill" cx="32" cy="32" r="28" />
         </svg>
         <svg class="ctrl-svg ctrl-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3l3.5 7 3.5 3.5-4.5 1.5L12 20l-2.5-5L5 13.5 8.5 10 12 3z" fill="currentColor" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.6" fill="none" stroke="#fde047" stroke-width="1.6" transform="rotate(30 12 12)" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.6" fill="none" stroke="#fde047" stroke-width="1.6" transform="rotate(-30 12 12)" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.6" fill="none" stroke="#fef08a" stroke-width="1.5" transform="rotate(90 12 12)" />
+          <circle cx="12" cy="12" r="2.6" fill="#ffffff" />
         </svg>
         <span class="mobile-btn-sub">ATOM</span>
         <span id="mobileAtomBadge" class="mobile-atom-badge">0</span>
