@@ -714,7 +714,7 @@ body.large-text-ui .exit-confirm-card {
 
 .touch-overlay[data-touch-offset="low"] .left-control-deck,
 .touch-overlay[data-touch-offset="low"] .mobile-action-cluster {
-  bottom: max(6px, env(safe-area-inset-bottom, 4px));
+  bottom: max(18px, env(safe-area-inset-bottom, 14px));
 }
 
 .touch-overlay.hidden {
@@ -724,10 +724,11 @@ body.large-text-ui .exit-confirm-card {
 /* Left Control Deck: Sleek Translucent Cyber-Glass Stick + Compact Satellites */
 .left-control-deck {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left, 12px));
-  bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px));
-  width: 204px;
-  height: 174px;
+  left: max(10px, env(safe-area-inset-left, 10px));
+  bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px));
+  width: 196px;
+  height: 170px;
+  z-index: 6;
   pointer-events: none;
 }
 
@@ -881,13 +882,90 @@ body.large-text-ui .exit-confirm-card {
   height: 16px;
 }
 
-/* Mobile Action Cluster (Minimal Translucent Right Action Deck) */
+/* Metallic Cockpit Footer Console Deck & Recessed Bottom-Center Weapon Selector */
+.footer-console-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(114px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.footer-dock-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 -6px 18px rgba(0, 180, 255, 0.16));
+}
+
+.touch-overlay.customizing-layout .footer-console-dock,
+.touch-overlay.customizing-layout .footer-weapon-btn {
+  display: none;
+}
+
+.footer-weapon-btn {
+  position: absolute;
+  left: 50%;
+  bottom: max(3px, calc(env(safe-area-inset-bottom, 0px) + 2px));
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 120px;
+  height: 23px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(16, 36, 62, 0.96) 0%, rgba(7, 15, 30, 0.98) 100%);
+  border: 1.3px solid rgba(56, 242, 255, 0.62);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.18), 0 0 12px rgba(56, 242, 255, 0.22);
+  color: #fbbf24;
+  font-family: var(--ad-font-display);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.footer-weapon-btn:active {
+  transform: translateX(-50%) scale(0.95);
+}
+
+.footer-weapon-btn[data-weapon="laser"] {
+  color: #00ffe5;
+  border-color: rgba(0, 255, 229, 0.72);
+}
+
+.footer-weapon-btn[data-weapon="shotgun"] {
+  color: #ff9f43;
+  border-color: rgba(255, 136, 34, 0.72);
+}
+
+.footer-weapon-btn[data-weapon="seeker"] {
+  color: #d8b4fe;
+  border-color: rgba(192, 132, 252, 0.72);
+}
+
+.fw-ico-bullet {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* Mobile Action Cluster (Dual Cockpit Footer States: With/Without Fire) */
 .mobile-action-cluster {
   position: absolute;
-  right: max(12px, var(--ad-safe-right));
-  bottom: max(16px, calc(var(--ad-safe-bottom) + 10px));
-  width: 176px;
-  height: 170px;
+  right: max(10px, var(--ad-safe-right));
+  bottom: max(26px, calc(var(--ad-safe-bottom) + 22px));
+  width: 218px;
+  height: 88px;
+  z-index: 6;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -895,73 +973,88 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-action-cluster::before {
-  content: '';
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(8, 18, 38, 0.25) 40%, rgba(5, 11, 24, 0.52) 100%);
-  border: 1.2px solid rgba(56, 242, 255, 0.22);
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  display: none;
 }
 
+/* State 1: Auto-Fire ON (NO Fire button -> TSAR + ATOM aligned side-by-side inside Dock) */
 .mobile-action-cluster.autofire-hidden {
-  width: 84px;
-  height: 230px;
-}
-
-.mobile-action-cluster.autofire-hidden::before {
-  opacity: 0;
-  transform: scale(0.7);
-}
-
-.mobile-action-cluster.autofire-hidden .mobile-dash-btn {
-  left: auto;
-  right: 8px;
-  bottom: 6px;
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  min-height: 64px;
+  width: 158px;
+  height: 88px;
 }
 
 .mobile-action-cluster.autofire-hidden .mobile-atom-btn {
-  right: 8px;
-  bottom: 80px;
+  right: 4px;
+  bottom: 12px;
   width: 64px;
   height: 64px;
   min-width: 64px;
   min-height: 64px;
-  border-color: rgba(251, 191, 36, 0.88);
-  background: radial-gradient(circle at 42% 36%, rgba(112, 74, 12, 0.94), rgba(28, 18, 5, 0.96));
-  box-shadow: 0 0 20px rgba(251, 191, 36, 0.42);
+  border-color: rgba(251, 191, 36, 0.92);
+  background: radial-gradient(circle at 42% 36%, rgba(112, 74, 12, 0.96), rgba(28, 18, 5, 0.98));
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.45), inset 0 0 12px rgba(251, 191, 36, 0.28);
 }
 
 .mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
-  right: 8px;
-  bottom: 154px;
+  right: 80px;
+  bottom: 12px;
   width: 64px;
   height: 64px;
   min-width: 64px;
   min-height: 64px;
 }
 
-.touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-dash-btn {
-  right: auto;
-  left: 8px;
+/* State 2: Auto-Fire OFF (WITH Fire button -> TSAR + ATOM + FIRE horizontally inside Dock) */
+.mobile-action-cluster:not(.autofire-hidden) .mobile-fire-btn {
+  right: 2px;
+  bottom: 8px;
+  width: 72px;
+  height: 72px;
+}
+
+.mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
+  right: 82px;
+  bottom: 15px;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-color: rgba(251, 191, 36, 0.9);
+  background: radial-gradient(circle at 42% 36%, rgba(112, 74, 12, 0.95), rgba(28, 18, 5, 0.97));
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.38);
+}
+
+.mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
+  right: 144px;
+  bottom: 15px;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-atom-btn {
   right: auto;
-  left: 8px;
+  left: 4px;
 }
 
 .touch-overlay.controls-mirrored .mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
   right: auto;
-  left: 8px;
+  left: 80px;
+}
+
+.touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-fire-btn {
+  right: auto;
+  left: 2px;
+}
+
+.touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
+  right: auto;
+  left: 82px;
+}
+
+.touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
+  right: auto;
+  left: 144px;
 }
 
 .mobile-btn,
@@ -1053,11 +1146,12 @@ body.large-text-ui .exit-confirm-card {
   text-overflow: ellipsis;
 }
 
-/* Auto-Fire Lock-On Satellite above-left of Joystick (44px min visual + ::after tap padding) */
+/* Auto-Fire Lock-On Satellite sitting cleanly above-left of the Console Rim */
 .mobile-autofire-btn {
   position: absolute;
   left: 4px;
-  top: 4px;
+  bottom: 124px;
+  top: auto;
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -1076,16 +1170,18 @@ body.large-text-ui .exit-confirm-card {
   color: #6ee7b7;
 }
 
-/* Phase Dash Satellite at lower-right of Joystick (64px min touch target) */
+/* Phase Dash Satellite sitting cleanly above the Console Rim at upper-right of Joystick */
 .mobile-dash-btn {
   position: absolute;
-  left: 130px;
-  bottom: 2px;
+  left: 118px;
+  bottom: 112px;
   width: 64px;
   height: 64px;
   min-width: 64px;
   min-height: 64px;
   border-radius: 50%;
+  transform: scale(0.84);
+  transform-origin: bottom left;
 }
 
 .mobile-dash-btn.ready {
@@ -1159,29 +1255,48 @@ body.large-text-ui .exit-confirm-card {
   stroke: #fbbf24;
 }
 
-/* Primary Sleek Translucent Fire Ring Pad (Bottom-Right Cradle Center) */
+/* Primary Glowing Golden-Amber Fire Pad (visible in Manual Fire state) */
 .mobile-fire-btn {
   position: absolute;
   right: 8px;
   bottom: 8px;
-  width: 76px;
-  height: 76px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
-  border: 2.2px solid rgba(125, 211, 252, 0.85);
-  background: radial-gradient(circle at 45% 40%, rgba(56, 242, 255, 0.34) 0%, rgba(14, 52, 92, 0.72) 72%, rgba(6, 18, 38, 0.86) 100%);
+  border: 2.4px solid rgba(251, 191, 36, 0.94);
+  background: radial-gradient(circle at 45% 40%, rgba(217, 119, 6, 0.44) 0%, rgba(78, 42, 10, 0.88) 70%, rgba(22, 12, 4, 0.96) 100%);
   box-shadow:
-    inset 0 2px 10px rgba(224, 242, 254, 0.36),
-    0 0 0 3px rgba(56, 242, 255, 0.12),
-    0 0 18px rgba(56, 242, 255, 0.42);
+    inset 0 2px 10px rgba(254, 240, 138, 0.4),
+    0 0 0 3px rgba(251, 191, 36, 0.16),
+    0 0 22px rgba(251, 191, 36, 0.5);
 }
 
 .mobile-fire-btn .fire-pad-core {
-  width: 34px;
-  height: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 1.5px solid rgba(224, 242, 254, 0.7);
-  background: radial-gradient(circle, rgba(224, 242, 254, 0.85) 0%, rgba(56, 242, 255, 0.25) 68%, transparent 100%);
+  border: 1.5px solid rgba(254, 240, 138, 0.65);
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.25) 0%, rgba(92, 48, 8, 0.35) 100%);
+  color: #fef08a;
   pointer-events: none;
+}
+
+.fire-bullet-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fire-btn-sub {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fef08a;
+  margin-top: 0;
 }
 
 .mobile-fire-btn[data-weapon="bullet"] {
@@ -1727,11 +1842,11 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .left-control-deck {
-    bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+    bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px));
   }
 
   .mobile-action-cluster {
-    bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+    bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px));
   }
 
   .bottom-dock {
@@ -1847,11 +1962,11 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .left-control-deck {
-    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    bottom: max(24px, env(safe-area-inset-bottom, 20px));
   }
 
   .mobile-action-cluster {
-    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    bottom: max(24px, env(safe-area-inset-bottom, 20px));
   }
 }
 
@@ -1860,28 +1975,14 @@ body.large-text-ui .exit-confirm-card {
     --ad-control-size: 54px;
   }
 
+  .footer-console-dock {
+    height: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
   .mobile-action-cluster {
-    bottom: calc(8px + var(--ad-safe-bottom));
-    width: 152px;
-    height: 112px;
-  }
-
-  .mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
-    right: 92px;
-    bottom: 8px;
-  }
-  .mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
-    right: 92px;
-    bottom: 64px;
-  }
-
-  .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-atom-btn {
-    right: auto;
-    left: 92px;
-  }
-  .touch-overlay.controls-mirrored .mobile-action-cluster:not(.autofire-hidden) .mobile-tsar-btn {
-    right: auto;
-    left: 92px;
+    bottom: calc(22px + var(--ad-safe-bottom));
+    width: 218px;
+    height: 82px;
   }
 }
 

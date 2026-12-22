@@ -42,6 +42,8 @@ const hdrAtomCount = document.getElementById('hdrAtomCount');
 const hdrTsarBtn = document.getElementById('hdrTsarBtn');
 const hdrTsarFill = document.getElementById('hdrTsarFill');
 const hdrTsarCount = document.getElementById('hdrTsarCount');
+const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
+const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
 const _hdrHudCache = Object.create(null);
 const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
@@ -854,9 +856,25 @@ function syncHudUI() {
     touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
     touchOverlay.classList.toggle('one-thumb-mode', isOneThumb);
     if (btnMobileDash && mobileActionCluster && leftControlDeck) {
-      const targetParent = (isCompactCtrl || isAutoFireOn) && !isOneThumb ? mobileActionCluster : leftControlDeck;
+      const targetParent = isCompactCtrl && !isOneThumb ? mobileActionCluster : leftControlDeck;
       if (btnMobileDash.parentNode !== targetParent && typeof targetParent.appendChild === 'function') {
         targetParent.appendChild(btnMobileDash);
+      }
+    }
+    const hasRealTouchFooter = Boolean(touchOverlay && touchOverlay.id === 'touchOverlay');
+    const showFooterDock = hasRealTouchFooter && effectiveTouchVisible && game.state === 'PLAYING' && !game.waveChoiceOffer;
+    game._touchFooterActive = showFooterDock;
+    if (hasRealTouchFooter && touchWeaponSwitchBtn && game.player) {
+      const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
+      const wLabels = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
+      const wTxt = `◀ ${wLabels[wKey] || String(wKey).toUpperCase()} ▶`;
+      if (touchWeaponSwitchLabel && _hdrHudCache.wTxt !== wTxt) {
+        _hdrHudCache.wTxt = wTxt;
+        touchWeaponSwitchLabel.textContent = wTxt;
+      }
+      if (touchWeaponSwitchBtn.dataset && _hdrHudCache.wKey !== wKey) {
+        _hdrHudCache.wKey = wKey;
+        touchWeaponSwitchBtn.dataset.weapon = wKey;
       }
     }
     const stickMode = Storage.getJoystickMode?.() || 'fixed';
@@ -1318,6 +1336,7 @@ const bindHdrTrigger = (btn, handler) => {
 };
 bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
 bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
+bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());
 
 if (btnMute) {
   btnMute.addEventListener('click', () => {

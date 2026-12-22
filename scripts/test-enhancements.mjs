@@ -437,6 +437,14 @@ if (domHudTexts.includes('SCORE') || !domHudTexts.includes('2X 2.4s')) {
 }
 mockGameForUi._domHudActive = false;
 
+// 14. Dual-State Metallic Footer Console (With/Without Fire + Bottom-Center Weapon Selector)
+if (!idxHeaderHtml.includes('id="touchWeaponSwitchBtn"') || !idxHeaderHtml.includes('footer-console-dock') || !idxHeaderHtml.includes('fire-bullet-svg')) {
+  throw new Error('Expected metallic footer console dock, touchWeaponSwitchBtn, and bullet FIRE pad in index.html');
+}
+if (!styleGridCss.includes('.mobile-action-cluster.autofire-hidden') || !styleGridCss.includes('.mobile-action-cluster:not(.autofire-hidden) .mobile-fire-btn')) {
+  throw new Error('Expected dual footer console states (with and without FIRE) in style.css');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

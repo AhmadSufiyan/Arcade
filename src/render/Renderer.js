@@ -9499,8 +9499,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Bottom-Center Minimal Floating Glass Weapon Pill (clears left/right touch decks cleanly)
-    if (game.state === 'PLAYING' || game.state === 'PAUSED') {
+    // Bottom-Center Minimal Floating Glass Weapon Pill (desktop fallback when DOM footer dock is inactive)
+    if ((game.state === 'PLAYING' || game.state === 'PAUSED') && !game._touchFooterActive) {
       ctx.save();
       const isTouchEnv = this._isTouchPlatform();
       const touchReserve = isMobile ? (this.width < 380 ? 224 : 246) : (this.width < 760 ? 290 : 340);
