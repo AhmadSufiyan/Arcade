@@ -138,8 +138,8 @@ export class NebulaRenderer {
         th * 0.36,
         Math.max(tw, th) * 0.72
       );
-      haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.13));
-      haze.addColorStop(0.48, this._rgb(this.currentTheme.nebulaSecondary, 0.065));
+      haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.22));
+      haze.addColorStop(0.5, this._rgb(this.currentTheme.nebulaSecondary, 0.11));
       haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
       bctx.fillStyle = haze;
       bctx.fillRect(0, 0, tw, th);
@@ -184,14 +184,14 @@ export class NebulaRenderer {
       const pBlobs = Array.from({ length: 5 }, (_, i) => ({
         x: 0.14 + rand() * 0.74,
         y: 0.14 + i * 0.17,
-        r: 0.22 + rand() * 0.24,
-        alpha: 0.065 + rand() * 0.05,
+        r: 0.24 + rand() * 0.24,
+        alpha: 0.11 + rand() * 0.06,
       }));
       const sBlobs = Array.from({ length: 4 }, (_, i) => ({
         x: 0.18 + rand() * 0.68,
         y: 0.18 + i * 0.21,
-        r: 0.25 + rand() * 0.25,
-        alpha: 0.06 + rand() * 0.055,
+        r: 0.26 + rand() * 0.25,
+        alpha: 0.095 + rand() * 0.065,
       }));
       this.primaryMask = this._createCloudMask(pBlobs, this._texW, this._texH);
       this.secondaryMask = this._createCloudMask(sBlobs, this._texW, this._texH);

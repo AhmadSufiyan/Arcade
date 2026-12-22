@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261222a" />
+  <link rel="stylesheet" href="style.css?v=20261222b" />
   <script src="src/error-handler.js?v=20261208d"></script>
 </head>
 <body>
@@ -45,36 +45,65 @@
     <canvas id="gameCanvas" role="img" aria-label="Soldier Of Galaxy space shooter. Use the on-screen flight controls or keyboard to play."></canvas>
   </div>
 
-  <!-- Unified 3-Zone Chamfered Orbital Header (CSS Grid) + Embedded Top-Right Controls -->
+  <!-- Unified 3-Zone Swept-Wing Cockpit Orbital Header (Decorative SVG Backdrop + Live CSS Grid Telemetry) -->
   <header id="gameplayHeader" class="gameplay-header is-menu-mode" role="region" aria-label="Mission telemetry">
-    <!-- Left Zone: LIFE & SHIELD Vitals -->
+    <!-- Pure Decorative Cockpit Wing & Double-Rim Center Keystone Frame -->
+    <svg class="gh-cockpit-frame-svg" viewBox="0 0 1000 132" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="ghWingGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0b1f3d" stop-opacity="0.90" />
+          <stop offset="100%" stop-color="#040d1e" stop-opacity="0.88" />
+        </linearGradient>
+        <linearGradient id="ghCenterGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0d254a" stop-opacity="0.96" />
+          <stop offset="100%" stop-color="#040f24" stop-opacity="0.94" />
+        </linearGradient>
+      </defs>
+      <!-- Left & Right Swept Wing Shells -->
+      <path d="M 4 8 L 308 32 L 328 112 L 58 122 L 4 86 Z" fill="url(#ghWingGrad)" stroke="#22d3ee" stroke-opacity="0.62" stroke-width="2" />
+      <path d="M 996 8 L 692 32 L 672 112 L 942 122 L 996 86 Z" fill="url(#ghWingGrad)" stroke="#22d3ee" stroke-opacity="0.62" stroke-width="2" />
+      <!-- Upper Shoulder Tabs -->
+      <polygon points="196,17 272,23 266,14 202,9" fill="#164e63" stroke="#38f2ff" stroke-opacity="0.5" stroke-width="1" />
+      <polygon points="804,17 728,23 734,14 798,9" fill="#164e63" stroke="#38f2ff" stroke-opacity="0.5" stroke-width="1" />
+      <!-- Center Elevated Octagonal Keystone -->
+      <polygon points="342,10 658,10 698,38 698,86 654,116 346,116 302,86 302,38" fill="url(#ghCenterGrad)" stroke="#38f2ff" stroke-width="2.4" />
+      <polygon points="348,18 652,18 686,42 686,82 648,108 352,108 314,82 314,42" fill="none" stroke="#67e8f9" stroke-opacity="0.48" stroke-width="1.4" />
+      <!-- Top Cyan Center Cap Bar -->
+      <rect x="442" y="5" width="116" height="6" rx="2" fill="#38f2ff" />
+      <!-- Bottom Center Energy Bar Accent (Red / Amber) -->
+      <polygon points="418,116 582,116 572,126 428,126" fill="#061228" stroke="#38f2ff" stroke-opacity="0.7" stroke-width="1.4" />
+      <rect x="434" y="118.5" width="84" height="5" rx="2" fill="#ef4444" />
+      <rect x="520" y="118.5" width="46" height="5" rx="2" fill="#fb923c" />
+    </svg>
+
+    <!-- Left Wing: LIFE & SHIELD Vitals -->
     <div class="gh-cell gh-vitals-box">
       <div id="hdrHealthBox" class="gh-vital-row gh-health-box">
-        <div class="gh-vital-top">
-          <svg class="gh-ico-heart" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
-          </svg>
+        <svg class="gh-ico-heart" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
+        </svg>
+        <div class="gh-vital-meta">
           <span class="gh-vital-label">LIFE: <span id="hdrHealthPct" class="gh-bar-pct">100%</span></span>
-        </div>
-        <div class="gh-bar-track">
-          <div id="hdrHealthFill" class="gh-bar-fill gh-health-fill"></div>
+          <div class="gh-bar-track">
+            <div id="hdrHealthFill" class="gh-bar-fill gh-health-fill"></div>
+          </div>
         </div>
       </div>
 
       <div id="hdrShieldBox" class="gh-vital-row gh-shield-box">
-        <div class="gh-vital-top">
-          <svg class="gh-ico-shield" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2.8l7.5 3.2v5.8c0 4.8-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.4-7.5-10.2V6L12 2.8z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.2" />
-          </svg>
+        <svg class="gh-ico-shield" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2.8l7.5 3.2v5.8c0 4.8-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.4-7.5-10.2V6L12 2.8z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.2" />
+        </svg>
+        <div class="gh-vital-meta">
           <span class="gh-vital-label">SHIELD: <span id="hdrShieldPct" class="gh-bar-pct">3/3</span></span>
-        </div>
-        <div class="gh-bar-track">
-          <div id="hdrShieldFill" class="gh-bar-fill gh-shield-fill"></div>
+          <div class="gh-bar-track">
+            <div id="hdrShieldFill" class="gh-bar-fill gh-shield-fill"></div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Center Zone: Chamfered Score Keystone + ★ BEST Pill -->
+    <!-- Center Keystone: SCORE + ★ BEST Plate -->
     <div class="gh-cell gh-score-box gh-score-center">
       <span class="gh-label-cyan">SCORE</span>
       <span id="hdrScoreVal" class="gh-score-num">0</span>
@@ -86,7 +115,7 @@
       <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
     </div>
 
-    <!-- Right Zone: Sector/Boss Status + Pause/Utility Controls & Credits -->
+    <!-- Right Wing: Sector/Boss Status + Hex Pause & Credits -->
     <div class="gh-cell gh-right-box gh-sector-right-box">
       <div id="hdrSectorBox" class="gh-sector-box">
         <span id="hdrModeTag" class="gh-label-cyan">SECTOR</span>
@@ -118,12 +147,16 @@
             </svg>
           </button>
           <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
+            <svg class="gh-hex-pause-ring" viewBox="0 0 40 40" aria-hidden="true">
+              <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="rgba(8,26,56,0.9)" stroke="#38f2ff" stroke-width="2" />
+              <polygon points="20,6 32,13 32,27 20,34 8,27 8,13" fill="none" stroke="#7dd3fc" stroke-opacity="0.5" stroke-width="1.2" />
+            </svg>
             <svg class="hud-svg hud-svg-pause" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
-              <rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+              <rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" />
+              <rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" />
             </svg>
             <svg class="hud-svg hud-svg-play" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" />
+              <path d="M8.5 5.5v13l10.5-6.5-10.5-6.5z" fill="currentColor" />
             </svg>
           </button>
         </div>

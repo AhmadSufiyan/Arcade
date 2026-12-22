@@ -5,12 +5,12 @@ import { AsteroidField } from './AsteroidField.js';
 import { EnvironmentEffects } from './EnvironmentEffects.js';
 
 const WAVE_THEMES = [
-  // World 1 (L1-10): The Drift Plains — Cyber Cyan & Emerald Horizons
+  // World 1 (L1-10): The Drift Plains — Abyssal Deep Teal-Slate & Luminous Cyan Nebula
   {
-    bg: [5, 10, 22],
-    nebulaPrimary: [0, 200, 240],
-    nebulaSecondary: [16, 185, 129],
-    vignette: [67, 234, 255],
+    bg: [6, 24, 34],
+    nebulaPrimary: [22, 206, 226],
+    nebulaSecondary: [16, 185, 162],
+    vignette: [34, 211, 238],
   },
   // World 2 (L11-20): The Void Spires — Deep Indigo & Sapphire Ruins
   {

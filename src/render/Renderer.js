@@ -6531,16 +6531,17 @@ export class Renderer {
       if (p.x < -40 || p.x > vwCull || p.y < -40 || p.y > vhCull) continue;
       const eBoost = !p.isPlayer && highContrastShots ? 1.5 : 0;
       const drawR = (p.radius || 5) + eBoost;
-      if (!p.isPlayer && ((p.trailStrength || 0) > 0.12 || highContrastShots) && !this.performanceMode) {
-        const ts = highContrastShots ? Math.max(0.6, p.trailStrength || 0.45) : (p.trailStrength || 0);
+      if (!p.isPlayer && ((p.trailStrength || 0) > 0.08 || highContrastShots || !this.performanceMode) && !this.performanceMode) {
+        const ts = highContrastShots ? Math.max(0.65, p.trailStrength || 0.5) : Math.max(0.42, p.trailStrength || 0.42);
         const isFastZone = (p.timeScale || 1) > 1.15;
         const isSlowZone = (p.timeScale || 1) < 0.92;
         const tAngle = Math.atan2(p.vy || 0, p.vx || 0);
-        const tLen = (14 + 20 * ts) * (highContrastShots ? 1.35 : 1.0);
+        const tLen = (18 + 22 * ts) * (highContrastShots ? 1.35 : 1.0);
         ctx.save();
-        ctx.globalAlpha = Math.min(0.74, 0.30 + ts * 0.44);
-        ctx.strokeStyle = isFastZone ? '#ff4466' : isSlowZone ? '#00E5FF' : (p.color || '#ff9a3d');
-        ctx.lineWidth = Math.max(1.8, drawR * 0.7);
+        ctx.globalAlpha = Math.min(0.78, 0.34 + ts * 0.44);
+        ctx.strokeStyle = isFastZone ? '#ff4466' : isSlowZone ? '#00E5FF' : (p.color || '#ff7b29');
+        ctx.lineWidth = Math.max(2.0, drawR * 0.72);
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - Math.cos(tAngle) * tLen, p.y - Math.sin(tAngle) * tLen);
@@ -6903,46 +6904,57 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       } else {
-        // Standard Enemy Plasma Pellets (directional blur stretch on fast bolts + crisp outline)
-        const spdSq = (p.vx || 0) * (p.vx || 0) + (p.vy || 0) * (p.vy || 0);
+        // Fiery Enemy Plasma Dart Bolts (elongated warm orange-amber needle with glowing exhaust tail & white-hot core)
         const effR = (p.radius || 5) + (highContrastShots ? 1.5 : 0);
+        const bAng = (p.vx || p.vy) ? Math.atan2(p.vy || 0, p.vx || 0) : Math.PI / 2;
+        const boltCol = p.color && p.color !== '#ff385c' ? p.color : '#ff6d1f';
         ctx.save();
-        if (spdSq >= 48400) {
-          const bAng = Math.atan2(p.vy || 0, p.vx || 0);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(bAng);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
-          ctx.beginPath();
-          ctx.ellipse(-2.5, 0, effR * 1.65 + 1.6, effR + 1.4, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = p.color || '#ff385c';
-          ctx.beginPath();
-          ctx.ellipse(-2.0, 0, effR * 1.45, effR, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(effR * 0.25, 0, effR * 0.48, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, effR + 1.5, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(bAng);
 
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = p.color || '#ff385c';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, effR, 0, Math.PI * 2);
-          ctx.fill();
+        // 1. Dark contrast backing for clean legibility over bright explosions & planets
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(effR * 1.65, 0);
+        ctx.lineTo(effR * 0.1, -effR * 0.92);
+        ctx.lineTo(-effR * 3.1, 0);
+        ctx.lineTo(effR * 0.1, effR * 0.92);
+        ctx.closePath();
+        ctx.fill();
 
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, effR * 0.45, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // 2. Outer fiery amber-crimson aura + tapered flame tail
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = boltCol;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(effR * 1.55, 0);
+        ctx.lineTo(0, -effR * 1.05);
+        ctx.lineTo(-effR * 3.6, 0);
+        ctx.lineTo(0, effR * 1.05);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. Bright glowing orange-gold dart body
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#ff9f2e';
+        ctx.beginPath();
+        ctx.moveTo(effR * 1.4, 0);
+        ctx.lineTo(0, -effR * 0.65);
+        ctx.lineTo(-effR * 2.4, 0);
+        ctx.lineTo(0, effR * 0.65);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4. White-hot ionized inner needle core
+        ctx.fillStyle = '#fff9e6';
+        ctx.beginPath();
+        ctx.moveTo(effR * 1.15, 0);
+        ctx.lineTo(effR * 0.05, -effR * 0.30);
+        ctx.lineTo(-effR * 1.35, 0);
+        ctx.lineTo(effR * 0.05, effR * 0.30);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
     }

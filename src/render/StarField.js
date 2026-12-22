@@ -82,7 +82,7 @@ export class StarField {
           twinklePhase: rand() * Math.PI * 2,
           twinkleSpeed: 1.8 + rand() * 2.4,
           color: cfg.colors[Math.floor(rand() * cfg.colors.length)],
-          hasFlare: l >= 2 && rand() < 0.22,
+          hasFlare: l >= 2 && rand() < 0.34,
         });
       }
     }
@@ -140,9 +140,9 @@ export class StarField {
       if (!this.performanceMode && s.hasFlare && this._glowSprite) {
         const glowSize = s.size * 5.6;
         ctx.drawImage(this._glowSprite, s.x - glowSize * 0.5, s.y - glowSize * 0.5, glowSize, glowSize);
-        // Subtle 4-point telescopic diffraction spikes on hero stars
-        if (s.layer >= 3) {
-          const spikeLen = s.size * (2.6 + 0.5 * Math.sin(s.twinklePhase));
+        // Subtle 4-point telescopic diffraction spikes on bright hero stars
+        if (s.layer >= 2) {
+          const spikeLen = s.size * (2.8 + 0.6 * Math.sin(s.twinklePhase));
           ctx.strokeStyle = s.color;
           ctx.lineWidth = 0.75;
           ctx.beginPath();
