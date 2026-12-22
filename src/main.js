@@ -966,7 +966,16 @@ function syncHudUI() {
     const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
     const isBoss = Boolean(wm?.isBossWave || game.boss);
-    const waveSub = isBoss ? 'BOSS THREAT' : `${Math.round(waveProg * 100)}% CLEAR`;
+    const remQuota = wm?.currentWaveQuota > 0
+      ? Math.max(0, wm.currentWaveQuota - (wm.currentWaveKills || 0))
+      : (game.enemies?.length || 0);
+    const waveSub = isBoss
+      ? 'BOSS THREAT'
+      : remQuota > 0 && remQuota <= 5
+        ? `${remQuota} LEFT!`
+        : remQuota > 0
+          ? `${remQuota} LEFT · ${Math.round(waveProg * 100)}%`
+          : `${Math.round(waveProg * 100)}% CLEAR`;
     setTxt('modeTag', hdrModeTag, modeTag);
     setTxt('sectorVal', hdrSectorVal, sectorStr);
     setTxt('waveVal', hdrWaveVal, waveSub);

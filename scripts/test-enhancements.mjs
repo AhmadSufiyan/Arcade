@@ -484,6 +484,23 @@ if (!tookDmg || heroP.hp !== 80 || heroP.invulnTimer > 1.66) {
   throw new Error(`Expected Player.takeDamage(20) -> hp=80 and bounded invuln<=1.66, got took=${tookDmg}, hp=${heroP.hp}, invuln=${heroP.invulnTimer}`);
 }
 
+// 17. Click Hitbox Padding, Hangar Early Economy & Replay Briefing Support
+testRenderer.buttons = [
+  { id: 'under_btn', x: 100, y: 100, w: 120, h: 40 },
+  { id: 'top_btn', x: 100, y: 100, w: 80, h: 32 },
+];
+if (testRenderer.hitTestButton(110, 110) !== 'top_btn') {
+  throw new Error('Expected exact top-most button priority in hitTestButton');
+}
+if (testRenderer.hitTestButton(96, 108) !== 'top_btn') {
+  throw new Error('Expected generous edge padding fallback (<=7px) to catch slight boundary clicks');
+}
+const orbAttractor = Storage.HANGAR_CATALOG.passives.find((m) => m.id === 'orb_attractor');
+const heavyCannon = Storage.HANGAR_CATALOG.weapons.find((m) => m.id === 'heavy_cannon');
+if (!orbAttractor || orbAttractor.cost > 1500 || !heavyCannon || heavyCannon.cost > 2500) {
+  throw new Error(`Expected accessible early-game Hangar costs, got orb=${orbAttractor?.cost}, heavy=${heavyCannon?.cost}`);
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

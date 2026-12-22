@@ -299,6 +299,8 @@ export class Game {
     this.overchargeNextWave = false;
     this.isTestFlight = false;
     this.nearMissCount = 0;
+    this._nearMissStreak = 0;
+    this._nearMissStreakTimer = 0;
     this.damageTakenThisRun = 0;
     this.bonusScrapEarned = 0;
     this.grazeArcs = [];
@@ -619,6 +621,8 @@ export class Game {
     this.overchargePortal = null;
     this.overchargeNextWave = false;
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
+    this._nearMissStreak = 0;
+    this._nearMissStreakTimer = 0;
     this.damageTakenThisRun = isValid && typeof saved.damageTakenThisRun === 'number' ? saved.damageTakenThisRun : 0;
     this.bonusScrapEarned = isValid && typeof saved.bonusScrapEarned === 'number' ? saved.bonusScrapEarned : 0;
     this.envHazards = [];
@@ -1872,6 +1876,8 @@ export class Game {
     const hasProgress =
       (this.score || 0) > 0 ||
       (this.waveManager?.wave || 1) > 1 ||
+      (this.enemiesKilledThisRun || 0) > 0 ||
+      (this.runSurvivalSeconds || 0) >= 8 ||
       (this.bonusScrapEarned || 0) > 0;
     if (!hasProgress) return 0;
 
@@ -1881,12 +1887,17 @@ export class Game {
       this.perfectWavesThisRun || 0,
       this.maxCombo || 1
     ) || 0;
+    // Early-progression salvage payout from kills/bosses + First-3-Runs Sortie Stipend
+    // so new pilots unlock Orb Attractor / first weapon within ~3-5 runs.
+    const killSalvage = Math.round((this.enemiesKilledThisRun || 0) * 5 + (this.bossKillsThisRun || 0) * 180);
+    const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
+    const starterStipend = careerRuns < 3 && (this.runSurvivalSeconds || 0) >= 6 ? 180 : 0;
     const prestigeMult = 1 + Math.min(1.0, (Storage.getPrestigeCount?.() || 0) * 0.05);
     const streakInfo = (this._alreadySettledScrap || 0) === 0
       ? (Storage.recordRunStreak?.() || { bonusPct: 0 })
       : (Storage.getRunStreak?.() || { bonusPct: 0 });
     const totalMult = (prestigeMult + (streakInfo.bonusPct || 0) / 100) * (this.dailyChallenge?.scrapMult || 1.0);
-    const totalEarned = Math.max(0, Math.round((baseScrap + (this.bonusScrapEarned || 0)) * totalMult));
+    const totalEarned = Math.max(0, Math.round((baseScrap + killSalvage + starterStipend + (this.bonusScrapEarned || 0)) * totalMult));
     const scrapEarned = Math.max(0, totalEarned - (this._alreadySettledScrap || 0));
     if (scrapEarned > 0) {
       Storage.addScrap?.(scrapEarned);
@@ -1969,6 +1980,8 @@ export class Game {
     this.overchargeNextWave = false;
     this.isTestFlight = false;
     this.nearMissCount = 0;
+    this._nearMissStreak = 0;
+    this._nearMissStreakTimer = 0;
     this.damageTakenThisRun = 0;
     this.bonusScrapEarned = 0;
     this.grazeArcs = [];
@@ -2453,6 +2466,18 @@ export class Game {
       }
       if (hitId === 'open_howto') {
         this.onOpenHowToPlay?.();
+        return;
+      }
+      if (hitId === 'replay_tutorial') {
+        Storage.setTutorialCompleted?.(false);
+        this.tutorialCompleted = false;
+        this.dashTutorialDone = false;
+        this.dashTutorialSpawned = false;
+        this.dashTutorialActive = false;
+        this.tutorialStep = 0;
+        this.sound.playUiClick?.();
+        this.onOpenHowToPlay?.();
+        this.showToast?.('FLIGHT BRIEFING RE-ENABLED FOR NEXT SORTIE', '#38f2ff', 2.2);
         return;
       }
       if (hitId === 'open_settings') {
@@ -3986,6 +4011,12 @@ export class Game {
     }
     if (this._abilitySafeWindowTimer > 0) {
       this._abilitySafeWindowTimer = Math.max(0, this._abilitySafeWindowTimer - worldDt);
+    }
+    if ((this._nearMissStreakTimer || 0) > 0) {
+      this._nearMissStreakTimer = Math.max(0, this._nearMissStreakTimer - worldDt);
+      if (this._nearMissStreakTimer <= 0) {
+        this._nearMissStreak = 0;
+      }
     }
     if (this.combo > 1) {
       this.comboTimer -= worldDt * (this.player.comboDecayMult || 1.0);
@@ -6351,6 +6382,17 @@ export class Game {
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');
             this.sound.playGraze?.();
             this.addStylePoints?.(6);
+            this._nearMissStreak = (this._nearMissStreak || 0) + 1;
+            this._nearMissStreakTimer = 4.2;
+            if (this._nearMissStreak >= 3) {
+              this._nearMissStreak = 0;
+              this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 12;
+              this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + 12;
+              pl.heal?.(4);
+              this.particles.spawnPopup(pl.x, pl.y - 54, '⚡ 3x GRAZE CHAIN! +12⬡ +4HP', '#42ff9e', 1.28);
+              this.particles.spawnShockwave?.(pl.x, pl.y, '#42ff9e', 34, 1.8);
+              this.sound.playPowerUp?.(1);
+            }
             if (this.nearMissCount % 10 === 0) {
               this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 15;
               pl.applyPowerUp?.('overdrive');
@@ -7454,13 +7496,16 @@ export class Game {
     this.triggerHaptic([24, 20, 42]);
     if (firedRes.wasted) {
       this.sound.playUiClick?.();
+      this.sound.playTelegraphWarning?.('charger');
+      this.flashScreen('#ff9f1c', 0.14, 0.24);
+      this.renderer.addShake(0, 1, 8, 'med');
       if (firedRes.penalized) {
         const penSec = Math.round(firedRes.wastePenalty || 6);
-        this.showToast?.(`ATOM WASTED — +${penSec}s PENALTY! SAVE FOR BOSSES / BOMBS!`, '#ff9f1c', 2.0);
-        this.particles.spawnPopup(this.player.x, this.player.y - 54, `⚠ ATOM WASTED (+${penSec}s PENALTY)`, '#ff9f1c', 1.0);
+        this.showToast?.(`ATOM WASTED — +${penSec}s PENALTY! SAVE FOR BOSSES / BOMBS!`, '#ff9f1c', 2.4);
+        this.particles.spawnPopup(this.player.x, this.player.y - 54, `⚠ ATOM WASTED (+${penSec}s PENALTY)`, '#ff9f1c', 1.15);
       } else {
-        this.showToast?.('💡 TIP: SAVE ATOM FOR DENSE WAVES & BOSS BOMBS!', '#38f2ff', 2.4);
-        this.particles.spawnPopup(this.player.x, this.player.y - 54, '💡 SAVE ATOM FOR BOSSES / CROWDS', '#38f2ff', 1.0);
+        this.showToast?.('⚠ ATOM WASTED — SAVE FOR BOSS BOMBS OR DENSE WAVES!', '#ffbe4d', 2.4);
+        this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED — SAVE FOR BOSSES', '#ffbe4d', 1.05);
       }
     }
     this.onHudSync?.();

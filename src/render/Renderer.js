@@ -393,7 +393,7 @@ export class Renderer {
    * @returns {string|null} button id if hit
    */
   hitTestButton(x, y) {
-    // Check top-most drawn buttons first so modals/Pause overlays always override underlying HUD pills
+    // Pass 1: exact bounds (top-most drawn buttons win)
     for (let i = this.buttons.length - 1; i >= 0; i--) {
       const btn = this.buttons[i];
       if (
@@ -401,6 +401,20 @@ export class Renderer {
         x <= btn.x + btn.w &&
         y >= btn.y &&
         y <= btn.y + btn.h
+      ) {
+        return btn.id;
+      }
+    }
+    // Pass 2: generous hit-zone slop fallback so tight edge clicks never miss
+    for (let i = this.buttons.length - 1; i >= 0; i--) {
+      const btn = this.buttons[i];
+      const pad = btn.hitPad ?? 7;
+      if (
+        pad > 0 &&
+        x >= btn.x - pad &&
+        x <= btn.x + btn.w + pad &&
+        y >= btn.y - pad &&
+        y <= btn.y + btn.h + pad
       ) {
         return btn.id;
       }
@@ -7753,14 +7767,15 @@ export class Renderer {
       ctx.shadowBlur = 0;
     }
 
-    // Kill Counter Text cleanly above bar in dark backing pill + incoming threat indicator
+    // Kill Counter Text cleanly above bar in dark backing pill + remaining enemy count + incoming threat
+    const remCount = Math.max(0, quota - kills);
     const nextW = (wm.wave || 1) + 1;
     const bossNextSoon = !wm.isBossWave && progress >= 0.72 && (nextW % 3 === 0 || nextW % 5 === 0);
     const label = almostClear
-      ? `W${wm.wave} • ${kills} / ${quota} · ALMOST CLEAR`
+      ? `W${wm.wave} • ${kills}/${quota} · ${remCount} LEFT!`
       : bossNextSoon
-        ? `W${wm.wave} • ${kills} / ${quota} · ⚠ BOSS NEXT`
-        : `W${wm.wave} • ${kills} / ${quota}`;
+        ? `W${wm.wave} • ${kills}/${quota} · ⚠ BOSS NEXT`
+        : `W${wm.wave} • ${kills}/${quota} · ${remCount} LEFT`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `800 ${isMobile ? 11.5 : 13}px ${UI_FONTS.mono}`;
@@ -9978,17 +9993,19 @@ export class Renderer {
     ctx.fillText(`x${combo}`, 0, 0);
     ctx.restore();
 
-    // 3) Thin Progress Bar (3.6px tall, rounded caps, tier color)
+    // 3) Progress Timer Bar (4.6px tall, rounded caps, tier color + expiring pulse)
     const barY = topY + (isMobile ? 28.5 : 32);
+    const barHReal = 4.6;
     const fillRatio = Math.max(0.04, Math.min(1, timer / maxT));
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.beginPath();
-    this._drawRoundedRect(ctx, barX, barY, barW, barH, 2);
+    this._drawRoundedRect(ctx, barX, barY, barW, barHReal, 2.3);
     ctx.fill();
 
-    ctx.fillStyle = barCol;
+    const expiringSoon = timer < 1.0 && Math.floor(nowMs * 0.014) % 2 === 0;
+    ctx.fillStyle = expiringSoon ? '#ff9f1c' : barCol;
     ctx.beginPath();
-    this._drawRoundedRect(ctx, barX, barY, Math.max(4, barW * fillRatio), barH, 2);
+    this._drawRoundedRect(ctx, barX, barY, Math.max(4, barW * fillRatio), barHReal, 2.3);
     ctx.fill();
     ctx.restore();
   }
@@ -14053,6 +14070,14 @@ export class Renderer {
     this._drawChamferRect(ctx, x, y, w, h, cut);
     ctx.fill();
     ctx.stroke();
+    if (!isPrimary && !isResume && (isHovered || isHighlighted)) {
+      ctx.save();
+      ctx.strokeStyle = _hexToRgba(color, 0.55);
+      ctx.lineWidth = 2.0;
+      this._drawChamferRect(ctx, x - 2, y - 2, w + 4, h + 4, Math.min(11, cut + 2));
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Animated specular sweep across Hero CTA buttons
     if ((isPrimary || isResume) && w > 40) {
@@ -14170,7 +14195,7 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, tabColor);
 
-    // 1. TOP BAR (SHIP HANGAR | RANK | SCRAP)
+    // 1. TOP BAR (SHIP HANGAR | RANK | SCRAP + EARN HINT)
     const headerH = 40;
     this._drawMenuHeaderBar(
       ctx,
@@ -14182,7 +14207,7 @@ export class Renderer {
       UI_PALETTE.cyanBright,
       `⬡ ${scrap.toLocaleString('en-IN')} SCRAP`,
       19,
-      panelW >= 460 ? rank.name : ''
+      panelW >= 460 ? 'EARN FASTER: KILLS · CHAINS · BOUNTIES' : rank.name
     );
 
     // Footer Buttons ([TEST FLIGHT] | [LAUNCH RUN] | [BACK])
@@ -15637,6 +15662,7 @@ export class Renderer {
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
         { id: 'open_howto', label: isTouchEnv ? 'CONTROLS GUIDE' : 'CONTROLS GUIDE [?]', color: UI_PALETTE.emerald, variant: 'active' },
+        { id: 'replay_tutorial', label: 'REPLAY BRIEFING', color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'reset_hud_controls', label: 'RESET HUD DEFAULTS', color: UI_PALETTE.amber, variant: 'secondary' },
       ];
 
@@ -16931,6 +16957,20 @@ export class Renderer {
     drawShape();
     ctx.fill();
     ctx.stroke();
+    if (!isDisabled && isHovered) {
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = _hexToRgba(accent, 0.55);
+      ctx.lineWidth = 1.6;
+      if (useChamfer) {
+        this._drawChamferRect(ctx, x - 2, y - 2, w + 4, h + 4, Math.min(10, Math.max(5, Math.floor(h * 0.22)) + 2));
+      } else {
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, x - 2, y - 2, w + 4, h + 4, radius + 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (isDisabled && typeof ctx.setLineDash === 'function') {
       ctx.setLineDash([]);
     }

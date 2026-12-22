@@ -187,10 +187,20 @@ export class InputManager {
       this.touchAimActive = false;
     });
 
-    this.canvas.addEventListener('pointermove', (e) => {
+    const mapPointerToCanvas = (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      const cssW = this.canvas.clientWidth || rect.width || 1;
+      const cssH = this.canvas.clientHeight || rect.height || 1;
+      const scaleX = rect.width > 0 ? cssW / rect.width : 1;
+      const scaleY = rect.height > 0 ? cssH / rect.height : 1;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY,
+      };
+    };
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      const { x, y } = mapPointerToCanvas(e);
       if (this._lastMouseX !== null) {
         const dx = x - this._lastMouseX;
         const dy = y - this._lastMouseY;
@@ -229,9 +239,9 @@ export class InputManager {
         this.requestMotionPermission();
       }
 
-      const rect = this.canvas.getBoundingClientRect();
-      this.mouseX = e.clientX - rect.left;
-      this.mouseY = e.clientY - rect.top;
+      const pt = mapPointerToCanvas(e);
+      this.mouseX = pt.x;
+      this.mouseY = pt.y;
 
       if (e.button === 2) {
         this.dashJustTriggered = true;
@@ -243,6 +253,7 @@ export class InputManager {
       } else {
         this.mouseDown = true;
         this.pointerJustClicked = true;
+        this._lastPointerDownClickAt = performance.now();
         if (e.pointerType === 'mouse') {
           this.useMouseAim = true;
           this.isTouchDrag = false;
@@ -311,6 +322,16 @@ export class InputManager {
       },
       { passive: false }
     );
+
+    this.canvas.addEventListener('click', (e) => {
+      const now = performance.now();
+      if (!this.pointerJustClicked && now - (this._lastPointerDownClickAt || 0) > 450) {
+        const pt = mapPointerToCanvas(e);
+        this.mouseX = pt.x;
+        this.mouseY = pt.y;
+        this.pointerJustClicked = true;
+      }
+    });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._bindDeviceOrientation();
