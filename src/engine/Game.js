@@ -327,6 +327,8 @@ export class Game {
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
+    this._bossBombPrimerGranted = false;
+    this._recentAtomCasts = [];
     this._nearCollisionWarnCd = 0;
     this._laserSparkTimer = 0;
     this.spawnPortals = [];
@@ -576,6 +578,8 @@ export class Game {
     this.atomChargeTimer = 0;
     this.atomFiredFlashTimer = 0;
     this._usedAtomUsefully = false;
+    this._bossBombPrimerGranted = false;
+    this._recentAtomCasts = [];
     this._nearCollisionWarnCd = 0;
     this.atomResidualField = null;
     this._abilitySafeWindowTimer = 0;
@@ -641,6 +645,8 @@ export class Game {
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
+    this._bossBombPrimerGranted = false;
+    this._recentAtomCasts = [];
     this._nearCollisionWarnCd = 0;
     this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
@@ -1933,6 +1939,8 @@ export class Game {
     this.atomChargeTimer = 0;
     this.atomFiredFlashTimer = 0;
     this._usedAtomUsefully = false;
+    this._bossBombPrimerGranted = false;
+    this._recentAtomCasts = [];
     this._nearCollisionWarnCd = 0;
     this.atomResidualField = null;
     this._abilitySafeWindowTimer = 0;
@@ -2008,6 +2016,8 @@ export class Game {
     this.wave1MoveTime = 0;
     this.wave1Elapsed = 0;
     this._usedAtomUsefully = false;
+    this._bossBombPrimerGranted = false;
+    this._recentAtomCasts = [];
     this._nearCollisionWarnCd = 0;
     this.player._bombBayOpen = false;
     this.camera?.clearCinematicFocus?.();
@@ -4673,14 +4683,21 @@ export class Game {
       }
     }
 
-    // Lingering Atom Residual Energy Field (~0.95s+ post-detonation hazard damaging entering enemies)
+    // Lingering Atom Residual Energy Field (~0.95s+ post-detonation hazard slowing & burning enemies)
     if (this.atomResidualField) {
       const af = this.atomResidualField;
       af.timer -= dt;
       af.tickTimer = (af.tickTimer || 0) - dt;
+      const rSq = af.radius * af.radius;
+      // Visible tactical slow zone pull/dampening while residual field persists
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e || distSq(e.x, e.y, af.x, af.y) > rSq) continue;
+        e.x -= (e.vx || 0) * dt * 0.24;
+        e.y -= (e.vy || 0) * dt * 0.24;
+      }
       if (af.tickTimer <= 0) {
         af.tickTimer = 0.2;
-        const rSq = af.radius * af.radius;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
           if (!e || e.isElite || distSq(e.x, e.y, af.x, af.y) > rSq) continue;
@@ -4743,11 +4760,14 @@ export class Game {
         for (const ev of this._recentDamageEvents) recentDmg10s += ev.amount || 0;
         const dashTries = Math.max(1, this.totalDashesAttempted || (this.perfectDodgeCount || 0) + 1);
         const dashRate = Math.max(0, Math.min(1, (this.perfectDodgeCount || 0) / dashTries));
+        const recentAtomEff = Array.isArray(this._recentAtomCasts) && this._recentAtomCasts.length > 0
+          ? this._recentAtomCasts.reduce((a, b) => a + b, 0) / this._recentAtomCasts.length
+          : (this.waveManager.directorEval?.atomEfficiency ?? 1.0);
         this.waveManager.updateAdaptiveMetrics?.({
           healthRatio: (this.player.hp || 0) / Math.max(1, this.player.maxHp || 100),
           recentDamageTaken: recentDmg10s,
           dashSuccessRate: dashRate,
-          atomEfficiency: this.waveManager.directorEval?.atomEfficiency ?? 1.0,
+          atomEfficiency: recentAtomEff,
           timeSinceLastHurt: this.timeSinceLastDamage,
         }, 0.6);
       }
@@ -5146,6 +5166,18 @@ export class Game {
       if (this.enemies[ci].type === 'commander') this._commanderScratch.push(this.enemies[ci]);
     }
     const commanders = this._commanderScratch;
+    const isDenseSwarm = (this.enemies?.length || 0) >= 5;
+    if (
+      isDenseSwarm &&
+      this._runTipsShown &&
+      !this._runTipsShown.has('dense_atom') &&
+      (this.player?.nukeCount || 0) > 0 &&
+      (this.player?.atomCooldown || 0) <= 0 &&
+      !this.boss
+    ) {
+      this._runTipsShown.add('dense_atom');
+      this.showToast?.('⚛ DENSE PACK — GREAT MOMENT FOR AN ATOM [SPACE]!', '#38f2ff', 2.4);
+    }
     const isEarlyWave1Fairness = this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 40;
     for (const e of this.enemies) {
       let unitDt = isEarlyWave1Fairness ? enemyDt * 0.78 : enemyDt;
@@ -6728,6 +6760,14 @@ export class Game {
       this.sound.playTelegraphWarning?.('sniper');
       this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 130, 3.6);
       this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.8);
+      if (!this._bossBombPrimerGranted && this.player && (this.player.nukeCount || 0) <= 0) {
+        this._bossBombPrimerGranted = true;
+        this.player.nukeCount = 1;
+        this.player.atomCooldown = 0;
+        this.sound?.playAtomReady?.();
+        this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚛ +1 BOSS BOMB PRIMER [SPACE]!', '#38f2ff', 1.25);
+        this.onHudSync?.();
+      }
       if (!Storage.isBombTipSeen?.()) {
         this.bossBombHintTimer = 6.0;
         Storage.setBombTipSeen?.(true);
@@ -7477,7 +7517,11 @@ export class Game {
       heavyPressure: hasBossBombNow || heavyPressure,
     };
     const curAtomWave = this.waveManager?.wave || 1;
-    const allowAtomPenalty = curAtomWave >= 3 && (Boolean(this._usedAtomUsefully) || (this.bossAttemptsThisRun || 0) > 0);
+    // Soften early penalty: no +6s lockout penalty on Waves 1-4 so new pilots can learn ATOM without feeling punished
+    const allowAtomPenalty = curAtomWave >= 5 && (Boolean(this._usedAtomUsefully) || (this.bossAttemptsThisRun || 0) > 0);
+    if (!Array.isArray(this._recentAtomCasts)) this._recentAtomCasts = [];
+    this._recentAtomCasts.push(hasBossBombNow ? 1.0 : usefulCast ? 0.85 : 0.0);
+    if (this._recentAtomCasts.length > 4) this._recentAtomCasts.shift();
     if (usefulCast) {
       this._usedAtomUsefully = true;
     }
@@ -7676,6 +7720,10 @@ export class Game {
     this.particles.spawnExplosion(blastX, blastY, '#ff9f1c', 2.2);
     this._spawnAtomBudgetParticles(blastX, blastY, '#ffd700', 6, 310, 2.8);
     this._spawnAtomBudgetParticles(blastX, blastY, '#00E5FF', 4, 250, 2.4);
+    if (ctxTrig.heavyPressure && this.waveManager) {
+      // High-value ATOM breather: pause next wave spawn briefly so the tactical relief lands
+      this.waveManager._spawnTimer = Math.max(this.waveManager._spawnTimer || 0, 1.35);
+    }
     this.atomResidualField = {
       x: blastX,
       y: blastY,
@@ -9067,24 +9115,29 @@ export class Game {
     let grade = 'A';
     let label = 'EFFICIENT';
     let color = '#38f2ff';
+    let tip = 'Great discipline — hold ATOM for boss bombs & dense waves.';
     if (neutralized >= 2 || (used <= Math.max(1, Math.floor(waves * 0.65)) && waves >= 3)) {
       grade = 'S';
       label = 'EXCELLENT';
       color = '#42ff9e';
+      tip = neutralized > 0 ? `Sharp boss-bomb counters (${neutralized}) kept waves stable.` : 'Strong ATOM discipline across waves.';
     } else if (used === 0 || avgPerWave <= 1.0) {
       grade = 'A';
       label = 'EFFICIENT';
       color = '#38f2ff';
+      tip = used === 0 ? 'Tip: spend ATOM on boss bombs or 5+ enemy packs.' : 'Balanced ATOM timing — save 1 charge for bosses.';
     } else if (avgPerWave <= 1.55) {
       grade = 'B';
       label = 'ADEQUATE';
       color = '#fbbf24';
+      tip = 'Dash through light volleys first; hold ATOM for heavy packs.';
     } else {
       grade = 'C';
       label = 'WASTEFUL';
       color = '#fb7185';
+      tip = 'Avoid firing ATOM on isolated foes — triggers +6s penalty W5+.';
     }
-    return { grade, label, color, used, neutralized, avgPerWave };
+    return { grade, label, color, tip, used, neutralized, avgPerWave };
   }
 
   /**

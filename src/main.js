@@ -777,14 +777,12 @@ function syncHudUI() {
     mobileAtomBadge.textContent = count > 0
       ? (atomReady ? `x${count}` : `${Math.max(1, Math.ceil(atomCd))}s`)
       : ((game.waveManager?.wave || 1) >= 5 ? `${Math.round(ratio * 100)}%` : '0');
-    const atomUsefulNow = Boolean(
-      atomReady &&
-      (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 6 || (game.player.hp / Math.max(1, game.player.maxHp || 100)) < 0.45)
-    );
+    const atomRecommended = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (game.player.hp / Math.max(1, game.player.maxHp || 100)) < 0.45));
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
-    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomUsefulNow);
+    btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended);
+    btnMobileAtom.classList.toggle('is-recommended', atomRecommended);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
     if (atomCooldownRing) {
       atomCooldownRing.style.strokeDashoffset = String(175.93 * (1 - ratio));
@@ -1016,9 +1014,11 @@ function syncHudUI() {
       : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0');
     setTxt('atomCnt', hdrAtomCount, atomLbl);
     setWidth('atomFill', hdrAtomFill, atomProg);
+    const atomRecommendedHdr = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (p.hp / Math.max(1, p.maxHp || 100)) < 0.45));
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
+      hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
       hdrAtomBtn.classList.toggle('is-boss-alert', atomReady && hasActiveBossBomb);
     }
 

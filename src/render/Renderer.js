@@ -15558,10 +15558,14 @@ export class Renderer {
       const bossPct = (game.player.bossKillPowerStacks || 0) * 2;
       const bossTag = bossPct > 0 ? ` (+${bossPct}% BOSS)` : '';
 
+      const curW = game.waveManager?.wave || 1;
+      const tsarTarget = game.player.getTsarChargeTarget?.(curW) || 100;
+      const tsarKills = Math.max(0, Math.min(tsarTarget, game.tsarChargeKills || 0));
+      const tsarMeter = tsarCnt > 0 ? `☢ TSAR: x${tsarCnt}` : `☢ TSAR: ${tsarKills}/${tsarTarget}`;
       ctx.fillStyle = UI_PALETTE.textSub;
       this._drawFittedText(
         ctx,
-        `WEAPON: ${wMode}  •  ⚛ ATOM: ${atomCnt}${tsarCnt > 0 ? `  •  ☢ TSAR: ${tsarCnt}` : ''}`,
+        `WEAPON: ${wMode}  •  ⚛ ATOM: ${atomCnt}  •  ${tsarMeter}`,
         rightPaneCx,
         curY + 3,
         contentW - 8,
@@ -16212,6 +16216,11 @@ export class Renderer {
         : (shownScrap > 0 ? `  •  +⬡${shownScrap.toLocaleString('en-IN')} SCRAP EARNED` : '');
       this._drawFittedText(ctx, `${highlightText}${scrapNote}`, cx, curY, panelW - 24, { weight: 700, maxSize: 10.0, fontType: 'display' });
       curY += isShort ? 14 : 16;
+    }
+    if (!isShort && atomDisc?.tip) {
+      ctx.fillStyle = atomDisc.color || '#7dd3fc';
+      this._drawFittedText(ctx, `⚛ ${atomDisc.label}: ${atomDisc.tip}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
+      curY += 12;
     }
 
     // 4. Interactive Buttons or Record Input ("PLAY AGAIN" always central & dominant)

@@ -3433,6 +3433,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   box-shadow: 0 0 14px rgba(56, 242, 255, 0.36);
 }
 
+.gh-atom-btn.is-recommended,
+.mobile-atom-btn.is-recommended {
+  border-color: #fbbf24;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.65);
+}
+
 .gh-tsar-btn {
   border-color: rgba(248, 113, 113, 0.52);
   background: linear-gradient(180deg, rgba(46, 12, 16, 0.90) 0%, rgba(20, 6, 10, 0.88) 100%);

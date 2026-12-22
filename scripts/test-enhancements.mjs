@@ -151,11 +151,11 @@ for (const skin of ['cyan', 'crimson', 'gold', 'void']) {
 }
 const noop = () => {};
 const mockCtx = {
-  save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, transform: noop,
+  save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, transform: noop, setTransform: noop,
   beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
   quadraticCurveTo: noop, bezierCurveTo: noop, clip: noop, rect: noop, roundRect: noop,
-  fill: noop, stroke: noop, fillRect: noop, strokeRect: noop, setLineDash: noop,
-  drawImage: noop, fillText: noop, strokeText: noop,
+  fill: noop, stroke: noop, fillRect: noop, strokeRect: noop, clearRect: noop, setLineDash: noop,
+  drawImage: noop, fillText: noop, strokeText: noop, measureText: (s = '') => ({ width: String(s).length * 7 }),
   createLinearGradient: () => ({ addColorStop: noop }),
   createRadialGradient: () => ({ addColorStop: noop }),
 };
@@ -499,6 +499,30 @@ const orbAttractor = Storage.HANGAR_CATALOG.passives.find((m) => m.id === 'orb_a
 const heavyCannon = Storage.HANGAR_CATALOG.weapons.find((m) => m.id === 'heavy_cannon');
 if (!orbAttractor || orbAttractor.cost > 1500 || !heavyCannon || heavyCannon.cost > 2500) {
   throw new Error(`Expected accessible early-game Hangar costs, got orb=${orbAttractor?.cost}, heavy=${heavyCannon?.cost}`);
+}
+
+// 18. Softened Early ATOM Penalty (W1-4 Free of Lockout), Boss Bomb Primer & Breather
+const { Game } = (await loadMod('src/engine/Game.js')).namespace;
+const atomGame = new Game({ renderer: testRenderer, input: { update() {}, wasPressed() { return false; }, wasBombPressed() { return false; }, wasTsarPressed() { return false; }, wasWeaponSwitchPressed() { return false; }, resetRunStartInput() {} }, sound: { playAtomShieldActivate() {}, playAtomCharge() {}, playNukeLaunch() {}, playUiClick() {}, playTelegraphWarning() {}, playAtomReady() {}, setMusicState() {}, setHapticsEnabled() {}, setMonoAudio() {} }, onHudSync() {} });
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+atomGame._usedAtomUsefully = true;
+atomGame.waveManager.wave = 3;
+atomGame.enemies.length = 0;
+atomGame.projectiles.clear();
+atomGame.detonateAtomicBomb();
+if ((atomGame.player.atomCooldown || 0) > 7.0) {
+  throw new Error(`Expected Wave 1-4 ATOM cast to avoid +6s waste penalty, got cooldown=${atomGame.player.atomCooldown}`);
+}
+atomGame.player.nukeCount = 0;
+atomGame.player.atomCooldown = 5;
+atomGame._handleBossEvent?.({ type: 'boss_bomb_telegraph', x: 300, y: 120 });
+if (atomGame.player.nukeCount !== 1 || atomGame.player.atomCooldown !== 0) {
+  throw new Error(`Expected first Boss Bomb Primer to grant +1 ready ATOM, got nuke=${atomGame.player.nukeCount}, cd=${atomGame.player.atomCooldown}`);
+}
+const atomDiscObj = atomGame.getAtomDisciplineSummary();
+if (!atomDiscObj?.tip) {
+  throw new Error('Expected getAtomDisciplineSummary() to include tactical coaching tip');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {
