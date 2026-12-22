@@ -10,7 +10,7 @@ export class Player {
   static DASH_MAX_CHARGES = 3;
   static DASH_REGEN_TIME = 4.5;
   static DASH_SPEED = 940;
-  static HIT_INVULN_DURATION = 1.7; // +25% longer post-hit stability buffer (1.35s -> 1.70s)
+  static HIT_INVULN_DURATION = 1.65; // Balanced post-hit stability buffer
   static ATOM_BASE_COOLDOWN = 24;
   static ATOM_MAX_CHARGES = 2;
   static ATOM_MIN_COOLDOWN = 18;
@@ -1286,13 +1286,7 @@ export class Player {
       effDamage = Math.max(1, Math.round(effDamage * waveArmor));
     }
     this.hp = Math.max(0, this.hp - effDamage);
-    const curW = this.currentWave || 1;
-    this.invulnTimer =
-      curW <= 1
-        ? Player.HIT_INVULN_DURATION + 0.55
-        : curW <= 2
-          ? Player.HIT_INVULN_DURATION + 0.25
-          : Player.HIT_INVULN_DURATION;
+    this.invulnTimer = Player.HIT_INVULN_DURATION;
     this.hitFlashTimer = 0.18;
 
     // Late-game W36+ Emergency Shield when HP drops below 20% (once per wave)

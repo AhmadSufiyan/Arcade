@@ -312,6 +312,7 @@ export class Enemy {
       '#38f2ff', '#4ade80', '#facc15', '#fb923c', '#f472b6',
       '#a855f7', '#22d3ee', '#ef4444', '#fde047', '#ffffff',
     ];
+    this.wave = safeWave;
     this.waveTier = safeWave;
     this.waveAccent = waveAccentPalette[(safeWave - 1) % waveAccentPalette.length];
     if (safeWave > 1 && type !== 'asteroid') {
@@ -1117,16 +1118,17 @@ export class Enemy {
       this.angle = Math.atan2(this.vy, this.vx);
 
       // Light forward stream on wave >= 3
-      if (this.opts.wave >= 3 || this.isElite) {
+      if ((this.wave || this.waveTier || this.opts?.wave || 1) >= 3 || this.isElite) {
         this.fireTimer -= dt;
         if (this.fireTimer <= 0) {
           this.fireTimer = (1.6 + Math.random() * 0.8) * cdMult;
           const bSpd = dp?.projectileSpeed || 190;
+          const aimA = Math.atan2(dy, dx);
           onFire({
-            x: this.x + Math.cos(this.angle) * (this.radius + 4),
-            y: this.y + Math.sin(this.angle) * (this.radius + 4),
-            vx: Math.cos(this.angle) * bSpd,
-            vy: Math.sin(this.angle) * bSpd,
+            x: this.x + Math.cos(aimA) * (this.radius + 4),
+            y: this.y + Math.sin(aimA) * (this.radius + 4),
+            vx: Math.cos(aimA) * bSpd,
+            vy: Math.sin(aimA) * bSpd,
             isPlayer: false,
             damage: 8,
             color: this.color,

@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261222c" />
+  <link rel="stylesheet" href="style.css?v=20261222d" />
   <script src="src/error-handler.js?v=20261208d"></script>
 </head>
 <body>
@@ -258,8 +258,8 @@
         </div>
       </div>
 
-      <!-- Phase Dash Satellite Button with SVG Cooldown Ring (Lower-Right of Joystick) -->
-      <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn" type="button" aria-label="Phase Dash (Shift / Double Tap)" title="Phase Dash (Shift / Double Tap)">
+      <!-- Phase Dash trigger kept hidden in DOM (Phase Dash uses Shift / Double-Tap) -->
+      <button id="btnMobileDash" class="mobile-action-btn mobile-dash-btn hidden" type="button" aria-hidden="true" tabindex="-1" aria-label="Phase Dash (Shift / Double Tap)" title="Phase Dash (Shift / Double Tap)">
         <svg class="cooldown-svg" viewBox="0 0 64 64">
           <circle class="cooldown-track" cx="32" cy="32" r="28" />
           <circle id="dashCooldownRing" class="cooldown-fill" cx="32" cy="32" r="28" />

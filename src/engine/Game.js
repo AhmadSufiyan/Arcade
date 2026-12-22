@@ -908,7 +908,7 @@ export class Game {
         this.player.nukeCount = (this.player.nukeCount || 0) + this.dailyChallenge.extraAtoms;
       }
       if (!this.isTestFlight && startWave === 1 && !this.isBossPractice) {
-        this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.5);
+        this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
         if (!Storage.hasSeenAtomTip?.()) {
           Storage.markAtomTipSeen?.(true);
           this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
@@ -3677,6 +3677,14 @@ export class Game {
       this.atomReadyFlashTimer = Math.max(0, this.atomReadyFlashTimer - dt);
       if (this.atomReadyFlashTimer === 0) this.onHudSync?.();
     }
+    if (this.player) {
+      if ((this.player._atomLaunchFlash || 0) > 0) {
+        this.player._atomLaunchFlash = Math.max(0, this.player._atomLaunchFlash - dt);
+      }
+      if ((this.player._tsarLaunchFlash || 0) > 0) {
+        this.player._tsarLaunchFlash = Math.max(0, this.player._tsarLaunchFlash - dt);
+      }
+    }
     const atomCount = this.player?.nukeCount || 0;
     const atomCdCeil = Math.ceil(this.player?.atomCooldown || 0);
     const atomRegenSec = Math.floor(this.player?.atomRegenTimer || 0);
@@ -4552,8 +4560,11 @@ export class Game {
       const dur = Math.max(0.05, m.duration || 0.38);
       const prog = Math.min(1, m.age / dur);
       const eased = prog * prog * 0.45 + prog * 0.55;
+      const startX = typeof m.startX === 'number' ? m.startX : m.x;
+      const targetX = typeof m.targetX === 'number' ? m.targetX : startX;
       const startY = typeof m.startY === 'number' ? m.startY : m.y;
       const targetY = typeof m.targetY === 'number' ? m.targetY : startY - 180;
+      m.x = startX + (targetX - startX) * eased;
       m.y = startY + (targetY - startY) * eased;
       m.vy = -(Math.abs(startY - targetY) / dur) * (0.55 + 0.9 * prog);
       if (!Array.isArray(m.trail)) m.trail = [];
@@ -5637,7 +5648,8 @@ export class Game {
         const distToLine = hz.isHorizontal
           ? Math.abs(this.player.y - hz.pos)
           : Math.abs(this.player.x - hz.pos);
-        if (hz.hitCooldown <= 0 && distToLine <= hz.halfWidth + (this.player.hitboxRadius || 6)) {
+        const hurtR = this._getPlayerHurtRadius(this.player);
+        if (hz.hitCooldown <= 0 && distToLine <= hz.halfWidth + hurtR) {
           hz.hitCooldown = 0.45;
           this._damagePlayer(hz.damage || 18, hz.isHorizontal ? 0 : this.player.x - hz.pos, hz.isHorizontal ? this.player.y - hz.pos : 0, 'ORBITAL SCAN BEAM');
         }
@@ -5979,6 +5991,13 @@ export class Game {
     return -Math.PI / 2;
   }
 
+  _getPlayerHurtRadius(pl = this.player) {
+    if (!pl) return 13;
+    const core = pl.hitboxRadius || 5.5;
+    if (pl.isFocused) return core;
+    return Math.max(core, (pl.radius || 14) - 1);
+  }
+
   _resolveCollisions() {
     const pl = this.player;
 
@@ -6256,11 +6275,12 @@ export class Game {
             this.particles.spawnPopup(p.x, p.y - 16, `CANCEL +${cancelPts}`, '#7df9ff', 0.9);
             continue;
           }
+          const hurtR = this._getPlayerHurtRadius(pl);
           const hasAtomDome = Boolean(pl.atomShieldActive || pl.atomShieldTimer > 0);
-          const hitR = hasAtomDome ? Math.max(p.radius + (pl.hitboxRadius || 5.5), 38 + p.radius) : p.radius + (pl.hitboxRadius || 5.5);
+          const hitR = hasAtomDome ? Math.max(p.radius + hurtR, 38 + p.radius) : p.radius + hurtR;
           if (dSq <= hitR * hitR) {
-            p.life = 0;
             if (hasAtomDome) {
+              p.life = 0;
               pl.atomShieldFlashTimer = 0.22;
               this.particles.spawnSparks(p.x, p.y, '#00ffff', 7, 190, 1.8);
               this.particles.spawnSparks(p.x, p.y, '#ffd700', 3, 130, 1.4);
@@ -6270,10 +6290,12 @@ export class Game {
             const src =
               p.sourceName ||
               (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
-            this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src);
+            if (this._damagePlayer(p.damage, p.x - pl.x, p.y - pl.y, src)) {
+              p.life = 0;
+            }
           } else if (
             !p.grazed &&
-            dSq > (pl.hitboxRadius + 4) ** 2 &&
+            dSq > (hurtR + 4) ** 2 &&
             dSq <= Math.max(28, p.radius + (pl.grazeRadius || 22)) ** 2 &&
             ((p.x - pl.x) * (p.vx || 0) + (p.y - pl.y) * (p.vy || 0)) >= 0
           ) {
@@ -6396,10 +6418,11 @@ export class Game {
 
       // Boss Rotating / Focused Energy Beams vs Player (skip non-damaging telegraphs)
       if (b.activeBeams && b.activeBeams.length > 0 && !pl.isInvulnerable) {
+        const hurtR = this._getPlayerHurtRadius(pl);
         for (const beam of b.activeBeams) {
           if (beam.isTelegraph) continue;
           const dSq = pointToSegDistSq(pl.x, pl.y, beam.startX, beam.startY, beam.endX, beam.endY);
-          const hitR = beam.width / 2 + (pl.hitboxRadius || 5.5);
+          const hitR = beam.width / 2 + hurtR;
           if (dSq <= hitR * hitR) {
             this._damagePlayer(27, pl.x - b.x, pl.y - b.y, 'TITAN ENERGY SWEEP');
             break;
@@ -6434,8 +6457,9 @@ export class Game {
 
       // Boss Oblivion Rail Lingering Plasma Pools vs Player
       if (b.plasmaPools && b.plasmaPools.length > 0 && !pl.isInvulnerable) {
+        const hurtR = this._getPlayerHurtRadius(pl);
         for (const pool of b.plasmaPools) {
-          if (distSq(pl.x, pl.y, pool.x, pool.y) <= (pool.radius + (pl.hitboxRadius || 5.5)) ** 2) {
+          if (distSq(pl.x, pl.y, pool.x, pool.y) <= (pool.radius + hurtR) ** 2) {
             this._damagePlayer(12, pl.x - pool.x, pl.y - pool.y, 'OBLIVION PLASMA POOL');
             break;
           }
@@ -7447,12 +7471,14 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 12, '-12 HP OVERCLOCK', '#ff5277', 1.15);
     }
 
-    // Launch distinct nuclear rocket from spaceship in slow motion
-    const startX = this.player.x;
-    const startY = this.player.y - 20;
+    // Launch distinct ATOM orbital warhead directly from Hero Ship's RIGHT Wing Pod, arcing into target center
+    const startX = this.player.x + 21;
+    const startY = this.player.y - 6;
+    const targetX = this.player.x;
     const hSafe = Math.max(360, this.renderer?.height || 720);
-    const targetY = Math.min(hSafe * 0.34, Math.max(105, startY - 190));
+    const targetY = Math.min(hSafe * 0.34, Math.max(105, this.player.y - 210));
     const travelDist = Math.max(110, startY - targetY);
+    this.player._atomLaunchFlash = 0.50;
     const flightDuration = 0.38;
     const wCol = this._getWeaponAccentColor();
 
@@ -7461,6 +7487,7 @@ export class Game {
       y: startY,
       startX,
       startY,
+      targetX,
       targetY,
       vx: 0,
       vy: -(travelDist / flightDuration) * 0.55,
@@ -7542,9 +7569,11 @@ export class Game {
     this.sound.playAtomCharge?.();
     this.sound.playNukeLaunch?.(flightDuration);
     this.atomSlowMoTimer = flightDuration;
-    this.particles.spawnShockwave(startX, startY, '#ffbe4d', 74, 2.2);
+    this.particles.spawnShockwave(startX, startY, '#38f2ff', 72, 2.3);
+    this._spawnAtomBudgetParticles(startX, startY, '#38f2ff', 6, 230, 2.6);
+    this._spawnAtomBudgetParticles(startX, startY, '#10b981', 4, 180, 2.2);
     this.renderer.addShake(0, 1, 5);
-    this.particles.spawnPopup(startX, startY - 36, `☢ ${atomEvo.name} LAUNCH ☢`, '#ffbe4d', 1.5);
+    this.particles.spawnPopup(startX, startY - 36, `☢ ${atomEvo.name} LAUNCH ☢`, '#38f2ff', 1.5);
 
     if (this.onHudSync) this.onHudSync();
     return true;
@@ -7684,13 +7713,16 @@ export class Game {
     const tsarEvo = this.player.getTsarEvolution?.(launchWave) || {
       name: 'BASIC TSAR', radiusMult: 0.72, dmgMult: 1.0, eliteDmgPct: 0.60, invulnDur: 1.50, chainBlasts: 0, shockwaveClear: false, slowMoBonus: 0, screenWide: false,
     };
-    const releaseX = this.player.x;
-    const releaseY = this.player.y;
+    // Launch TSAR Bomba directly from Hero Ship's LEFT Wing Pod
+    const releaseX = this.player.x - 21;
+    const releaseY = this.player.y - 6;
 
     const tsarInvuln = Math.max(1.5, Math.min(2.0, tsarEvo.invulnDur || 1.6));
     this.player.activateAtomShield(tsarInvuln);
     this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, tsarInvuln);
     this.player._bombBayOpen = true;
+    this.player._tsarLaunchFlash = 0.50;
+    this.tsarImpactBannerTimer = Math.max(this.tsarImpactBannerTimer || 0, 1.9);
     this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
 
@@ -7705,6 +7737,7 @@ export class Game {
       age: 0,
       stageAge: 0,
       blastAge: 0,
+      boosterIgnited: true,
       evo: tsarEvo,
       hitEnemyIds: new Set(),
       weaponColor: wColTsar,
@@ -7713,12 +7746,12 @@ export class Game {
       launchWave,
       releaseX,
       releaseY,
-      shipX: this.player.x,
-      shipY: this.player.y,
+      shipX: releaseX,
+      shipY: releaseY,
       x: releaseX,
       y: releaseY,
       targetX: releaseX,
-      targetY: releaseY,
+      targetY: Math.max(90, releaseY - 54),
       maxWaveRadius: maxR,
       coreSphereRadius: 0,
       waveRadius: 0,
@@ -7726,9 +7759,10 @@ export class Game {
       scaleFactor: 2.0 * (tsarEvo.radiusMult || 0.72),
     };
 
-    this.camera?.setCinematicFocus?.(releaseX, releaseY, 1.32);
-    this._spawnTsarBudgetParticles(releaseX, releaseY, '#FF2A00', 8, 190, 2.2);
-    this.particles.spawnPopup(releaseX, releaseY - 38, `☢ ${tsarEvo.name} ARMED ☢`, '#FF2A00', 1.45);
+    this.camera?.setCinematicFocus?.(this.player.x, this.player.y - 36, 1.28);
+    this.particles.spawnShockwave(releaseX, releaseY, '#ff6b1a', 76, 2.4);
+    this._spawnTsarBudgetParticles(releaseX, releaseY, '#ff9f1c', 8, 220, 2.4);
+    this.particles.spawnPopup(releaseX, releaseY - 38, `☢ ${tsarEvo.name} LAUNCHED ☢`, '#ff7b29', 1.45);
     this.onHudSync?.();
     return true;
   }
@@ -7741,13 +7775,19 @@ export class Game {
     tb.stageAge = (tb.stageAge || 0) + dt;
     this.player.atomShieldActive = true;
 
-    // Charge (0.00 - 0.35s): Strong crimson glow + 2 rings + vignette (easeInCubic)
+    // Charge & Left-Wing Ascent (0.00 - 0.35s): rocket blasts upward out of Left Wing Pod
     if (tb.stage === 'release') {
       this.player._bombBayOpen = true;
-      tb.shipX = this.player.x;
-      tb.shipY = this.player.y;
-      tb.x = this.player.x;
-      tb.y = this.player.y;
+      tb.shipX = this.player.x - 21;
+      tb.shipY = this.player.y - 6;
+      const rProg = Math.min(1, tb.stageAge / Math.max(0.1, tb.releaseDuration));
+      const liftDist = (tb.releaseY - (tb.targetY ?? Math.max(90, tb.releaseY - 54)));
+      const easedAscent = 1 - Math.pow(1 - rProg, 2);
+      tb.x = tb.shipX;
+      tb.y = tb.shipY - liftDist * easedAscent;
+      if (Math.random() < 0.65) {
+        this._spawnTsarBudgetParticles(tb.x, tb.y + 18, Math.random() > 0.4 ? '#ff9f1c' : '#ff385c', 1, 140, 2.2);
+      }
 
       if (tb.stageAge >= tb.releaseDuration) {
         this.player._bombBayOpen = false;

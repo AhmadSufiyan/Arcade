@@ -760,16 +760,9 @@ function syncHudUI() {
     btnWeaponToggle.classList.toggle('laser-mode', isLaser);
   }
 
-  // Sync Mobile Action Cluster Triggers (Dash Ring, Atom Badge, Weapon text)
-  if (btnMobileDash && dashCooldownRing && game.player) {
-    const dashCooldown = game.player.dashCooldown || 0;
-    const maxCooldown = Math.max(0.5, game.player.dashCooldownMax || 1.8);
-    const readyRatio = 1 - Math.max(0, Math.min(1, dashCooldown / maxCooldown));
-    const isCriticalHp = (game.player.hp / (game.player.maxHp || 100)) < 0.4;
-    dashCooldownRing.style.strokeDashoffset = String(175.93 * (1 - readyRatio));
-    btnMobileDash.classList.toggle('ready', dashCooldown <= 0 && (game.player.dashCharges ?? 1) > 0);
-    btnMobileDash.classList.toggle('critical-hp', isCriticalHp);
-    btnMobileDash.classList.toggle('dash-ready-flash', (game.dashReadyFlashTimer || 0) > 0);
+  // Dash UI removed from HUD footer (Shift / double-tap Dash stays active)
+  if (btnMobileDash) {
+    btnMobileDash.classList.add('hidden');
   }
 
   if (btnMobileAtom && mobileAtomBadge && game.player) {
@@ -855,11 +848,8 @@ function syncHudUI() {
     touchOverlay.classList.toggle('controls-compact', isCompactCtrl);
     touchOverlay.classList.toggle('expanded-hitbox', Boolean(Storage.getExpandedHitbox?.()));
     touchOverlay.classList.toggle('one-thumb-mode', isOneThumb);
-    if (btnMobileDash && mobileActionCluster && leftControlDeck) {
-      const targetParent = isCompactCtrl && !isOneThumb ? mobileActionCluster : leftControlDeck;
-      if (btnMobileDash.parentNode !== targetParent && typeof targetParent.appendChild === 'function') {
-        targetParent.appendChild(btnMobileDash);
-      }
+    if (btnMobileDash && leftControlDeck) {
+      btnMobileDash.classList.add('hidden');
     }
     const hasRealTouchFooter = Boolean(touchOverlay && touchOverlay.id === 'touchOverlay');
     const showFooterDock = hasRealTouchFooter && effectiveTouchVisible && game.state === 'PLAYING' && !game.waveChoiceOffer;

@@ -6089,6 +6089,41 @@ game.sound?.dispose?.();
   uGame.state = 'GAME_OVER';
   uGame.deathSeqTimer = 0;
   uRend.render(uGame, 60);
+  // Verify enemy attacks reliably decrease player HP (hull hurtbox, aimed swarmer, bounded i-frames)
+  const { initProjectile: testInitProj } = (await loadMod('src/entities/Projectile.js')).namespace;
+  uGame.startGame(false);
+  uGame.state = 'PLAYING';
+  if ((uGame.player.invulnTimer || 0) > 1.05) {
+    throw new Error(`Expected Wave 1 start invulnTimer <= 1.05s, got ${uGame.player.invulnTimer}`);
+  }
+  uGame.player.invulnTimer = 0;
+  uGame.player.hp = 100;
+  uGame.player.isFocused = false;
+  uGame.projectiles.clear();
+  const hullHitProj = uGame.projectiles.acquire();
+  testInitProj(hullHitProj, { x: uGame.player.x + 12, y: uGame.player.y, vx: 0, vy: 200, damage: 20, isPlayer: false, radius: 5 });
+  uGame._resolveCollisions();
+  if (uGame.player.hp !== 85 || hullHitProj.life > 0) {
+    throw new Error(`Expected enemy projectile hitting ship hull (+12px) to deal 15 dmg (hp=85) and expire, got hp=${uGame.player.hp}, life=${hullHitProj.life}`);
+  }
+  if (uGame.player.invulnTimer > 1.66) {
+    throw new Error(`Expected post-hit invulnTimer <= 1.66s on Wave 1, got ${uGame.player.invulnTimer}`);
+  }
+  const iframeProj = uGame.projectiles.acquire();
+  testInitProj(iframeProj, { x: uGame.player.x, y: uGame.player.y, vx: 0, vy: 200, damage: 20, isPlayer: false, radius: 5 });
+  uGame._resolveCollisions();
+  if (iframeProj.life <= 0 || uGame.player.hp !== 85) {
+    throw new Error(`Expected projectile during i-frames not to vanish silently and keep hp=85, got life=${iframeProj.life}, hp=${uGame.player.hp}`);
+  }
+  uGame.player.invulnTimer = 0;
+  uGame.player.isFocused = true;
+  uGame.projectiles.clear();
+  const focusDodgeProj = uGame.projectiles.acquire();
+  testInitProj(focusDodgeProj, { x: uGame.player.x + 12, y: uGame.player.y, vx: 0, vy: 200, damage: 20, isPlayer: false, radius: 5 });
+  uGame._resolveCollisions();
+  if (uGame.player.hp !== 85) {
+    throw new Error(`Expected focused precision hitbox (5.5px) to dodge +12px shot, got hp=${uGame.player.hp}`);
+  }
   uGame.analytics?.dispose?.();
   uGame.sound?.dispose?.();
 }

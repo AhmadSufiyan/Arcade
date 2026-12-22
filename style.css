@@ -1170,8 +1170,9 @@ body.large-text-ui .exit-confirm-card {
   color: #6ee7b7;
 }
 
-/* Phase Dash Satellite sitting cleanly above the Console Rim at upper-right of Joystick */
+/* Phase Dash button removed from UI (Shift / Double-Tap Dash remains active) */
 .mobile-dash-btn {
+  display: none !important;
   position: absolute;
   left: 118px;
   bottom: 112px;

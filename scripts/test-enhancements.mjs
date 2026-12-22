@@ -445,6 +445,45 @@ if (!styleGridCss.includes('.mobile-action-cluster.autofire-hidden') || !styleGr
   throw new Error('Expected dual footer console states (with and without FIRE) in style.css');
 }
 
+// 15. Dash UI Removed + Hero Wing Ordnance Pods & Dual Launch Origins
+if (!idxHeaderHtml.includes('id="btnMobileDash" class="mobile-action-btn mobile-dash-btn hidden"')) {
+  throw new Error('Expected btnMobileDash to be hidden in index.html UI');
+}
+if (!styleGridCss.includes('.mobile-dash-btn {\r\n  display: none !important;') && !styleGridCss.includes('.mobile-dash-btn {\n  display: none !important;')) {
+  throw new Error('Expected .mobile-dash-btn to have display: none !important in style.css');
+}
+mockGameForUi.player.nukeCount = 1;
+mockGameForUi.player.tsarBombaCount = 1;
+mockGameForUi.player._atomLaunchFlash = 0.3;
+mockGameForUi.player._tsarLaunchFlash = 0.3;
+testRenderer._renderHeroModules(spyHudCtx, mockGameForUi.player, 3, 1.0, 1.14, false, null, 1.0);
+
+// 16. Enemy Attack Hit Reliability (Aimed Swarmer Shots & Balanced Post-Hit Invuln)
+const swCheck = new Enemy('swarmer', 120, 140, 5);
+swCheck.state = 'encircle';
+swCheck.fireTimer = 0;
+const swShots = [];
+swCheck.update(0.016, 360, 540, 480, 720, (proj) => swShots.push(proj), null);
+if (swShots.length < 1) {
+  throw new Error('Expected wave-5 swarmer to fire when fireTimer <= 0');
+}
+const toPlX = 360 - swShots[0].x;
+const toPlY = 540 - swShots[0].y;
+if (swShots[0].vx * toPlX + swShots[0].vy * toPlY <= 0) {
+  throw new Error(`Expected swarmer shot to aim toward player, got v=(${swShots[0].vx}, ${swShots[0].vy})`);
+}
+heroP.currentWave = 1;
+heroP.invulnTimer = 0;
+heroP.atomShieldActive = false;
+heroP.atomShieldTimer = 0;
+heroP.dashTimer = 0;
+heroP.dashGraceTimer = 0;
+heroP.hp = 100;
+const tookDmg = heroP.takeDamage(20);
+if (!tookDmg || heroP.hp !== 80 || heroP.invulnTimer > 1.66) {
+  throw new Error(`Expected Player.takeDamage(20) -> hp=80 and bounded invuln<=1.66, got took=${tookDmg}, hp=${heroP.hp}, invuln=${heroP.invulnTimer}`);
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

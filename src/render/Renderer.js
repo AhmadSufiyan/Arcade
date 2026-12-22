@@ -805,7 +805,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffbe4d';
-      this._drawFittedText(ctx, `☢ TSAR IMPACT // ${remTsar} CHARGE${remTsar === 1 ? '' : 'S'} LEFT`, this.width / 2, byImp + 16.5, bwImp - 16, {
+      this._drawFittedText(ctx, `☢ TSAR BOMB LAUNCHED // ${remTsar} LEFT`, this.width / 2, byImp + 16.5, bwImp - 16, {
         weight: 900,
         maxSize: 12,
         fontType: 'display',
@@ -2451,8 +2451,66 @@ export class Renderer {
       ctx.fill();
     }
 
-    // 2. Twin Separated Rear Turbine Core Glow Rings
+    // 2. Twin Separated Rear Turbine Core Glow Rings + Wing-Mounted TSAR (Left) & ATOM (Right) Ordnance Launch Bays
     ctx.save();
+    for (const side of [-1, 1]) {
+      const isTsarWing = side < 0;
+      const bayY = side * 15.2 * s * ws;
+      const hasCharge = isTsarWing ? (player?.tsarBombaCount || 0) > 0 : (player?.nukeCount || 0) > 0;
+      const launchFlash = isTsarWing
+        ? Math.max(player?._tsarLaunchFlash || 0, player?._bombBayOpen ? 0.55 : 0)
+        : (player?._atomLaunchFlash || 0);
+      const bayCol = isTsarWing ? '#ff6b1a' : '#38f2ff';
+      const bayGlow = isTsarWing ? '#fbbf24' : '#34d399';
+
+      // Armored Wing Ordnance Pod Housing
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = launchFlash > 0 ? bayGlow : hasCharge ? bayCol : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = launchFlash > 0 ? 1.8 : 1.1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, -10.5 * s, bayY - 3.6 * s, 18 * s, 7.2 * s, 2.2 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      // Visible Armed Warhead Tip inside Wing Bay when charge >= 1
+      if (hasCharge && launchFlash <= 0.05) {
+        ctx.fillStyle = bayCol;
+        ctx.beginPath();
+        ctx.moveTo(9.2 * s, bayY);
+        ctx.lineTo(4.2 * s, bayY - 2.2 * s);
+        ctx.lineTo(4.2 * s, bayY + 2.2 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Wing Silo Ignition Flare & Launch Recoil Jet during Bomb Release
+      if (!isDemo && launchFlash > 0) {
+        const lf = Math.min(1, launchFlash / 0.45);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (typeof ctx.createRadialGradient === 'function') {
+          const ig = ctx.createRadialGradient(2 * s, bayY, 1, 2 * s, bayY, 18 * s * lf + 6);
+          ig.addColorStop(0, '#ffffff');
+          ig.addColorStop(0.35, bayGlow);
+          ig.addColorStop(0.75, _hexToRgba(bayCol, 0.55 * lf));
+          ig.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = ig;
+          ctx.beginPath();
+          ctx.arc(2 * s, bayY, 18 * s * lf + 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Silo back-blast flame venting aft from wing pod
+        ctx.fillStyle = bayGlow;
+        ctx.globalAlpha = 0.85 * lf;
+        ctx.beginPath();
+        ctx.moveTo(-10.5 * s, bayY - 3.0 * s);
+        ctx.lineTo((-24 - lf * 16) * s, bayY);
+        ctx.lineTo(-10.5 * s, bayY + 3.0 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     ctx.globalCompositeOperation = 'lighter';
     for (const side of [-1, 1]) {
       const ty = side * 9.1 * s * ws;
@@ -5786,17 +5844,35 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 0b. Glowing Rocket Exhaust Contrail Puffs
+    // 0b. Electric Cyan-Emerald Plasma Contrail & Wing-Pod Lightning Wake
+    if (typeof m.startX === 'number' && typeof m.startY === 'number') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(m.startX, m.startY);
+      const segs = 5;
+      for (let sIdx = 1; sIdx < segs; sIdx++) {
+        const f = sIdx / segs;
+        const jx = m.startX + (m.x - m.startX) * f + Math.sin(m.age * 42 + sIdx * 2.7) * 7;
+        const jy = m.startY + (m.y + 18 - m.startY) * f;
+        ctx.lineTo(jx, jy);
+      }
+      ctx.lineTo(m.x, m.y + 16);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (Array.isArray(m.trail) && m.trail.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < m.trail.length; i++) {
         const tp = m.trail[i];
         const frac = (i + 1) / m.trail.length;
-        const r = 3.5 + (1 - frac) * 7.5;
-        ctx.fillStyle = frac > 0.65
-          ? `rgba(255, 240, 160, ${(frac * 0.72).toFixed(2)})`
-          : `rgba(255, 115, 29, ${(frac * 0.55).toFixed(2)})`;
+        const r = 3.2 + (1 - frac) * 7.2;
+        ctx.fillStyle = frac > 0.6
+          ? `rgba(167, 243, 208, ${(frac * 0.76).toFixed(2)})`
+          : `rgba(56, 242, 255, ${(frac * 0.56).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(tp.x, tp.y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -5815,19 +5891,19 @@ export class Renderer {
     const halfW = w / 2;
     const nozzleY = 17;
 
-    // 1. Orange-Yellow Rocket Flame & Exhaust Plume
+    // 1. Electric Cyan-Emerald Rocket Plasma Exhaust Plume
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const flameLen = 34 + Math.sin(m.age * 55) * 7 + Math.random() * 5;
+    const flameLen = 36 + Math.sin(m.age * 55) * 7 + Math.random() * 5;
     if (typeof ctx.createLinearGradient === 'function') {
       const flameGrad = ctx.createLinearGradient(0, nozzleY, 0, nozzleY + flameLen);
       flameGrad.addColorStop(0, '#ffffff');
-      flameGrad.addColorStop(0.24, '#ffe600'); // Radiant Yellow
-      flameGrad.addColorStop(0.68, '#ff6a00'); // Incandescent Orange
-      flameGrad.addColorStop(1, 'rgba(255, 60, 0, 0)');
+      flameGrad.addColorStop(0.28, '#67e8f9');
+      flameGrad.addColorStop(0.68, '#10b981');
+      flameGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
       ctx.fillStyle = flameGrad;
     } else {
-      ctx.fillStyle = '#ff9f1c';
+      ctx.fillStyle = '#38f2ff';
     }
 
     ctx.beginPath();
@@ -5932,10 +6008,27 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Highlight contour on nose cone
-    ctx.strokeStyle = '#3a3a3a';
-    ctx.lineWidth = 1;
+    // Highlight contour on nose cone + Dual Spinning Orbital Atomic Rings around Warhead
+    ctx.strokeStyle = '#67e8f9';
+    ctx.lineWidth = 1.1;
     ctx.stroke();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let orb = 0; orb < 3; orb++) {
+      ctx.save();
+      ctx.translate(0, -4);
+      ctx.rotate(orb * (Math.PI / 3) + m.age * 6.5);
+      ctx.strokeStyle = orb % 2 === 0 ? 'rgba(56, 242, 255, 0.85)' : 'rgba(254, 240, 138, 0.78)';
+      ctx.lineWidth = 1.3;
+      if (typeof ctx.ellipse === 'function') {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 6.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
 
     ctx.restore();
   }
@@ -6019,12 +6112,26 @@ export class Renderer {
       this._drawFeatheredFirePlume(ctx, bx + capR * 0.38, capY + 6, capR * 0.72, '#fde047', '#ea580c', 0.85 * fadeAlpha);
       this._drawFeatheredFirePlume(ctx, bx, capY - 6, capR * 0.95, '#ffffff', '#ff7b29', 0.95 * fadeAlpha);
 
-      // Weapon-tinted plasma rim arc over mushroom crown
+      // Weapon-tinted plasma rim arc & glowing golden/cyan orbital atomic rings over crown
       ctx.strokeStyle = _hexToRgba(tintHex, 0.7 * fadeAlpha);
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(bx, capY + 2, capR * 0.88, Math.PI * 1.08, Math.PI * 1.92);
       ctx.stroke();
+
+      for (let ar = 0; ar < 3; ar++) {
+        ctx.save();
+        ctx.translate(bx, by - stemH * 0.35);
+        ctx.rotate(ar * (Math.PI / 3) + blast.age * 3.8);
+        ctx.strokeStyle = ar === 0 ? `rgba(254, 240, 138, ${(0.72 * fadeAlpha).toFixed(2)})` : `rgba(56, 242, 255, ${(0.78 * fadeAlpha).toFixed(2)})`;
+        ctx.lineWidth = 2.0;
+        if (typeof ctx.ellipse === 'function') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, capR * 1.08, capR * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       ctx.restore();
     }
@@ -6235,16 +6342,24 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     } else if (typeof tb.shipX === 'number' && typeof tb.shipY === 'number') {
-      // Shot 1: B-2 Sawtooth Bay Hydraulic Release Tether
+      // Left-Wing Ordnance Silo Fiery Ignition Plume connecting Pod -> Ascending TSAR Rocket
       ctx.save();
-      ctx.strokeStyle = `rgba(220, 38, 38, ${0.75 - prog * 0.45})`;
-      ctx.lineWidth = 1.4;
-      if (ctx.setLineDash) ctx.setLineDash([4, 4]);
+      ctx.globalCompositeOperation = 'lighter';
+      if (typeof ctx.createLinearGradient === 'function') {
+        const tg = ctx.createLinearGradient(tb.x, tb.y + 14, tb.shipX, tb.shipY);
+        tg.addColorStop(0, '#fff4cc');
+        tg.addColorStop(0.45, '#ff8c1a');
+        tg.addColorStop(1, 'rgba(255, 42, 0, 0.15)');
+        ctx.strokeStyle = tg;
+      } else {
+        ctx.strokeStyle = '#ff8c1a';
+      }
+      ctx.lineWidth = 7.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tb.shipX, tb.shipY);
-      ctx.lineTo(tb.x, tb.y);
+      ctx.lineTo(tb.x, tb.y + 14);
       ctx.stroke();
-      if (ctx.setLineDash) ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -6414,7 +6529,20 @@ export class Renderer {
 
     ctx.save();
 
-    // Ignition fireball core during 0.35 - 0.70s (blastAge 0.00 - 0.35s)
+    // Ignition fireball core & mushroom cloud silhouette during blast
+    if (tb.blastAge < 1.35) {
+      const mProg = Math.min(1, tb.blastAge / 1.35);
+      const mFade = mProg < 0.6 ? 1 : Math.max(0, 1 - (mProg - 0.6) / 0.4);
+      const stemH = 24 + mProg * 72;
+      const capR = 28 + Math.min(1, mProg * 1.4) * 52;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.85 * mFade;
+      this._drawFeatheredFirePlume(ctx, bx, by - stemH, capR * 0.9, '#fde047', '#ea580c', 0.8 * mFade);
+      this._drawFeatheredFirePlume(ctx, bx - capR * 0.35, by - stemH + 8, capR * 0.65, '#ff9f1c', '#dc2626', 0.72 * mFade);
+      this._drawFeatheredFirePlume(ctx, bx + capR * 0.35, by - stemH + 8, capR * 0.65, '#ff9f1c', '#dc2626', 0.72 * mFade);
+      ctx.restore();
+    }
     if (tb.blastAge < 0.45) {
       const p = tb.blastAge / 0.45;
       const sAlpha = Math.max(0, 1 - p);
