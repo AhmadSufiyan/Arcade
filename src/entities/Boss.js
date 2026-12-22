@@ -57,6 +57,8 @@ export class Boss {
     this.vx = 0;
     this.vy = 0;
     this.hitFlash = 0;
+    this.hitFlashColor = '#ffffff';
+    this.hitstopTimer = 0;
     this.age = 0;
     this.phase = 1;
     this.entering = true;
@@ -582,6 +584,10 @@ export class Boss {
   update(dt, playerX, playerY, width, height, onFire, onSummon, onEvent) {
     this.age += dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if ((this.hitstopTimer || 0) > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
     if (this.phaseTransitionTimer > 0) {
       this.phaseTransitionTimer = Math.max(0, this.phaseTransitionTimer - dt);
     }

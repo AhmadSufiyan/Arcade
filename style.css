@@ -3433,6 +3433,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   box-shadow: 0 0 14px rgba(56, 242, 255, 0.36);
 }
 
+.gh-atom-btn.is-urgent,
+.mobile-atom-btn.is-urgent {
+  border-color: #f97316;
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.55);
+}
+
+.gh-atom-btn.is-urgent .gh-ability-cnt,
+.mobile-atom-btn.is-urgent .mobile-atom-badge {
+  color: #fed7aa;
+}
+
 .gh-atom-btn.is-recommended,
 .mobile-atom-btn.is-recommended {
   border-color: #fbbf24;

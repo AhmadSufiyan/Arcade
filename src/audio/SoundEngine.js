@@ -38,6 +38,7 @@ export class SoundEngine {
     this._nextBassTime = 0;
     this._bassTimerId = 0;
     this.musicFilter = null;
+    this._hitVoices = [];
 
     // Jet Fighter Thruster Engine Sound state
     this._jetTurbineOsc = null;
@@ -2422,51 +2423,119 @@ export class SoundEngine {
   }
 
   /**
-   * Short, rate-limited meaty hit tick for enemy hull impacts with ±7% pitch variation.
+   * Enforces max 6 concurrent hit feedback voices using priority voice stealing
+   * (player/break=4 > crit=3 > shield=2 > hull=1).
    */
-  playHitTick() {
-    if (!this.ctx || this.muted) return;
+  _claimHitVoice(priority = 1, durationMs = 75, maxVoices = 6) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - (this._lastHitTickMs || 0) < 42) return;
+    if (!Array.isArray(this._hitVoices)) this._hitVoices = [];
+    this._hitVoices = this._hitVoices.filter((v) => v.expiresAt > now);
+    if (this._hitVoices.length >= maxVoices) {
+      let lowestIdx = -1;
+      let lowestPrio = Infinity;
+      for (let i = 0; i < this._hitVoices.length; i++) {
+        if (this._hitVoices[i].priority < lowestPrio) {
+          lowestPrio = this._hitVoices[i].priority;
+          lowestIdx = i;
+        }
+      }
+      if (lowestIdx >= 0 && priority > lowestPrio) {
+        this._hitVoices.splice(lowestIdx, 1);
+      } else {
+        return false;
+      }
+    }
+    this._hitVoices.push({ priority, expiresAt: now + durationMs });
+    return true;
+  }
+
+  /**
+   * Layered, spatially-panned hit confirmation sound differentiated by material:
+   * shield (crisp metallic ping), hull (heavy thud/crunch), and crit (sharp crack).
+   */
+  playHitConfirm({ type = 'hull', isCrit = false, isWeakPoint = false, pan = 0 } = {}) {
+    if (!this.ctx || this.muted) return;
+    if (isCrit) {
+      this.playCritHit(isWeakPoint, pan);
+      return;
+    }
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - (this._lastHitTickMs || 0) < 38) return;
+    const priority = type === 'shield' ? 2 : 1;
+    if (!this._claimHitVoice(priority, 55)) return;
     this._lastHitTickMs = now;
     try {
       const t = this.ctx.currentTime;
       const jitter = 0.93 + Math.random() * 0.14;
-      // Crisp hit tick
+      if (type === 'shield') {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1280 * jitter, t);
+        osc.frequency.exponentialRampToValueAtTime(720, t + 0.045);
+        gain.gain.setValueAtTime(0.085, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+        osc.connect(gain);
+        this._connectSfx(gain, pan);
+        osc.start(t);
+        osc.stop(t + 0.052);
+
+        const ping = this.ctx.createOscillator();
+        const pGain = this.ctx.createGain();
+        ping.type = 'triangle';
+        ping.frequency.setValueAtTime(1920 * jitter, t);
+        ping.frequency.exponentialRampToValueAtTime(1180, t + 0.036);
+        pGain.gain.setValueAtTime(0.045, t);
+        pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        ping.connect(pGain);
+        this._connectSfx(pGain, pan);
+        ping.start(t);
+        ping.stop(t + 0.044);
+        return;
+      }
+
+      // Hull hit: crisp transient + lower meaty thud
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(940 * jitter, t);
-      osc.frequency.exponentialRampToValueAtTime(320, t + 0.038);
-      gain.gain.setValueAtTime(0.085, t);
+      osc.frequency.setValueAtTime(860 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(280, t + 0.038);
+      gain.gain.setValueAtTime(0.08, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      this._connectSfx(gain, pan);
       osc.start(t);
       osc.stop(t + 0.048);
 
-      // Subtle low-mid meaty hull thud
       const body = this.ctx.createOscillator();
       const bGain = this.ctx.createGain();
       body.type = 'sine';
-      body.frequency.setValueAtTime(170 * jitter, t);
-      body.frequency.exponentialRampToValueAtTime(64, t + 0.032);
-      bGain.gain.setValueAtTime(0.075, t);
-      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+      body.frequency.setValueAtTime(175 * jitter, t);
+      body.frequency.exponentialRampToValueAtTime(62, t + 0.036);
+      bGain.gain.setValueAtTime(0.085, t);
+      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
       body.connect(bGain);
-      bGain.connect(this.masterGain);
+      this._connectSfx(bGain, pan);
       body.start(t);
-      body.stop(t + 0.04);
+      body.stop(t + 0.044);
     } catch (_) {}
+  }
+
+  /**
+   * Short, rate-limited meaty hit tick for enemy hull impacts with ±7% pitch variation.
+   */
+  playHitTick(pan = 0) {
+    this.playHitConfirm({ type: 'hull', pan });
   }
 
   /**
    * Sparkly crystalline confirmation chime for Critical Hits & Weak-Point strikes.
    */
-  playCritHit(isWeakPoint = false) {
+  playCritHit(isWeakPoint = false, pan = 0) {
     if (!this._ready()) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - (this._lastCritHitMs || 0) < 75) return;
+    if (now - (this._lastCritHitMs || 0) < 70) return;
+    if (!this._claimHitVoice(3, 85)) return;
     this._lastCritHitMs = now;
     try {
       const t = this.ctx.currentTime;
@@ -2481,10 +2550,90 @@ export class SoundEngine {
         g.gain.setValueAtTime(isWeakPoint ? 0.12 : 0.095, st);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.085);
         osc.connect(g);
-        g.connect(this.masterGain);
+        this._connectSfx(g, pan);
         osc.start(st);
         osc.stop(st + 0.09);
       });
+    } catch (_) {}
+  }
+
+  /**
+   * Distinct breaking energy / crystal shatter stinger when a shield breaks.
+   */
+  playShieldBreak(pan = 0) {
+    if (!this._ready()) return;
+    this._claimHitVoice(4, 150);
+    try {
+      const t = this.ctx.currentTime;
+      const sweep = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      sweep.type = 'sawtooth';
+      sweep.frequency.setValueAtTime(1850, t);
+      sweep.frequency.exponentialRampToValueAtTime(220, t + 0.17);
+      sGain.gain.setValueAtTime(0.14, t);
+      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      sweep.connect(sGain);
+      this._connectSfx(sGain, pan);
+      sweep.start(t);
+      sweep.stop(t + 0.19);
+
+      if (this.noiseBuffer) {
+        const nSrc = this.ctx.createBufferSource();
+        nSrc.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2400, t);
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.13, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        nSrc.connect(hp);
+        hp.connect(nGain);
+        this._connectSfx(nGain, pan);
+        nSrc.start(t);
+        nSrc.stop(t + 0.15);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Dry click cue when player triggers an empty or recharging ability (e.g. Atom == 0).
+   */
+  playEmptyClick() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(420, t);
+      osc.frequency.exponentialRampToValueAtTime(140, t + 0.024);
+      g.gain.setValueAtTime(0.075, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.032);
+    } catch (_) {}
+  }
+
+  /**
+   * Soft non-intrusive ready tick when Dash finishes recharging.
+   */
+  playDashReady() {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(680, t);
+      osc.frequency.exponentialRampToValueAtTime(960, t + 0.048);
+      g.gain.setValueAtTime(0.06, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.06);
     } catch (_) {}
   }
 

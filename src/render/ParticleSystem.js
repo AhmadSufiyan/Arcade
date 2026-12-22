@@ -64,15 +64,17 @@ export class ParticleSystem {
       () => ({
         x: 0,
         y: 0,
+        vx: 0,
         vy: -38,
         text: '',
         color: '#ffffff',
         life: 0,
         maxLife: 0.85,
         scale: 1,
+        popBounce: false,
       }),
       24,
-      64
+      48
     );
 
     this.hitMarkers = new ObjectPool(
@@ -676,16 +678,85 @@ export class ParticleSystem {
     a.color = color;
   }
 
-  spawnPopup(x, y, text, color = '#ffffff', scale = 1) {
+  spawnPopup(x, y, text, color = '#ffffff', scale = 1, opts = {}) {
+    if (this.popups.active.length >= 48) {
+      let oldestIdx = 0;
+      for (let i = 1; i < this.popups.active.length; i++) {
+        if (this.popups.active[i].life < this.popups.active[oldestIdx].life) {
+          oldestIdx = i;
+        }
+      }
+      const recycled = this.popups.active[oldestIdx];
+      recycled.x = x;
+      recycled.y = y;
+      recycled.vx = opts.vx ?? 0;
+      recycled.vy = opts.vy ?? -44;
+      recycled.text = text;
+      recycled.color = color;
+      recycled.maxLife = opts.maxLife ?? 0.85;
+      recycled.life = recycled.maxLife;
+      recycled.scale = scale;
+      recycled.popBounce = Boolean(opts.popBounce);
+      return;
+    }
     const pop = this.popups.acquire();
     pop.x = x;
     pop.y = y;
-    pop.vy = -44;
+    pop.vx = opts.vx ?? 0;
+    pop.vy = opts.vy ?? -44;
     pop.text = text;
     pop.color = color;
-    pop.maxLife = 0.85;
+    pop.maxLife = opts.maxLife ?? 0.85;
     pop.life = pop.maxLife;
     pop.scale = scale;
+    pop.popBounce = Boolean(opts.popBounce);
+  }
+
+  /**
+   * Pooled floating combat text supporting damage types and accessibility modes
+   * ('full' | 'simple' | 'off').
+   */
+  spawnCombatText(x, y, text, { kind = 'normal', mode = 'full', scale = 1 } = {}) {
+    if (mode === 'off') return;
+    if (mode === 'simple') {
+      this.spawnPopup(x, y, String(text), '#ffffff', 0.92, { maxLife: 0.68, vy: -38 });
+      return;
+    }
+    if (kind === 'crit') {
+      this.spawnPopup(x, y, String(text), '#facc15', Math.max(scale, 1.32), {
+        vx: (Math.random() - 0.5) * 20,
+        vy: -56,
+        maxLife: 0.92,
+        popBounce: true,
+      });
+    } else if (kind === 'overkill') {
+      this.spawnPopup(x, y, String(text), '#fb923c', Math.max(scale, 1.48), {
+        vx: (Math.random() - 0.5) * 16,
+        vy: -60,
+        maxLife: 0.98,
+        popBounce: true,
+      });
+    } else if (kind === 'shield') {
+      this.spawnPopup(x, y, String(text), '#00d4ff', Math.min(1.05, scale * 0.92), {
+        vx: (Math.random() - 0.5) * 24,
+        vy: -36,
+        maxLife: 0.55,
+      });
+    } else if (kind === 'glance') {
+      this.spawnPopup(x, y, String(text), '#94a3b8', 0.8, {
+        vx: 0,
+        vy: -10,
+        maxLife: 0.42,
+      });
+    } else if (kind === 'heal') {
+      this.spawnPopup(x, y, String(text), '#42ff9e', scale, { vy: -34, maxLife: 0.88 });
+    } else {
+      this.spawnPopup(x, y, String(text), '#f8fafc', scale, {
+        vx: (Math.random() - 0.5) * 28,
+        vy: -42,
+        maxLife: 0.72,
+      });
+    }
   }
 
   update(dt) {
@@ -718,6 +789,8 @@ export class ParticleSystem {
     this.popups.update((pop) => {
       pop.life -= dt;
       if (pop.life <= 0) return false;
+      pop.x += (pop.vx || 0) * dt;
+      pop.vx = (pop.vx || 0) * Math.exp(-3.2 * dt);
       pop.y += pop.vy * dt;
       pop.vy *= Math.exp(-1.8 * dt);
       return true;
@@ -921,9 +994,12 @@ export class ParticleSystem {
     const topSafe = viewBounds?.topSafePad || 78;
     const botSafe = viewBounds?.bottomSafePad || 180;
     for (const pop of this.popups.active) {
-      const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      const lifeRatio = Math.max(0, Math.min(1, pop.life / Math.max(0.01, pop.maxLife)));
+      const alpha = Math.min(1, lifeRatio * 1.4);
+      const age = pop.maxLife - pop.life;
+      const popIn = pop.popBounce && age < 0.14 ? 1 + 0.24 * Math.sin((age / 0.14) * Math.PI) : 1;
       ctx.globalAlpha = alpha;
-      ctx.font = `800 ${Math.round(13.5 * pop.scale)}px "JetBrains Mono", Consolas, monospace`;
+      ctx.font = `800 ${Math.round(13.5 * pop.scale * popIn)}px "JetBrains Mono", Consolas, monospace`;
       let drawX = pop.x;
       let drawY = pop.y;
       if (vw > 0 && vh > 0) {

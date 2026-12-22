@@ -170,6 +170,9 @@ export class Storage {
   static AUTO_PICK_PERKS_KEY = 'aether_drift_auto_pick_perks_v1';
   static AIM_MODE_KEY = 'aether_drift_aim_mode_v1';
   static SCREEN_SHAKE_KEY = 'aether_drift_screen_shake_v1';
+  static HIT_FLASH_MODE_KEY = 'sog_hit_flash_mode_v1';
+  static DMG_NUMBERS_MODE_KEY = 'sog_dmg_numbers_mode_v1';
+  static SCREEN_EDGE_WARN_KEY = 'sog_screen_edge_warn_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
   static AUTO_FIRE_KEY = 'aether_drift_autofire_v1';
   static TOUCH_BTN_SIZE_KEY = 'aether_drift_btn_size_v1';
@@ -575,6 +578,76 @@ export class Storage {
     const cur = Storage.getScreenShake();
     const next = cur >= 0.99 ? 0.75 : cur >= 0.7 ? 0.5 : cur >= 0.4 ? 0 : 1.0;
     Storage.setScreenShake(next);
+    return next;
+  }
+
+  static getHitFlashMode() {
+    try {
+      const m = localStorage.getItem(Storage.HIT_FLASH_MODE_KEY);
+      if (m === 'off' || m === 'low' || m === 'full') return m;
+      return 'full';
+    } catch {
+      return 'full';
+    }
+  }
+
+  static setHitFlashMode(mode) {
+    try {
+      const clean = mode === 'off' || mode === 'low' ? mode : 'full';
+      localStorage.setItem(Storage.HIT_FLASH_MODE_KEY, clean);
+    } catch (_) {}
+  }
+
+  static cycleHitFlashMode() {
+    const cur = Storage.getHitFlashMode();
+    const next = cur === 'full' ? 'low' : cur === 'low' ? 'off' : 'full';
+    Storage.setHitFlashMode(next);
+    return next;
+  }
+
+  static getDamageNumberMode() {
+    try {
+      const m = localStorage.getItem(Storage.DMG_NUMBERS_MODE_KEY);
+      if (m === 'off' || m === 'simple' || m === 'full') return m;
+      return 'full';
+    } catch {
+      return 'full';
+    }
+  }
+
+  static setDamageNumberMode(mode) {
+    try {
+      const clean = mode === 'off' || mode === 'simple' ? mode : 'full';
+      localStorage.setItem(Storage.DMG_NUMBERS_MODE_KEY, clean);
+    } catch (_) {}
+  }
+
+  static cycleDamageNumberMode() {
+    const cur = Storage.getDamageNumberMode();
+    const next = cur === 'full' ? 'simple' : cur === 'simple' ? 'off' : 'full';
+    Storage.setDamageNumberMode(next);
+    return next;
+  }
+
+  static getScreenEdgeWarnings() {
+    try {
+      const v = localStorage.getItem(Storage.SCREEN_EDGE_WARN_KEY);
+      if (v === null) return true;
+      return v !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  static setScreenEdgeWarnings(val) {
+    try {
+      localStorage.setItem(Storage.SCREEN_EDGE_WARN_KEY, String(Boolean(val)));
+    } catch (_) {}
+  }
+
+  static toggleScreenEdgeWarnings() {
+    const next = !Storage.getScreenEdgeWarnings();
+    Storage.setScreenEdgeWarnings(next);
     return next;
   }
 
@@ -2537,6 +2610,9 @@ export class Storage {
       Storage.JOYSTICK_SENS_KEY,
       Storage.REDUCED_MOTION_KEY,
       Storage.BATTERY_SAVER_KEY,
+      Storage.HIT_FLASH_MODE_KEY,
+      Storage.DMG_NUMBERS_MODE_KEY,
+      Storage.SCREEN_EDGE_WARN_KEY,
     ];
     try {
       for (const k of knownKeys) {

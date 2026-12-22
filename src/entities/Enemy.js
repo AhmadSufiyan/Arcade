@@ -64,6 +64,8 @@ export class Enemy {
     this.vy = 0;
     this.angle = 0;
     this.hitFlash = 0;
+    this.hitFlashColor = '#ffffff';
+    this.hitstopTimer = 0;
     this.age = 0;
     this.preFireWarn = false;
     this.opts = opts;
@@ -378,12 +380,14 @@ export class Enemy {
         // Frontal hit: energy barrier absorbs damage
         this.shieldHp -= amount;
         this.hitFlash = 0.08;
+        this.hitFlashColor = this.shieldHp <= 0 ? '#ffffff' : '#00d4ff';
         return { killed: false, shieldDeflected: true, shieldBroke: this.shieldHp <= 0 };
       }
     }
 
     this.hp -= amount;
     this.hitFlash = 0.09;
+    this.hitFlashColor = '#ff6b4a';
     return { killed: this.hp <= 0, shieldDeflected: false, shieldBroke: false };
   }
 
@@ -504,6 +508,10 @@ export class Enemy {
     this.age += dt;
     this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if ((this.hitstopTimer || 0) > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
     if (this.telegraphTimer > 0) {
       this.telegraphTimer = Math.max(0, this.telegraphTimer - dt);
       const prog = this.telegraphDuration > 0 ? 1 - this.telegraphTimer / this.telegraphDuration : 1;

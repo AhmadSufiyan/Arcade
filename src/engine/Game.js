@@ -2116,34 +2116,160 @@ export class Game {
     }
   }
 
-  onEnemyHit(enemy, proj = null) {
+  /**
+   * Central Combat Feedback Event Bus (Spec 11.1):
+   * Coordinates VFX, material hit flash, floating combat text, per-entity hitstop,
+   * directional trauma shake, and spatially panned audio from a single dispatcher.
+   */
+  onCombatEvent(event) {
+    if (!event) return;
+    const {
+      type,
+      target = null,
+      damage = 0,
+      isCrit = false,
+      isWeakPoint = false,
+      damageType = 'hull',
+      position = null,
+      direction = null,
+    } = event;
+    const rw = Math.max(1, this.renderer?.width || 640);
+    const sx = position?.x ?? target?.x ?? this.player?.x ?? rw * 0.5;
+    const sy = position?.y ?? target?.y ?? this.player?.y ?? 200;
+    const pan = Math.max(-0.85, Math.min(0.85, (sx / rw - 0.5) * 1.6));
+    const flashMode = Storage.getHitFlashMode?.() || 'full';
+    const dmgMode = Storage.getDamageNumberMode?.() || 'full';
+    const flashDur = flashMode === 'off' ? 0 : flashMode === 'low' ? 0.045 : 0.085;
+
+    if (type === 'enemy_hit' || type === 'shield_break') {
+      const isShield = damageType === 'shield' || type === 'shield_break';
+      const isBreak = type === 'shield_break';
+      const isOverkill = Boolean(
+        target && target.hp <= 0 && damage >= Math.max(24, (target.maxHp || 30) * 0.75)
+      );
+      if (target) {
+        target.hitFlash = Math.max(target.hitFlash || 0, isBreak ? flashDur * 1.35 : flashDur);
+        target.hitFlashColor = isBreak || isCrit ? '#ffffff' : isShield ? '#00d4ff' : '#ff6b4a';
+        if (isBreak) {
+          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.08);
+        } else if (isCrit) {
+          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.055);
+        } else if (damage >= 38) {
+          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.03);
+        }
+      }
+      const hitAngle = direction ? Math.atan2(direction.y || -1, direction.x || 0) : -Math.PI / 2;
+      this.particles.hitSparks?.(sx, sy, hitAngle, isBreak ? 12 : isCrit ? 9 : 6);
+      this.particles.spawnHitMarker?.(
+        sx,
+        sy,
+        Boolean(isCrit || isBreak || target?.isElite),
+        isBreak ? '#ffffff' : isShield ? '#00d4ff' : isCrit ? '#facc15' : '#38f2ff'
+      );
+      if (isBreak) {
+        this.particles.spawnShockwave(sx, sy, '#00d4ff', 54, 2.5);
+        this.particles.spawnSparks(sx, sy, '#ffffff', 12, 240, 2.2);
+        this.sound.playShieldBreak?.(pan);
+        this.renderer.addTrauma?.(0.32, direction?.x || 0, direction?.y || 1, 'med');
+      } else {
+        this.particles.spawnSparks(
+          sx,
+          sy,
+          isShield ? '#00d4ff' : isCrit ? '#facc15' : target?.color || '#ff6b4a',
+          isCrit ? 8 : 5,
+          isCrit ? 210 : 165,
+          isCrit ? 1.8 : 1.4
+        );
+        if (this.sound.playHitConfirm) {
+          this.sound.playHitConfirm({ type: isShield ? 'shield' : 'hull', isCrit, isWeakPoint, pan });
+        } else {
+          this.sound.playHitTick?.(pan);
+        }
+        if (isCrit || target?.isElite) {
+          this.renderer.addTrauma?.(isCrit ? 0.16 : 0.1, direction?.x || 0, direction?.y || 1, 'high');
+          if (target?.isElite) {
+            this.sound.playEliteHit?.();
+          }
+        }
+      }
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const minDmgPop = (this.waveManager?.wave || 1) <= 3 ? 8 : 18;
+      if (
+        dmgMode !== 'off' &&
+        damage > 0 &&
+        (isCrit ||
+          isBreak ||
+          isOverkill ||
+          (damage >= minDmgPop && (!target?._lastDmgPopAt || nowMs - target._lastDmgPopAt > 175)))
+      ) {
+        if (target) target._lastDmgPopAt = nowMs;
+        const kind = isOverkill ? 'overkill' : isCrit ? 'crit' : isShield ? 'shield' : 'normal';
+        const label = isOverkill ? `⚡${Math.round(damage)} EXECUTE` : String(Math.round(damage));
+        const popScale = Math.min(1.25, 0.78 + damage / 85);
+        if (this.particles.spawnCombatText) {
+          this.particles.spawnCombatText(sx + (Math.random() - 0.5) * 14, sy - 10, label, {
+            kind,
+            mode: dmgMode,
+            scale: popScale,
+          });
+        } else {
+          this.particles.spawnPopup(
+            sx + (Math.random() - 0.5) * 14,
+            sy - 10,
+            label,
+            isCrit ? '#fde047' : '#7df9ff',
+            popScale
+          );
+        }
+      }
+    } else if (type === 'boss_hit') {
+      if (this.boss) {
+        this.boss.hitFlash = Math.max(this.boss.hitFlash || 0, flashDur);
+        this.boss.hitFlashColor = isCrit || isWeakPoint ? '#ffffff' : '#ff6b4a';
+        if (isWeakPoint) {
+          this.boss.hitstopTimer = Math.max(this.boss.hitstopTimer || 0, 0.065);
+        }
+      }
+      if (this.sound.playHitConfirm) {
+        this.sound.playHitConfirm({ type: 'hull', isCrit: Boolean(isCrit || isWeakPoint), isWeakPoint, pan });
+      } else {
+        this.sound.playHitTick?.(pan);
+      }
+    } else if (type === 'player_shield_break') {
+      this.particles.spawnShockwave(sx, sy, '#00d4ff', 68, 2.8);
+      this.particles.spawnSparks(sx, sy, '#ffffff', 16, 260, 2.4);
+      this.particles.spawnPopup(sx, sy - 38, '⚡ SHIELD BROKEN!', '#00d4ff', 1.15);
+      this.sound.playShieldBreak?.(0);
+      this.renderer.addTrauma?.(0.45, direction?.x || 0, direction?.y || 1, 'med');
+    } else if (type === 'ability_empty') {
+      this.sound.playEmptyClick?.();
+    } else if (type === 'ability_ready') {
+      this.sound.playDashReady?.();
+    }
+  }
+
+  onEnemyHit(enemy, proj = null, hitResult = null) {
     if (!enemy) return;
     if (proj?.isPlayer) {
       this.shotsHitThisRun = (this.shotsHitThisRun || 0) + 1;
     }
-    enemy.hitFlash = Math.max(enemy.hitFlash || 0, 0.08);
     const sx = proj ? proj.x : enemy.x;
     const sy = proj ? proj.y : enemy.y;
+    const dmg = Math.round(hitResult?.effectiveDamage ?? proj?.damage ?? 0);
     const hitAngle = proj && typeof proj.angle === 'number'
       ? proj.angle
       : Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
-    this.particles.hitSparks?.(sx, sy, hitAngle, 6);
-    this.particles.spawnHitMarker?.(sx, sy, Boolean(enemy.isElite || enemy.isBoss), enemy.isElite ? '#facc15' : '#38f2ff');
-    this.particles.spawnSparks(sx, sy, enemy.color || '#38f2ff', 5, 165, 1.4);
-    const dmg = proj ? Math.round(proj.damage || 0) : 0;
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const minDmgPop = (this.waveManager?.wave || 1) <= 3 ? 8 : 18;
-    if (dmg >= minDmgPop && (!enemy._lastDmgPopAt || nowMs - enemy._lastDmgPopAt > 190)) {
-      enemy._lastDmgPopAt = nowMs;
-      const popScale = Math.min(1.25, 0.78 + dmg / 85);
-      this.particles.spawnPopup(sx + (Math.random() - 0.5) * 14, sy - 10, String(dmg), enemy.isElite ? '#fde047' : '#7df9ff', popScale);
-    }
-    this.sound.playHitTick?.();
-    if (enemy.isElite || enemy.isBoss) {
-      this.sound.playEliteHit?.();
-      this.renderer.addShake(0, 1, 3);
-      this.particles.spawnSparks(sx, sy, '#facc15', 7, 200, 1.8);
-    }
+    const evtType = hitResult?.shieldBroke ? 'shield_break' : 'enemy_hit';
+    const damageType = hitResult?.shieldDeflected ? 'shield' : 'hull';
+    this.onCombatEvent({
+      type: evtType,
+      target: enemy,
+      damage: dmg,
+      isCrit: Boolean(proj?.isCrit),
+      damageType,
+      position: { x: sx, y: sy },
+      direction: { x: Math.cos(hitAngle), y: Math.sin(hitAngle) },
+    });
   }
 
   _syncAudioState() {
@@ -2927,6 +3053,27 @@ export class Game {
         const nextVal = Storage.cycleScreenShake?.() ?? 1.0;
         const pct = Math.round(nextVal * 100);
         this.showToast(`SCREEN SHAKE: ${pct}%`, pct > 0 ? '#42ff9e' : '#ff385c');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_hit_flash') {
+        const nextFlash = Storage.cycleHitFlashMode?.() || 'full';
+        this.showToast(`HIT FLASH: ${nextFlash.toUpperCase()}`, nextFlash === 'off' ? '#94a3b8' : '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_dmg_numbers') {
+        const nextDmg = Storage.cycleDamageNumberMode?.() || 'full';
+        this.showToast(`DAMAGE NUMBERS: ${nextDmg.toUpperCase()}`, nextDmg === 'off' ? '#94a3b8' : '#facc15');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_edge_warnings') {
+        const nextEdge = Storage.toggleScreenEdgeWarnings?.() ?? true;
+        this.showToast(`EDGE WARNINGS: ${nextEdge ? 'ON' : 'OFF'}`, nextEdge ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -3976,11 +4123,11 @@ export class Game {
     } else if (this.sectorClearModal) {
       timeScale = 0.0;
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.25);
-    } else if (this.waveCompleteSlowMoTimer > 0) {
+    } else if (this.waveCompleteSlowMoTimer > 0 && !Storage.getReducedMotion?.()) {
       timeScale = 0.32;
-    } else if (this.atomSlowMoTimer > 0) {
+    } else if (this.atomSlowMoTimer > 0 && !Storage.getReducedMotion?.()) {
       timeScale = 0.32;
-    } else if ((this.perfectDodgeSlowMoTimer || 0) > 0) {
+    } else if ((this.perfectDodgeSlowMoTimer || 0) > 0 && !Storage.getReducedMotion?.()) {
       timeScale = 0.35;
     } else if (this.waveChoiceOffer) {
       timeScale = 0.12;
@@ -4410,6 +4557,7 @@ export class Game {
         },
         onDashRecharged: () => {
           this.sound.playDashRecharge?.();
+          this.onCombatEvent({ type: 'ability_ready' });
           this.dashReadyFlashTimer = 0.45;
           this.triggerHaptic(12);
           this.onHudSync?.();
@@ -6221,7 +6369,13 @@ export class Game {
               hitWeakPoint ? 9 : 5,
               hitWeakPoint ? 220 : 160
             );
-            this.sound.playHitTick?.();
+            this.onCombatEvent({
+              type: 'boss_hit',
+              damage: hitWeakPoint ? effectiveBossDamage * 2.0 : effectiveBossDamage,
+              isCrit: Boolean(p.isCrit || hitWeakPoint),
+              isWeakPoint: hitWeakPoint,
+              position: { x: p.x, y: p.y },
+            });
             this.renderer.addShake(0, 1, hitWeakPoint ? 4.5 : 2.5);
             this._damageBossCore(
               hitWeakPoint ? effectiveBossDamage * 2.0 : effectiveBossDamage,
@@ -6272,10 +6426,9 @@ export class Game {
             if (p.isCrit) {
               this.particles.spawnSparks(p.x, p.y, '#ffd700', 10, 240, 2.3);
               this.particles.spawnShockwave(e.x, e.y, '#ffd700', 28, 1.8);
-              this.loop.triggerHitStop(1);
             }
-            this.onEnemyHit(e, p);
             if (p.kind === 'missile') {
+              this.onEnemyHit(e, p);
               this._applyMissileSplash(p.x, p.y, p.damage);
             } else {
               const hitAngle = Math.atan2(p.vy, p.vx);
@@ -6290,13 +6443,7 @@ export class Game {
                 e.y -= 8;
               }
               const res = e.takeDamage(effDmg, hitAngle);
-              if (res.shieldDeflected) {
-                this.particles.spawnSparks(p.x, p.y, '#38bdf8', 8, 220, 2.5);
-                this.sound.playShieldDeflect?.();
-              }
-              if (res.shieldBroke) {
-                this.particles.spawnShockwave(e.x, e.y, '#38bdf8', 45, 2.2);
-              }
+              this.onEnemyHit(e, p, { ...res, effectiveDamage: effDmg });
               if (res.killed || (typeof res === 'boolean' && res)) {
                 this._handleEnemyKilled(i);
               }
@@ -7487,6 +7634,7 @@ export class Game {
       return false;
     }
     if (this.player.nukeCount <= 0) {
+      this.onCombatEvent({ type: 'ability_empty' });
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
       const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum <= 5 ? 1 : waveNum <= 10 ? 2 : waveNum <= 18 ? 3 : 4);
       const waveLimitReached = ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= budgetCap;
@@ -7500,6 +7648,7 @@ export class Game {
       return false;
     }
     if ((this.player.atomCooldown || 0) > 0) {
+      this.onCombatEvent({ type: 'ability_empty' });
       const rem = Math.max(1, Math.ceil(this.player.atomCooldown));
       this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ READY IN ${rem}s`, '#fbbf24', 0.95);
       return false;
@@ -8817,6 +8966,15 @@ export class Game {
       stabilizedDamage = Math.min(9, stabilizedDamage);
     }
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
+
+    if (hadShield && this.player.hp <= 30 && this.player.hp > 0) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.14);
+      this.onCombatEvent({
+        type: 'player_shield_break',
+        position: { x: this.player.x, y: this.player.y },
+        direction: { x: dirX, y: dirY },
+      });
+    }
 
     if (this.player.lastWaveEmergencyShield) {
       this.player.lastWaveEmergencyShield = false;

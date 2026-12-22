@@ -781,6 +781,7 @@ function syncHudUI() {
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
     btnMobileAtom.classList.toggle('ready', atomReady);
+    btnMobileAtom.classList.toggle('is-urgent', count === 1 && !hasActiveBossBomb);
     btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended);
     btnMobileAtom.classList.toggle('is-recommended', atomRecommended);
     btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
@@ -1018,6 +1019,7 @@ function syncHudUI() {
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
+      hdrAtomBtn.classList.toggle('is-urgent', atomCnt === 1 && !hasActiveBossBomb);
       hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
       hdrAtomBtn.classList.toggle('is-boss-alert', atomReady && hasActiveBossBomb);
     }

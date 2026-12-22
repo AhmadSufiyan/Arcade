@@ -576,6 +576,86 @@ if (
   throw new Error('Expected command card subtitles, Pause run telemetry, and locked frame badge in Renderer.js');
 }
 
+// 20. Combat Feedback Spec v1.0 (Per-Entity Hitstop, Material Flash, 48-Pool Combat Text, Two-Stage Shield Break, Audio Voice Cap & Safeguards)
+if (Storage.cycleHitFlashMode() !== 'low' || Storage.cycleHitFlashMode() !== 'off' || Storage.cycleHitFlashMode() !== 'full') {
+  throw new Error('Expected cycleHitFlashMode full -> low -> off -> full');
+}
+if (Storage.cycleDamageNumberMode() !== 'simple' || Storage.cycleDamageNumberMode() !== 'off' || Storage.cycleDamageNumberMode() !== 'full') {
+  throw new Error('Expected cycleDamageNumberMode full -> simple -> off -> full');
+}
+if (Storage.toggleScreenEdgeWarnings() !== false || Storage.toggleScreenEdgeWarnings() !== true) {
+  throw new Error('Expected toggleScreenEdgeWarnings true -> false -> true');
+}
+
+const hitstopFoe = new Enemy('shielded', 260, 180, 4);
+const startYHitstop = hitstopFoe.y;
+const shieldHitRes = hitstopFoe.takeDamage(10, Math.PI);
+if (!shieldHitRes.shieldDeflected || hitstopFoe.hitFlashColor !== '#00d4ff') {
+  throw new Error(`Expected frontal shield deflection flash #00d4ff, got ${hitstopFoe.hitFlashColor}`);
+}
+const hullHitRes = hitstopFoe.takeDamage(10, 0);
+if (hullHitRes.shieldDeflected || hitstopFoe.hitFlashColor !== '#ff6b4a') {
+  throw new Error(`Expected hull hit flash #ff6b4a, got ${hitstopFoe.hitFlashColor}`);
+}
+hitstopFoe.hitstopTimer = 0.08;
+hitstopFoe.update(0.04, 260, 600, 600, 800, () => {});
+if (hitstopFoe.y !== startYHitstop || Math.abs(hitstopFoe.hitstopTimer - 0.04) > 0.001) {
+  throw new Error(`Expected per-entity hitstop to freeze enemy movement, y=${hitstopFoe.y}, rem=${hitstopFoe.hitstopTimer}`);
+}
+
+const combatPs = new ParticleSystem();
+for (let i = 0; i < 65; i++) {
+  combatPs.spawnCombatText(100, 100, String(i), { kind: i % 2 === 0 ? 'crit' : 'normal', mode: 'full' });
+}
+if (combatPs.popups.active.length > 48) {
+  throw new Error(`Expected floating combat text pool capped at <= 48, got ${combatPs.popups.active.length}`);
+}
+combatPs.clear();
+combatPs.spawnCombatText(100, 100, '99', { kind: 'crit', mode: 'off' });
+if (combatPs.popups.active.length !== 0) {
+  throw new Error('Expected damage number mode off to suppress combat text');
+}
+combatPs.spawnCombatText(100, 100, '99', { kind: 'crit', mode: 'simple' });
+if (combatPs.popups.active.length !== 1 || combatPs.popups.active[0].color !== '#ffffff') {
+  throw new Error('Expected simple damage number mode to emit white unstyled text');
+}
+
+const { SoundEngine } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+const voiceSfx = new SoundEngine();
+for (let v = 0; v < 6; v++) voiceSfx._claimHitVoice(1, 500, 6);
+if (voiceSfx._claimHitVoice(1, 500, 6) !== false || voiceSfx._claimHitVoice(3, 500, 6) !== true) {
+  throw new Error('Expected SoundEngine _claimHitVoice to cap at 6 and steal lowest priority for higher priority crit');
+}
+
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+atomGame.player.hp = 35;
+atomGame.player.invulnTimer = 0;
+atomGame._damagePlayer(15, 0, 1, 'HOSTILE PLASMA BOLT');
+if (atomGame.player.hp > 30 && atomGame.player.invulnTimer > 0) {
+  // Force crossing threshold if lifeStabilityMult left hp > 30
+  atomGame._damagePlayer(20, 0, 1, 'HOSTILE PLASMA BOLT');
+}
+if (atomGame.player.hp > 30) {
+  atomGame.player.invulnTimer = 0;
+  atomGame._damagePlayer(20, 0, 1, 'HOSTILE PLASMA BOLT');
+}
+if (atomGame.player.hp <= 30 && atomGame.player.invulnTimer < 0.12) {
+  throw new Error(`Expected two-stage player shield break to grant 100-150ms i-frames, got ${atomGame.player.invulnTimer}`);
+}
+
+const mainJsSrc = fs.readFileSync(path.join(process.cwd(), 'src/main.js'), 'utf8');
+const styleCssSrc = fs.readFileSync(path.join(process.cwd(), 'style.css'), 'utf8');
+if (
+  !rendererSrcForDeepDive.includes('toggle_hit_flash') ||
+  !rendererSrcForDeepDive.includes('cycle_dmg_numbers') ||
+  !rendererSrcForDeepDive.includes('toggle_edge_warnings') ||
+  !mainJsSrc.includes("'is-urgent'") ||
+  !styleCssSrc.includes('.mobile-atom-btn.is-urgent')
+) {
+  throw new Error('Expected accessibility safeguard buttons and urgent Atom HUD indicator');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

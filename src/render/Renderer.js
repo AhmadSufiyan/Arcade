@@ -191,7 +191,7 @@ export class Renderer {
     }
   }
 
-  _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false) {
+  _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false, flashColor = '#ffffff', flashAlphaScale = 1) {
     const entry = this._combatSprites?.[key];
     if (!entry || !entry.loaded || !entry.img || typeof ctx.drawImage !== 'function') {
       return false;
@@ -212,11 +212,11 @@ export class Renderer {
     if (rot !== 0) ctx.rotate(rot);
     if (!cached && 'imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
     ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
-    if (isFlashing) {
+    if (isFlashing && flashAlphaScale > 0) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.72;
+      ctx.globalAlpha = 0.72 * flashAlphaScale;
       ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillStyle = _hexToRgba(flashColor || '#ffffff', 0.36 * flashAlphaScale);
       ctx.beginPath();
       ctx.arc(0, 0, Math.min(dw, dh) * 0.32, 0, Math.PI * 2);
       ctx.fill();
@@ -988,10 +988,28 @@ export class Renderer {
       }
     }
 
-    // Short Directional Damage Chevron pointing toward hit source
-    if (game.state === 'PLAYING' && game.damageDirectionIndicator && game.damageDirectionIndicator.timer > 0 && game.player) {
+    // Short Directional Damage Chevron + Screen-Edge Directional Vignette Flash
+    if (
+      game.state === 'PLAYING' &&
+      game.damageDirectionIndicator &&
+      game.damageDirectionIndicator.timer > 0 &&
+      game.player &&
+      Storage.getScreenEdgeWarnings?.() !== false
+    ) {
       const di = game.damageDirectionIndicator;
       const dAlpha = Math.max(0, Math.min(1, di.timer / (di.maxTimer || 0.4)));
+      if (typeof ctx.createRadialGradient === 'function') {
+        const edgeX = this.width * 0.5 + Math.cos(di.angle) * this.width * 0.48;
+        const edgeY = this.height * 0.5 + Math.sin(di.angle) * this.height * 0.48;
+        const edgeR = Math.max(this.width, this.height) * 0.52;
+        const dGrad = ctx.createRadialGradient(edgeX, edgeY, edgeR * 0.08, edgeX, edgeY, edgeR);
+        dGrad.addColorStop(0, `rgba(255, 45, 74, ${(0.24 * dAlpha).toFixed(3)})`);
+        dGrad.addColorStop(1, 'rgba(255, 45, 74, 0)');
+        ctx.save();
+        ctx.fillStyle = dGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(game.player.x, game.player.y);
       ctx.rotate(di.angle);
@@ -1601,10 +1619,11 @@ export class Renderer {
 
     ctx.save();
     const dangerRatio = Math.min(1, (0.40 - hpRatio) / 0.40); // 0..1
+    const isLowHull = hpRatio < 0.25;
     const isCritical = hpRatio <= 0.18;
-    const pulseSpeed = isCritical ? 0.012 : 0.007;
+    const pulseSpeed = isCritical ? 0.012 : isLowHull ? 0.009 : 0.007;
     const pulse = 0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed);
-    const maxAlpha = (0.25 + dangerRatio * 0.45) * (0.65 + 0.35 * pulse);
+    const maxAlpha = (isLowHull ? 0.34 : 0.22 + dangerRatio * 0.45) * (0.65 + 0.35 * pulse);
 
     const cx = this.width / 2;
     const cy = this.height / 2;
@@ -3358,7 +3377,11 @@ export class Renderer {
         ctx.restore();
       }
 
-      const color = e.hitFlash > 0 ? '#ffffff' : e.color;
+      const hitFlashMode = Storage.getHitFlashMode?.() || 'full';
+      const showEnemyFlash = hitFlashMode !== 'off' && e.hitFlash > 0;
+      const flashCol = e.hitFlashColor || '#ffffff';
+      const flashAlphaScale = hitFlashMode === 'low' ? 0.5 : 1.0;
+      const color = showEnemyFlash ? flashCol : e.color;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.9;
 
@@ -3417,7 +3440,9 @@ export class Renderer {
           eSpec.size,
           eSpec.size,
           Math.PI * 0.5,
-          e.hitFlash > 0
+          showEnemyFlash,
+          flashCol,
+          flashAlphaScale
         );
 
       if (drewEnemySprite) {
@@ -3449,7 +3474,7 @@ export class Renderer {
         // Drift Scout (Fast, low HP): amber-orange & obsidian cyber-scout with bright cyan optic visor (Image spec)
         ctx.save();
         ctx.rotate(Math.PI / 2);
-        this._drawArmoredVillainSprite(ctx, 'drift_scout', 0, 0, e.isElite ? 0.56 : 0.48, e.age || 0, e.hitFlash > 0);
+        this._drawArmoredVillainSprite(ctx, 'drift_scout', 0, 0, e.isElite ? 0.56 : 0.48, e.age || 0, showEnemyFlash, flashCol);
         ctx.restore();
       } else if (e.type === 'swarmer') {
         // Alien Bio-Stinger: dark chitin-titanium twin scythe wings + pulsing violet-pink reactor
@@ -3457,7 +3482,7 @@ export class Renderer {
         g.addColorStop(0, '#4c1d95');
         g.addColorStop(0.5, '#240b36');
         g.addColorStop(1, '#0f0718');
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
+        ctx.fillStyle = showEnemyFlash ? flashCol : g;
         ctx.beginPath();
         ctx.moveTo(16, -3.2);
         ctx.lineTo(6, -2.2);
@@ -3483,7 +3508,7 @@ export class Renderer {
         g.addColorStop(0, '#881337');
         g.addColorStop(0.5, '#3b0719');
         g.addColorStop(1, '#0f0308');
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
+        ctx.fillStyle = showEnemyFlash ? flashCol : g;
         ctx.beginPath();
         ctx.moveTo(22.5, -5.2);
         ctx.lineTo(13, -7.2);
@@ -3522,7 +3547,7 @@ export class Renderer {
         // Aether Brute (High HP): royal purple & gold spiked-pauldron juggernaut + Aegis frontal shield (Image spec)
         ctx.save();
         ctx.rotate(Math.PI / 2);
-        this._drawArmoredVillainSprite(ctx, 'aether_brute', 0, 0, e.isElite ? 0.78 : 0.68, e.age || 0, e.hitFlash > 0);
+        this._drawArmoredVillainSprite(ctx, 'aether_brute', 0, 0, e.isElite ? 0.78 : 0.68, e.age || 0, showEnemyFlash, flashCol);
         ctx.restore();
         if ((e.shieldHp || 0) > 0) {
           ctx.strokeStyle = 'rgba(56, 242, 255, 0.88)';
@@ -3535,7 +3560,7 @@ export class Renderer {
         // Void Turret (Area control): floating obsidian-violet sentry over neon purple rune pedestal (Image spec)
         ctx.save();
         ctx.rotate(Math.PI / 2);
-        this._drawArmoredVillainSprite(ctx, 'void_turret', 0, 0, e.isElite ? 0.68 : 0.60, e.age || 0, e.hitFlash > 0);
+        this._drawArmoredVillainSprite(ctx, 'void_turret', 0, 0, e.isElite ? 0.68 : 0.60, e.age || 0, showEnemyFlash, flashCol);
         ctx.restore();
         ctx.save();
         ctx.rotate(e.ringRot || 0);
@@ -3551,7 +3576,7 @@ export class Renderer {
         g.addColorStop(0, '#92400e');
         g.addColorStop(0.5, '#451a03');
         g.addColorStop(1, '#1c0b02');
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : g;
+        ctx.fillStyle = showEnemyFlash ? flashCol : g;
         ctx.beginPath();
         ctx.moveTo(24, -7);
         ctx.lineTo(24, 7);
@@ -3636,7 +3661,7 @@ export class Renderer {
         ctx.fill();
       } else if (e.type === 'sniper') {
         // AI-War Phantom Stealth Rail Interceptor: elongated shadow needle, split triple fins & optic halo
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(30, 8, 24, 0.94)';
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(30, 8, 24, 0.94)';
         ctx.beginPath();
         ctx.moveTo(25, 0);
         ctx.lineTo(6, -3.5);
@@ -3759,7 +3784,7 @@ export class Renderer {
         ctx.fill();
       } else if (e.type === 'commander') {
         // Support Officer Command Frigate: gilded crown wings & buff spire
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(46, 30, 6, 0.94)';
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(46, 30, 6, 0.94)';
         ctx.beginPath();
         ctx.moveTo(20, 0);
         ctx.lineTo(6, -10);
@@ -3779,7 +3804,7 @@ export class Renderer {
         ctx.fill();
       } else if (e.type === 'phase_enemy') {
         // Evasive Phase Stalker: split amethyst stealth boomerang + shifting phase ring
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(32, 10, 58, 0.9)';
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(32, 10, 58, 0.9)';
         ctx.beginPath();
         ctx.moveTo(19, 0);
         ctx.lineTo(-2, -14);
@@ -3797,7 +3822,7 @@ export class Renderer {
         ctx.stroke();
       } else if (e.type === 'mirror_drone') {
         // Mirror Decoy Prism: holographic twin-faceted diamond delta
-        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(10, 44, 64, 0.88)';
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(10, 44, 64, 0.88)';
         ctx.beginPath();
         ctx.moveTo(18, 0);
         ctx.lineTo(0, -12);
@@ -15753,6 +15778,9 @@ export class Renderer {
       const autoPick = Storage.getAutoPickPerks?.() || false;
       const autoPickText = autoPick ? 'AUTO-DRAFT: ON' : 'AUTO-DRAFT: OFF';
       const showFps = Boolean(Storage.getShowFps?.());
+      const hitFlashMode = Storage.getHitFlashMode?.() || 'full';
+      const dmgNumMode = Storage.getDamageNumberMode?.() || 'full';
+      const edgeWarnOn = Storage.getScreenEdgeWarnings?.() !== false;
 
       const avItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
@@ -15760,6 +15788,9 @@ export class Renderer {
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
         { id: 'toggle_adaptive_vfx', label: adaptiveText, color: adaptiveOn ? UI_PALETTE.emerald : '#64748b', variant: adaptiveOn ? 'active' : 'off' },
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
+        { id: 'toggle_hit_flash', label: `HIT FLASH: ${hitFlashMode.toUpperCase()}`, color: hitFlashMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: hitFlashMode !== 'off' ? 'active' : 'off' },
+        { id: 'cycle_dmg_numbers', label: `DMG NUM: ${dmgNumMode.toUpperCase()}`, color: dmgNumMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: dmgNumMode !== 'off' ? 'active' : 'off' },
+        { id: 'toggle_edge_warnings', label: edgeWarnOn ? 'EDGE WARN: ON' : 'EDGE WARN: OFF', color: edgeWarnOn ? UI_PALETTE.emerald : '#64748b', variant: edgeWarnOn ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
         { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
@@ -17227,7 +17258,7 @@ export class Renderer {
    * Shared stylized cyber-armored vector sprite renderer for the 3 Enemies & 5 Unique Bosses
    * (used both in live combat and in the Codex Showcase).
    */
-  _drawArmoredVillainSprite(ctx, kind, cx, cy, scale = 1, age = 0, isFlashing = false) {
+  _drawArmoredVillainSprite(ctx, kind, cx, cy, scale = 1, age = 0, isFlashing = false, flashColor = '#ffffff') {
     const specs = {
       drift_scout: {
         armor: '#1e293b', trim: '#f97316', eye: '#38f2ff', aura: 'rgba(249, 115, 22, 0.28)',
@@ -17264,8 +17295,9 @@ export class Renderer {
     };
     const cfg = specs[kind] || specs.drift_scout;
     const pulse = 0.5 + 0.5 * Math.sin(age * 4);
-    const fillArmor = isFlashing ? '#ffffff' : cfg.armor;
-    const strokeTrim = isFlashing ? '#ffffff' : cfg.trim;
+    const fCol = flashColor || '#ffffff';
+    const fillArmor = isFlashing ? fCol : cfg.armor;
+    const strokeTrim = isFlashing ? fCol : cfg.trim;
 
     ctx.save();
     ctx.translate(cx, cy);
