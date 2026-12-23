@@ -86,7 +86,7 @@ const getInstalledAppVersion = () => {
   return { versionCode: LOCAL_APP_VERSION_CODE, versionName: LOCAL_APP_VERSION_NAME };
 };
 
-const notifyUpdateState = () => {
+const notifyUpdateState = (extra = {}) => {
   const ready = Boolean(swUpdateReady || nativeUpdateReady || manifestUpdateInfo);
   if (game && typeof game.setAppUpdateAvailable === 'function') {
     const installed = getInstalledAppVersion();
@@ -110,6 +110,9 @@ const notifyUpdateState = () => {
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
       stage,
       apkUrl: manifestUpdateInfo?.apkUrl || '',
+      progress: extra.progress,
+      bytesLoaded: extra.bytesLoaded,
+      bytesTotal: extra.bytesTotal,
     });
   }
   syncHudUI();
@@ -379,6 +382,16 @@ let exitConfirmOpen = false;
 let savePrivacyOpen = false;
 let allowBrowserExit = false;
 
+const howToPanelsEl = touchTutorialModal?.querySelector?.('.howto-panels') || null;
+const howToScrollCue = document.getElementById('howToScrollCue');
+
+function updateHowToScrollCue() {
+  if (!howToPanelsEl || !howToScrollCue) return;
+  const overflows = howToPanelsEl.scrollHeight > howToPanelsEl.clientHeight + 8;
+  const atBottom = howToPanelsEl.scrollTop + howToPanelsEl.clientHeight >= howToPanelsEl.scrollHeight - 10;
+  howToScrollCue.classList.toggle('hidden', !overflows || atBottom);
+}
+
 function setHowToTab(tabKey = 'controls') {
   if (!touchTutorialModal) return;
   const tabBtns = touchTutorialModal.querySelectorAll?.('[data-howto-tab]') || [];
@@ -393,6 +406,9 @@ function setHowToTab(tabKey = 'controls') {
     panel.classList?.toggle('is-active', active);
     panel.classList?.toggle('hidden', !active);
   });
+  if (howToPanelsEl) howToPanelsEl.scrollTop = 0;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+  raf(updateHowToScrollCue);
 }
 
 // First-time touch tutorial / universal How-To-Play initiation
@@ -714,6 +730,7 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
   };
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
   btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
+  howToPanelsEl?.addEventListener?.('scroll', updateHowToScrollCue, { passive: true });
   window.addEventListener('keydown', (e) => {
     if (tutorialModalOpen && (e.code === 'Escape' || e.code === 'Enter')) {
       dismissTutorial();
@@ -1133,44 +1150,104 @@ if (typeof window !== 'undefined') {
   });
 }
 
+let swProgressTimerId = null;
+
 const triggerAppUpdate = (fallbackUrl = '') => {
   const resolvedUrl = String(fallbackUrl || manifestUpdateInfo?.apkUrl || '');
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerAppUpdate) {
     try {
       window.__AETHER_NATIVE__.triggerAppUpdate(resolvedUrl);
       return;
-    } catch (_) { }
+    } catch (_) {
+      nativeUpdateStage = 'available';
+      notifyUpdateState({ progress: 0, bytesLoaded: 0, bytesTotal: 0 });
+      game?.showToast?.('⚠ UPDATE FAILED — RETRY LATER', '#ff6b6b', 2.4);
+      return;
+    }
   }
   const waitingWorker = pendingSwRegistration?.waiting;
   if (waitingWorker && typeof navigator !== 'undefined' && navigator.serviceWorker) {
-    swControllerKnown = true;
-    waitingWorker.postMessage?.({ type: 'SKIP_WAITING' });
-    game?.showToast?.('⬆ APPLYING SYSTEM UPDATE...', '#00e5ff', 2.0);
+    if (swProgressTimerId !== null) return;
+    let p = Math.max(0.05, Number(game?.appUpdateProgress) || 0.05);
+    nativeUpdateStage = 'downloading';
+    notifyUpdateState({ progress: p });
+    const step = () => {
+      p = Math.min(0.92, p + 0.07 + Math.random() * 0.04);
+      notifyUpdateState({ progress: p });
+      if (p < 0.92) {
+        swProgressTimerId = setTimeout(step, 120);
+      } else {
+        swProgressTimerId = null;
+        swControllerKnown = true;
+        nativeUpdateStage = 'downloaded';
+        waitingWorker.postMessage?.({ type: 'SKIP_WAITING' });
+        notifyUpdateState({ progress: 1 });
+        game?.showToast?.('⬆ APPLYING SYSTEM UPDATE...', '#00e5ff', 2.0);
+      }
+    };
+    swProgressTimerId = setTimeout(step, 90);
     return;
   }
   pendingSwRegistration?.update?.().catch?.(() => { });
   if (typeof window !== 'undefined') {
-    window.location?.reload?.();
+    if (resolvedUrl && window.open) {
+      window.open(resolvedUrl, '_blank');
+    } else {
+      window.location?.reload?.();
+    }
   }
 };
 
 if (typeof window !== 'undefined') {
-  window.__AETHER_UPDATE_EVENT__ = (status, detail = '') => {
+  window.__AETHER_UPDATE_EVENT__ = (status, detail = '', meta = {}) => {
     if (status === 'available' || status === 'downloaded' || status === 'downloading') {
       nativeUpdateReady = true;
       nativeUpdateStage = status === 'downloaded' ? 'downloaded' : status === 'downloading' ? 'downloading' : 'available';
-      nativeUpdateDetail = status === 'downloaded'
-        ? (manifestUpdateInfo?.versionName || 'READY TO INSTALL')
-        : status === 'downloading'
-          ? String(detail || 'DOWNLOADING...')
-          : String(detail || manifestUpdateInfo?.versionName || '');
-      notifyUpdateState();
+
+      let progress;
+      const bytesLoaded = typeof meta?.bytesLoaded === 'number' ? meta.bytesLoaded : undefined;
+      const bytesTotal = typeof meta?.bytesTotal === 'number' ? meta.bytesTotal : undefined;
+
+      if (status === 'downloading') {
+        const trimmed = String(detail ?? '').trim().replace(/%$/, '');
+        const n = trimmed !== '' ? Number(trimmed) : NaN;
+        if (Number.isFinite(n)) {
+          progress = n > 1 ? n / 100 : n;
+          nativeUpdateDetail = manifestUpdateInfo?.versionName || '';
+        } else {
+          nativeUpdateDetail = String(detail || manifestUpdateInfo?.versionName || 'DOWNLOADING...');
+        }
+        if (typeof meta?.progress === 'number' && Number.isFinite(meta.progress)) {
+          progress = meta.progress > 1 ? meta.progress / 100 : meta.progress;
+        }
+      } else if (status === 'downloaded') {
+        progress = 1;
+        nativeUpdateDetail = manifestUpdateInfo?.versionName || 'READY TO INSTALL';
+      } else {
+        nativeUpdateDetail = String(detail || manifestUpdateInfo?.versionName || '');
+      }
+
+      notifyUpdateState({ progress, bytesLoaded, bytesTotal });
+    } else if (status === 'failed' || status === 'canceled' || status === 'cancelled') {
+      if (swProgressTimerId !== null) {
+        clearTimeout(swProgressTimerId);
+        swProgressTimerId = null;
+      }
+      nativeUpdateReady = true;
+      nativeUpdateStage = 'available';
+      nativeUpdateDetail = manifestUpdateInfo?.versionName || '';
+      notifyUpdateState({ progress: 0, bytesLoaded: 0, bytesTotal: 0 });
+      game?.showToast?.('⚠ UPDATE INTERRUPTED — TAP TO RETRY', '#ffaa44', 2.4);
     } else if (status === 'installed') {
+      if (swProgressTimerId !== null) {
+        clearTimeout(swProgressTimerId);
+        swProgressTimerId = null;
+      }
       nativeUpdateReady = false;
       nativeUpdateStage = 'idle';
       nativeUpdateDetail = '';
       manifestUpdateInfo = null;
-      notifyUpdateState();
+      notifyUpdateState({ progress: 0, bytesLoaded: 0, bytesTotal: 0 });
     }
   };
   window.addEventListener?.('aetherAppForeground', () => {
@@ -1473,6 +1550,17 @@ window.addEventListener('orientationchange', () => {
   setTimeout(scheduleViewportResize, 120);
 });
 window.visualViewport?.addEventListener?.('resize', scheduleViewportResize);
+
+if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+  navigator.getBattery().then((bat) => {
+    const syncBatteryThermal = () => {
+      game.setThermalBatterySaver?.(bat.level < 0.2 && !bat.charging);
+    };
+    syncBatteryThermal();
+    bat.addEventListener?.('levelchange', syncBatteryThermal);
+    bat.addEventListener?.('chargingchange', syncBatteryThermal);
+  }).catch(() => {});
+}
 
 // Expose lightweight read-only state hook for verification/playtest diagnostics
 window.__AETHER_DRIFT__ = {

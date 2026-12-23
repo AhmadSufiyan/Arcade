@@ -448,11 +448,15 @@ export class Storage {
       const perf = localStorage.getItem(Storage.PERF_KEY);
       if (perf !== null) return perf === 'true' ? 'LOW' : 'ULTRA';
       if (typeof window !== 'undefined') {
+        const mem = typeof navigator !== 'undefined' ? (navigator.deviceMemory || 4) : 4;
+        const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
         const isMobile = Boolean(
           (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
           window.innerWidth < 640
         );
-        return isMobile ? 'MED' : 'ULTRA';
+        if (mem <= 2 || cores <= 2) return 'LOW';
+        if (isMobile || mem <= 4 || cores <= 4) return 'MED';
+        return 'ULTRA';
       }
       return 'ULTRA';
     } catch {
@@ -1732,19 +1736,19 @@ export class Storage {
   static HANGAR_CATALOG = {
     weapons: [
       { id: 'standard', name: 'STANDARD BURST', cost: 0, benefit: 'Balanced Vulcan', effect: 'All-around rapid kinetic fire', stats: '100% DMG · 100% RATE', flavor: 'Reliable fleet vulcan. Great all-around weapon while learning waves.', accent: '#00f0ff' },
-      { id: 'heavy_cannon', name: 'HEAVY CANNON', cost: 2200, benefit: '+40% Damage, -20% Rate', effect: 'Best vs armored heavies & bosses', stats: '+40% DMG · -20% RATE', flavor: 'Brutal punch that melts tough Elites, Shielded hulls, and Boss armor.', accent: '#00f0ff' },
+      { id: 'heavy_cannon', name: 'HEAVY CANNON', cost: 1650, benefit: '+40% Damage, -20% Rate', effect: 'Best vs armored heavies & bosses', stats: '+40% DMG · -20% RATE', flavor: 'Brutal punch that melts tough Elites, Shielded hulls, and Boss armor.', accent: '#00f0ff' },
       { id: 'twin_linked', name: 'TWIN LINKED', cost: 3200, benefit: '2 Streams, -12% Dmg', effect: 'Wide dual-barrel lane coverage', stats: '2 STREAMS · 88% DMG', flavor: 'Best for sweeping wide scout formations & flanking lanes.', accent: '#00f0ff' },
       { id: 'spread_shot', name: 'SPREAD SHOT', cost: 4200, benefit: '3-Way Wide Fan', effect: 'Best vs fast swarmer waves', stats: '3 STREAMS · SWARM CLEAR', flavor: 'Tri-bore scatter emitter tuned for clearing dense swarmer clouds.', accent: '#00f0ff' },
       { id: 'rail_lance', name: 'RAIL LANCE', cost: 6500, benefit: '+55% Dmg, +2 Pierce', effect: 'Pierces lined-up ranks & bosses', stats: '+55% DMG · +2 PIERCE', flavor: 'Hyper-velocity rail bolts punch straight through multiple enemies & shields.', accent: '#00f0ff' },
     ],
     dash: [
       { id: 'standard_phase', name: 'STANDARD PHASE', cost: 0, benefit: 'Default Phase Shift', effect: 'Balanced burst & cooldown', stats: '100% RNG · 100% CD', flavor: 'Standard military phase-thruster array.', accent: '#bf5fff' },
-      { id: 'afterimage', name: 'AFTERIMAGE', cost: 1800, benefit: 'Damaging Echoes', effect: 'Dash trail blasts hostiles', stats: '+TRAIL DMG · 100% CD', flavor: 'Great for aggressive close dodging: slipstream wakes detonate behind you.', accent: '#bf5fff' },
+      { id: 'afterimage', name: 'AFTERIMAGE', cost: 1350, benefit: 'Damaging Echoes', effect: 'Dash trail blasts hostiles', stats: '+TRAIL DMG · 100% CD', flavor: 'Great for aggressive close dodging: slipstream wakes detonate behind you.', accent: '#bf5fff' },
       { id: 'blink', name: 'BLINK', cost: 3400, benefit: '+35% Range, +20% CD', effect: 'Longer tactical warp leap', stats: '+35% RNG · +20% CD', flavor: 'Extended subspace jump for escaping tight boss bullet cages.', accent: '#bf5fff' },
       { id: 'capacitor_dash', name: 'CAPACITOR DASH', cost: 4800, benefit: '+1 Max Charge, +10% CD', effect: 'Extra charge in reserve', stats: '+1 CHARGE · +10% CD', flavor: 'Best for defensive pilots: extra reserve cell for consecutive evades.', accent: '#bf5fff' },
     ],
     passives: [
-      { id: 'orb_attractor', name: 'ORB ATTRACTOR', cost: 1200, benefit: '+45% Magnet Range', effect: 'Pulls scrap & health orbs safely', stats: '+45% PICKUP PULL', flavor: 'Recommended #1 unlock: pulls repair & scrap orbs safely out of bullet lanes.', accent: '#60a5fa' },
+      { id: 'orb_attractor', name: 'ORB ATTRACTOR', cost: 850, benefit: '+45% Magnet Range', effect: 'Pulls scrap & health orbs safely', stats: '+45% PICKUP PULL', flavor: 'Recommended #1 unlock: pulls repair & scrap orbs safely out of bullet lanes.', accent: '#60a5fa' },
       { id: 'combo_stabilizer', name: 'COMBO STABILIZER', cost: 2000, benefit: '+35% Combo Duration', effect: 'Combo timer decays slower', stats: '+35% COMBO HOLD', flavor: 'Best for high-score runs: preserves x5-x8+ multipliers between waves.', accent: '#60a5fa' },
       { id: 'threat_scanner', name: 'THREAT SCANNER', cost: 2400, benefit: 'Elite Target Locks', effect: 'Highlights elites & +20% pts', stats: 'ELITE WARN · +20% PTS', flavor: 'Marks high-value vanguard elites early for faster score & scrap growth.', accent: '#60a5fa' },
       { id: 'emergency_repair', name: 'EMERGENCY REPAIR', cost: 2800, benefit: 'Auto +30 HP @ 15%', effect: 'Once per run life saver', stats: '1X AUTO +30 HP', flavor: 'Reserve nanite canister fires automatically at critical hull integrity.', accent: '#60a5fa' },

@@ -135,6 +135,13 @@ export class InputManager {
     this.touchCurrentClientY = 0;
     this._touchNeedsAnchor = false;
     this._lastTapTime = 0;
+    this._lastTapX = 0;
+    this._lastTapY = 0;
+    this._tapDownX = 0;
+    this._tapDownY = 0;
+    this._lastTapWasDrag = false;
+    this._lastDragEndTime = 0;
+    this._lastMoveInputAt = 0;
 
     // Optional legacy virtual stick state for fallback
     this.touchEnabled = false;
@@ -230,6 +237,13 @@ export class InputManager {
       if (this.touchDragging && (this.touchPointerId === null || e.pointerId === this.touchPointerId)) {
         this.touchCurrentClientX = e.clientX;
         this.touchCurrentClientY = e.clientY;
+        const dragDelta = Math.hypot(e.clientX - (this._tapDownX || e.clientX), e.clientY - (this._tapDownY || e.clientY));
+        if (dragDelta > 4) {
+          this._lastMoveInputAt = performance.now();
+        }
+        if (dragDelta > 16) {
+          this._lastTapWasDrag = true;
+        }
       }
     });
 
@@ -274,13 +288,28 @@ export class InputManager {
           this.isTouchDrag = true;
         }
 
-        // Double-tap detection for instant Phase Dash gesture on touch (350ms forgiving window)
+        // Double-tap detection for instant Phase Dash gesture on touch (stationary double-tap guard avoids drag misfires)
         const now = performance.now();
-        if (now - this._lastTapTime < 350) {
+        const tapDist = Math.hypot(e.clientX - (this._lastTapX || e.clientX), e.clientY - (this._lastTapY || e.clientY));
+        const coolAfterDrag = now - (this._lastDragEndTime || 0) > 100 && now - (this._lastMoveInputAt || 0) >= 90;
+        if (
+          e.pointerType !== 'mouse' &&
+          !this._lastTapWasDrag &&
+          coolAfterDrag &&
+          now - this._lastTapTime < 350 &&
+          tapDist <= 56
+        ) {
           this.dashJustTriggered = true;
-          this.dashBufferTimer = 0.1;
+          this.dashBufferTimer = 0.12;
+          this._lastTapTime = 0;
+        } else {
+          this._lastTapTime = now;
+          this._lastTapX = e.clientX;
+          this._lastTapY = e.clientY;
         }
-        this._lastTapTime = now;
+        this._tapDownX = e.clientX;
+        this._tapDownY = e.clientY;
+        this._lastTapWasDrag = false;
 
         // Initialize direct touch-to-move drag tracking
         this.touchDragging = true;
@@ -302,6 +331,9 @@ export class InputManager {
         this.mouseDown = false;
       }
       if (this.touchPointerId === null || e.pointerId === this.touchPointerId) {
+        if (this._lastTapWasDrag) {
+          this._lastDragEndTime = performance.now();
+        }
         this.touchDragging = false;
         this.touchPointerId = null;
         this._touchNeedsAnchor = false;
@@ -466,6 +498,7 @@ export class InputManager {
         this.touchMoveX = this.touchMoveX * (1 - lerp) + (dx / dist) * mag * lerp;
         this.touchMoveY = this.touchMoveY * (1 - lerp) + (dy / dist) * mag * lerp;
         this.touchMoveActive = true;
+        this._lastMoveInputAt = performance.now();
         moveWrap?.classList?.add('is-moving');
         moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       };

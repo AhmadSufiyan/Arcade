@@ -136,6 +136,9 @@ export class Game {
     this.appUpdateStage = 'idle';
     this.appUpdateUrl = '';
     this.appUpdateModalOpen = false;
+    this.appUpdateProgress = 0;
+    this.appUpdateBytesLoaded = 0;
+    this.appUpdateBytesTotal = 0;
     this.isDomModalOpen = isDomModalOpen;
     this.onCloseDomModals = onCloseDomModals;
     this._sessionSaveTimer = 1.5;
@@ -428,12 +431,23 @@ export class Game {
     );
     this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
     this.loop.reducedMotion = Boolean(Storage.getReducedMotion?.());
+    this._thermalBatterySaver = false;
     this.loop.onVfxBudgetChange = (scale) => {
       if (Storage.getAdaptiveVfx?.() === false) {
         this.particles?.setVfxBudget?.(1.0);
         return;
       }
-      this.particles?.setVfxBudget?.(scale);
+      const isNarrowMob = (this.renderer?.width || 1280) <= 860;
+      const denseLoad = (this.enemies?.length || 0) + (this.projectiles?.active?.length || 0) > 48;
+      let mobCap = isNarrowMob && denseLoad ? Math.min(scale, 0.72) : scale;
+      if (this._thermalBatterySaver) {
+        mobCap = Math.min(mobCap, 0.55);
+      }
+      this.particles?.setVfxBudget?.(mobCap);
+    };
+    this.setThermalBatterySaver = (enabled) => {
+      this._thermalBatterySaver = Boolean(enabled);
+      this.loop.onVfxBudgetChange?.(this.loop.vfxBudgetScale || 1.0);
     };
     this.loop.onAutoPerfChange = (reduced) => {
       const userLow = (Storage.getVfxTier?.() || 'HIGH') === 'LOW';
@@ -1051,6 +1065,9 @@ export class Game {
       this.appUpdateStage = 'idle';
       this.appUpdateUrl = '';
       this.appUpdateModalOpen = false;
+      this.appUpdateProgress = 0;
+      this.appUpdateBytesLoaded = 0;
+      this.appUpdateBytesTotal = 0;
       return;
     }
     const ver = String(detail || opts.versionName || this.appUpdateVersion || '').trim();
@@ -1068,6 +1085,16 @@ export class Game {
     this.appUpdateMandatory = Boolean(opts.mandatory);
     this.appUpdateStage = opts.stage || (this.appUpdateStage !== 'idle' ? this.appUpdateStage : 'available');
     if (opts.apkUrl) this.appUpdateUrl = String(opts.apkUrl);
+    if (typeof opts.progress === 'number' && Number.isFinite(opts.progress)) {
+      const p = opts.progress > 1 ? opts.progress / 100 : opts.progress;
+      this.appUpdateProgress = Math.max(0, Math.min(1, p));
+    }
+    if (typeof opts.bytesLoaded === 'number' && Number.isFinite(opts.bytesLoaded)) {
+      this.appUpdateBytesLoaded = Math.max(0, opts.bytesLoaded);
+    }
+    if (typeof opts.bytesTotal === 'number' && Number.isFinite(opts.bytesTotal)) {
+      this.appUpdateBytesTotal = Math.max(0, opts.bytesTotal);
+    }
 
     const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
     const canAutoPrompt = this.appUpdateMandatory || (!ver || dismissedVer !== ver);
@@ -3070,6 +3097,11 @@ export class Game {
         }
         return;
       }
+      if (hitId === 'dismiss_toast') {
+        this.activeToast = null;
+        this.sound.playUiClick?.();
+        return;
+      }
       if (hitId === 'close_settings') {
         this.titleSubscreen = null;
         return;
@@ -3417,6 +3449,7 @@ export class Game {
       if (hitId === 'update_sog_confirm') {
         if (this.appUpdateStage !== 'ready') {
           this.appUpdateStage = 'downloading';
+          this.appUpdateProgress = Math.max(this.appUpdateProgress || 0, 0.01);
         }
         this.onTriggerAppUpdate?.(this.appUpdateUrl);
         return;
@@ -6754,7 +6787,7 @@ export class Game {
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
           if (!e) continue;
-          if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius) ** 2) {
+          if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius + 2) ** 2) {
             if (p.pierce && p.pierce > 0) {
               p.pierce -= 1;
             } else {
@@ -7091,7 +7124,7 @@ export class Game {
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       const pu = this.powerUps[i];
       if (distSq(pu.x, pu.y, pl.x, pl.y) <= (pu.radius + pl.radius + 6) ** 2) {
-        const res = pl.applyPowerUp(pu.type);
+        const res = pl.applyPowerUp(pu.type, this.waveManager?.wave || 1);
         if (this.tutorialStep === 1) this.tutorialStep = 2;
         const cfg = PowerUp.CONFIG[pu.type];
         const iconMap = {
@@ -9489,10 +9522,14 @@ export class Game {
     const shieldJustBroke = hadShield && this.player.hp <= 30 && this.player.hp > 0;
     this.player.hitFlashColor = shieldJustBroke ? '#ffffff' : hadShield ? '#00d4ff' : '#ff385c';
     if (hadShield) {
-      // High shield deflection: neon blue deflection sparks and ping
-      this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 14, 280, 2.6);
-      this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 38, 2.0);
+      // High shield deflection / shield-break feedback
+      this.particles.spawnSparks(this.player.x, this.player.y, shieldJustBroke ? '#ffffff' : '#38f2ff', shieldJustBroke ? 18 : 14, 290, 2.7);
+      this.particles.spawnShockwave(this.player.x, this.player.y, shieldJustBroke ? '#fb7185' : '#38f2ff', shieldJustBroke ? 68 : 38, 2.2);
       this.sound.playShieldDeflect?.(plPan);
+      if (shieldJustBroke) {
+        this.sound.playPlayerHit?.(plPan);
+        this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚠ SHIELD BROKEN!', '#fb7185', 1.2);
+      }
     } else {
       // Critical hull breach: fiery red sparks
       this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 18, 300, 3.0);

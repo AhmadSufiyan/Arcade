@@ -900,8 +900,15 @@ export class Player {
       }
     } else if (this.isMoving && Math.hypot(this.vx, this.vy) > 18) {
       this.isAiming = false;
-      this.aimAngle = this.moveAngle;
-      this.angle = lerpAngle(this.angle, this.moveAngle, Math.min(1, dt * 14));
+      let trackAngle = this.moveAngle;
+      if (input.targetEnemyAngle !== null && input.targetEnemyAngle !== undefined) {
+        const diff = Math.atan2(Math.sin(input.targetEnemyAngle - trackAngle), Math.cos(input.targetEnemyAngle - trackAngle));
+        if (Math.abs(diff) <= 0.48) {
+          trackAngle += Math.max(-0.24, Math.min(0.24, diff));
+        }
+      }
+      this.aimAngle = trackAngle;
+      this.angle = lerpAngle(this.angle, trackAngle, Math.min(1, dt * 15));
     } else if (hasMove) {
       this.isAiming = false;
       this.aimAngle = this.moveAngle;
@@ -1150,20 +1157,20 @@ export class Player {
     // Bullet speeds increased by +20% (from 0.9x baseline -> 1.08x) for crisp arcade responsiveness
     let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 1.08);
     let baseDamage = 11 + Math.floor(this.overdriveTier * 2.2);
-    let spreadStep = 0.115;
+    let spreadStep = 0.085;
 
     if (isRail) {
       boltSpeed = Math.round((890 + this.overdriveTier * 80) * 1.08);
       baseDamage = 15 + Math.floor(this.overdriveTier * 2.5);
-      spreadStep = 0.085;
+      spreadStep = 0.064;
     } else if (isFlak) {
       boltSpeed = Math.round((740 + this.overdriveTier * 60) * 1.08);
       baseDamage = 17 + Math.floor(this.overdriveTier * 2.8);
-      spreadStep = 0.19; // Wide conical scatter
+      spreadStep = 0.145; // Tighter conical scatter for higher hit rate
     } else if (isSeeker) {
       boltSpeed = Math.round((680 + this.overdriveTier * 60) * 1.08);
       baseDamage = 13 + Math.floor(this.overdriveTier * 2.4);
-      spreadStep = 0.14;
+      spreadStep = 0.105;
     }
 
     const isAscended = (this.spreadTier || 0) >= 4 && (this.overdriveTier || 0) >= 3;
@@ -1352,9 +1359,12 @@ export class Player {
    * @param {'spread'|'overdrive'|'shield'|'health'|'double'|'missile'|'laser'|'bomb'} type
    * @returns {{label: string, bonusScore: number, triggerBomb?: boolean}}
    */
-  applyPowerUp(type) {
-    this.powerMultiplier = Math.min(2.75, Math.round((this.powerMultiplier + 0.25) * 100) / 100);
-    const pwrTag = `+25% PWR`;
+  applyPowerUp(type, currentWave = null) {
+    const isEarlyCurve = typeof currentWave === 'number' && currentWave > 0 && currentWave <= 4;
+    const pwrGain = isEarlyCurve ? 0.15 : 0.25;
+    const pwrCap = isEarlyCurve ? (currentWave <= 2 ? 2.0 : 2.35) : 2.75;
+    this.powerMultiplier = Math.min(pwrCap, Math.round((this.powerMultiplier + pwrGain) * 100) / 100);
+    const pwrTag = `+${Math.round(pwrGain * 100)}% PWR`;
 
     if (type === 'spread') {
       if (this.spreadTier < 4) {

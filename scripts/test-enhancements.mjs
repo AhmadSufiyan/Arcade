@@ -946,6 +946,128 @@ if (
   throw new Error('Expected Mobile QA consolidated fixes across HTML, CSS, Game.js, and Renderer.js');
 }
 
+// 29. Toast Overlap Fix + Bounties Subscreen Route + Scroll Cue + Touch Customizer Quick Access
+atomGame.state = 'TITLE';
+atomGame.titleSubscreen = 'bounties';
+testRenderer.buttons = [];
+testRenderer.width = 390;
+testRenderer.height = 844;
+testRenderer._renderTitleOverlay(spyHudCtx, atomGame);
+if (!testRenderer.buttons.some((b) => String(b.id).startsWith('claim_bounty_'))) {
+  throw new Error(`Expected titleSubscreen="bounties" to render Daily Bounties screen directly, buttons=${JSON.stringify(testRenderer.buttons.map((b) => b.id))}`);
+}
+atomGame.titleSubscreen = null;
+atomGame.showToast('DAY 1 LOGIN BONUS: +200 SCRAP!', '#fbbf24', 3.0);
+testRenderer.buttons = [];
+testRenderer._renderToast(spyHudCtx, atomGame);
+const dismissBtn = testRenderer.buttons.find((b) => b.id === 'dismiss_toast');
+if (!dismissBtn || dismissBtn.y > 100) {
+  throw new Error(`Expected menu toast anchored cleanly above buttons (y <= 100) and dismissible, got ${JSON.stringify(dismissBtn)}`);
+}
+const origAtomInput = atomGame.input;
+atomGame.input = kbInput;
+kbInput.pointerJustClicked = true;
+kbInput.mouseX = dismissBtn.x + dismissBtn.w / 2;
+kbInput.mouseY = dismissBtn.y + dismissBtn.h / 2;
+try {
+  atomGame._fixedUpdate(0.016);
+} finally {
+  kbInput.pointerJustClicked = false;
+  atomGame.input = origAtomInput;
+}
+if (atomGame.activeToast !== null) {
+  throw new Error('Expected tapping menu toast dismiss button to clear activeToast');
+}
+if (
+  !uxHtmlSrc.includes('howToScrollCue') ||
+  !uxMainJsSrc.includes('updateHowToScrollCue') ||
+  !rendererSrcForDeepDive.includes('🎮 TOUCH HUD')
+) {
+  throw new Error('Expected How-To scroll cue and Touch HUD quick button');
+}
+
+// 30. Combat Feel & Polish (Sprint 2-3): Soft Wave 1-4 Power Curve, Stationary Double-Tap Guard, Economy & Death Customizer
+const earlyPl = new Player(200, 400);
+const earlyOrb = earlyPl.applyPowerUp('spread', 1);
+if (earlyPl.powerMultiplier !== 1.15 || !earlyOrb.label.includes('+15% PWR')) {
+  throw new Error(`Expected Wave 1 applyPowerUp to step smoothly (+0.15 -> 1.15), got ${earlyPl.powerMultiplier} / ${earlyOrb.label}`);
+}
+for (let k = 0; k < 10; k++) earlyPl.applyPowerUp('overdrive', 2);
+if (earlyPl.powerMultiplier > 2.0) {
+  throw new Error(`Expected Wave 2 powerMultiplier soft-cap <= 2.0x, got ${earlyPl.powerMultiplier}`);
+}
+const orbAttr = Storage.HANGAR_CATALOG.passives.find((p) => p.id === 'orb_attractor');
+const heavyCan = Storage.HANGAR_CATALOG.weapons.find((w) => w.id === 'heavy_cannon');
+if (!orbAttr || orbAttr.cost !== 850 || !heavyCan || heavyCan.cost !== 1650) {
+  throw new Error(`Expected softened early Hangar costs (850 / 1650), got ${orbAttr?.cost} / ${heavyCan?.cost}`);
+}
+if (
+  !uxInputSrc.includes('_lastTapWasDrag') ||
+  !uxGameJsSrc.includes('⚠ SHIELD BROKEN!') ||
+  !rendererSrcForDeepDive.includes('🎮 ADJUST TOUCH CONTROLS')
+) {
+  throw new Error('Expected stationary double-tap guard, shield-break feedback, and Game Over touch customizer shortcut');
+}
+
+// 31. Hardware Tier Auto-Detect, Battery/Thermal VFX Saver, Move-Cooldown Dash Guard & Expanded Debug HUD
+const prevShowFps = Storage.getShowFps?.();
+Storage.toggleShowFps?.();
+if (!Storage.getShowFps?.()) Storage.toggleShowFps?.();
+const dbgTexts = [];
+const spyDbgCtx = { ...spyHudCtx, fillText: (t) => dbgTexts.push(String(t)) };
+mockGameForUi.particles = new ParticleSystem();
+testRenderer._renderHUD(spyDbgCtx, mockGameForUi, 60);
+if (!dbgTexts.some((t) => t.includes('FPS') && t.includes('P ')) || !dbgTexts.some((t) => t.includes('E ') && t.includes('@'))) {
+  throw new Error(`Expected expanded Debug Telemetry HUD (FPS, Particles, Entities, Canvas@DPR), got: ${dbgTexts.join(' | ')}`);
+}
+if (!prevShowFps) Storage.toggleShowFps?.();
+atomGame.setThermalBatterySaver?.(true);
+if (!atomGame._thermalBatterySaver || (atomGame.particles?.vfxBudgetScale || 1) > 0.56) {
+  throw new Error(`Expected setThermalBatterySaver(true) to throttle VFX budget <= 0.55, got ${atomGame.particles?.vfxBudgetScale}`);
+}
+atomGame.setThermalBatterySaver?.(false);
+if (!uxInputSrc.includes('_lastMoveInputAt') || !uxMainJsSrc.includes('getBattery')) {
+  throw new Error('Expected move-cooldown dash guard and battery thermal listener');
+}
+
+// 32. App Update Native Download Progress Bar (Game state, Java/SW Bridge & Renderer)
+atomGame.setAppUpdateAvailable(true, '1.3.0', {
+  currentVersion: '1.2.1',
+  stage: 'downloading',
+  progress: 42,
+  bytesLoaded: 20160000,
+  bytesTotal: 48000000,
+  notes: ['Boss overhaul', 'FPS fixes', 'Native progress bar'],
+});
+if (Math.abs(atomGame.appUpdateProgress - 0.42) > 1e-6 || atomGame.appUpdateBytesLoaded !== 20160000 || atomGame.appUpdateBytesTotal !== 48000000) {
+  throw new Error(`Expected setAppUpdateAvailable to normalize progress 42 -> 0.42 and preserve byte counts, got ${atomGame.appUpdateProgress} / ${atomGame.appUpdateBytesLoaded} / ${atomGame.appUpdateBytesTotal}`);
+}
+const updTexts = [];
+const spyUpdCtx = {
+  ...spyHudCtx,
+  fillText: (t) => updTexts.push(String(t)),
+};
+atomGame.appUpdateModalOpen = true;
+testRenderer.resize?.(390, 844);
+testRenderer._renderAppUpdateModal(spyUpdCtx, atomGame);
+if (!updTexts.some((t) => t.includes('19.2 MB / 45.8 MB')) || !updTexts.some((t) => t === '42%')) {
+  throw new Error(`Expected _renderAppUpdateModal to render byte progress and percentage, got: ${updTexts.join(' | ')}`);
+}
+updTexts.length = 0;
+atomGame.setAppUpdateAvailable(true, '1.3.0', { stage: 'downloading', progress: 0.35, bytesLoaded: 0, bytesTotal: 0 });
+testRenderer._renderAppUpdateModal(spyUpdCtx, atomGame);
+if (!updTexts.some((t) => t.includes('Downloading')) || !updTexts.some((t) => t === '35%')) {
+  throw new Error(`Expected unknown-total indeterminate progress label & 35%, got: ${updTexts.join(' | ')}`);
+}
+atomGame.setAppUpdateAvailable(false);
+if (atomGame.appUpdateProgress !== 0 || atomGame.appUpdateBytesLoaded !== 0 || atomGame.appUpdateBytesTotal !== 0) {
+  throw new Error('Expected setAppUpdateAvailable(false) to reset download progress fields');
+}
+const mainActivityJavaSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
+if (!uxMainJsSrc.includes('swProgressTimerId') || !mainActivityJavaSrc.includes('bytesLoaded:%d,bytesTotal:%d')) {
+  throw new Error('Expected SW download animation guard and Android MainActivity byte progress bridge');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

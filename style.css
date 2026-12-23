@@ -963,10 +963,10 @@ body.large-text-ui .exit-confirm-card {
 /* Mobile Action Cluster (Dual Cockpit Footer States: With/Without Fire) */
 .mobile-action-cluster {
   position: absolute;
-  right: max(10px, var(--ad-safe-right));
-  bottom: max(26px, calc(var(--ad-safe-bottom) + 22px));
-  width: 218px;
-  height: 88px;
+  right: max(12px, var(--ad-safe-right));
+  bottom: max(18px, calc(var(--ad-safe-bottom) + 14px));
+  width: 214px;
+  height: 86px;
   z-index: 6;
   pointer-events: none;
   user-select: none;
@@ -978,15 +978,15 @@ body.large-text-ui .exit-confirm-card {
   display: none;
 }
 
-/* State 1: Auto-Fire ON (NO Fire button -> TSAR + ATOM aligned side-by-side inside Dock) */
+/* State 1: Auto-Fire ON (NO Fire button -> TSAR + ATOM aligned comfortably for right thumb) */
 .mobile-action-cluster.autofire-hidden {
-  width: 158px;
-  height: 88px;
+  width: 150px;
+  height: 86px;
 }
 
 .mobile-action-cluster.autofire-hidden .mobile-atom-btn {
-  right: 4px;
-  bottom: 12px;
+  right: 2px;
+  bottom: 10px;
   width: 64px;
   height: 64px;
   min-width: 64px;
@@ -997,8 +997,8 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
-  right: 80px;
-  bottom: 12px;
+  right: 74px;
+  bottom: 10px;
   width: 64px;
   height: 64px;
   min-width: 64px;
@@ -1801,7 +1801,38 @@ body.large-text-ui .exit-confirm-card {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 2px 4px 16px;
+  padding: 2px 6px 16px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 242, 255, 0.55) rgba(8, 17, 36, 0.65);
+}
+.howto-panels::-webkit-scrollbar {
+  width: 5px;
+}
+.howto-panels::-webkit-scrollbar-track {
+  background: rgba(8, 17, 36, 0.65);
+  border-radius: 999px;
+}
+.howto-panels::-webkit-scrollbar-thumb {
+  background: rgba(56, 242, 255, 0.55);
+  border-radius: 999px;
+}
+
+.howto-scroll-cue {
+  flex-shrink: 0;
+  align-self: center;
+  font-family: var(--ad-font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #7df9ff;
+  background: rgba(14, 74, 110, 0.45);
+  border: 1px solid rgba(56, 242, 255, 0.4);
+  border-radius: 999px;
+  padding: 2px 10px;
+  pointer-events: none;
+}
+.howto-scroll-cue.hidden {
+  display: none;
 }
 
 .tutorial-footer-sticky {
@@ -2011,6 +2042,9 @@ body.large-text-ui .exit-confirm-card {
 }
 
 @media (max-width: 780px) {
+  .touch-tutorial-card.howto-manual-card {
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 10px);
+  }
   .howto-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
@@ -2122,7 +2156,7 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .touch-overlay {
-    --touch-scale: 0.80;
+    --touch-scale: 0.90;
   }
 
   .touch-overlay[data-btn-size="S"] {

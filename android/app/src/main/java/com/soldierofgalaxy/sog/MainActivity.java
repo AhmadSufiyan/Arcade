@@ -58,14 +58,28 @@ public class MainActivity extends BridgeActivity {
     private AppUpdateInfo pendingAppUpdateInfo = null;
     private final InstallStateUpdatedListener appUpdateListener = state -> {
         if (state == null) return;
-        if (state.installStatus() == InstallStatus.DOWNLOADING) {
-            long total = Math.max(1L, state.totalBytesToDownload());
-            int pct = (int) Math.min(100L, Math.max(0L, (state.bytesDownloaded() * 100L) / total));
-            emitUpdateEvent("downloading", pct + "%");
-        } else if (state.installStatus() == InstallStatus.DOWNLOADED) {
-            emitUpdateEvent("downloaded", "ready");
-        } else if (state.installStatus() == InstallStatus.INSTALLED) {
-            emitUpdateEvent("installed", "done");
+        int status = state.installStatus();
+        if (status == InstallStatus.DOWNLOADING) {
+            long loaded = Math.max(0L, state.bytesDownloaded());
+            long totalBytes = Math.max(0L, state.totalBytesToDownload());
+            double frac = totalBytes > 0L
+                ? Math.min(1.0, Math.max(0.0, (double) loaded / (double) totalBytes))
+                : 0.0;
+            int pct = (int) Math.round(frac * 100.0);
+            String metaJson = String.format(
+                java.util.Locale.US,
+                "{bytesLoaded:%d,bytesTotal:%d,progress:%.4f}",
+                loaded,
+                totalBytes,
+                frac
+            );
+            emitUpdateEvent("downloading", String.valueOf(pct), metaJson);
+        } else if (status == InstallStatus.DOWNLOADED) {
+            emitUpdateEvent("downloaded", "ready", "{progress:1}");
+        } else if (status == InstallStatus.INSTALLED) {
+            emitUpdateEvent("installed", "done", null);
+        } else if (status == InstallStatus.CANCELED || status == InstallStatus.FAILED) {
+            emitUpdateEvent("failed", String.valueOf(status), "{progress:0}");
         }
     };
 
@@ -319,12 +333,19 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void emitUpdateEvent(String status, String detail) {
+        emitUpdateEvent(status, detail, null);
+    }
+
+    private void emitUpdateEvent(String status, String detail, String metaObjectLiteral) {
         String safeStatus = status == null ? "" : status.replaceAll("[^a-zA-Z0-9_]", "");
         String safeDetail = detail == null ? "" : detail.replaceAll("[^a-zA-Z0-9 _.-]", "");
+        String safeMeta = metaObjectLiteral == null
+            ? "{}"
+            : metaObjectLiteral.replaceAll("[^a-zA-Z0-9_{}:.,]", "");
         runOnUiThread(() -> {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 String js = "window.__AETHER_UPDATE_EVENT__&&window.__AETHER_UPDATE_EVENT__('"
-                    + safeStatus + "','" + safeDetail + "');";
+                    + safeStatus + "','" + safeDetail + "'," + safeMeta + ");";
                 this.bridge.getWebView().evaluateJavascript(js, null);
             }
         });
