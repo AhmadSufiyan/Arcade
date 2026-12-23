@@ -825,9 +825,12 @@ if (
 if (
   !rendererSrcForDeepDive.includes('FLANK AMBUSH') ||
   !rendererSrcForDeepDive.includes('getPhaseShortName') ||
-  !rendererSrcForDeepDive.includes('title_daily_quick')
+  !rendererSrcForDeepDive.includes('title_daily_quick') ||
+  !rendererSrcForDeepDive.includes('CURRENT SHIP') ||
+  !rendererSrcForDeepDive.includes('PILOT COMMANDER:') ||
+  !rendererSrcForDeepDive.includes('RESUME MISSION')
 ) {
-  throw new Error('Expected Renderer.js to render flank ambush telegraph, boss phase stance name, and clickable daily challenge pill');
+  throw new Error('Expected Renderer.js to render flank ambush telegraph, boss phase stance name, daily pill, and redesigned Tactical Pause screen');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {
