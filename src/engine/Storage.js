@@ -1904,12 +1904,19 @@ export class Storage {
       const next = locked[0];
       const pct = Math.max(0.04, Math.min(1, scrap / Math.max(1, next.cost)));
       const ready = scrap >= next.cost;
+      const remaining = Math.max(0, next.cost - scrap);
+      const progressText = `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡`;
       return {
         kind: 'hangar',
-        title: ready ? `UNLOCK READY: ${next.name}` : `NEXT UNLOCK: ${next.name}`,
-        sub: ready
-          ? `${scrap.toLocaleString('en-IN')} / ${next.cost.toLocaleString('en-IN')} ⬡`
-          : `${Math.max(0, next.cost - scrap).toLocaleString('en-IN')} ⬡ SHORT`,
+        itemId: next.id,
+        category: next.cat,
+        itemName: next.name,
+        cost: next.cost,
+        scrap,
+        remaining,
+        title: ready ? `UNLOCK READY: ${next.name}` : `NEXT: ${next.name}`,
+        sub: progressText,
+        shortText: ready ? 'READY IN HANGAR!' : `${remaining.toLocaleString('en-IN')} ⬡ SHORT`,
         pct,
         ready,
         color: ready ? '#42ff9e' : '#ffbe4d',

@@ -1016,14 +1016,17 @@ export class Renderer {
       Storage.getScreenEdgeWarnings?.() !== false
     ) {
       const di = game.damageDirectionIndicator;
-      const dAlpha = Math.max(0, Math.min(1, di.timer / (di.maxTimer || 0.4)));
+      const dAlpha = Math.max(0, Math.min(1, di.timer / (di.maxTimer || 0.52)));
+      const dmgIsShield = Boolean(di.hadShield);
+      const dmgHex = dmgIsShield ? '#38f2ff' : '#ff2d4a';
+      const dmgRgb = dmgIsShield ? '56, 242, 255' : '255, 45, 74';
       if (typeof ctx.createRadialGradient === 'function') {
         const edgeX = this.width * 0.5 + Math.cos(di.angle) * this.width * 0.48;
         const edgeY = this.height * 0.5 + Math.sin(di.angle) * this.height * 0.48;
         const edgeR = Math.max(this.width, this.height) * 0.52;
         const dGrad = ctx.createRadialGradient(edgeX, edgeY, edgeR * 0.08, edgeX, edgeY, edgeR);
-        dGrad.addColorStop(0, `rgba(255, 45, 74, ${(0.24 * dAlpha).toFixed(3)})`);
-        dGrad.addColorStop(1, 'rgba(255, 45, 74, 0)');
+        dGrad.addColorStop(0, `rgba(${dmgRgb}, ${((dmgIsShield ? 0.24 : 0.34) * dAlpha).toFixed(3)})`);
+        dGrad.addColorStop(1, `rgba(${dmgRgb}, 0)`);
         ctx.save();
         ctx.fillStyle = dGrad;
         ctx.fillRect(0, 0, this.width, this.height);
@@ -1032,10 +1035,10 @@ export class Renderer {
       ctx.save();
       ctx.translate(game.player.x, game.player.y);
       ctx.rotate(di.angle);
-      ctx.globalAlpha = dAlpha * 0.92;
-      ctx.strokeStyle = '#ff2d4a';
-      ctx.fillStyle = '#ff2d4a';
-      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = dAlpha * 0.94;
+      ctx.strokeStyle = dmgHex;
+      ctx.fillStyle = dmgHex;
+      ctx.lineWidth = dmgIsShield ? 2.4 : 3.0;
       ctx.beginPath();
       ctx.arc(0, 0, 40, -0.45, 0.45);
       ctx.stroke();
@@ -9334,7 +9337,7 @@ export class Renderer {
         ctx.fillText(`[${kh.k}] ${kh.lbl}`, sx, legY + 12.5);
       }
       ctx.restore();
-    } else if (game.desktopControlsTimer > 0 && (game.moveGestureHintTimer || 0) <= 0 && !isMobile && (waveManager?.wave || 1) <= 2) {
+    } else if (game.desktopControlsTimer > 0 && (game.moveGestureHintTimer || 0) <= 0 && !isMobile && (waveManager?.wave || 1) <= 1) {
       ctx.save();
       const alpha = Math.min(1, game.desktopControlsTimer * 0.8);
       ctx.globalAlpha = alpha;
@@ -14261,6 +14264,7 @@ export class Renderer {
       : null;
     const detailMod = hoveredMod || selectedMod;
     const isHoverComparing = Boolean(hoveredMod && hoveredMod.id !== selectedMod?.id);
+    const nextGoal = Storage.getNextUnlockGoal?.();
 
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 17, 0.86)';
@@ -14676,9 +14680,25 @@ export class Renderer {
         ctx.fillText(sl.label, sx + slotW / 2, slotY + 11.5);
       }
 
-      // Center Bottom: Module Card Grid (2-3 columns)
-      const gridTop = bodyTop + prevH + 8;
-      const gridH = bodyH - prevH - 8;
+      // Center Bottom: Module Card Grid (2-3 columns) + Empty Slot Guidance
+      const hasEmptySlot = p1Name === 'EMPTY' || p2Name === 'EMPTY';
+      const slotHintH = hasEmptySlot ? 14 : 0;
+      if (hasEmptySlot) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#93c5fd';
+        const hintTxt = nextGoal?.kind === 'hangar'
+          ? `EMPTY PASSIVES: EQUIP AFTER UNLOCK • NEXT: ${nextGoal.itemName} (${nextGoal.sub}) • TRY TEST FLIGHT`
+          : 'EMPTY PASSIVE SLOTS: UNLOCK IN PASSIVES / ATOM CORE TAB TO EQUIP • TRY TEST FLIGHT';
+        this._drawFittedText(ctx, hintTxt, centerX + centerW / 2, bodyTop + prevH + 8, centerW - 8, {
+          weight: 700,
+          maxSize: 7.8,
+          fontType: 'mono',
+        });
+        ctx.restore();
+      }
+      const gridTop = bodyTop + prevH + 8 + slotHintH;
+      const gridH = bodyH - prevH - 8 - slotHintH;
       const cols = modules.length <= 4 ? 2 : 3;
       const rows = Math.ceil(modules.length / cols);
       const cGap = 6;
@@ -14696,6 +14716,7 @@ export class Renderer {
           : unlocked.includes(mod.id);
         const isEq = isEquippedMod(activeTab, mod.id);
         const isSel = selectedMod?.id === mod.id;
+        const isNextTarget = !isUnl && !isStoreTab && nextGoal?.kind === 'hangar' && nextGoal.itemId === mod.id;
 
         const cardId = `hangar_card_${mod.id}`;
         this.buttons.push({ id: cardId, x: mx, y: my, w: cardW, h: cardH });
@@ -14706,10 +14727,10 @@ export class Renderer {
           ctx.scale(0.96, 0.96);
           ctx.translate(-(mx + cardW / 2), -(my + cardH / 2));
         }
-        ctx.globalAlpha = (isStoreTab || isUnl) ? 1 : 0.76;
-        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.16) : UI_PALETTE.cardBg;
-        ctx.strokeStyle = isPrCard ? '#ffffff' : isEq ? UI_PALETTE.emerald : isSel ? tabColor : UI_PALETTE.hairline;
-        ctx.lineWidth = isEq || isSel || isPrCard ? 1.6 : 1;
+        ctx.globalAlpha = (isStoreTab || isUnl || isNextTarget) ? 1 : 0.76;
+        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.16) : isNextTarget ? 'rgba(251, 191, 36, 0.08)' : UI_PALETTE.cardBg;
+        ctx.strokeStyle = isPrCard ? '#ffffff' : isEq ? UI_PALETTE.emerald : isSel ? tabColor : isNextTarget ? UI_PALETTE.amber : UI_PALETTE.hairline;
+        ctx.lineWidth = isEq || isSel || isPrCard || isNextTarget ? 1.6 : 1;
         this._drawChamferRect(ctx, mx, my, cardW, cardH, 8);
         ctx.fill();
         ctx.stroke();
@@ -14749,7 +14770,14 @@ export class Renderer {
           ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - 14);
         } else {
           ctx.fillStyle = isEq ? UI_PALETTE.emerald : isUnl ? UI_PALETTE.cyan : UI_PALETTE.amber;
-          ctx.fillText(isEq ? '✓ EQUIPPED' : isUnl ? 'OWNED • EQUIP' : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`, mx + cardW / 2, my + cardH - 14);
+          const cardBadge = isEq
+            ? '✓ EQUIPPED'
+            : isUnl
+              ? 'OWNED • EQUIP'
+              : isNextTarget
+                ? `★ NEXT · ⬡ ${mod.cost.toLocaleString('en-IN')}`
+                : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
+          ctx.fillText(cardBadge, mx + cardW / 2, my + cardH - 14);
         }
         ctx.restore();
       }
@@ -14892,11 +14920,17 @@ export class Renderer {
           this._drawButton(ctx, `hangar_action_${detailMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: 'active', radius: 9 });
         } else {
           const nextLocked = modules.filter((m) => (m.cost || 0) > 0 && !unlocked.includes(m.id)).slice(0, 2);
-          if (nextLocked.length > 0 && bodyTop + bodyH - 60 > ly + 10) {
+          if (bodyTop + bodyH - 60 > ly + 10) {
             ctx.textAlign = 'center';
-            ctx.fillStyle = UI_PALETTE.cyan;
-            const nextTxt = `NEXT: ${nextLocked.map((m) => `${m.name.split(' ')[0]} ⬡${m.cost}`).join(' • ')}`;
-            this._drawFittedText(ctx, nextTxt, detailX + detailW / 2, bodyTop + bodyH - 54, detailW - 18, { weight: 700, maxSize: 7.8, fontType: 'mono' });
+            ctx.fillStyle = !isUnl && scrap < (detailMod.cost || 0) ? UI_PALETTE.amber : UI_PALETTE.cyan;
+            const nextTxt = !isUnl && scrap < (detailMod.cost || 0)
+              ? `NEED +⬡${((detailMod.cost || 0) - scrap).toLocaleString('en-IN')} • TRY IN TEST FLIGHT`
+              : nextLocked.length > 0
+                ? `NEXT: ${nextLocked.map((m) => `${m.name.split(' ')[0]} ⬡${m.cost}`).join(' • ')}`
+                : '';
+            if (nextTxt) {
+              this._drawFittedText(ctx, nextTxt, detailX + detailW / 2, bodyTop + bodyH - 54, detailW - 18, { weight: 700, maxSize: 7.8, fontType: 'mono' });
+            }
           }
           const actLabel = isEq
             ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED')
@@ -15020,12 +15054,13 @@ export class Renderer {
           : unlocked.includes(mod.id);
         const isEq = isEquippedMod(activeTab, mod.id);
         const isSel = selectedMod?.id === mod.id;
+        const isNextMob = !isUnl && !isStoreTab && nextGoal?.kind === 'hangar' && nextGoal.itemId === mod.id;
         const mCardId = `hangar_card_${mod.id}`;
         this.buttons.push({ id: mCardId, x: mx, y: my, w: cardW, h: cardH });
         const isMPr = this.isButtonPressed(mCardId);
-        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.18) : UI_PALETTE.cardBg;
-        ctx.strokeStyle = isMPr ? '#ffffff' : isEq ? UI_PALETTE.emerald : isSel ? tabColor : UI_PALETTE.hairline;
-        ctx.lineWidth = isEq || isSel || isMPr ? 1.5 : 1;
+        ctx.fillStyle = isSel ? _hexToRgba(tabColor, 0.18) : isNextMob ? 'rgba(251, 191, 36, 0.08)' : UI_PALETTE.cardBg;
+        ctx.strokeStyle = isMPr ? '#ffffff' : isEq ? UI_PALETTE.emerald : isSel ? tabColor : isNextMob ? UI_PALETTE.amber : UI_PALETTE.hairline;
+        ctx.lineWidth = isEq || isSel || isMPr || isNextMob ? 1.5 : 1;
         ctx.beginPath();
         this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
         ctx.fill();
@@ -16494,10 +16529,11 @@ export class Renderer {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#f8fafc';
-      this._drawFittedText(ctx, unlockGoal.title, barX + 9, curY + barH / 2 + 0.5, barW * 0.64, { weight: 800, maxSize: 8.8, fontType: 'display' });
+      const goGoalTitle = unlockGoal.ready ? '✓ UNLOCK READY · OPEN HANGAR!' : unlockGoal.title;
+      this._drawFittedText(ctx, goGoalTitle, barX + 9, curY + barH / 2 + 0.5, barW * 0.62, { weight: 800, maxSize: 8.8, fontType: 'display' });
       ctx.textAlign = 'right';
       ctx.fillStyle = unlockGoal.color;
-      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 9, curY + barH / 2 + 0.5, barW * 0.34, { weight: 800, maxSize: 8.6, fontType: 'mono' });
+      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 9, curY + barH / 2 + 0.5, barW * 0.36, { weight: 800, maxSize: 8.6, fontType: 'mono' });
       ctx.restore();
       curY += barH + (isShort ? 5 : 8);
       remainingH = topY + panelH - 18 - curY;

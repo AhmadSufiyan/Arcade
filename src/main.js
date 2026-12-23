@@ -4,6 +4,7 @@ import { Storage } from './engine/Storage.js';
 import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
+import { getSectorBriefing } from './data/campaignLevels.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
@@ -36,12 +37,18 @@ const hdrHealthPct = document.getElementById('hdrHealthPct');
 const hdrShieldBox = document.getElementById('hdrShieldBox');
 const hdrShieldFill = document.getElementById('hdrShieldFill');
 const hdrShieldPct = document.getElementById('hdrShieldPct');
+const hdrDashBtn = document.getElementById('hdrDashBtn');
+const hdrDashFill = document.getElementById('hdrDashFill');
+const hdrDashCount = document.getElementById('hdrDashCount');
+const hdrDashRing = document.getElementById('hdrDashRing');
 const hdrAtomBtn = document.getElementById('hdrAtomBtn');
 const hdrAtomFill = document.getElementById('hdrAtomFill');
 const hdrAtomCount = document.getElementById('hdrAtomCount');
+const hdrAtomRing = document.getElementById('hdrAtomRing');
 const hdrTsarBtn = document.getElementById('hdrTsarBtn');
 const hdrTsarFill = document.getElementById('hdrTsarFill');
 const hdrTsarCount = document.getElementById('hdrTsarCount');
+const hdrTsarRing = document.getElementById('hdrTsarRing');
 const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
 const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
 const _hdrHudCache = Object.create(null);
@@ -957,10 +964,13 @@ function syncHudUI() {
       hdrComboBadge.classList.toggle('is-active', comboActive);
     }
 
+    const sectorName = game.gameMode === 'campaign'
+      ? (getSectorBriefing?.(curWave)?.sector?.name || '').toUpperCase()
+      : '';
     const modeTag = game.isPracticeMode
-      ? 'PRACTICE'
+      ? `PRACTICE${sectorName ? ` · ${sectorName}` : ''}`
       : game.gameMode === 'campaign'
-        ? 'SECTOR'
+        ? (sectorName || 'SECTOR')
         : String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ');
     const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
@@ -1002,6 +1012,29 @@ function syncHudUI() {
     setWidth('shFill', hdrShieldFill, shieldPct);
     setTxt('shPct', hdrShieldPct, `${dCur}/${dMax}`);
 
+    const setRing = (key, el, pct) => {
+      if (!el?.style) return;
+      const circ = 65.97;
+      const clamped = Math.max(0, Math.min(100, pct));
+      const offset = (circ * (1 - clamped / 100)).toFixed(2);
+      if (_hdrHudCache[key] !== offset) {
+        _hdrHudCache[key] = offset;
+        el.style.strokeDashoffset = offset;
+      }
+    };
+    const dashRechPct = dCur >= dMax
+      ? 100
+      : (1 - Math.max(0, Math.min(1, (p.dashCooldown || 0) / Math.max(0.5, p.dashCooldownMax || 1.8)))) * 100;
+    const dashCdRem = Math.max(0, p.dashCooldown || 0);
+    const dashLbl = dCur > 0 ? `x${dCur}` : `${Math.max(1, Math.ceil(dashCdRem))}s`;
+    setTxt('dashCnt', hdrDashCount, dashLbl);
+    setWidth('dashFill', hdrDashFill, dCur > 0 ? 100 : dashRechPct);
+    setRing('dashRing', hdrDashRing, dCur > 0 ? (dCur >= dMax ? 100 : Math.max(25, dashRechPct)) : dashRechPct);
+    if (hdrDashBtn?.classList) {
+      hdrDashBtn.classList.toggle('is-ready', dCur > 0);
+      hdrDashBtn.classList.toggle('is-empty', dCur === 0);
+    }
+
     const atomCnt = p.nukeCount || 0;
     const atomCd = p.atomCooldown || 0;
     const cdMax = Math.max(3.5, 5.5 * (1 - Math.min(0.6, p.atomCooldownReduction || 0)));
@@ -1015,6 +1048,7 @@ function syncHudUI() {
       : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0');
     setTxt('atomCnt', hdrAtomCount, atomLbl);
     setWidth('atomFill', hdrAtomFill, atomProg);
+    setRing('atomRing', hdrAtomRing, atomProg);
     const atomRecommendedHdr = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (p.hp / Math.max(1, p.maxHp || 100)) < 0.45));
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
@@ -1030,6 +1064,7 @@ function syncHudUI() {
     const tsarPct = tsarCnt > 0 ? 100 : Math.min(99, Math.round((tsarKills / Math.max(1, tsarTarget)) * 100));
     setTxt('tsarCnt', hdrTsarCount, tsarCnt > 0 ? `x${tsarCnt}` : `${tsarPct}%`);
     setWidth('tsarFill', hdrTsarFill, tsarPct);
+    setRing('tsarRing', hdrTsarRing, tsarPct);
     if (hdrTsarBtn?.classList) {
       hdrTsarBtn.classList.toggle('is-ready', tsarCnt > 0);
       hdrTsarBtn.classList.toggle('is-empty', tsarCnt === 0);
@@ -1335,6 +1370,7 @@ const bindHdrTrigger = (btn, handler) => {
   });
   btn.addEventListener('click', fire);
 };
+bindHdrTrigger(hdrDashBtn, () => game.input.triggerDashAction());
 bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
 bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
 bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());

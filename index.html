@@ -170,16 +170,39 @@
       </div>
     </div>
 
-    <!-- Desktop-only sleek ATOM & TSAR bar (hidden on mobile touch where bottom-right stack holds them) -->
+    <!-- Desktop-only sleek DASH, ATOM & TSAR bar with radial cooldown rings (hidden on mobile touch) -->
     <div class="gh-row2 gh-desktop-abilities">
+      <button id="hdrDashBtn" class="gh-cell gh-ability-btn gh-dash-btn" type="button" title="Phase Dash (Shift)" aria-label="Phase Dash">
+        <span id="hdrDashFill" class="gh-ability-fill gh-dash-fill" aria-hidden="true"></span>
+        <span class="gh-ring-wrap" aria-hidden="true">
+          <svg class="gh-ring-svg" viewBox="0 0 28 28">
+            <circle class="gh-ring-track" cx="14" cy="14" r="10.5" />
+            <circle id="hdrDashRing" class="gh-ring-fill gh-ring-dash" cx="14" cy="14" r="10.5" />
+          </svg>
+          <svg class="gh-ico-core" viewBox="0 0 24 24">
+            <path d="M5.5 15.5l6.5-5 6.5 5M5.5 10.5l6.5-5 6.5 5" fill="none" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+        <span class="gh-ab-txt">
+          <span class="gh-ab-name">DASH</span>
+          <span id="hdrDashCount" class="gh-ab-count">x2</span>
+        </span>
+      </button>
+
       <button id="hdrAtomBtn" class="gh-cell gh-ability-btn gh-atom-btn" type="button" title="Launch ATOM (Space)" aria-label="Launch ATOM">
         <span id="hdrAtomFill" class="gh-ability-fill gh-atom-fill" aria-hidden="true"></span>
-        <svg class="gh-ico-core" viewBox="0 0 24 24" aria-hidden="true">
-          <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#38f2ff" stroke-width="1.5" transform="rotate(30 12 12)" />
-          <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#38f2ff" stroke-width="1.5" transform="rotate(-30 12 12)" />
-          <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#7df9ff" stroke-width="1.4" transform="rotate(90 12 12)" />
-          <circle cx="12" cy="12" r="2.7" fill="#ffffff" />
-        </svg>
+        <span class="gh-ring-wrap" aria-hidden="true">
+          <svg class="gh-ring-svg" viewBox="0 0 28 28">
+            <circle class="gh-ring-track" cx="14" cy="14" r="10.5" />
+            <circle id="hdrAtomRing" class="gh-ring-fill gh-ring-atom" cx="14" cy="14" r="10.5" />
+          </svg>
+          <svg class="gh-ico-core" viewBox="0 0 24 24">
+            <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#38f2ff" stroke-width="1.5" transform="rotate(30 12 12)" />
+            <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#38f2ff" stroke-width="1.5" transform="rotate(-30 12 12)" />
+            <ellipse cx="12" cy="12" rx="9" ry="3.4" fill="none" stroke="#7df9ff" stroke-width="1.4" transform="rotate(90 12 12)" />
+            <circle cx="12" cy="12" r="2.7" fill="#ffffff" />
+          </svg>
+        </span>
         <span class="gh-ab-txt">
           <span class="gh-ab-name">ATOM</span>
           <span id="hdrAtomCount" class="gh-ab-count">x1</span>
@@ -188,12 +211,18 @@
 
       <button id="hdrTsarBtn" class="gh-cell gh-ability-btn gh-tsar-btn" type="button" title="Release TSAR Bomba (T)" aria-label="Release TSAR Bomba">
         <span id="hdrTsarFill" class="gh-ability-fill gh-tsar-fill" aria-hidden="true"></span>
-        <svg class="gh-ico-core" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.2" fill="none" stroke="#fb923c" stroke-width="1.7" />
-          <circle cx="12" cy="12" r="4.2" fill="none" stroke="#fef08a" stroke-width="1.3" />
-          <path d="M12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5" stroke="#fca5a5" stroke-width="1.7" stroke-linecap="round" />
-          <circle cx="12" cy="12" r="2.2" fill="#ffffff" />
-        </svg>
+        <span class="gh-ring-wrap" aria-hidden="true">
+          <svg class="gh-ring-svg" viewBox="0 0 28 28">
+            <circle class="gh-ring-track" cx="14" cy="14" r="10.5" />
+            <circle id="hdrTsarRing" class="gh-ring-fill gh-ring-tsar" cx="14" cy="14" r="10.5" />
+          </svg>
+          <svg class="gh-ico-core" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="8.2" fill="none" stroke="#fb923c" stroke-width="1.7" />
+            <circle cx="12" cy="12" r="4.2" fill="none" stroke="#fef08a" stroke-width="1.3" />
+            <path d="M12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5" stroke="#fca5a5" stroke-width="1.7" stroke-linecap="round" />
+            <circle cx="12" cy="12" r="2.2" fill="#ffffff" />
+          </svg>
+        </span>
         <span class="gh-ab-txt">
           <span class="gh-ab-name">TSAR</span>
           <span id="hdrTsarCount" class="gh-ab-count">0%</span>

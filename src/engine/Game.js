@@ -4274,7 +4274,7 @@ export class Game {
     }
 
     if (!isDrafting && this.input.wasBombPressed()) {
-      this.detonateAtomicBomb();
+      this.detonateAtomicBomb({ confirmIfEmpty: true });
       if (this.tutorialStep === 3) {
         this.tutorialStep = 4;
         Storage.setTutorialCompleted?.(true);
@@ -5092,6 +5092,13 @@ export class Game {
           const comboPeak = this.waveComboPeak || this.combo || 1;
           this.waveStartScore = this.score;
           this.waveComboPeak = 1;
+          const clearedWaveEarly = Math.max(1, (nextWave || 2) - 1);
+          const careerRunsEarly = Storage.getCareerStats?.()?.totalRuns || 0;
+          if (!this.isTestFlight && !this.isPracticeMode && clearedWaveEarly <= 3 && careerRunsEarly < 4) {
+            const waveSalvageBonus = clearedWaveEarly === 1 ? 160 : clearedWaveEarly === 2 ? 220 : 280;
+            this.bonusScrapEarned = (this.bonusScrapEarned || 0) + waveSalvageBonus;
+            this.particles.spawnPopup(this.player.x, this.player.y - 38, `+⬡${waveSalvageBonus} STARTER SALVAGE`, '#fbbf24', 1.15);
+          }
           if (this.gameMode === 'survival' && nextWave > 1 && (nextWave - 1) % 5 === 0) {
             const endBonus = 50 * Math.max(1, Math.floor((nextWave - 1) / 5));
             this.bonusScrapEarned = (this.bonusScrapEarned || 0) + endBonus;
@@ -7726,17 +7733,23 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ READY IN ${rem}s`, '#fbbf24', 0.95);
       return false;
     }
-    if (confirmIfEmpty && this._isScreenClearOfThreats()) {
+    const hasBossBombNow = Boolean(this.bossBombs && this.bossBombs.length > 0);
+    const curAtomWave = this.waveManager?.wave || 1;
+    const isScreenClear = this._isScreenClearOfThreats();
+    const isLowThreatWave1 = curAtomWave === 1 && !hasBossBombNow && !this.boss && (this.enemies?.length || 0) <= 2;
+    if (confirmIfEmpty && (isScreenClear || isLowThreatWave1)) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (!this._lastEmptyBombTapAt || now - this._lastEmptyBombTapAt > 1600) {
         this._lastEmptyBombTapAt = now;
         this.sound.playUiClick?.();
-        this.particles.spawnPopup(this.player.x, this.player.y - 36, 'NO HOSTILES — TAP AGAIN TO FIRE', '#94a3b8', 1.0);
+        const warnMsg = isScreenClear
+          ? 'NO HOSTILES — PRESS AGAIN TO FIRE'
+          : '⚛ SAVE FOR BOSSES / SWARMS — PRESS AGAIN TO FIRE';
+        this.particles.spawnPopup(this.player.x, this.player.y - 36, warnMsg, isScreenClear ? '#94a3b8' : '#fbbf24', 1.0);
         return false;
       }
       this._lastEmptyBombTapAt = 0;
     }
-    const hasBossBombNow = Boolean(this.bossBombs && this.bossBombs.length > 0);
     const heavyPressure = Boolean(
       this.boss ||
       this.enemies.length >= 4 ||
@@ -7756,7 +7769,6 @@ export class Game {
       bossBomb: hasBossBombNow,
       heavyPressure: hasBossBombNow || heavyPressure,
     };
-    const curAtomWave = this.waveManager?.wave || 1;
     // Soften early penalty: no +6s lockout penalty on Waves 1-4 so new pilots can learn ATOM without feeling punished
     const allowAtomPenalty = curAtomWave >= 5 && (Boolean(this._usedAtomUsefully) || (this.bossAttemptsThisRun || 0) > 0);
     if (!Array.isArray(this._recentAtomCasts)) this._recentAtomCasts = [];
@@ -9096,11 +9108,18 @@ export class Game {
       this.player.shieldRippleAngle = Math.atan2(dirY, dirX);
       this.damageDirectionIndicator = {
         angle: Math.atan2(dirY, dirX),
-        timer: 0.4,
-        maxTimer: 0.4,
+        timer: 0.52,
+        maxTimer: 0.52,
+        hadShield,
       };
     } else {
       this.player.shieldRippleTimer = 0.28;
+      this.damageDirectionIndicator = {
+        angle: -Math.PI / 2,
+        timer: 0.42,
+        maxTimer: 0.42,
+        hadShield,
+      };
     }
     this.loop.triggerHitStop(3);
 

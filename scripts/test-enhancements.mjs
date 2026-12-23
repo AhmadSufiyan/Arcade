@@ -722,6 +722,64 @@ if (!rendererSrcForDeepDive.includes('20261223hd') || !rendererSrcForDeepDive.in
   throw new Error('Expected Renderer.js to use 20261223hd cache-buster and progressive 2x stepped mipmap scaling');
 }
 
+// 23. Playtest UX: Desktop HUD Dash + Radial Cooldown Rings, First-Atom Guard & Next-Unlock Clarity
+const uxHtmlSrc = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+const uxMainJsSrc = fs.readFileSync(path.join(process.cwd(), 'src/main.js'), 'utf8');
+const uxGameJsSrc = fs.readFileSync(path.join(process.cwd(), 'src/engine/Game.js'), 'utf8');
+for (const token of ['id="hdrDashBtn"', 'id="hdrDashRing"', 'id="hdrAtomRing"', 'id="hdrTsarRing"']) {
+  if (!uxHtmlSrc.includes(token)) {
+    throw new Error(`Expected index.html HUD to contain ${token}`);
+  }
+}
+for (const token of ['hdrDashBtn', 'hdrDashRing', 'hdrAtomRing', 'hdrTsarRing', 'triggerDashAction', 'getSectorBriefing']) {
+  if (!uxMainJsSrc.includes(token)) {
+    throw new Error(`Expected src/main.js HUD sync to wire ${token}`);
+  }
+}
+if (!uxGameJsSrc.includes('this.detonateAtomicBomb({ confirmIfEmpty: true })')) {
+  throw new Error('Expected keyboard Atom trigger in Game.js to pass { confirmIfEmpty: true }');
+}
+// Verify Wave 1 low-threat confirmation guard pauses first Space press and fires on second press
+atomGame.state = 'PLAYING';
+atomGame.waveManager.wave = 1;
+atomGame.boss = null;
+atomGame.bossBombs = [];
+atomGame.nuclearMissile = null;
+atomGame.mushroomBlast = null;
+atomGame.tsarBomba = null;
+atomGame.player.nukeCount = 1;
+atomGame.player.atomCooldown = 0;
+atomGame.enemies = [{ x: 300, y: 120, hp: 20 }];
+atomGame._lastEmptyBombTapAt = 0;
+const firstLowThreat = atomGame.detonateAtomicBomb({ confirmIfEmpty: true });
+if (firstLowThreat !== false || atomGame.player.nukeCount !== 1) {
+  throw new Error(`Expected Wave 1 low-threat confirmIfEmpty first press to warn without spending Atom, got=${firstLowThreat}`);
+}
+const secondLowThreat = atomGame.detonateAtomicBomb({ confirmIfEmpty: true });
+if (secondLowThreat !== true) {
+  throw new Error('Expected Wave 1 low-threat confirmIfEmpty second press within 1.6s to confirm and launch Atom');
+}
+
+// Verify Storage.getNextUnlockGoal exposes X / Y ⬡ format and itemId for Hangar highlight
+localStorage.setItem(Storage.SCRAP_KEY, '200');
+const nextUnlockGoal = Storage.getNextUnlockGoal();
+if (
+  !nextUnlockGoal ||
+  nextUnlockGoal.kind !== 'hangar' ||
+  !nextUnlockGoal.itemId ||
+  !String(nextUnlockGoal.sub).includes('200 / ')
+) {
+  throw new Error(`Expected Storage.getNextUnlockGoal() to include itemId and X / Y progress string, got ${JSON.stringify(nextUnlockGoal)}`);
+}
+if (
+  !rendererSrcForDeepDive.includes('EMPTY PASSIVES') ||
+  !rendererSrcForDeepDive.includes('isNextTarget') ||
+  !rendererSrcForDeepDive.includes('TRY IN TEST FLIGHT') ||
+  !rendererSrcForDeepDive.includes('di.hadShield')
+) {
+  throw new Error('Expected Renderer.js to include Hangar empty-slot guidance, cheapest unlock highlight, Test Flight cue, and shield/hull hit color differentiation');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
