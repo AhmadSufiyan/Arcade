@@ -2512,16 +2512,45 @@ export class Storage {
   static recordMissionReport(report) {
     if (!report || !Number.isInteger(report.level) || report.level < 1 || report.level > 50) return null;
     const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    const medals = report.medals && typeof report.medals === 'object'
+      ? {
+          clear: Boolean(report.medals.clear ?? true),
+          noDamage: Boolean(report.medals.noDamage),
+          fastClear: Boolean(report.medals.fastClear),
+          bombCounter: Boolean(report.medals.bombCounter),
+        }
+      : { clear: true, noDamage: false, fastClear: false, bombCounter: false };
     const clean = {
       level: report.level, score: n(report.score), stars: Math.min(3, Math.max(1, n(report.stars))),
       credits: n(report.credits), kills: n(report.kills), firstClear: Boolean(report.firstClear),
+      medals,
       unlocks: Array.isArray(report.unlocks) ? report.unlocks.filter(x => typeof x === 'string').slice(0, 20) : [],
       nextLevel: Math.min(50, report.level + 1), savedAt: Date.now()
     };
     const cur = Storage.getCampaignProgress();
     cur.lastMissionReport = clean;
+    if (!cur.levelMedals || typeof cur.levelMedals !== 'object') cur.levelMedals = {};
+    const prevM = cur.levelMedals[String(report.level)] || {};
+    cur.levelMedals[String(report.level)] = {
+      clear: Boolean(prevM.clear || medals.clear),
+      noDamage: Boolean(prevM.noDamage || medals.noDamage),
+      fastClear: Boolean(prevM.fastClear || medals.fastClear),
+      bombCounter: Boolean(prevM.bombCounter || medals.bombCounter),
+    };
     Storage.saveCampaignProgress(cur);
     return clean;
+  }
+
+  static getLevelMedals(levelId) {
+    const prog = Storage.getCampaignProgress();
+    const m = prog?.levelMedals?.[String(levelId)];
+    const completed = Array.isArray(prog?.completedLevels) && prog.completedLevels.includes(Number(levelId));
+    return {
+      clear: Boolean(m?.clear || completed),
+      noDamage: Boolean(m?.noDamage),
+      fastClear: Boolean(m?.fastClear),
+      bombCounter: Boolean(m?.bombCounter),
+    };
   }
 
   static getPrestigeCount() {
@@ -3071,5 +3100,68 @@ export class Storage {
       rewardScrap: targetItem.rewardScrap,
       rewardXp: targetItem.rewardXp,
     };
+  }
+
+  static WAVE_SPLITS_KEY = 'aether_drift_wave_splits_v1';
+  static KEY_BINDINGS_KEY = 'aether_drift_key_bindings_v1';
+
+  static KEY_BINDING_PRESETS = [
+    { id: 'std', label: 'WASD + SHIFT', up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', dash: 'ShiftLeft', atom: 'Space', tsar: 'KeyT', swap: 'KeyQ' },
+    { id: 'arcade', label: 'ARROWS + Z/X/C', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', dash: 'KeyZ', atom: 'KeyX', tsar: 'KeyC', swap: 'KeyV' },
+    { id: 'esdf', label: 'ESDF + SPACE', up: 'KeyE', down: 'KeyD', left: 'KeyS', right: 'KeyF', dash: 'Space', atom: 'ShiftLeft', tsar: 'KeyR', swap: 'KeyW' },
+  ];
+
+  static getBestWaveSplit(wave) {
+    const key = String(Math.max(1, Math.floor(Number(wave) || 1)));
+    try {
+      const raw = localStorage.getItem(Storage.WAVE_SPLITS_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      const val = Number(map?.[key]);
+      return Number.isFinite(val) && val > 0 ? val : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static recordWaveSplit(wave, seconds) {
+    const sec = Math.max(0.1, Math.round((Number(seconds) || 0) * 10) / 10);
+    const key = String(Math.max(1, Math.floor(Number(wave) || 1)));
+    let map = {};
+    try {
+      const raw = localStorage.getItem(Storage.WAVE_SPLITS_KEY);
+      map = raw ? JSON.parse(raw) : {};
+      if (!map || typeof map !== 'object') map = {};
+    } catch (_) {
+      map = {};
+    }
+    const prevBest = Number.isFinite(Number(map[key])) && Number(map[key]) > 0 ? Number(map[key]) : null;
+    const isNewBest = prevBest === null || sec < prevBest;
+    const bestTime = isNewBest ? sec : prevBest;
+    const delta = prevBest !== null ? Math.round((sec - prevBest) * 10) / 10 : 0;
+    map[key] = bestTime;
+    try {
+      localStorage.setItem(Storage.WAVE_SPLITS_KEY, JSON.stringify(map));
+    } catch (_) { }
+    return { wave: Number(key), time: sec, bestTime, prevBest, delta, isNewBest };
+  }
+
+  static getKeyBindings() {
+    try {
+      const raw = localStorage.getItem(Storage.KEY_BINDINGS_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      const found = Storage.KEY_BINDING_PRESETS.find((p) => p.id === parsed?.id);
+      if (found) return { ...found };
+    } catch (_) { }
+    return { ...Storage.KEY_BINDING_PRESETS[0] };
+  }
+
+  static cycleKeyPreset() {
+    const cur = Storage.getKeyBindings();
+    const idx = Storage.KEY_BINDING_PRESETS.findIndex((p) => p.id === cur.id);
+    const next = Storage.KEY_BINDING_PRESETS[(idx + 1) % Storage.KEY_BINDING_PRESETS.length];
+    try {
+      localStorage.setItem(Storage.KEY_BINDINGS_KEY, JSON.stringify({ id: next.id }));
+    } catch (_) { }
+    return { ...next };
   }
 }

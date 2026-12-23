@@ -104,6 +104,9 @@ export class AsteroidField {
         this.asteroids.splice(i, 1);
       }
     }
+    while (this.asteroids.length < 2) {
+      this.asteroids.push(this._createAsteroid());
+    }
 
     // Blazing atmospheric meteorites crossing deep space
     this.meteoriteTimer -= dt;

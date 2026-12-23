@@ -2816,6 +2816,86 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  /**
+   * Iconic arcade twin-tone Boss Warning Klaxon siren (3 rising pulses).
+   */
+  playBossWarningKlaxon() {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    try {
+      const t0 = this.ctx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const st = t0 + i * 0.42;
+        const osc = this.ctx.createOscillator();
+        const sub = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        sub.type = 'triangle';
+        osc.frequency.setValueAtTime(220, st);
+        osc.frequency.exponentialRampToValueAtTime(520, st + 0.28);
+        sub.frequency.setValueAtTime(110, st);
+        sub.frequency.exponentialRampToValueAtTime(260, st + 0.28);
+        gain.gain.setValueAtTime(0.001, st);
+        gain.gain.linearRampToValueAtTime(0.11, st + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + 0.36);
+        osc.connect(gain);
+        sub.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(st);
+        sub.start(st);
+        osc.stop(st + 0.37);
+        sub.stop(st + 0.37);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Classic arcade micro-stingers ('weapon_max' | 'shield_recovered' | 'warning' | 'challenge_perfect').
+   */
+  playArcadeStinger(kind = 'weapon_max') {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    try {
+      const presets = {
+        weapon_max: { type: 'square', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.065, gain: 0.075 },
+        shield_recovered: { type: 'sine', notes: [440, 587.33, 880], step: 0.06, gain: 0.08 },
+        warning: { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.07 },
+        challenge_perfect: { type: 'triangle', notes: [587.33, 739.99, 880, 1174.66, 1479.98], step: 0.065, gain: 0.09 },
+      };
+      const cfg = presets[kind] || presets.weapon_max;
+      const t0 = this.ctx.currentTime;
+      cfg.notes.forEach((freq, idx) => {
+        const st = t0 + idx * cfg.step;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = cfg.type;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(cfg.gain, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + cfg.step * 1.45);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + cfg.step * 1.5);
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Arcade Jukebox / Sound Test sample trigger.
+   */
+  static SOUND_TEST_TRACKS = ['BOSS KLAXON', 'WEAPON MAX', 'SHIELD FULL', 'PHASE DASH', 'BONUS PERFECT', 'HYPER SURGE'];
+
+  playSoundTestSample(index = 0) {
+    const safeIdx = ((Math.floor(Number(index) || 0) % 6) + 6) % 6;
+    const label = SoundEngine.SOUND_TEST_TRACKS[safeIdx];
+    this.ensureReady?.();
+    if (safeIdx === 0) this.playBossWarningKlaxon();
+    else if (safeIdx === 1) this.playArcadeStinger('weapon_max');
+    else if (safeIdx === 2) this.playArcadeStinger('shield_recovered');
+    else if (safeIdx === 3) this.playDash?.();
+    else if (safeIdx === 4) this.playArcadeStinger('challenge_perfect');
+    else this.playHyperOverdrive?.();
+    return label;
+  }
+
   dispose() {
     if (this._bassTimerId) {
       clearInterval(this._bassTimerId);

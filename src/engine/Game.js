@@ -279,6 +279,8 @@ export class Game {
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
     this.waveCompleteBanner = null;
+    this.challengingStage = null;
+    this._prevHpBelowMax = false;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
     this._multiKillCount = 0;
@@ -353,6 +355,11 @@ export class Game {
     this._firstMajorBossTsarGranted = false;
     this._lastAtomContext = null;
     this.lastScrapEarned = 0;
+    this.continueUsedThisRun = false;
+    this.continueOfferTimer = 0;
+    this.bossDeathQueue = [];
+    this._demoActionTimer = 3.5;
+    this._demoAtomTimer = 14.0;
     this.seenEnemyTypes = new Set();
 
     // Ship Hangar & Pause Menu UI state
@@ -611,6 +618,8 @@ export class Game {
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
     this.waveCompleteBanner = null;
+    this.challengingStage = null;
+    this._prevHpBelowMax = false;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
     this._multiKillCount = 0;
@@ -688,6 +697,11 @@ export class Game {
     this._firstMajorBossTsarGranted = false;
     this._lastAtomContext = null;
     this.lastScrapEarned = 0;
+    this.continueUsedThisRun = false;
+    this.continueOfferTimer = 0;
+    this.bossDeathQueue = [];
+    this._demoActionTimer = 3.5;
+    this._demoAtomTimer = 14.0;
     this.seenEnemyTypes = new Set();
     this.projectiles.clear();
     this.particles.clear();
@@ -1977,6 +1991,8 @@ export class Game {
     this.waveFlashAlpha = 0;
     this.waveFlashColor = 'cyan';
     this.waveCompleteBanner = null;
+    this.challengingStage = null;
+    this._prevHpBelowMax = false;
     this.waveDisplayProgress = 0;
     this.killProgressPulse = 0;
     this._multiKillCount = 0;
@@ -2091,6 +2107,8 @@ export class Game {
     this._triggerSlowMo('waveCompleteSlowMoTimer', opts.bossEliminated ? 0.35 : 0.32);
 
     const repairAmount = Math.max(12, 22 - wNum);
+    const waveClearSec = this.waveManager?.waveTimer || 0;
+    const splitInfo = waveClearSec > 0.2 ? Storage.recordWaveSplit?.(wNum, waveClearSec) : null;
     this.waveCompleteBanner = {
       wave: wNum,
       repairAmount,
@@ -2099,6 +2117,7 @@ export class Game {
       healed: false,
       bossEliminated: Boolean(opts.bossEliminated),
       bossName: opts.bossName || '',
+      splitInfo,
     };
 
     // Vaporize remaining stray normal enemies & portals without re-entering kill triggers
@@ -2113,6 +2132,51 @@ export class Game {
       this.enemies.splice(i, 1);
     }
     this.spawnPortals.length = 0;
+
+    if (opts.bossEliminated && wNum % 5 === 0 && this.gameMode !== 'boss_rush') {
+      this.startChallengingStage(wNum);
+    }
+  }
+
+  /**
+   * Galaga-style zero-risk bonus convoy after Sector Bosses (W5, W10, W15...).
+   */
+  startChallengingStage(waveNum = 5) {
+    const rw = this.renderer?.width || 640;
+    const rh = this.renderer?.height || 640;
+    const total = 8;
+    this.challengingStage = {
+      active: true,
+      wave: waveNum,
+      timer: 12.0,
+      maxTimer: 12.0,
+      total,
+      killed: 0,
+      bonusAwarded: false,
+    };
+    this.projectiles.forEachActive?.((p) => {
+      if (!p.isPlayer) p.life = 0;
+    });
+    for (let i = 0; i < total; i++) {
+      const fromLeft = i % 2 === 0;
+      const row = Math.floor(i / 2);
+      const sx = fromLeft ? 44 + row * 36 : rw - 44 - row * 36;
+      const sy = Math.min(rh * 0.42, 110 + row * 36);
+      const bonusDrone = new Enemy('scout', sx, sy, Math.max(1, waveNum), {
+        passiveBonus: true,
+        dirSign: fromLeft ? 1 : -1,
+        baseY: sy,
+        ribbonPhase: i * 0.75,
+        isElite: false,
+      });
+      bonusDrone.color = '#fbbf24';
+      bonusDrone.maxHp = Math.max(18, Math.round(bonusDrone.maxHp * 0.65));
+      bonusDrone.hp = bonusDrone.maxHp;
+      bonusDrone.score = 150;
+      this.enemies.push(bonusDrone);
+    }
+    this.sound.playArcadeStinger?.('weapon_max');
+    this.showToast?.('🎯 CHALLENGING STAGE — ZERO-RISK BONUS CONVOY (12s)!', '#fbbf24', 2.6);
   }
 
   createSpeedLines(duration = 0.25) {
@@ -2388,6 +2452,9 @@ export class Game {
           }
         } else {
           this.scrapCountAnimTimer = Math.min(2.0, (this.scrapCountAnimTimer || 0) + dt);
+          if ((this.continueOfferTimer || 0) > 0) {
+            this.continueOfferTimer = Math.max(0, this.continueOfferTimer - dt);
+          }
           this.background.setFlightSpeed?.(0.65);
           this.background.update(dt, 0, -35);
           this.particles.update(dt);
@@ -2565,6 +2632,10 @@ export class Game {
         if (wasGameOver && !isInstant) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
+        return;
+      }
+      if (hitId === 'continue_scrap') {
+        this.continueFromGameOverWithScrap();
         return;
       }
       if (hitId === 'ad_revive') {
@@ -3088,6 +3159,24 @@ export class Game {
         const nextMode = this.input.toggleAimMode?.() || '360';
         this.showToast(nextMode === 'classic' ? 'AIM: CLASSIC (VERTICAL)' : 'AIM: 360° (OMNI-AIM)', '#38f2ff');
         this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_key_preset') {
+        const nextKb = Storage.cycleKeyPreset?.();
+        this.input.setKeyBindings?.(nextKb);
+        this.sound.playUiClick?.();
+        this.showToast(`KEY PRESET: ${nextKb?.label || 'WASD + SHIFT'}`, '#38f2ff', 2.0);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'sound_test_cycle') {
+        this.sound.ensureReady?.();
+        const tracks = this.sound?.constructor?.SOUND_TEST_TRACKS || ['BOSS KLAXON', 'WEAPON MAX', 'SHIELD FULL', 'PHASE DASH', 'BONUS PERFECT', 'HYPER SURGE'];
+        this._soundTestIdx = ((this._soundTestIdx ?? -1) + 1) % tracks.length;
+        const played = this.sound.playSoundTestSample?.(this._soundTestIdx) || tracks[this._soundTestIdx];
+        this.showToast(`🎵 JUKEBOX: ${played}`, '#fbbf24', 1.8);
         return;
       }
 
@@ -3823,13 +3912,29 @@ export class Game {
       aimAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
     }
 
+    // Attract Mode Showcase: cycle weapons, trigger occasional Phase Dash & Mini-Atom visuals behind title screen
+    this._demoActionTimer = (this._demoActionTimer ?? 3.5) - dt;
+    const demoDashNow = this._demoActionTimer <= 0;
+    if (demoDashNow) {
+      this._demoActionTimer = 5.5 + Math.random() * 2.5;
+      const demoModes = ['bullet', 'laser', 'shotgun'];
+      const curIdx = demoModes.indexOf(this.player.weaponMode || 'bullet');
+      this.player.weaponMode = demoModes[(curIdx + 1) % demoModes.length];
+    }
+    this._demoAtomTimer = (this._demoAtomTimer ?? 14.0) - dt;
+    if (this._demoAtomTimer <= 0 && this.enemies.length >= 3) {
+      this._demoAtomTimer = 16.0;
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 140, 3.0);
+      this.particles.spawnSparks(this.player.x, this.player.y, '#7df9ff', 10, 220, 2.0);
+    }
+
     this.player.update(
       dt,
       {
         moveX: dx / len,
         moveY: dy / len,
         fireHeld: this.enemies.length > 0,
-        dashPressed: false,
+        dashPressed: demoDashNow,
         useMouseAim: true,
         mouseX: this.player.x + Math.cos(aimAngle) * 120,
         mouseY: this.player.y + Math.sin(aimAngle) * 120,
@@ -3847,31 +3952,31 @@ export class Game {
               vy: s.vy,
               angle: s.angle,
               damage: s.damage,
+              kind: this.player.weaponMode === 'laser' ? 'laser' : this.player.weaponMode === 'shotgun' ? 'shotgun' : 'bullet',
               isPlayer: true,
-              color: '#38f2ff',
+              color: this.player.weaponMode === 'laser' ? '#00ffe5' : this.player.weaponMode === 'shotgun' ? '#ff9f43' : '#38f2ff',
             });
           }
         },
-        onDash: () => { },
-        onAfterimage: () => { },
+        onDash: (px, py) => {
+          this.particles.spawnShockwave(px, py, '#38f2ff', 52, 2.0);
+        },
+        onAfterimage: (x, y, ang) => {
+          this.particles.spawnAfterimage?.(x, y, ang, '#38f2ff');
+        },
       }
     );
 
     this._demoSpawnTimer -= dt;
     if (this._demoSpawnTimer <= 0 && this.enemies.length < 8) {
-      this._demoSpawnTimer = 1.1;
+      this._demoSpawnTimer = 1.05;
       const pos = this._randomEdgePos(w, h);
-      this.enemies.push(new Enemy('swarmer', pos.x, pos.y, 1));
+      const demoPool = ['swarmer', 'scout', 'charger'];
+      const dType = demoPool[Math.floor(Math.random() * demoPool.length)];
+      this.enemies.push(new Enemy(dType, pos.x, pos.y, 1));
     }
 
     for (const e of this.enemies) {
-      const remCleanup = Math.max(0, (this.waveManager.currentWaveQuota || 99) - (this.waveManager.currentWaveKills || 0));
-      if (!this.boss && this.enemies.length <= 3 && remCleanup <= 3 && e.type !== 'turret' && e.type !== 'asteroid') {
-        const pullX = w * 0.5 - e.x;
-        const pullY = Math.min(h * 0.42, (this.player?.y || h * 0.78) * 0.62) - e.y;
-        e.x += pullX * Math.min(0.45, unitDt * 0.42);
-        e.y += pullY * Math.min(0.45, unitDt * 0.32);
-      }
       e.update(dt, this.player.x, this.player.y, w, h, () => { });
     }
 
@@ -4040,6 +4145,40 @@ export class Game {
         this.waveCompleteBanner = null;
       }
     }
+    if (this.player) {
+      if (this.player.hp < this.player.maxHp) {
+        this._prevHpBelowMax = true;
+      } else if (this._prevHpBelowMax && this.player.hp >= this.player.maxHp) {
+        this._prevHpBelowMax = false;
+        this.sound.playArcadeStinger?.('shield_recovered');
+      }
+    }
+    if (this.challengingStage?.active) {
+      const hasBonusDrones = this.enemies.some((fe) => fe?.opts?.passiveBonus);
+      if ((this.waveManager?.wave || 1) !== this.challengingStage.wave || !hasBonusDrones) {
+        this.challengingStage = null;
+      } else {
+        this.challengingStage.timer -= dt;
+        if (this.challengingStage.timer <= 0) {
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            if (this.enemies[i]?.opts?.passiveBonus) {
+              this.particles.spawnShockwave(this.enemies[i].x, this.enemies[i].y, '#fbbf24', 36, 1.5);
+              this.enemies.splice(i, 1);
+            }
+          }
+          if (!this.challengingStage.bonusAwarded) {
+            const hit = this.challengingStage.killed || 0;
+            const partialScrap = hit * 30;
+            if (partialScrap > 0) {
+              this.bonusScrapEarned = (this.bonusScrapEarned || 0) + partialScrap;
+              Storage.addScrap?.(partialScrap);
+            }
+            this.showToast?.(`CHALLENGING STAGE COMPLETE: ${hit}/${this.challengingStage.total} (+${partialScrap} ⬡)`, '#fbbf24', 2.2);
+          }
+          this.challengingStage = null;
+        }
+      }
+    }
     if ((this.milestoneUnlockBanner?.timer || 0) > 0) {
       this.milestoneUnlockBanner.timer = Math.max(0, this.milestoneUnlockBanner.timer - dt);
       if (this.milestoneUnlockBanner.timer <= 0) this.milestoneUnlockBanner = null;
@@ -4181,6 +4320,19 @@ export class Game {
     }
     if ((this.bossKillSeqTimer || 0) > 0) {
       this.bossKillSeqTimer = Math.max(0, this.bossKillSeqTimer - dt);
+      if (this.bossDeathQueue && this.bossDeathQueue.length > 0) {
+        for (let bi = this.bossDeathQueue.length - 1; bi >= 0; bi--) {
+          const bq = this.bossDeathQueue[bi];
+          bq.delay -= dt;
+          if (bq.delay <= 0) {
+            this.particles.spawnExplosion(bq.x, bq.y, bq.color, bq.scale || 1.7);
+            this.particles.spawnShockwave(bq.x, bq.y, bq.color, 95, 2.5);
+            this.renderer.addShake(0, 1, 9);
+            this.sound.playExplosion?.(1.3);
+            this.bossDeathQueue.splice(bi, 1);
+          }
+        }
+      }
       if (this.bossKillSeqTimer === 0 && !this.tsarBomba) {
         this.camera?.clearCinematicFocus?.();
       }
@@ -4582,6 +4734,27 @@ export class Game {
           );
           this.dashUsesThisRun = (this.dashUsesThisRun || 0) + 1;
           this.totalDashesAttempted = (this.totalDashesAttempted || 0) + 1;
+
+          // Thermal Vent Nova: Dashing at >=70% weapon heat vents all heat into a scorching blast!
+          if ((this.player.weaponHeat || 0) >= 70) {
+            this.player.weaponHeat = 0;
+            this.player.isOverheated = false;
+            this.particles.spawnShockwave(this.player.x, this.player.y, '#fb923c', 155, 3.2);
+            this.particles.spawnSparks(this.player.x, this.player.y, '#fde047', 12, 260, 2.0);
+            this.particles.spawnPopup(this.player.x, this.player.y - 68, '🔥 THERMAL VENT NOVA!', '#fb923c', 1.3);
+            this.sound.playArcadeStinger?.('weapon_max');
+            const ventDmg = Math.round(55 * (this.player.powerMultiplier || 1));
+            for (let vi = this.enemies.length - 1; vi >= 0; vi--) {
+              const vFoe = this.enemies[vi];
+              if (!vFoe) continue;
+              if (distSq(this.player.x, this.player.y, vFoe.x, vFoe.y) <= (155 + (vFoe.radius || 14)) ** 2) {
+                const vRes = vFoe.takeDamage(ventDmg);
+                if (vRes.killed || vRes === true) {
+                  this._handleEnemyKilled(vi, true);
+                }
+              }
+            }
+          }
 
           // Timed Skill Dash: reward dashing right before a projectile/charger connects
           const px = this.player.x;
@@ -5064,7 +5237,8 @@ export class Game {
         this.triggerWingmanComms?.('HARVEST SURGE — SHATTER CRYSTAL METEORS & COURIER!', '#42ff9e', false, 2.4);
       }
       const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
-      this.waveManager.update(
+      if (!this.challengingStage?.active) {
+        this.waveManager.update(
         worldDt,
         this.enemies.length + this.spawnPortals.length,
         Boolean(this.boss),
@@ -5149,6 +5323,12 @@ export class Game {
                 credits: rew.credits,
                 kills: this.waveManager.currentWaveKills || 0,
                 firstClear: rew.isFirstClear,
+                medals: {
+                  clear: true,
+                  noDamage: !hadWaveDamage && (waveDmgAmount || 0) === 0,
+                  fastClear: (this.waveManager?.waveTimer || 999) <= 45,
+                  bombCounter: (bossBombsNeutralized || 0) > 0,
+                },
                 unlocks: rew.newlyUnlocked,
               });
               if (rew.credits > 0) {
@@ -5261,7 +5441,8 @@ export class Game {
             this.activeTutorialHint = null;
           }
         }
-      );
+        );
+      }
       if (!hadClearedBanner && this.waveManager.waveClearedData) {
         // Sweep dropped shields/coins cleanly into the ship during wave intermission
         this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 1.5);
@@ -5866,41 +6047,44 @@ export class Game {
         const worldTier = Math.min(5, Math.max(1, this.campaignLevel ? Math.ceil(this.campaignLevel / 10) : Math.ceil(wave / 6)));
         const worldPools = {
           1: ['meteor', 'crystal_meteor'],
-          2: ['crystal_meteor', 'meteor', 'scan_beam'],
-          3: ['scan_beam', 'crystal_meteor', 'gravity_pulse'],
-          4: ['scan_beam', 'gravity_pulse', 'crystal_meteor'],
-          5: ['gravity_pulse', 'scan_beam', 'crystal_meteor'],
+          2: ['crystal_meteor', 'fuel_barrel', 'meteor', 'scan_beam'],
+          3: ['scan_beam', 'fuel_barrel', 'crystal_meteor', 'gravity_pulse'],
+          4: ['scan_beam', 'gravity_pulse', 'fuel_barrel', 'crystal_meteor'],
+          5: ['gravity_pulse', 'scan_beam', 'fuel_barrel', 'crystal_meteor'],
         };
         const rawPool = lvlHazards.length > 0 ? lvlHazards : (worldPools[worldTier] || worldPools[2]);
         const picked = rawPool[Math.floor(Math.random() * rawPool.length)];
         const kind =
           picked === 'crystal_meteor'
             ? 'crystal_meteor'
-            : picked === 'asteroid' || picked === 'meteor'
-              ? (wave >= 2 && Math.random() < 0.4 ? 'crystal_meteor' : 'meteor')
-              : picked;
-        if (kind === 'meteor' || kind === 'crystal_meteor') {
+            : picked === 'fuel_barrel'
+              ? 'fuel_barrel'
+              : picked === 'asteroid' || picked === 'meteor'
+                ? (wave >= 2 && Math.random() < 0.4 ? 'crystal_meteor' : 'meteor')
+                : picked;
+        if (kind === 'meteor' || kind === 'crystal_meteor' || kind === 'fuel_barrel') {
           const isCrystal = kind === 'crystal_meteor';
+          const isBarrel = kind === 'fuel_barrel';
           const fromLeft = Math.random() < 0.5;
           const y = 70 + Math.random() * Math.max(120, h - 180);
-          const vx = (fromLeft ? 1 : -1) * ((isCrystal ? 215 : 270) + Math.min(isCrystal ? 95 : 120, wave * (isCrystal ? 5 : 6)));
-          const vy = (Math.random() - 0.5) * (isCrystal ? 65 : 90);
-          const maxHp = isCrystal ? Math.round(42 + wave * 6) : 0;
+          const vx = (fromLeft ? 1 : -1) * ((isBarrel ? 145 : isCrystal ? 215 : 270) + Math.min(isCrystal ? 95 : 120, wave * (isCrystal ? 5 : 6)));
+          const vy = (Math.random() - 0.5) * (isBarrel ? 35 : isCrystal ? 65 : 90);
+          const maxHp = isBarrel ? Math.round(30 + wave * 4) : isCrystal ? Math.round(42 + wave * 6) : 0;
           this.envHazards.push({
             kind,
             x: fromLeft ? -28 : w + 28,
             y,
             vx,
             vy,
-            radius: isCrystal ? 25 : 22,
+            radius: isCrystal ? 25 : isBarrel ? 21 : 22,
             hp: maxHp,
             maxHp,
-            warnTimer: 1.35,
-            maxWarn: 1.35,
-            life: isCrystal ? 5.6 : 4.5,
-            damage: isCrystal ? 16 : 18,
+            warnTimer: isBarrel ? 0.9 : 1.35,
+            maxWarn: isBarrel ? 0.9 : 1.35,
+            life: isBarrel ? 7.2 : isCrystal ? 5.6 : 4.5,
+            damage: isBarrel ? 14 : isCrystal ? 16 : 18,
             angle: 0,
-            color: isCrystal ? '#38f2ff' : '#fb923c',
+            color: isBarrel ? '#f97316' : isCrystal ? '#38f2ff' : '#fb923c',
           });
           this.sound.playTelegraphWarning?.('charger');
         } else if (kind === 'scan_beam') {
@@ -5945,17 +6129,18 @@ export class Game {
         hz.warnTimer = Math.max(0, hz.warnTimer - dt);
         continue;
       }
-      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor') {
+      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel') {
         const isCrystal = hz.kind === 'crystal_meteor';
+        const isBarrel = hz.kind === 'fuel_barrel';
         hz.x += hz.vx * dt;
         hz.y += hz.vy * dt;
-        hz.angle += (isCrystal ? 2.4 : 3.2) * dt;
+        hz.angle += (isBarrel ? 1.6 : isCrystal ? 2.4 : 3.2) * dt;
         hz.life -= dt;
         if (Math.random() < (isCrystal ? 0.35 : 0.45)) {
           this.particles.spawnSparks(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 2, 70, 1.1);
         }
         if (distSq(hz.x, hz.y, this.player.x, this.player.y) <= (hz.radius + this.player.radius - 3) ** 2) {
-          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, isCrystal ? 'VOLATILE CRYSTAL' : 'ROGUE METEOROID');
+          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, isBarrel ? 'VOLATILE FUEL BARREL' : isCrystal ? 'VOLATILE CRYSTAL' : 'ROGUE METEOROID');
           this.particles.spawnExplosion(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 1.4);
           this.envHazards.splice(i, 1);
           continue;
@@ -5966,6 +6151,7 @@ export class Game {
       } else if (hz.kind === 'scan_beam') {
         hz.activeTimer -= dt;
         hz.hitCooldown = Math.max(0, (hz.hitCooldown || 0) - dt);
+        hz.enemyHitCd = Math.max(0, (hz.enemyHitCd || 0) - dt);
         const distToLine = hz.isHorizontal
           ? Math.abs(this.player.y - hz.pos)
           : Math.abs(this.player.x - hz.pos);
@@ -5973,6 +6159,20 @@ export class Game {
         if (hz.hitCooldown <= 0 && distToLine <= hz.halfWidth + hurtR) {
           hz.hitCooldown = 0.45;
           this._damagePlayer(hz.damage || 18, hz.isHorizontal ? 0 : this.player.x - hz.pos, hz.isHorizontal ? this.player.y - hz.pos : 0, 'ORBITAL SCAN BEAM');
+        }
+        // Two-way arena hazard: Solar/Orbital beams also scorch enemies lured into the beam path
+        if (hz.enemyHitCd <= 0) {
+          hz.enemyHitCd = 0.28;
+          for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+            const foe = this.enemies[ei];
+            if (!foe) continue;
+            const foeDist = hz.isHorizontal ? Math.abs(foe.y - hz.pos) : Math.abs(foe.x - hz.pos);
+            if (foeDist <= hz.halfWidth + (foe.radius || 14)) {
+              const res = foe.takeDamage(28);
+              this.particles.spawnSparks(foe.x, foe.y, '#ffbe4d', 3, 120, 1.4);
+              if (res.killed || res === true) this._handleEnemyKilled(ei, true);
+            }
+          }
         }
         if (hz.activeTimer <= 0) {
           this.envHazards.splice(i, 1);
@@ -6060,6 +6260,7 @@ export class Game {
       this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
       this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.32);
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
+      this.sound.playBossWarningKlaxon?.();
       this.sound.playBossSting?.(this.waveManager.tuning?.isMiniBossWave);
       this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
       // Story/onboarding Atom supply so new pilots who tested Atom on Wave 1 still get the Mini-Boss payoff
@@ -6139,6 +6340,7 @@ export class Game {
       const dirX = Math.cos(angle);
       const dirY = Math.sin(angle);
 
+      const formationGroup = count >= 4 ? { total: count, killed: 0, done: false } : null;
       for (let i = 0; i < count; i++) {
         const wingDist = Math.abs(i - (count - 1) / 2);
         const wingSide = i < (count - 1) / 2 ? -1 : 1;
@@ -6152,6 +6354,7 @@ export class Game {
           sy,
           {
             ...cardExtraOpts,
+            formationGroup,
             phase: i * 0.85,
             flankSide: i % 2 === 0 ? -1 : 1,
             isElite: i === 0 && isElite,
@@ -6167,6 +6370,7 @@ export class Game {
       const topOnly = entry.topOnly !== undefined ? entry.topOnly : true;
       const anchor = this._randomEdgePos(w, h, topOnly);
       const span = Math.min(w * 0.75, count * 48);
+      const formationGroup = count >= 4 ? { total: count, killed: 0, done: false } : null;
       for (let i = 0; i < count; i++) {
         const offset = (i - (count - 1) / 2) * (span / Math.max(1, count - 1));
         const sx = anchor.x + offset;
@@ -6176,6 +6380,7 @@ export class Game {
           sx,
           sy,
           {
+            formationGroup,
             phase: i * 0.5,
             isElite: i === 0 && isElite,
             eliteTitle,
@@ -6517,15 +6722,15 @@ export class Game {
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
         }
-        // Volatile Crystal Meteor Target Check (shoot to detonate crystal shards onto nearby enemies!)
+        // Volatile Crystal Meteor & Fuel Barrel Target Check (shoot to detonate blast onto nearby enemies!)
         if (!consumed && this.envHazards && this.envHazards.length > 0) {
           for (let hi = this.envHazards.length - 1; hi >= 0; hi--) {
             const hz = this.envHazards[hi];
-            if (hz.kind !== 'crystal_meteor' || hz.warnTimer > 0) continue;
+            if ((hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel') || hz.warnTimer > 0) continue;
             if (distSq(p.x, p.y, hz.x, hz.y) <= (p.radius + hz.radius) ** 2) {
               p.life = 0;
               consumed = true;
-              this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 170);
+              this.particles.spawnSparks(p.x, p.y, hz.kind === 'fuel_barrel' ? '#f97316' : '#38f2ff', 5, 170);
               this._damageCrystalMeteor(hi, effectiveBossDamage);
               if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
               break;
@@ -6750,6 +6955,9 @@ export class Game {
         }
       }
       if (dSqE <= (e.radius + pl.radius - 2) ** 2) {
+        if (e.opts?.passiveBonus) {
+          continue; // Zero-risk Challenging Stage bonus convoy cannot damage player
+        }
         if (pl.atomShieldActive || pl.atomShieldTimer > 0) {
           // Atom barrier vaporizes colliding enemy on impact
           this.particles.spawnSparks(e.x, e.y, '#00ffff', 14, 260, 2.4);
@@ -7537,24 +7745,28 @@ export class Game {
 
   _damageCrystalMeteor(idx, amount) {
     const hz = this.envHazards?.[idx];
-    if (!hz || hz.kind !== 'crystal_meteor') return false;
+    if (!hz || (hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel')) return false;
+    const isBarrel = hz.kind === 'fuel_barrel';
     hz.hp -= amount;
     this.sound.playHitTick?.();
     if (hz.hp <= 0) {
       const mx = hz.x;
       const my = hz.y;
       this.envHazards.splice(idx, 1);
-      this.particles.spawnShockwave(mx, my, '#38f2ff', 165, 3.2);
-      this.particles.spawnSparks(mx, my, '#7df9ff', 6, 220);
-      this.particles.spawnPopup(mx, my - 18, 'CRYSTAL SHATTER! +40 ⬡', '#38f2ff', 1.25);
-      this.sound.playExplosion?.(1.15);
-      this.renderer.addShake?.(0, 1, 5.5);
-      this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 40;
-      Storage.addScrap?.(40);
-      this._awardPoints(250, mx, my);
+      const col = isBarrel ? '#f97316' : '#38f2ff';
+      this.particles.spawnShockwave(mx, my, col, 165, 3.2);
+      this.particles.spawnSparks(mx, my, isBarrel ? '#fde047' : '#7df9ff', 8, 240);
+      this.particles.spawnPopup(mx, my - 18, isBarrel ? '🔥 FUEL DETONATION!' : 'CRYSTAL SHATTER! +40 ⬡', col, 1.25);
+      this.sound.playExplosion?.(isBarrel ? 1.5 : 1.15);
+      this.renderer.addShake?.(0, 1, isBarrel ? 8.5 : 5.5);
+      if (!isBarrel) {
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 40;
+        Storage.addScrap?.(40);
+      }
+      this._awardPoints(isBarrel ? 180 : 250, mx, my);
       this.addStylePoints?.(10);
       const shardRadius = 165;
-      const shardDmg = 65 + (this.waveManager?.wave || 1) * 8;
+      const shardDmg = (isBarrel ? 105 : 65) + (this.waveManager?.wave || 1) * 8;
       for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
         const e = this.enemies[ei];
         if (!e) continue;
@@ -8736,6 +8948,25 @@ export class Game {
     }
 
     this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
+    if (e.opts?.passiveBonus && this.challengingStage?.active) {
+      this.challengingStage.killed = (this.challengingStage.killed || 0) + 1;
+      const hitCnt = this.challengingStage.killed;
+      const totCnt = this.challengingStage.total || 8;
+      this.particles.spawnPopup(e.x, e.y - 18, `🎯 BONUS ${hitCnt}/${totCnt}`, '#fbbf24', 1.1);
+      if (hitCnt >= totCnt && !this.challengingStage.bonusAwarded) {
+        this.challengingStage.bonusAwarded = true;
+        const perfScrap = 500;
+        const perfScore = 2500 * Math.max(1, this.combo || 1);
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + perfScrap;
+        Storage.addScrap?.(perfScrap);
+        this.score += perfScore;
+        this.sound.playArcadeStinger?.('challenge_perfect');
+        this.particles.spawnShockwave(this.player.x, this.player.y, '#fbbf24', 240, 3.6);
+        this.particles.spawnPopup(e.x, e.y - 42, `★ PERFECT CHALLENGE! +${perfScrap} ⬡ ★`, '#42ff9e', 1.45);
+        this.showToast?.(`🏆 PERFECT CHALLENGE! +${perfScrap} ⬡ & +${perfScore.toLocaleString('en-IN')} PTS!`, '#42ff9e', 3.0);
+        this.challengingStage = null;
+      }
+    }
     if ((e.score || 0) >= (this.mostValuableKillScore || 0)) {
       this.mostValuableKillScore = e.score || 0;
       const eLabel = e.isElite ? `ELITE ${String(e.type || 'FOE').toUpperCase()}` : String(e.type || 'HOSTILE').toUpperCase();
@@ -8781,6 +9012,30 @@ export class Game {
     this._awardPoints(e.score, e.x, e.y);
     this.tryUnlockAchievement?.('first_blood');
 
+    // Point-Blank Aggression Bonus (destroying an enemy within 125px)
+    const isPointBlank = !compactVfx && !this.mushroomBlast && !this.tsarBomba && this.player && distSq(e.x, e.y, this.player.x, this.player.y) <= 125 * 125;
+    if (isPointBlank) {
+      const pbBonus = Math.round((e.score || 60) * 0.5);
+      this.score += pbBonus;
+      this.particles.spawnPopup(e.x, e.y - 16, `⚡ POINT BLANK +${pbBonus}`, '#fde047', 1.05);
+      this.addStylePoints?.(5);
+    }
+
+    // Formation Clean-Sweep Bonus (wipe a 4+ V-shape or Wall squadron intact)
+    const fg = e.opts?.formationGroup;
+    if (fg && !fg.done && !this.mushroomBlast && !this.tsarBomba) {
+      fg.killed = (fg.killed || 0) + 1;
+      if (fg.killed >= fg.total) {
+        fg.done = true;
+        const formBonus = 400 * Math.max(1, this.combo || 1);
+        this.score += formBonus;
+        this.particles.spawnShockwave(e.x, e.y, '#fbbf24', 90, 2.6);
+        this.particles.spawnPopup(e.x, e.y - 42, `★ FORMATION WIPE! +${formBonus} ★`, '#fbbf24', 1.35);
+        this.sound.playComboChime?.(5);
+        if (this.powerUps.length < 6) this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
+      }
+    }
+
     // Scarcer power-up drops scaled by wave formula
     if (!allowDrop || this.powerUps.length >= 4) return;
     const curW = this.waveManager.wave || 1;
@@ -8791,7 +9046,7 @@ export class Game {
       this.powerUps.push(
         new PowerUp(e.x, e.y, PowerUp.pickRandomType(curW, () => this.waveManager.getDailyRandom(), canDropAtom))
       );
-    } else if ((e.isElite || Math.random() < 0.24) && this.powerUps.length < 4) {
+    } else if ((e.isElite || isPointBlank || Math.random() < 0.24) && this.powerUps.length < 4) {
       this.powerUps.push(new PowerUp(e.x, e.y, 'coin'));
     }
   }
@@ -8816,8 +9071,25 @@ export class Game {
     this.bossBombHintTimer = 0;
     if (this.dangerZones) this.dangerZones.length = 0;
     if (this.envHazards) this.envHazards.length = 0;
+    // Bullet-to-Gold Conversion on Boss Kill: vaporize active hostile projectiles into magnetized coins & score
+    let convertedBullets = 0;
     for (const p of this.projectiles.active) {
-      if (!p.isPlayer) p.life = 0;
+      if (!p.isPlayer && p.life > 0) {
+        p.life = 0;
+        if (convertedBullets < 16 && (this.powerUps?.length || 0) < 20) {
+          this.powerUps.push(new PowerUp(p.x, p.y, 'coin'));
+        }
+        this.particles.spawnSparks(p.x, p.y, '#fbbf24', 3, 130, 1.5);
+        convertedBullets += 1;
+      }
+    }
+    if (convertedBullets > 0) {
+      const cancelPts = convertedBullets * 50 * Math.max(1, this.combo || 1);
+      this.score += cancelPts;
+      this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 2.2);
+      if (b) {
+        this.particles.spawnPopup(b.x, b.y + 38, `🪙 BULLET CANCEL +${cancelPts.toLocaleString('en-IN')}`, '#fde047', 1.3);
+      }
     }
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
     const careerStats = Storage.getCareerStats?.() || {};
@@ -8848,8 +9120,15 @@ export class Game {
     this._syncAudioState();
 
     // Mirror hero-ship multi-stage catastrophic explosion + slow-mo camera zoom onto killed Boss
-    this.bossKillSeqTimer = 0.85;
-    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.52);
+    this.bossKillSeqTimer = 0.92;
+    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.56);
+    this.bossDeathQueue = [
+      { x: b.x - 24, y: b.y - 16, color: '#fbbf24', scale: 1.8, delay: 0.14 },
+      { x: b.x + 26, y: b.y + 12, color: '#ff385c', scale: 1.9, delay: 0.28 },
+      { x: b.x - 18, y: b.y + 22, color: '#38f2ff', scale: 2.0, delay: 0.44 },
+      { x: b.x + 20, y: b.y - 24, color: '#ff3df2', scale: 2.1, delay: 0.60 },
+      { x: b.x, y: b.y, color: '#ffffff', scale: 2.6, delay: 0.76 },
+    ];
     this.camera?.setCinematicFocus?.(b.x, b.y, 1.38);
     this.particles.spawnExplosion(b.x, b.y, '#38f2ff', 2.8);
     this.particles.spawnExplosion(b.x + 16, b.y - 12, '#ff385c', 2.2);
@@ -8977,6 +9256,12 @@ export class Game {
       if (this.combo === 5 || this.combo === 10 || this.combo === 12 || this.combo === 15 || this.combo === 20) {
         this.renderer.addShake(0, 1, 5);
       }
+      if ((this.combo === 10 || this.combo === 16) && this.combo > prevCombo && this.player) {
+        this.player.magnetBoostTimer = Math.max(this.player.magnetBoostTimer || 0, 3.2);
+        this.salvageVacuumTimer = Math.max(this.salvageVacuumTimer || 0, 2.2);
+        this.particles.spawnPopup(this.player.x, this.player.y - 64, '🧲 COMBO FEVER — ORB SWEEP!', '#a855f7', 1.25);
+        this.sound.playComboChime?.(6);
+      }
       this._syncAudioState();
     }
 
@@ -8984,6 +9269,7 @@ export class Game {
     if (this.combo >= 8 && !this.player.isHyperOverdrive) {
       this.player.isHyperOverdrive = true;
       this.sound.playHyperOverdrive?.();
+      this.sound.playArcadeStinger?.('weapon_max');
       this.pickupEdgeGlow = { timer: 0.65, maxTimer: 0.65, color: '#ffd700' };
       this.particles.spawnPopup(
         this.player.x,
@@ -9067,8 +9353,6 @@ export class Game {
 
   triggerHaptic(pattern = 18) {
     if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.vibrate === 'function' &&
       !Storage.getReducedMotion?.() &&
       Storage.getHapticsEnabled?.() !== false
     ) {
@@ -9077,9 +9361,14 @@ export class Game {
         return;
       }
       this._lastGameHapticMs = nowHap;
-      try {
-        navigator.vibrate(pattern);
-      } catch (_) { }
+      const dur = Array.isArray(pattern) ? Math.min(200, pattern.reduce((a, b) => a + Number(b || 0), 0)) : Math.max(18, Math.min(180, Number(pattern) || 18));
+      const strength = Math.min(1, dur / 70);
+      this.input?.vibrateGamepad?.(dur + 20, strength * 0.45, strength * 0.85);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(pattern);
+        } catch (_) { }
+      }
     }
   }
 
@@ -9289,8 +9578,52 @@ export class Game {
     return bonus;
   }
 
+  continueFromGameOverWithScrap() {
+    if (
+      this.state !== 'GAME_OVER' ||
+      this.continueUsedThisRun ||
+      this.isPracticeMode ||
+      this.isTestFlight ||
+      !this.player ||
+      (this.continueOfferTimer || 0) <= 0
+    ) {
+      return false;
+    }
+    const spent = Storage.spendScrap?.(150);
+    if (!spent?.ok) {
+      this.showToast?.('NEED 150 ⬡ SCRAP TO CONTINUE', '#ff5277', 1.8);
+      return false;
+    }
+    this.continueUsedThisRun = true;
+    this.continueOfferTimer = 0;
+    this.state = 'PLAYING';
+    this.enteringInitials = false;
+    this.deathSeqTimer = 0;
+    this.deathSeqMax = 0;
+    this.player.hp = Math.max(1, Math.ceil((this.player.maxHp || 100) * 0.65));
+    this.player.invulnTimer = 3.2;
+    this.bossBombs.length = 0;
+    this.projectiles?.update?.((p) => Boolean(p.isPlayer));
+    this.camera?.clearCinematicFocus?.();
+    this.particles?.spawnShockwave?.(this.player.x, this.player.y, '#38f2ff', 220, 4.0);
+    this.particles?.spawnExplosion?.(this.player.x, this.player.y, '#42ff9e', 2.0);
+    this.sound?.playPowerUp?.(4);
+    this.showToast?.('⚡ INSERTED 150 ⬡ — CONTINUE ACTIVATED!', '#42ff9e', 2.4);
+    this._syncAudioState();
+    this.onHudSync?.();
+    return true;
+  }
+
   _triggerGameOver() {
     this.state = 'GAME_OVER';
+    const eligibleContinue = Boolean(
+      !this.continueUsedThisRun &&
+      !this.isPracticeMode &&
+      !this.isTestFlight &&
+      (this.waveManager?.wave || 1) >= 2 &&
+      (Storage.getScrap?.() || 0) >= 150
+    );
+    this.continueOfferTimer = eligibleContinue ? 10.0 : 0;
     this.sound?.stopHaptics?.();
     Storage.flushCombatStats?.();
     Storage.clearActiveSession();

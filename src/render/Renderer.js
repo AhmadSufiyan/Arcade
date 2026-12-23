@@ -1306,22 +1306,44 @@ export class Renderer {
     const hcMode = Boolean(Storage.getHighContrastShots?.());
     for (const hz of hazards) {
       ctx.save();
-      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor') {
+      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel') {
         const isCrystal = hz.kind === 'crystal_meteor';
+        const isBarrel = hz.kind === 'fuel_barrel';
         if (hz.warnTimer > 0) {
           const pulse = 0.5 + 0.5 * Math.sin(now * 0.025);
-          ctx.strokeStyle = isCrystal
-            ? `rgba(56, 242, 255, ${0.4 + 0.45 * pulse})`
-            : hcMode
-              ? `rgba(250, 204, 21, ${0.45 + 0.45 * pulse})`
-              : `rgba(251, 146, 60, ${0.35 + 0.45 * pulse})`;
-          ctx.lineWidth = isCrystal ? 2.4 : 2;
+          ctx.strokeStyle = isBarrel
+            ? `rgba(249, 115, 22, ${0.42 + 0.45 * pulse})`
+            : isCrystal
+              ? `rgba(56, 242, 255, ${0.4 + 0.45 * pulse})`
+              : hcMode
+                ? `rgba(250, 204, 21, ${0.45 + 0.45 * pulse})`
+                : `rgba(251, 146, 60, ${0.35 + 0.45 * pulse})`;
+          ctx.lineWidth = isCrystal || isBarrel ? 2.4 : 2;
           ctx.setLineDash([8, 6]);
           ctx.beginPath();
           ctx.moveTo(0, hz.y);
           ctx.lineTo(this.width, hz.y + (hz.vy / (hz.vx || 1)) * this.width * (hz.vx > 0 ? 1 : -1));
           ctx.stroke();
           ctx.setLineDash([]);
+        } else if (isBarrel) {
+          ctx.translate(hz.x, hz.y);
+          ctx.save();
+          ctx.rotate(hz.angle || 0);
+          ctx.fillStyle = '#7c2d12';
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, -hz.radius * 0.72, -hz.radius * 0.92, hz.radius * 1.44, hz.radius * 1.84, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(-hz.radius * 0.55, -3.5, hz.radius * 1.1, 7);
+          ctx.restore();
+          ctx.font = `900 8px ${UI_FONTS.mono}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText('FUEL', 0, -hz.radius - 9);
         } else {
           ctx.translate(hz.x, hz.y);
           ctx.save();
@@ -4261,6 +4283,20 @@ export class Renderer {
           ctx.beginPath();
           ctx.arc(0, 4, 4.2, 0, Math.PI * 2);
           ctx.fill();
+          if (hpRatio <= 0.40) {
+            // Weak-point critical brackets cue players to finish off flank pods
+            const bR = part.radius + 7;
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-bR, -bR + 5);
+            ctx.lineTo(-bR, -bR);
+            ctx.lineTo(-bR + 5, -bR);
+            ctx.moveTo(bR - 5, -bR);
+            ctx.lineTo(bR, -bR);
+            ctx.lineTo(bR, -bR + 5);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
@@ -8920,6 +8956,42 @@ export class Renderer {
         const bAlpha = Math.min(1, game.bossArrivalTimer / 1.1);
         ctx.save();
         ctx.globalAlpha = bAlpha;
+
+        // First 2.0s of bossArrivalTimer (5.5 -> 3.5): Iconic Arcade Boss Cut-In Hazard Band
+        const cutInRem = Math.max(0, (game.bossArrivalTimer || 0) - 3.5);
+        if (cutInRem > 0) {
+          const cutAlpha = Math.min(1, cutInRem * 1.6) * (0.72 + 0.28 * Math.sin(nowMs * 0.02));
+          ctx.save();
+          ctx.globalAlpha = cutAlpha;
+          const stripH = isMobile ? 22 : 26;
+          const stripY = Math.max(4, by - stripH - 6);
+          ctx.fillStyle = 'rgba(127, 13, 35, 0.88)';
+          ctx.fillRect(0, stripY, this.width, stripH);
+          const scrollX = (nowMs * 0.11) % 28;
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+          for (let sx = -28 + scrollX; sx < this.width + 28; sx += 28) {
+            ctx.beginPath();
+            ctx.moveTo(sx, stripY);
+            ctx.lineTo(sx + 12, stripY);
+            ctx.lineTo(sx + 4, stripY + stripH);
+            ctx.lineTo(sx - 8, stripY + stripH);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fef08a';
+          this._drawFittedText(
+            ctx,
+            `⚠ WARNING // CAPITAL VESSEL APPROACHING // ${String(game.boss.name || 'DREADNOUGHT').toUpperCase()} ⚠`,
+            this.width / 2,
+            stripY + stripH / 2,
+            this.width - 24,
+            { weight: 900, maxSize: isMobile ? 9.5 : 11.5, fontType: 'display' }
+          );
+          ctx.restore();
+        }
+
         const abW = Math.min(this.width - 28, isMobile ? 336 : 430);
         const abH = 50;
         const abX = (this.width - abW) / 2;
@@ -9226,7 +9298,13 @@ export class Renderer {
         const subText = b.bossEliminated
           ? `LEVEL ${b.wave} CLEARED  •  +${b.repairAmount} HP REPAIRED`
           : `+${b.repairAmount} HP REPAIRED`;
-        this._drawFittedText(ctx, subText, this.width / 2, this.height * 0.43 + 42 + slideUp, this.width - 32, {
+        const split = b.splitInfo;
+        const splitTag = split
+          ? (split.isNewBest
+            ? (split.prevBest ? `  •  ★ NEW BEST ${split.time.toFixed(1)}s (-${Math.abs(split.delta).toFixed(1)}s)` : `  •  SPLIT ${split.time.toFixed(1)}s`)
+            : `  •  ${split.time.toFixed(1)}s (+${Math.abs(split.delta).toFixed(1)}s)`)
+          : '';
+        this._drawFittedText(ctx, `${subText}${splitTag}`, this.width / 2, this.height * 0.43 + 42 + slideUp, this.width - 32, {
           weight: 800,
           maxSize: subSize,
           fontType: 'display',
@@ -9237,6 +9315,34 @@ export class Renderer {
           this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, this.height * 0.43 + 74 + slideUp, Math.min(this.width - 28, 390));
         }
       }
+      ctx.restore();
+    }
+
+    if (game.challengingStage?.active && !game.waveCompleteBanner) {
+      const cs = game.challengingStage;
+      const cw = Math.min(this.width - 28, isMobile ? 280 : 340);
+      const ch = 36;
+      const cx0 = (this.width - cw) / 2;
+      const cy0 = Math.max(82, Math.floor(this.height * 0.14));
+      ctx.save();
+      ctx.fillStyle = 'rgba(30, 18, 6, 0.88)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, cx0, cy0, cw, ch, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047';
+      this._drawFittedText(
+        ctx,
+        `🎯 CHALLENGING STAGE  •  ${cs.killed || 0}/${cs.total || 8} HIT  •  ${Math.max(0, cs.timer).toFixed(1)}s`,
+        this.width / 2,
+        cy0 + ch / 2,
+        cw - 16,
+        { weight: 900, maxSize: isMobile ? 9.5 : 11, fontType: 'display' }
+      );
       ctx.restore();
     }
 
@@ -13326,6 +13432,24 @@ export class Renderer {
         ctx.fillStyle = worldMeta.accent;
         ctx.fillText('READY', cx0 + cw / 2, cy0 + cellH * 0.72);
       }
+
+      // Surface 4 Campaign Mastery Medal pips (Clear, No-Dmg, Fast, Bomb-Defuse) on unlocked cards
+      if (isUnlocked) {
+        const medals = Storage.getLevelMedals?.(lvlNum);
+        const pipColors = [
+          medals?.clear ? '#38f2ff' : 'rgba(100,116,139,0.28)',
+          medals?.noDamage ? '#fbbf24' : 'rgba(100,116,139,0.28)',
+          medals?.fastClear ? '#42ff9e' : 'rgba(100,116,139,0.28)',
+          medals?.bombCounter ? '#fb7185' : 'rgba(100,116,139,0.28)',
+        ];
+        const pipY = cy0 + cellH - 5.5;
+        for (let mi = 0; mi < 4; mi++) {
+          ctx.fillStyle = pipColors[mi];
+          ctx.beginPath();
+          ctx.arc(cx0 + cw / 2 + (mi - 1.5) * 7.5, pipY, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 
@@ -13384,9 +13508,11 @@ export class Renderer {
       const starGoalTxt = nextStarMs
         ? `★${totalStars}/${nextStarMs.stars} → ${nextStarMs.name.split(' ')[0]}`
         : `★${totalStars}/150 MASTERED`;
+      const selMed = Storage.getLevelMedals?.(selObj.id) || {};
+      const medalTag = `  •  MEDALS: ${selMed.clear ? '●' : '○'}CLR ${selMed.noDamage ? '●' : '○'}NO-HIT ${selMed.fastClear ? '●' : '○'}FAST ${selMed.bombCounter ? '●' : '○'}BOMB`;
       this._drawFittedText(
         ctx,
-        `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ NO DAMAGE  •  ${starGoalTxt}`,
+        `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ NO DAMAGE  •  ${starGoalTxt}${panelW >= 480 ? medalTag : ''}`,
         innerX + 12,
         detY + detH * (showLogLine ? 0.78 : 0.72),
         detTextW,
@@ -15933,6 +16059,7 @@ export class Renderer {
         { id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'cycle_key_preset', label: `KEYS: ${(Storage.getKeyBindings?.()?.label || 'WASD + SHIFT')}`, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
         { id: 'open_howto', label: isTouchEnv ? 'CONTROLS GUIDE' : 'CONTROLS GUIDE [?]', color: UI_PALETTE.emerald, variant: 'active' },
         { id: 'replay_tutorial', label: 'REPLAY BRIEFING', color: UI_PALETTE.cyan, variant: 'active' },
@@ -16013,6 +16140,7 @@ export class Renderer {
         { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
+        { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'report_feedback', label: 'REPORT BUG / FEEDBACK', color: UI_PALETTE.amber, variant: 'off' },
       ];
 
@@ -16625,12 +16753,27 @@ export class Renderer {
     } else {
       const isTouchEnv = this._isTouchPlatform();
       const ctaW = Math.min(312, panelW - 28);
+      const canContinueScrap = Boolean((game.continueOfferTimer || 0) > 0 && !game.continueUsedThisRun && !game.isPracticeMode && (Storage.getScrap?.() || 0) >= 150);
       const canReviveAd = Boolean(game.monetization?.canShowRewarded?.('revive') && !game.revivedThisRun);
       const canDoubleAd = Boolean(game.monetization?.canShowRewarded?.('double_scrap') && !game.scrapDoubledThisRun && (game.lastScrapEarned || 0) > 0);
-      if (canReviveAd || canDoubleAd) {
+      const hasExtraTopCta = canContinueScrap || canReviveAd || canDoubleAd;
+      if (hasExtraTopCta) {
         const adH = isShort ? 26 : 29;
         const adGap = 8;
-        if (canReviveAd && canDoubleAd) {
+        const contSec = Math.max(1, Math.ceil(game.continueOfferTimer || 0));
+        if (canContinueScrap) {
+          if (canDoubleAd || canReviveAd) {
+            const halfW = Math.floor((ctaW - adGap) / 2);
+            this._drawButton(ctx, 'continue_scrap', cx - ctaW / 2, curY, halfW, adH, `CONTINUE? ${contSec}s (150⬡)`, UI_PALETTE.amber, { variant: 'gold', fontSize: 9.2, radius: 9 });
+            if (canReviveAd) {
+              this._drawButton(ctx, 'ad_revive', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, 'REVIVE (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 9.6, radius: 9 });
+            } else {
+              this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, '2× SCRAP (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 9.6, radius: 9 });
+            }
+          } else {
+            this._drawButton(ctx, 'continue_scrap', cx - ctaW / 2, curY, ctaW, adH, `⚡ CONTINUE? ${contSec}s (INSERT 150 ⬡)`, UI_PALETTE.amber, { variant: 'gold', fontSize: 10.6, radius: 9 });
+          }
+        } else if (canReviveAd && canDoubleAd) {
           const halfW = Math.floor((ctaW - adGap) / 2);
           this._drawButton(ctx, 'ad_revive', cx - ctaW / 2, curY, halfW, adH, 'REVIVE (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 10, radius: 9 });
           this._drawButton(ctx, 'ad_double_scrap', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, '2× SCRAP (AD)', UI_PALETTE.amber, { variant: 'gold', fontSize: 10, radius: 9 });
@@ -16642,7 +16785,7 @@ export class Renderer {
         curY += adH + 6;
       }
 
-      const retryH = isShort ? ((canReviveAd || canDoubleAd) ? 34 : 40) : ((canReviveAd || canDoubleAd) ? 42 : 48);
+      const retryH = isShort ? (hasExtraTopCta ? 34 : 40) : (hasExtraTopCta ? 42 : 48);
       const retryLabel = game.isPracticeMode
         ? `RETRY PRACTICE L${game.campaignLevel || 1}`
         : game.gameMode === 'campaign'

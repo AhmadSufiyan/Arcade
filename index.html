@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261223a" />
+  <link rel="stylesheet" href="style.css?v=20261223b" />
   <script src="src/error-handler.js?v=20261208d"></script>
 </head>
 <body>
@@ -346,44 +346,187 @@
     </div>
   </div>
 
-  <!-- First-Time 3-Step Touch Initiation Modal -->
+  <!-- Full HD Tactical Field Manual & First-Time Flight Briefing Modal -->
   <div id="touchTutorialModal" class="touch-tutorial-modal hidden" aria-modal="true" role="dialog" aria-labelledby="touchTutorialTitle">
-    <div class="touch-tutorial-card">
+    <div class="touch-tutorial-card howto-manual-card">
       <div class="tutorial-header-row">
-        <div id="touchTutorialTitle" class="tutorial-badge">FLIGHT BRIEFING // 3 STEPS</div>
-        <button id="btnSkipTouchTutorial" class="hud-btn tutorial-skip-btn" type="button" aria-label="Skip Briefing">SKIP</button>
+        <div class="howto-title-stack">
+          <div id="touchTutorialTitle" class="tutorial-badge">TACTICAL FIELD MANUAL // HD GUIDE</div>
+          <div class="howto-subtitle">Complete Combat Systems · Pickups · Bombs · Perks</div>
+        </div>
+        <button id="btnSkipTouchTutorial" class="hud-btn tutorial-skip-btn" type="button" aria-label="Close Manual">CLOSE</button>
       </div>
-      <div class="tutorial-grid tutorial-grid-3">
-        <div class="tutorial-col">
-          <div class="tutorial-step-tag">01 / 03</div>
-          <div class="tutorial-anim stick-anim">
-            <div class="anim-ring"></div>
-            <div class="anim-knob"></div>
-          </div>
-          <div class="tutorial-title">STEER &amp; FIRE</div>
-          <div class="tutorial-desc">Drag stick or use WASD/Arrows. Auto-fire active by default (toggle in Pause).</div>
-        </div>
-        <div class="tutorial-col">
-          <div class="tutorial-step-tag">02 / 03</div>
-          <div class="tutorial-anim button-anim">
-            <div class="anim-btn dash-preview">💨 DASH</div>
-          </div>
-          <div class="tutorial-title">PHASE DASH</div>
-          <div class="tutorial-desc">Tap DASH, double-tap, or press [Shift] / Right-Click to phase through fire.</div>
-        </div>
-        <div class="tutorial-col">
-          <div class="tutorial-step-tag">03 / 03</div>
-          <div class="tutorial-anim button-anim">
-            <div class="anim-btn atom-preview">⚛ ATOM</div>
-          </div>
-          <div class="tutorial-title">ATOM, TSAR &amp; GUNS</div>
-          <div class="tutorial-desc">ATOM [Space] is limited (start with 1) — save it for Boss Bombs! Waste extends cooldown. Earn Tsar [T] via kills; [Q/E] swaps guns.</div>
-        </div>
+
+      <div class="howto-tabs" role="tablist" aria-label="Field Manual Sections">
+        <button class="howto-tab-btn is-active" type="button" role="tab" aria-selected="true" data-howto-tab="controls">01 CONTROLS</button>
+        <button class="howto-tab-btn" type="button" role="tab" aria-selected="false" data-howto-tab="pickups">02 COINS &amp; ORBS</button>
+        <button class="howto-tab-btn" type="button" role="tab" aria-selected="false" data-howto-tab="bombs">03 ATOM &amp; TSAR</button>
+        <button class="howto-tab-btn" type="button" role="tab" aria-selected="false" data-howto-tab="perks">04 PERKS &amp; TIPS</button>
       </div>
-      <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Volume &amp; Motion anytime in Settings / Pause [⏸].</div>
+
+      <div class="howto-panels">
+        <!-- TAB 1: CONTROLS & SHIPS -->
+        <section class="howto-panel is-active" data-howto-panel="controls" role="tabpanel">
+          <div class="tutorial-grid tutorial-grid-3">
+            <div class="tutorial-col">
+              <div class="tutorial-step-tag">01 / FLIGHT</div>
+              <div class="tutorial-anim stick-anim">
+                <div class="anim-ring"></div>
+                <div class="anim-knob"></div>
+              </div>
+              <div class="tutorial-title">STEER &amp; FIRE</div>
+              <div class="tutorial-desc">Drag touch stick/finger or use <strong>WASD / Arrows</strong>. Auto-fire runs by default; <strong>[Q / E]</strong> swaps weapons (Bullet, Laser, Shotgun, Seeker).</div>
+            </div>
+            <div class="tutorial-col">
+              <div class="tutorial-step-tag">02 / EVADE</div>
+              <div class="tutorial-anim button-anim">
+                <div class="anim-btn dash-preview">💨 DASH</div>
+              </div>
+              <div class="tutorial-title">PHASE DASH</div>
+              <div class="tutorial-desc">Double-tap, tap Dash, or press <strong>[Shift] / Right-Click</strong> to blink with invulnerability &amp; cancel enemy bullets in your wake.</div>
+            </div>
+            <div class="tutorial-col">
+              <div class="tutorial-step-tag">03 / SUPER</div>
+              <div class="tutorial-anim button-anim">
+                <div class="anim-btn atom-preview">⚛ ATOM</div>
+              </div>
+              <div class="tutorial-title">ATOM &amp; TSAR</div>
+              <div class="tutorial-desc"><strong>ATOM [Space]</strong> defends &amp; counters Boss Bombs. <strong>TSAR [T]</strong> charges through enemy kills for massive strike damage.</div>
+            </div>
+          </div>
+          <div class="howto-mini-grid">
+            <div class="howto-info-pill"><span class="hp-dot hp-cyan"></span><strong>CYAN STRIKER:</strong> Balanced interceptor</div>
+            <div class="howto-info-pill"><span class="hp-dot hp-gold"></span><strong>GOLD ASTRA-X7:</strong> +15% Score &amp; +25% Magnet pull</div>
+            <div class="howto-info-pill"><span class="hp-dot hp-red"></span><strong>CRIMSON RAPTOR:</strong> +15 Max Shield &amp; 10% Armor</div>
+            <div class="howto-info-pill"><span class="hp-dot hp-violet"></span><strong>VOID PHANTOM:</strong> +20% Dash range &amp; fast cooldown</div>
+          </div>
+        </section>
+
+        <!-- TAB 2: COINS, SHIELD, MAGNET & PICKUPS -->
+        <section class="howto-panel hidden" data-howto-panel="pickups" role="tabpanel">
+          <div class="howto-cards-grid">
+            <div class="howto-hd-card">
+              <div class="howto-hd-ico ico-coin" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/><path d="M16 7l3 6 6.5 1-4.7 4.5 1.1 6.5L16 21.8 10.1 25l1.1-6.5L6.5 14l6.5-1z" fill="#78350f"/></svg>
+              </div>
+              <div class="howto-hd-body">
+                <div class="howto-hd-title">COINS &amp; SCRAP <span class="howto-tag tag-gold">+15 CR / HANGAR</span></div>
+                <div class="howto-hd-desc">Gold Coins add <strong>+15 Credits</strong> &amp; +100 Score immediately. Enemy kills, combos, bounties &amp; runs award <strong>Salvage Scrap (⬡)</strong> to unlock Hangar Weapons, Dashes, Passives &amp; Atom Cores.</div>
+              </div>
+            </div>
+
+            <div class="howto-hd-card">
+              <div class="howto-hd-ico ico-shield" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><path d="M16 3L5 7.5v8.2c0 6.8 4.7 12.1 11 13.8 6.3-1.7 11-7 11-13.8V7.5L16 3z" fill="#064e3b" stroke="#42ff9e" stroke-width="2"/><path d="M16 8v15M10 14h12" stroke="#a7f3d0" stroke-width="2.2" stroke-linecap="round"/></svg>
+              </div>
+              <div class="howto-hd-body">
+                <div class="howto-hd-title">SHIELD &amp; HEALTH ORBS <span class="howto-tag tag-green">+38 / +50% HP</span></div>
+                <div class="howto-hd-desc"><strong>Shield (SHD)</strong> restores <strong>+38 Shield/HP</strong> +25% Power. <strong>Health (HP+)</strong> restores <strong>50% Max HP</strong>. Extra healing at 100% HP is stored in reserve and redeems automatically on hit!</div>
+              </div>
+            </div>
+
+            <div class="howto-hd-card">
+              <div class="howto-hd-ico ico-magnet" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><path d="M9 7v10a7 7 0 0 0 14 0V7" fill="none" stroke="#c084fc" stroke-width="4.2" stroke-linecap="round"/><path d="M7 7h4M21 7h4" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/></svg>
+              </div>
+              <div class="howto-hd-body">
+                <div class="howto-hd-title">ORB MAGNET &amp; DRONES <span class="howto-tag tag-violet">10s PULL</span></div>
+                <div class="howto-hd-desc"><strong>Magnet (MAG)</strong> strongly pulls distant Coins, Scrap &amp; Orbs across the arena for <strong>10s</strong> (stacks with Gold Frame &amp; Hangar Attractor). <strong>Escort Drone (DRN)</strong> adds up to 2 auto-firing wingmen!</div>
+              </div>
+            </div>
+
+            <div class="howto-hd-card">
+              <div class="howto-hd-ico ico-weapon" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><polygon points="16,3 28,25 16,20 4,25" fill="#083344" stroke="#38f2ff" stroke-width="2"/><circle cx="16" cy="14" r="3.2" fill="#fde047"/></svg>
+              </div>
+              <div class="howto-hd-body">
+                <div class="howto-hd-title">WEAPON &amp; RISK ORBS <span class="howto-tag tag-cyan">+25% PWR (MAX 2.75x)</span></div>
+                <div class="howto-hd-desc"><strong>Spread (SPR)</strong>, <strong>Overdrive (OVR)</strong>, <strong>2X Fire</strong>, <strong>Missiles (MSL 8s)</strong> &amp; <strong>Mega Laser (LSR 6s)</strong> boost firepower. <strong>Speed (SPD)</strong> boosts agility 8s. <strong>Risk Core (RSK)</strong> gives +50% Power &amp; triggers a bonus ambush!</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: BOMBS (ATOM & TSAR BOMBA) -->
+        <section class="howto-panel hidden" data-howto-panel="bombs" role="tabpanel">
+          <div class="howto-bombs-grid">
+            <div class="howto-bomb-card bomb-atom">
+              <div class="howto-bomb-head">
+                <svg class="howto-bomb-svg" viewBox="0 0 32 32" aria-hidden="true">
+                  <ellipse cx="16" cy="16" rx="12" ry="4.6" fill="none" stroke="#38f2ff" stroke-width="2" transform="rotate(30 16 16)"/>
+                  <ellipse cx="16" cy="16" rx="12" ry="4.6" fill="none" stroke="#38f2ff" stroke-width="2" transform="rotate(-30 16 16)"/>
+                  <ellipse cx="16" cy="16" rx="12" ry="4.6" fill="none" stroke="#7df9ff" stroke-width="1.8" transform="rotate(90 16 16)"/>
+                  <circle cx="16" cy="16" r="3.4" fill="#ffffff"/>
+                </svg>
+                <div>
+                  <div class="howto-bomb-name">ATOM WARHEAD <span class="howto-key">[SPACE]</span></div>
+                  <div class="howto-bomb-role">Emergency Defense &amp; Boss Bomb Counter</div>
+                </div>
+              </div>
+              <ul class="howto-bomb-list">
+                <li><strong>Survival Dome:</strong> Projects a <strong>1.25s–1.8s</strong> shield, sweeps nearby bullets, vaporizes packs &amp; deals 35–45% HP to Elites (8–12% to Bosses).</li>
+                <li><strong>Boss Bomb Counter:</strong> Shatters falling Doomsday Bombs cleanly for a high-value combo score bonus.</li>
+                <li><strong>Scarcity Rules:</strong> Max capacity 2 (W1–15), 3 (W16–26), 4 (W27+). Wave budget 1/wave W1–10, 2 W11–18, 3 W19+. Wasting on empty space adds a cooldown penalty!</li>
+                <li><strong>Evolutions:</strong> W1 Basic → W6 Atom+ → W10 Pulse → W16 Barrage → W22 Nova → W30 Overdrive.</li>
+              </ul>
+            </div>
+
+            <div class="howto-bomb-card bomb-tsar">
+              <div class="howto-bomb-head">
+                <svg class="howto-bomb-svg" viewBox="0 0 32 32" aria-hidden="true">
+                  <circle cx="16" cy="16" r="12" fill="none" stroke="#ff385c" stroke-width="2.2"/>
+                  <circle cx="16" cy="16" r="3.2" fill="#ff385c"/>
+                  <path d="M16 16L11 7.4A10 10 0 0 1 21 7.4Z" fill="#ff385c"/>
+                  <path d="M16 16L26 16.2A10 10 0 0 1 21 24.6Z" fill="#ff385c"/>
+                  <path d="M16 16L11 24.6A10 10 0 0 1 6 16.2Z" fill="#ff385c"/>
+                </svg>
+                <div>
+                  <div class="howto-bomb-name">TSAR BOMBA <span class="howto-key">[T]</span></div>
+                  <div class="howto-bomb-role">Skill-Earned Strategic Superweapon</div>
+                </div>
+              </div>
+              <ul class="howto-bomb-list">
+                <li><strong>Earned by Combat:</strong> Charges via enemy &amp; elite kills (progress ring on HUD). Inventory holds 1 (W1–7) up to 4 (W31+).</li>
+                <li><strong>Massive Impact:</strong> Grants <strong>1.5s–2.0s invulnerability</strong>, breaks Boss shields, clears all Boss Bombs &amp; blasts Elites (60–75% HP) and Bosses (20–25% HP).</li>
+                <li><strong>Tactical Rhythm:</strong> Use ATOM to counter Boss Bombs; unleash TSAR when Boss shields &amp; adds overwhelm the arena!</li>
+                <li><strong>Evolutions:</strong> W1 Basic → W8 MK-II → W14 Chain → W20 Shockwave → W28 Dominator → W36 Apocalypse.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: PERKS, SYNERGIES & TACTICS -->
+        <section class="howto-panel hidden" data-howto-panel="perks" role="tabpanel">
+          <div class="howto-perks-grid">
+            <div class="howto-perk-box">
+              <div class="howto-sec-title">7 PASSIVE COMBAT PERKS (AUTO-GRANTED ON WAVES)</div>
+              <div class="howto-perk-list">
+                <div><strong>⑂ SPLIT SHOT:</strong> +2 branching sub-pellets per shot.</div>
+                <div><strong>⚡ DASH EMP:</strong> Releases 100-damage shockwave on Dash.</div>
+                <div><strong>🛡 SHIELD LEECH:</strong> Restores +15 Shield on Elite/Boss kills.</div>
+                <div><strong>✚ NANO-REPAIR:</strong> Regenerates +1 Shield every 4s.</div>
+                <div><strong>🔥 OVERCHARGE:</strong> +25% rapid-fire overdrive for 4s after Dash.</div>
+                <div><strong>➔ PIERCE CORE:</strong> Shots pierce +1 additional hostile.</div>
+                <div><strong>✦ CRIT MATRIX:</strong> 18% chance for 2.5x critical strike.</div>
+              </div>
+            </div>
+            <div class="howto-perk-box">
+              <div class="howto-sec-title">SYNERGIES, GRAZE &amp; CAMPAIGN MODES</div>
+              <div class="howto-perk-list">
+                <div><strong>⚡ SYNERGY SETS:</strong> Combine matching perks/passives for <em>Tesla Escort</em>, <em>Phase Wake</em>, or <em>Magnetic Harvest</em>.</div>
+                <div><strong>📜 WAVE DRAFT CARDS:</strong> Pick Repair, Offense, Defense, Risk cores, or Bank +1,500 Score between key waves.</div>
+                <div><strong>⚡ NEAR-MISS GRAZE:</strong> Skim bullets for bonus score; <strong>3x Graze Chain</strong> grants <strong>+12 Scrap &amp; +4 HP</strong>!</div>
+                <div><strong>🌌 50 SECTORS + MODES:</strong> Progress through 5 Galaxies, +10 Practice levels on World Map, Endless, Boss Rush &amp; Daily Seed.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Stick Position &amp; Audio/VFX anytime in Settings / Pause [⏸].</div>
       <label class="tutorial-dont-show">
         <input id="chkBriefingDontShow" type="checkbox" checked />
-        <span>Don't show automatically again (reopen via [?] anytime)</span>
+        <span>Don't show automatically again (reopen via [?] or HOW TO PLAY anytime)</span>
       </label>
       <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
         LAUNCH INTERCEPTOR
@@ -463,6 +606,6 @@
   </div>
 
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-  <script src="src/main.js?v=20261223a" type="module"></script>
+  <script src="src/main.js?v=20261223b" type="module"></script>
 </body>
 </html>

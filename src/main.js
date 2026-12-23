@@ -379,14 +379,32 @@ let exitConfirmOpen = false;
 let savePrivacyOpen = false;
 let allowBrowserExit = false;
 
+function setHowToTab(tabKey = 'controls') {
+  if (!touchTutorialModal) return;
+  const tabBtns = touchTutorialModal.querySelectorAll?.('[data-howto-tab]') || [];
+  const panels = touchTutorialModal.querySelectorAll?.('[data-howto-panel]') || [];
+  tabBtns.forEach?.((btn) => {
+    const active = btn.dataset?.howtoTab === tabKey;
+    btn.classList?.toggle('is-active', active);
+    btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+  });
+  panels.forEach?.((panel) => {
+    const active = panel.dataset?.howtoPanel === tabKey;
+    panel.classList?.toggle('is-active', active);
+    panel.classList?.toggle('hidden', !active);
+  });
+}
+
 // First-time touch tutorial / universal How-To-Play initiation
-function openHowToPlay() {
+function openHowToPlay(defaultTab = null) {
   if (!touchTutorialModal) return;
   tutorialModalOpen = true;
   touchTutorialModal.classList.remove('hidden');
+  const startTab = defaultTab || (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls');
+  setHowToTab(startTab);
   if (btnDismissTouchTutorial) {
     btnDismissTouchTutorial.textContent =
-      game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'CLOSE BRIEFING' : 'LAUNCH INTERCEPTOR';
+      game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'CLOSE MANUAL' : 'LAUNCH INTERCEPTOR';
     btnDismissTouchTutorial.focus?.();
   }
 }
@@ -676,6 +694,13 @@ if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
   openHowToPlay();
 }
 if (btnDismissTouchTutorial && touchTutorialModal) {
+  touchTutorialModal.querySelectorAll?.('[data-howto-tab]')?.forEach?.((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      sound.unlock();
+      sound.playUiClick?.();
+      setHowToTab(tabBtn.dataset.howtoTab || 'controls');
+    });
+  });
   const dismissTutorial = () => {
     closeHowToPlay();
     sound.unlock();

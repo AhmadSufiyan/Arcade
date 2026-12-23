@@ -606,6 +606,9 @@ export class PlanetRenderer {
         this.planets.splice(i, 1);
       }
     }
+    if (this.planets.length < 1) {
+      this.planets.push(this._createPlanet(true));
+    }
   }
 
   _drawPlanetaryRings(ctx, p, spec, scale, isFront) {

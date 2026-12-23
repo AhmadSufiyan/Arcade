@@ -58,6 +58,18 @@ export class InputManager {
 
     this.keysDown = new Set();
     this.keysJustPressed = new Set();
+    this.keyBindings = Storage.getKeyBindings?.() || {
+      id: 'std',
+      label: 'WASD + SHIFT',
+      up: 'KeyW',
+      down: 'KeyS',
+      left: 'KeyA',
+      right: 'KeyD',
+      dash: 'ShiftLeft',
+      atom: 'Space',
+      tsar: 'KeyT',
+      swap: 'KeyQ',
+    };
 
     // Aim Mode: '360' (default 360° twin-stick / cursor aim) or 'classic' (fixed forward vertical aim)
     this.aimMode = Storage.getAimMode?.() || '360';
@@ -150,6 +162,7 @@ export class InputManager {
   }
 
   _bindEvents() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     window.addEventListener('keydown', (e) => {
       this._notifyGesture();
       this.lastInputType = 'keyboard';
@@ -734,6 +747,34 @@ export class InputManager {
     };
   }
 
+  setKeyBindings(bindings) {
+    if (bindings && typeof bindings === 'object') {
+      this.keyBindings = { ...bindings };
+    }
+    return this.keyBindings;
+  }
+
+  vibrateGamepad(durationMs = 45, weak = 0.35, strong = 0.65) {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return false;
+    try {
+      const pads = navigator.getGamepads();
+      if (!pads) return false;
+      for (const pad of pads) {
+        const act = pad?.vibrationActuator;
+        if (act && typeof act.playEffect === 'function') {
+          act.playEffect('dual-rumble', {
+            startDelay: 0,
+            duration: Math.max(15, Math.min(250, Number(durationMs) || 45)),
+            weakMagnitude: Math.max(0, Math.min(1, Number(weak) || 0.35)),
+            strongMagnitude: Math.max(0, Math.min(1, Number(strong) || 0.65)),
+          }).catch?.(() => { });
+          return true;
+        }
+      }
+    } catch (_) { }
+    return false;
+  }
+
   /**
    * Normalized 8-directional movement vector (Flight heading).
    * WASD, Left Joystick, Gamepad stick, and Motion Capture / Tilt control ship movement.
@@ -742,20 +783,30 @@ export class InputManager {
     let x = this.touchMoveX + this.gamepadMoveX;
     let y = this.touchMoveY + this.gamepadMoveY;
 
-    const hasWASD =
+    const kb = this.keyBindings || {};
+    const hasCustomWasd =
       this.keysDown.has('KeyA') ||
       this.keysDown.has('KeyD') ||
       this.keysDown.has('KeyW') ||
-      this.keysDown.has('KeyS');
+      this.keysDown.has('KeyS') ||
+      (kb.left && this.keysDown.has(kb.left)) ||
+      (kb.right && this.keysDown.has(kb.right)) ||
+      (kb.up && this.keysDown.has(kb.up)) ||
+      (kb.down && this.keysDown.has(kb.down));
 
-    if (this.keysDown.has('KeyA')) x -= 1;
-    if (this.keysDown.has('KeyD')) x += 1;
-    if (this.keysDown.has('KeyW')) y -= 1;
-    if (this.keysDown.has('KeyS')) y += 1;
+    if (this.keysDown.has('KeyA') || (kb.left && kb.left !== 'KeyA' && kb.left !== 'ArrowLeft' && this.keysDown.has(kb.left))) x -= 1;
+    if (this.keysDown.has('KeyD') || (kb.right && kb.right !== 'KeyD' && kb.right !== 'ArrowRight' && this.keysDown.has(kb.right))) x += 1;
+    if (this.keysDown.has('KeyW') || (kb.up && kb.up !== 'KeyW' && kb.up !== 'ArrowUp' && this.keysDown.has(kb.up))) y -= 1;
+    if (this.keysDown.has('KeyS') || (kb.down && kb.down !== 'KeyS' && kb.down !== 'ArrowDown' && this.keysDown.has(kb.down))) y += 1;
 
-    // Fallback: If player is NOT using WASD and right stick is not actively aiming,
+    // Fallback: If player is NOT using WASD/ESDF and right stick is not actively aiming,
     // allow Arrow keys to move the ship (clean twin-stick strafe separation with mouse aim)
-    if (!hasWASD && !this.touchAimActive && !this.gamepadAimActive) {
+    const hasArrows =
+      this.keysDown.has('ArrowLeft') ||
+      this.keysDown.has('ArrowRight') ||
+      this.keysDown.has('ArrowUp') ||
+      this.keysDown.has('ArrowDown');
+    if ((!hasCustomWasd || hasArrows) && !this.touchAimActive && !this.gamepadAimActive) {
       if (this.keysDown.has('ArrowLeft')) x -= 1;
       if (this.keysDown.has('ArrowRight')) x += 1;
       if (this.keysDown.has('ArrowUp')) y -= 1;
@@ -764,7 +815,7 @@ export class InputManager {
 
     // Motion Capture / Device Tilt Steering on mobile (active ONLY when explicitly enabled by user)
     this.isTiltActive = false;
-    if (this.tiltEnabled && this.hasMotionData && !hasWASD && Math.hypot(x, y) === 0) {
+    if (this.tiltEnabled && this.hasMotionData && !hasCustomWasd && Math.hypot(x, y) === 0) {
       // Must exceed explicit intentional tilt deadzone so neutral hold NEVER moves the ship
       if (Math.hypot(this.tiltX, this.tiltY) > 0.08) {
         x = this.tiltX * 0.95;
@@ -1032,15 +1083,20 @@ export class InputManager {
   }
 
   wasDashPressed() {
+    const kbDash = this.keyBindings?.dash;
     const holdDash =
       this.dashInputMode === 'hold' &&
-      (this.touchDashHeld || this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight'));
+      (this.touchDashHeld ||
+        this.keysDown.has('ShiftLeft') ||
+        this.keysDown.has('ShiftRight') ||
+        (kbDash && this.keysDown.has(kbDash)));
     return (
       holdDash ||
       this.dashJustTriggered ||
       this.dashBufferTimer > 0 ||
       this.keysJustPressed.has('ShiftLeft') ||
-      this.keysJustPressed.has('ShiftRight')
+      this.keysJustPressed.has('ShiftRight') ||
+      Boolean(kbDash && this.keysJustPressed.has(kbDash))
     );
   }
 
@@ -1067,10 +1123,12 @@ export class InputManager {
   }
 
   wasBombPressed() {
+    const kbAtom = this.keyBindings?.atom;
     return (
       this.bombJustTriggered ||
       this.keysJustPressed.has('Space') ||
-      this.keysJustPressed.has('KeyB')
+      this.keysJustPressed.has('KeyB') ||
+      Boolean(kbAtom && this.keysJustPressed.has(kbAtom))
     );
   }
 
@@ -1079,7 +1137,12 @@ export class InputManager {
   }
 
   wasTsarPressed() {
-    return this.tsarJustTriggered || this.keysJustPressed.has('KeyT');
+    const kbTsar = this.keyBindings?.tsar;
+    return (
+      this.tsarJustTriggered ||
+      this.keysJustPressed.has('KeyT') ||
+      Boolean(kbTsar && this.keysJustPressed.has(kbTsar))
+    );
   }
 
   triggerWeaponSwitchAction() {
@@ -1087,11 +1150,13 @@ export class InputManager {
   }
 
   wasWeaponSwitchPressed() {
+    const kbSwap = this.keyBindings?.swap;
     return (
       this.weaponSwitchJustTriggered ||
       this.keysJustPressed.has('KeyQ') ||
       this.keysJustPressed.has('KeyE') ||
-      this.keysJustPressed.has('KeyX')
+      this.keysJustPressed.has('KeyX') ||
+      Boolean(kbSwap && this.keysJustPressed.has(kbSwap))
     );
   }
 

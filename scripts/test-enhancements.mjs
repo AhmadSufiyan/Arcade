@@ -6,7 +6,7 @@ installTestBrowserGlobals();
 const loadMod = createVmLoader();
 
 const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
-const { computeStickResponse, applyTouchLayoutToOverlay } = (await loadMod('src/engine/InputManager.js')).namespace;
+const { InputManager, computeStickResponse, applyTouchLayoutToOverlay } = (await loadMod('src/engine/InputManager.js')).namespace;
 const { DifficultyDirector, AdaptiveDirector, getDifficultyParams } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
 const { ENCOUNTER_CARDS, SeededRNG, expandCardToSpawns, generateWave } = (await loadMod('src/systems/EnemyPatterns.js')).namespace;
 const { WaveManager } = (await loadMod('src/engine/WaveManager.js')).namespace;
@@ -831,6 +831,105 @@ if (
   !rendererSrcForDeepDive.includes('RESUME MISSION')
 ) {
   throw new Error('Expected Renderer.js to render flank ambush telegraph, boss phase stance name, daily pill, and redesigned Tactical Pause screen');
+}
+for (const howToToken of ['TACTICAL FIELD MANUAL', 'COINS &amp; SCRAP', 'SHIELD &amp; HEALTH ORBS', 'ORB MAGNET &amp; DRONES', 'ATOM WARHEAD', 'TSAR BOMBA', '7 PASSIVE COMBAT PERKS']) {
+  if (!uxHtmlSrc.includes(howToToken)) {
+    throw new Error(`Expected index.html How To Play manual to include "${howToToken}"`);
+  }
+}
+if (!uxMainJsSrc.includes('setHowToTab')) {
+  throw new Error('Expected src/main.js to wire tabbed How To Play manual switching');
+}
+
+// 26. Real Arcade Mechanics: Continue Coin-Op, Boss Bullet-to-Coin, Formation Wipe, Point-Blank, Fuel Barrel & Medals
+Storage.addScrap(500);
+atomGame.state = 'PLAYING';
+atomGame.isPracticeMode = false;
+atomGame.isTestFlight = false;
+atomGame.continueUsedThisRun = false;
+atomGame.waveManager.wave = 3;
+atomGame._triggerGameOver();
+if ((atomGame.continueOfferTimer || 0) <= 0) {
+  throw new Error('Expected Continue offer timer to start when eligible on Wave 2+ with >= 150 scrap');
+}
+const contOk = atomGame.continueFromGameOverWithScrap();
+if (!contOk || atomGame.state !== 'PLAYING' || !atomGame.continueUsedThisRun) {
+  throw new Error(`Expected continueFromGameOverWithScrap() to resume run cleanly, contOk=${contOk}, state=${atomGame.state}`);
+}
+Storage.recordMissionReport({
+  level: 1,
+  score: 12000,
+  stars: 3,
+  credits: 300,
+  kills: 45,
+  firstClear: true,
+  medals: { clear: true, noDamage: true, fastClear: true, bombCounter: true },
+});
+const lvl1Medals = Storage.getLevelMedals(1);
+if (!lvl1Medals.clear || !lvl1Medals.noDamage || !lvl1Medals.fastClear || !lvl1Medals.bombCounter) {
+  throw new Error(`Expected 4 Campaign Stage Mastery medals to persist, got ${JSON.stringify(lvl1Medals)}`);
+}
+if (
+  !uxGameJsSrc.includes('BULLET CANCEL') ||
+  !uxGameJsSrc.includes('FORMATION WIPE!') ||
+  !uxGameJsSrc.includes('POINT BLANK') ||
+  !uxGameJsSrc.includes('COMBO FEVER') ||
+  !uxGameJsSrc.includes('fuel_barrel') ||
+  !rendererSrcForDeepDive.includes('continue_scrap')
+) {
+  throw new Error('Expected all 7 arcade upgrades wired in Game.js and Renderer.js');
+}
+
+// 27. Second Wave Arcade Upgrades: Boss Cut-In, Challenging Stage, Thermal Vent, Wave Splits, Gamepad Rumble, Key Presets & Jukebox
+const splitA = Storage.recordWaveSplit(4, 24.5);
+const splitB = Storage.recordWaveSplit(4, 21.0);
+if (!splitA.isNewBest || !splitB.isNewBest || Math.abs(splitB.delta - (-3.5)) > 0.05 || Storage.getBestWaveSplit(4) !== 21.0) {
+  throw new Error(`Expected Storage.recordWaveSplit fastest delta tracking, got ${JSON.stringify({ splitA, splitB })}`);
+}
+const kb0 = Storage.getKeyBindings();
+const kb1 = Storage.cycleKeyPreset();
+if (!kb0?.id || !kb1?.id || kb0.id === kb1.id) {
+  throw new Error(`Expected Storage.cycleKeyPreset() to rotate key presets, got ${kb0?.id} -> ${kb1?.id}`);
+}
+const kbInput = new InputManager(null, () => {});
+kbInput.setKeyBindings(kb1);
+kbInput.keysJustPressed.add(kb1.dash);
+if (!kbInput.wasDashPressed()) {
+  throw new Error(`Expected custom key preset dash binding ${kb1.dash} to trigger wasDashPressed()`);
+}
+kbInput.keysJustPressed.clear();
+const seTest = new SoundEngine();
+if (
+  typeof seTest.playBossWarningKlaxon !== 'function' ||
+  typeof seTest.playArcadeStinger !== 'function' ||
+  typeof seTest.playSoundTestSample !== 'function' ||
+  !Array.isArray(SoundEngine.SOUND_TEST_TRACKS) ||
+  SoundEngine.SOUND_TEST_TRACKS.length < 4
+) {
+  throw new Error('Expected SoundEngine boss klaxon, arcade stingers, and jukebox tracks');
+}
+atomGame.enemies.length = 0;
+atomGame.startChallengingStage(5);
+const bonusDrones = atomGame.enemies.filter((fe) => fe?.opts?.passiveBonus);
+if (!atomGame.challengingStage?.active || bonusDrones.length !== 8) {
+  throw new Error(`Expected startChallengingStage(5) to spawn 8 passive bonus drones, got ${bonusDrones.length}`);
+}
+let bonusFired = false;
+bonusDrones[0].update(0.1, atomGame.player.x, atomGame.player.y, 480, 720, () => { bonusFired = true; });
+if (bonusFired) {
+  throw new Error('Expected passive Challenging Stage bonus drone never to fire');
+}
+const uxInputSrc = fs.readFileSync(path.resolve('src/engine/InputManager.js'), 'utf8');
+if (
+  !rendererSrcForDeepDive.includes('CAPITAL VESSEL APPROACHING') ||
+  !rendererSrcForDeepDive.includes('CHALLENGING STAGE') ||
+  !rendererSrcForDeepDive.includes('cycle_key_preset') ||
+  !rendererSrcForDeepDive.includes('sound_test_cycle') ||
+  !rendererSrcForDeepDive.includes('MEDALS:') ||
+  !uxGameJsSrc.includes('THERMAL VENT NOVA!') ||
+  !uxInputSrc.includes('vibrateGamepad')
+) {
+  throw new Error('Expected all 7 second-wave arcade upgrades in source files');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

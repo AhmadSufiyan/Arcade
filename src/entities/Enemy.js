@@ -557,6 +557,24 @@ export class Enemy {
     const dirX = dx / dist;
     const dirY = dy / dist;
 
+    if (this.opts?.passiveBonus) {
+      // Zero-risk Challenging Stage ribbon sweep: graceful figure-8 flight, never fires.
+      const dirSign = this.opts.dirSign || 1;
+      const spd = (this.speed || 155) * 1.15;
+      this.vx = dirSign * spd;
+      const baseY = this.opts.baseY ?? Math.min(height * 0.34, 180);
+      const phase = this.opts.ribbonPhase || 0;
+      const nextY = baseY + Math.sin(this.age * 3.1 + phase) * 44;
+      this.vy = (nextY - this.y) / Math.max(0.016, dt);
+      this.x += this.vx * dt;
+      this.y = nextY;
+      if (this.x < 28) this.opts.dirSign = 1;
+      else if (this.x > width - 28) this.opts.dirSign = -1;
+      this.angle = Math.atan2(this.vy, this.vx);
+      this.preFireWarn = false;
+      return;
+    }
+
     if (this.type === 'scout') {
       const dp = this.difficultyParams;
       const strafeDur = dp?.strafeDuration ?? 1.85;
