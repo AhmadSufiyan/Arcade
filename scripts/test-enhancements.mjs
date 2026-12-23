@@ -1068,6 +1068,54 @@ if (!uxMainJsSrc.includes('swProgressTimerId') || !mainActivityJavaSrc.includes(
   throw new Error('Expected SW download animation guard and Android MainActivity byte progress bridge');
 }
 
+// 33. Mobile 48px Hit Targets, Narrow Portrait 1+3 Menu, UI-Tap Dash Buffer & Interactive How-To Demo
+testRenderer.width = 360;
+testRenderer.height = 640;
+testRenderer.buttons = [];
+atomGame.state = 'TITLE';
+atomGame.titleSubscreen = null;
+testRenderer._renderTitleOverlay(spyUpdCtx, atomGame);
+const playPortraitBtn = testRenderer.buttons.find((b) => b.id === 'start' || b.id === 'start_campaign_level');
+const hangarPortraitBtn = testRenderer.buttons.find((b) => b.id === 'open_hangar');
+const howToPortraitBtn = testRenderer.buttons.find((b) => b.id === 'open_howto');
+if (!playPortraitBtn || playPortraitBtn.h < 48) {
+  throw new Error(`Expected narrow portrait PLAY CTA >= 48px tall, got ${playPortraitBtn?.h}`);
+}
+if (!hangarPortraitBtn || hangarPortraitBtn.w < 300 || hangarPortraitBtn.h < 44 || !howToPortraitBtn || howToPortraitBtn.h < 44) {
+  throw new Error(`Expected narrow portrait 1+3 Hangar card & >=44px How-To button, got ${JSON.stringify({ hangarPortraitBtn, howToPortraitBtn })}`);
+}
+if (testRenderer.hitTestButton(playPortraitBtn.x - 10, playPortraitBtn.y + 10) !== playPortraitBtn.id) {
+  throw new Error('Expected generous >=12px hitPad slop on canvas menu buttons');
+}
+const safeResetLayout = Storage.resetTouchLayout();
+if (safeResetLayout.stickDy >= 0 || safeResetLayout.clusterDy >= 0) {
+  throw new Error(`Expected safe-area upward lift defaults on resetTouchLayout, got ${JSON.stringify(safeResetLayout)}`);
+}
+const tapBufCanvas = {
+  clientWidth: 390,
+  clientHeight: 844,
+  tabIndex: -1,
+  style: {},
+  addEventListener: () => {},
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
+  setPointerCapture: () => {},
+};
+const tapBufInput = new InputManager(tapBufCanvas, () => {});
+if (typeof tapBufInput.notifyUiTap !== 'function' || !uxInputSrc.includes('_lastUiTapAt')) {
+  throw new Error('Expected InputManager.notifyUiTap() UI-to-dash suppression buffer');
+}
+const mobAuditHtmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const mobAuditCssSrc = fs.readFileSync(path.resolve('style.css'), 'utf8');
+if (
+  !mobAuditHtmlSrc.includes('htpGesturePractice') ||
+  !mobAuditHtmlSrc.includes('btnHtpReducedMotion') ||
+  !mobAuditCssSrc.includes('.gameplay-header.is-menu-mode .top-pause-btn') ||
+  !uxMainJsSrc.includes('notes app or cloud folder') ||
+  !uxGameJsSrc.includes('_tipFirstDashShown')
+) {
+  throw new Error('Expected interactive How-To gesture demo, menu pause hiding, save export instructions, and contextual tips');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

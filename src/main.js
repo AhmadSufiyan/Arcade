@@ -114,6 +114,9 @@ const notifyUpdateState = (extra = {}) => {
       bytesLoaded: extra.bytesLoaded,
       bytesTotal: extra.bytesTotal,
     });
+    if (swUpdateReady && stage === 'ready' && !game.appUpdateModalOpen && (game.state === 'TITLE' || game.state === 'GAME_OVER')) {
+      game.showToast?.('⬆ UPDATE AVAILABLE — TAP UPDATE NOW OR REFRESH', '#00e5ff', 3.0);
+    }
   }
   syncHudUI();
 };
@@ -331,6 +334,7 @@ input.bindTouchControls({
   btnMobileFire,
   dashBtn: document.getElementById('btnTouchDash'),
   onButtonPress: () => {
+    input.notifyUiTap?.();
     sound.unlock?.();
     if (Storage.getHapticsEnabled?.() !== false) {
       sound.triggerHaptic?.('light');
@@ -411,20 +415,44 @@ function setHowToTab(tabKey = 'controls') {
   raf(updateHowToScrollCue);
 }
 
+const btnHtpReducedMotion = document.getElementById('btnHtpReducedMotion');
+const btnHtpLargeText = document.getElementById('btnHtpLargeText');
+const htpPracticeStick = document.getElementById('htpPracticeStick');
+const htpPracticeKnob = document.getElementById('htpPracticeKnob');
+const htpSteerBadge = document.getElementById('htpSteerBadge');
+const htpPracticeDash = document.getElementById('htpPracticeDash');
+const htpDashBadge = document.getElementById('htpDashBadge');
+
+function syncHtpA11yChips() {
+  const red = Boolean(Storage.getReducedMotion?.());
+  const lg = Boolean(Storage.getLargeText?.());
+  if (btnHtpReducedMotion) {
+    btnHtpReducedMotion.textContent = `REDUCED MOTION: ${red ? 'ON' : 'OFF'}`;
+    btnHtpReducedMotion.classList.toggle('is-on', red);
+    btnHtpReducedMotion.setAttribute?.('aria-pressed', String(red));
+  }
+  if (btnHtpLargeText) {
+    btnHtpLargeText.textContent = `LARGER TEXT: ${lg ? 'ON' : 'OFF'}`;
+    btnHtpLargeText.classList.toggle('is-on', lg);
+    btnHtpLargeText.setAttribute?.('aria-pressed', String(lg));
+  }
+}
+
 // First-time touch tutorial / universal How-To-Play initiation
 function openHowToPlay(defaultTab = null) {
   if (!touchTutorialModal) return;
   tutorialModalOpen = true;
   touchTutorialModal.classList.remove('hidden');
   const chkDontShow = document.getElementById('chkBriefingDontShow');
+  const hasSeen = Boolean(Storage.hasSeenTouchOverlay?.());
   if (chkDontShow && typeof Storage.hasSeenTouchOverlay === 'function') {
-    const hasSeen = Storage.hasSeenTouchOverlay();
     if (localStorage?.getItem?.(Storage.TOUCH_OVERLAY_SEEN_KEY) !== null) {
-      chkDontShow.checked = Boolean(hasSeen);
+      chkDontShow.checked = hasSeen;
     }
   }
-  const startTab = defaultTab || (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls');
+  const startTab = defaultTab || (!hasSeen ? 'controls' : (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls'));
   setHowToTab(startTab);
+  syncHtpA11yChips();
   if (btnDismissTouchTutorial) {
     btnDismissTouchTutorial.textContent =
       game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'CLOSE MANUAL' : 'LAUNCH INTERCEPTOR';
@@ -432,6 +460,7 @@ function openHowToPlay(defaultTab = null) {
   }
 }
 
+let pwaPostTutorialNotified = false;
 function closeHowToPlay() {
   if (!touchTutorialModal) return;
   tutorialModalOpen = false;
@@ -441,6 +470,10 @@ function closeHowToPlay() {
     Storage.setSeenTouchOverlay?.(true);
   } else {
     Storage.setSeenTouchOverlay?.(false);
+  }
+  if (deferredPwaPrompt && !pwaPostTutorialNotified && game) {
+    pwaPostTutorialNotified = true;
+    game.showToast?.('📲 TIP: Tap INSTALL APP on the deck for offline fullscreen play!', '#38f2ff', 3.0);
   }
 }
 
@@ -689,8 +722,9 @@ if (btnExportSave) {
     } catch (_) { }
     if (saveBackupStatus) {
       saveBackupStatus.style.color = '#42ff9e';
-      saveBackupStatus.textContent = 'Save code generated & copied to clipboard!';
+      saveBackupStatus.textContent = 'Copied — paste into a notes app or cloud folder to keep your backup safe.';
     }
+    game?.showToast?.('📋 COPIED — PASTE IN NOTES OR CLOUD FOLDER', '#42ff9e', 2.6);
   });
 }
 
@@ -731,7 +765,66 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
   btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
   howToPanelsEl?.addEventListener?.('scroll', updateHowToScrollCue, { passive: true });
+  btnHtpReducedMotion?.addEventListener?.('click', () => {
+    const next = Storage.toggleReducedMotion?.() || false;
+    if (game?.loop) game.loop.reducedMotion = Boolean(next);
+    syncHtpA11yChips();
+    syncHudUI();
+  });
+  btnHtpLargeText?.addEventListener?.('click', () => {
+    Storage.toggleLargeText?.();
+    syncHtpA11yChips();
+    syncHudUI();
+  });
+  if (htpPracticeStick) {
+    let stickDragging = false;
+    const moveKnob = (e) => {
+      const rect = htpPracticeStick.getBoundingClientRect?.();
+      if (!rect || !htpPracticeKnob) return;
+      const dx = Math.max(-28, Math.min(28, (e.clientX ?? rect.left + rect.width * 0.5) - (rect.left + rect.width * 0.5)));
+      const dy = Math.max(-10, Math.min(10, (e.clientY ?? rect.top + rect.height * 0.65) - (rect.top + rect.height * 0.65)));
+      htpPracticeKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (Math.hypot(dx, dy) > 6) {
+        htpPracticeStick.classList.add('is-done');
+        if (htpSteerBadge) htpSteerBadge.textContent = '✓ STEER OK';
+      }
+    };
+    htpPracticeStick.addEventListener('pointerdown', (e) => {
+      stickDragging = true;
+      sound.unlock();
+      moveKnob(e);
+    });
+    htpPracticeStick.addEventListener('pointermove', (e) => {
+      if (stickDragging) moveKnob(e);
+    });
+    window.addEventListener('pointerup', () => {
+      stickDragging = false;
+      if (htpPracticeKnob) htpPracticeKnob.style.transform = '';
+    });
+  }
+  if (htpPracticeDash) {
+    let lastDemoTap = 0;
+    const markDashDone = () => {
+      htpPracticeDash.classList.add('is-done');
+      if (htpDashBadge) htpDashBadge.textContent = '✓ DASH OK';
+      sound.playDash?.();
+    };
+    htpPracticeDash.addEventListener('pointerdown', () => {
+      sound.unlock();
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - lastDemoTap < 420) {
+        lastDemoTap = 0;
+        markDashDone();
+      } else {
+        lastDemoTap = now;
+      }
+    });
+  }
   window.addEventListener('keydown', (e) => {
+    if (tutorialModalOpen && (e.code === 'ShiftLeft' || e.code === 'ShiftRight')) {
+      htpPracticeDash?.classList?.add('is-done');
+      if (htpDashBadge) htpDashBadge.textContent = '✓ DASH OK';
+    }
     if (tutorialModalOpen && (e.code === 'Escape' || e.code === 'Enter')) {
       dismissTutorial();
     }
@@ -1258,6 +1351,8 @@ if (typeof window !== 'undefined') {
   });
 }
 
+let pwaSectorPromptOffered = false;
+
 game = new Game({
   renderer,
   input,
@@ -1268,6 +1363,12 @@ game = new Game({
   onOpenTouchCustomizer: openTouchCustomizerModal,
   onRequestExitConfirm: openExitConfirm,
   onInstallPwa: triggerPwaInstall,
+  onFirstSectorCleared: () => {
+    if (deferredPwaPrompt && !pwaSectorPromptOffered) {
+      pwaSectorPromptOffered = true;
+      game?.showToast?.('📲 SECTOR 1 CLEARED! TAP INSTALL APP FOR OFFLINE PLAY', '#38f2ff', 3.4);
+    }
+  },
   onTriggerAppUpdate: triggerAppUpdate,
   isDomModalOpen,
   onCloseDomModals: closeDomModals,
@@ -1433,6 +1534,7 @@ if (btnMobileAutoFire) {
   btnMobileAutoFire.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    input.notifyUiTap?.();
     sound.unlock();
     if (Storage.getHapticsEnabled?.() !== false) {
       sound.triggerHaptic?.('light');
@@ -1449,6 +1551,7 @@ if (btnPause) {
     if (now - lastPauseTapAt < 260) return;
     lastPauseTapAt = now;
     e?.preventDefault?.();
+    input.notifyUiTap?.();
     sound.unlock();
     game.togglePause();
     btnPause.blur();
@@ -1470,6 +1573,7 @@ const bindHdrTrigger = (btn, handler) => {
     lastTapAt = now;
     e?.preventDefault?.();
     e?.stopPropagation?.();
+    input.notifyUiTap?.();
     sound.unlock();
     if (game?.state === 'PLAYING') handler();
     btn.blur();
@@ -1486,6 +1590,7 @@ bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction(
 
 if (btnMute) {
   btnMute.addEventListener('click', () => {
+    input.notifyUiTap?.();
     sound.unlock();
     game.toggleMute();
     btnMute.blur();

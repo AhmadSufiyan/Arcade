@@ -149,7 +149,7 @@ export class Renderer {
     if (this._hudControlsRect && now - (this._hudControlsRectAt || 0) < 400) {
       return this._hudControlsRect;
     }
-    const hudEl = document.getElementById('hudControls');
+    const hudEl = document.getElementById?.('hudControls');
     const rect = hudEl?.getBoundingClientRect?.() || null;
     if (rect) {
       this._hudControlsRect = { top: rect.top, left: rect.left, bottom: rect.bottom, height: rect.height };
@@ -286,7 +286,7 @@ export class Renderer {
   }
 
   _isGlowEnabled() {
-    return (this.vfxTier || 'HIGH') === 'HIGH' && !this.autoPerfReduced && this.width > 860;
+    return (this.vfxTier || 'HIGH') === 'HIGH' && !this.autoPerfReduced && !Storage.getBatterySaver?.() && this.width > 860;
   }
 
   _applyGlow(ctx, color, blurPx) {
@@ -424,10 +424,12 @@ export class Renderer {
         return btn.id;
       }
     }
-    // Pass 2: generous hit-zone slop fallback so tight edge clicks never miss
+    // Pass 2: generous hit-zone slop fallback so tight edge clicks & mobile taps never miss
+    const defaultPad = this._isTouchPlatform() ? 16 : 12;
     for (let i = this.buttons.length - 1; i >= 0; i--) {
       const btn = this.buttons[i];
-      const pad = btn.hitPad ?? 7;
+      const basePad = btn.hitPad ?? defaultPad;
+      const pad = this.isButtonPressed(btn.id) ? basePad + 4 : basePad;
       if (
         pad > 0 &&
         x >= btn.x - pad &&
@@ -12154,7 +12156,7 @@ export class Renderer {
     };
 
     const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
-      this.buttons.push({ id, x: px, y: py, w: pw, h: ph });
+      this.buttons.push({ id, x: px, y: py, w: pw, h: ph, hitPad: 16 });
       const isHov = this.hoveredButtonId === id;
       const isPr = this.isButtonPressed(id);
       const isRes = id === 'resume_suspended';
@@ -12253,7 +12255,7 @@ export class Renderer {
       const pillY = topSafe + Math.floor((topH - pillH) * 0.5);
       const pillGap = 8;
       const crownW = 38;
-      const howW = 38;
+      const howW = 94;
       const bouW = claimableBounties > 0 ? 104 : 88;
       const troW = 92;
       const cryW = 112;
@@ -12268,9 +12270,9 @@ export class Renderer {
       };
 
       const howX = placePillRight(howW);
-      this._drawButton(ctx, 'open_howto', howX, pillY, howW, pillH, '?', UI_PALETTE.emerald, {
-        variant: 'secondary',
-        fontSize: 13,
+      this._drawButton(ctx, 'open_howto', howX, pillY, howW, pillH, '? HOW TO', UI_PALETTE.emerald, {
+        variant: 'active',
+        fontSize: 10.5,
         radius: 9,
       });
 
@@ -12413,13 +12415,14 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
 
+      const safeBottomD = this._getSafeBottomInset(12);
       // 3. Center-Right Stage: Dynamic 3/4 Interceptor + Bottom-Center Ability Hex Cards (ATOM | TSAR | DASH)
       const stageLeft = leftX + menuW + 24;
       const stageW = this.width - stageLeft - 24;
       if (stageW >= 220) {
         const stageCx = stageLeft + stageW * 0.52;
         const hexR = Math.min(36, Math.max(24, Math.floor(stageW * 0.06), Math.floor(this.height * 0.052)));
-        const abilityY = this.height - hexR - 28;
+        const abilityY = this.height - hexR - Math.max(28, safeBottomD + 16);
         const heroAreaTop = topSafe + topH + 10;
         const shipCy = Math.floor(heroAreaTop + (abilityY - hexR - heroAreaTop) * 0.50);
         const shipScale = Math.min(1.65, Math.max(0.85, stageW / 460, this.height / 660));
@@ -12499,39 +12502,51 @@ export class Renderer {
       }
 
       if (game.pwaInstallAvailable) {
-        this._drawButton(ctx, 'install_pwa', leftX + menuW - 96, bodyTop - 6, 96, 20, '📲 INSTALL', UI_PALETTE.cyan, {
+        const instX = stageW >= 220 ? stageLeft : leftX;
+        const instY = stageW >= 220 ? (topSafe + topH + 8) : (bodyTop - 6);
+        this._drawButton(ctx, 'install_pwa', instX, instY, 134, 24, '📲 INSTALL APP', UI_PALETTE.cyan, {
           variant: 'active',
-          fontSize: 8.2,
+          fontSize: 9.0,
           radius: 9,
         });
       }
     } else if (isLandscapePhone) {
       // Responsive Landscape Phone Hero Hub
       const safeTop = this._getSafeTopInset(8);
+      const safeBottomL = this._getSafeBottomInset(10);
       let topRightClearX = this.width - 140;
       const hudRectL = this._getHudControlsRect();
       if (hudRectL && hudRectL.left > 180) topRightClearX = Math.min(topRightClearX, Math.floor(hudRectL.left) - 8);
 
       // Slim Top Bar
+      const compactLand = this.width < 640;
       const topH = 34;
-      const pilotW = Math.min(176, Math.floor(this.width * 0.28));
+      const pilotW = Math.min(compactLand ? 140 : 176, Math.floor(this.width * (compactLand ? 0.24 : 0.28)));
       drawTopPilotBox(14, safeTop, pilotW, topH);
 
-      const pH = 26;
-      const pY = safeTop + 4;
+      const pH = 28;
+      const pY = safeTop + 3;
+      const pillGapL = compactLand ? 4 : 5;
       let cxPos = topRightClearX;
       const pushPill = (w) => {
         cxPos -= w;
         const rx = cxPos;
-        cxPos -= 5;
+        cxPos -= pillGapL;
         return rx;
       };
-      this._drawButton(ctx, 'open_howto', pushPill(28), pY, 28, pH, '?', UI_PALETTE.emerald, { variant: 'secondary', fontSize: 11, radius: 7 });
-      drawTopPill('open_scores', pushPill(30), pY, 30, pH, 'crown', '', UI_PALETTE.amber, false);
-      const bX = pushPill(74);
-      drawTopPill('open_bounties', bX, pY, 74, pH, 'bounties', claimableBounties > 0 ? `${claimableBounties}★` : 'BOUNTY', claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber, false);
-      if (claimableBounties > 0) drawAlertPip(bX + 71, pY + 3, claimableBounties, '#ff385c');
-      drawTopPill('open_campaign', pushPill(72), pY, 72, pH, 'trophy', `${completedCount}/50`, UI_PALETTE.amber, false);
+      const howW = compactLand ? 54 : 68;
+      const scoW = compactLand ? 28 : 30;
+      const bouW = compactLand ? 60 : 74;
+      const camW = compactLand ? 58 : 72;
+      this._drawButton(ctx, 'open_howto', pushPill(howW), pY, howW, pH, compactLand ? '? HELP' : '? HOW TO', UI_PALETTE.emerald, { variant: 'active', fontSize: compactLand ? 8.6 : 9.4, radius: 7 });
+      drawTopPill('open_scores', pushPill(scoW), pY, scoW, pH, 'crown', '', UI_PALETTE.amber, false);
+      const bX = pushPill(bouW);
+      drawTopPill('open_bounties', bX, pY, bouW, pH, 'bounties', claimableBounties > 0 ? `${claimableBounties}★` : 'BOUNTY', claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber, false);
+      if (claimableBounties > 0) drawAlertPip(bX + bouW - 3, pY + 3, claimableBounties, '#ff385c');
+      const camTopX = pushPill(camW);
+      if (camTopX > 14 + pilotW + 6) {
+        drawTopPill('open_campaign', camTopX, pY, camW, pH, 'trophy', `${completedCount}/50`, UI_PALETTE.amber, false);
+      }
       const coinX = pushPill(88);
       if (coinX > 14 + pilotW + 6) {
         drawTopPill('open_store', coinX, pY, 88, pH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
@@ -12541,8 +12556,8 @@ export class Renderer {
       const colX = 16;
       const colW = Math.min(286, Math.floor(this.width * 0.44));
       const bodyTop = safeTop + topH + 6;
-      const availH = this.height - bodyTop - 10;
-      const logoH = Math.min(62, Math.max(46, Math.floor(availH * 0.24)));
+      const availH = this.height - bodyTop - safeBottomL;
+      const logoH = Math.min(60, Math.max(44, Math.floor(availH * 0.22)));
       this._drawHeroLogoWordmark(ctx, colX + colW * 0.5, bodyTop + logoH * 0.5, colW, logoH);
 
       const chipY = bodyTop + logoH + 3;
@@ -12550,12 +12565,15 @@ export class Renderer {
       const mW = Math.floor((colW - chipGap * 2) * 0.44);
       const dW = Math.floor((colW - chipGap * 2) * 0.30);
       const sW = colW - mW - dW - chipGap * 2;
-      this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 20, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.0, radius: 6 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 20, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 7.8, radius: 6 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 20, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 7.8, radius: 6 });
+      this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.2, radius: 6 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.0, radius: 6 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 24, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.0, radius: 6 });
+      this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
+      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
+      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
 
-      const playY = chipY + 25;
-      const playH = Math.min(40, Math.max(32, Math.floor(availH * 0.16)));
+      const playY = chipY + 28;
+      const playH = Math.min(48, Math.max(38, Math.floor(availH * 0.17)));
       if (hasResume) {
         const rw = Math.floor((colW - 6) * 0.5);
         drawPlayCta('resume_suspended', colX, playY, rw, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
@@ -12571,7 +12589,7 @@ export class Renderer {
       const gridTop = playY + playH + 6;
       const gGap = 5;
       const gBtnW = Math.floor((colW - gGap) / 2);
-      const gBtnH = Math.min(34, Math.max(25, Math.floor((this.height - gridTop - 22) / 2)));
+      const gBtnH = Math.min(44, Math.max(28, Math.floor((this.height - gridTop - safeBottomL - 10) / 2)));
       this._drawCommandMenuItem(ctx, 'open_hangar', colX, gridTop, gBtnW, gBtnH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
       if (affordableCount > 0) drawAlertPip(colX + gBtnW - 4, gridTop + 4, '!', UI_PALETTE.emerald);
       this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
@@ -12583,26 +12601,28 @@ export class Renderer {
       const rW = this.width - rLeft - 14;
       const rCx = rLeft + rW * 0.52;
       const hexR = Math.min(26, Math.max(20, Math.floor(availH * 0.09)));
-      const abY = this.height - hexR - 18;
+      const abY = this.height - hexR - Math.max(16, safeBottomL + 8);
       const shCy = bodyTop + (abY - hexR - bodyTop) * 0.48;
       this._drawHeroShowcaseFighter(ctx, game, rCx, shCy, Math.min(0.98, Math.max(0.62, rW / 380)));
       this._drawAbilityShowcaseRow(ctx, game, rCx, abY, hexR);
     } else {
-      // Responsive Mobile Portrait Hero Hub
+      // Responsive Mobile Portrait Hero Hub (Safe-area aware, >=48px primary & card hit targets)
       const cx = this.width / 2;
       const safeTop = this._getSafeTopInset(10);
-      const colW = Math.min(352, this.width - 24);
+      const safeBottomP = this._getSafeBottomInset(12);
+      const colW = Math.min(368, this.width - 20);
       const colX = Math.floor(cx - colW * 0.5);
       const compact = this.height < 640;
+      const isNarrowPortrait = this.width < 395;
 
       // Top Slim Bar: Pilot Box + Gold Coin + Trophy + Crown
       const topH = compact ? 34 : 40;
-      const crownW = colW < 312 ? 28 : 32;
-      const troW = colW < 312 ? 54 : 66;
+      const crownW = colW < 312 ? 30 : 34;
+      const troW = colW < 312 ? 56 : 68;
       const pilotW = Math.min(148, Math.floor(colW * 0.39));
       drawTopPilotBox(colX, safeTop, pilotW, topH);
 
-      const pH = compact ? 26 : 30;
+      const pH = compact ? 28 : 32;
       const pY = safeTop + Math.floor((topH - pH) * 0.5);
       const pillGap = 4;
       const coinX = colX + pilotW + pillGap;
@@ -12613,23 +12633,31 @@ export class Renderer {
       drawTopPill('open_scores', colX + colW - crownW, pY, crownW, pH, 'crown', '', UI_PALETTE.amber, false);
 
       // Subtle orbiting 3/4 Hero Ship Showcase behind top logo
-      const logoTop = safeTop + topH + (compact ? 8 : 12);
-      const logoH = compact ? 56 : 70;
-      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.58 : 0.72, { alpha: 0.42 });
+      const bannerH = game.pwaInstallAvailable ? 26 : 0;
+      if (bannerH > 0) {
+        const bY = safeTop + topH + 5;
+        this._drawButton(ctx, 'install_pwa', colX, bY, colW, 24, '📲 INSTALL SOLDIER OF GALAXY FOR OFFLINE PLAY', UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 8 });
+      }
+      const logoTop = safeTop + topH + (bannerH > 0 ? bannerH + 6 : (compact ? 6 : 10));
+      const logoH = compact ? 50 : 66;
+      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.54 : 0.68, { alpha: 0.42 });
       this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW, logoH);
 
-      // Mode / Difficulty / Loadout Slot chips
+      // Mode / Difficulty / Loadout Slot chips (crisp tooltips + generous hitPad)
       const mpGap = 5;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 24 : 29;
-      const mpY = logoTop + logoH + (compact ? 6 : 9);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 8 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.6, radius: 8 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.4, radius: 8 });
+      const mpH = compact ? 28 : 32;
+      const mpY = logoTop + logoH + (compact ? 5 : 8);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.0, radius: 8 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 9.0, radius: 8 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.8, radius: 8 });
+      this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
+      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
+      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
 
-      // Primary Hero PLAY CTA
+      // Primary Hero PLAY CTA (>= 48px height guaranteed)
       const playY = mpY + mpH + (compact ? 6 : 8);
-      const playH = compact ? 40 : 48;
+      const playH = 48;
       if (hasResume) {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
@@ -12642,41 +12670,57 @@ export class Renderer {
         }
       }
 
-      // 2x2 Command Grid + 2 Utility Buttons (>= 44px touch targets on standard portrait)
-      const gTop = playY + playH + (compact ? 7 : 11);
+      // Main Navigation Cards (>= 48px touch targets; 1+3 layout on narrow phones, 2x2 on standard portrait)
+      const gTop = playY + playH + (compact ? 7 : 10);
       const gGap = compact ? 6 : 9;
-      const subW = Math.floor((colW - gGap) / 2);
-      const subH = compact ? 31 : 44;
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, subW, subH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
-      if (affordableCount > 0) drawAlertPip(colX + subW - 4, gTop + 4, '!', UI_PALETTE.emerald);
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX + subW + gGap, gTop, subW, subH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
-      this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gTop + subH + gGap, subW, subH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
-      this._drawCommandMenuItem(ctx, 'open_settings', colX + subW + gGap, gTop + subH + gGap, subW, subH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
+      let cardsBottomY = gTop;
+      if (isNarrowPortrait) {
+        const heroCardH = compact ? 44 : 48;
+        const triW = Math.floor((colW - gGap * 2) / 3);
+        const triH = compact ? 44 : 48;
+        this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'WEAPONS, SKINS & CORES');
+        if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
+        const row2Y = gTop + heroCardH + gGap;
+        this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+        this._drawCommandMenuItem(ctx, 'open_upgrades', colX + triW + gGap, row2Y, triW, triH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS');
+        this._drawCommandMenuItem(ctx, 'open_settings', colX + (triW + gGap) * 2, row2Y, colW - (triW + gGap) * 2, triH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'VFX & HUD');
+        cardsBottomY = row2Y + triH;
+      } else {
+        const subW = Math.floor((colW - gGap) / 2);
+        const subH = 48;
+        this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, subW, subH, 'HANGAR', 'hangar', '#38e8ff', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
+        if (affordableCount > 0) drawAlertPip(colX + subW - 4, gTop + 4, '!', UI_PALETTE.emerald);
+        this._drawCommandMenuItem(ctx, 'open_campaign', colX + subW + gGap, gTop, subW, subH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+        this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gTop + subH + gGap, subW, subH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
+        this._drawCommandMenuItem(ctx, 'open_settings', colX + subW + gGap, gTop + subH + gGap, subW, subH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
+        cardsBottomY = gTop + (subH + gGap) * 2 - gGap;
+      }
 
-      const utilY = gTop + (subH + gGap) * 2;
-      const utilH = compact ? 26 : 44;
+      const utilY = cardsBottomY + (compact ? 7 : 9);
+      const utilH = compact ? 44 : 46;
+      const utilSubW = Math.floor((colW - gGap) / 2);
       this._drawDeckMenuButton(
         ctx,
         'open_bounties',
         colX,
         utilY,
-        subW,
+        utilSubW,
         utilH,
         claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★)` : 'BOUNTIES',
         claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
         claimableBounties > 0 || this.hoveredButtonId === 'open_bounties'
       );
-      if (claimableBounties > 0) drawAlertPip(colX + subW - 4, utilY + 4, claimableBounties, '#ff385c');
-      this._drawDeckMenuButton(ctx, 'open_howto', colX + subW + gGap, utilY, subW, utilH, 'HOW TO PLAY', UI_PALETTE.emerald, this.hoveredButtonId === 'open_howto');
+      if (claimableBounties > 0) drawAlertPip(colX + utilSubW - 4, utilY + 4, claimableBounties, '#ff385c');
+      this._drawDeckMenuButton(ctx, 'open_howto', colX + utilSubW + gGap, utilY, colW - utilSubW - gGap, utilH, '? HOW TO PLAY', UI_PALETTE.emerald, true);
 
-      // Ability Hex Row (ATOM | TSAR | DASH) if vertical space permits
+      // Ability Hex Row (ATOM | TSAR | DASH) with explicit safe-area-bottom padding
       const abTop = utilY + utilH + (compact ? 14 : 20);
       const hexR = compact ? 20 : 23;
-      if (abTop + hexR * 2 + 20 <= this.height - 22) {
+      const footY = this.height - Math.max(14, safeBottomP + 4);
+      if (abTop + hexR * 2 + 22 <= footY - 14) {
         this._drawAbilityShowcaseRow(ctx, game, cx, abTop + hexR, hexR);
       }
 
-      const footY = this.height - 14;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.font = `italic 700 9.5px ${UI_FONTS.display}`;
@@ -12691,14 +12735,6 @@ export class Renderer {
       ctx.lineTo(colX + colW, footY);
       ctx.stroke();
       ctx.restore();
-
-      if (game.pwaInstallAvailable) {
-        this._drawButton(ctx, 'install_pwa', colX + colW - 76, safeTop + topH + 2, 76, 18, '📲 INSTALL', UI_PALETTE.cyan, {
-          variant: 'active',
-          fontSize: 7.8,
-          radius: 8,
-        });
-      }
     }
 
     // Collapsible Pre-Launch Quick-Loadout Drawer
@@ -12963,6 +12999,12 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
+    // Crisp vector rocket silhouette + thrust flame inside crest
+    const bob = -Math.sin(nowSec * 4.5) * 1.8;
+    ctx.fillStyle = '#00e5ff';
+    ctx.beginPath();
+    ctx.moveTo(cx, crestY - 10 + bob);
+    ctx.lineTo(cx + 6, crestY + 1 + bob);
     ctx.lineTo(cx + 3, crestY + 6 + bob);
     ctx.lineTo(cx - 3, crestY + 6 + bob);
     ctx.lineTo(cx - 6, crestY + 1 + bob);
@@ -16245,6 +16287,10 @@ export class Renderer {
       const slowMoOn = Storage.getSlowMotionEnabled?.() !== false;
 
       const avItems = [
+        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+        { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
+        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
+        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
@@ -16256,13 +16302,9 @@ export class Renderer {
         { id: 'cycle_hud_scale', label: `HUD SCALE: ${hudScaleMode.toUpperCase()}`, color: hudScaleMode !== 'normal' ? UI_PALETTE.cyan : '#94a3b8', variant: hudScaleMode !== 'normal' ? 'active' : 'off' },
         { id: 'toggle_heartbeat', label: heartbeatOn ? 'HEARTBEAT: ON' : 'HEARTBEAT: OFF', color: heartbeatOn ? UI_PALETTE.emerald : '#64748b', variant: heartbeatOn ? 'active' : 'off' },
         { id: 'toggle_slow_motion', label: slowMoOn ? 'SLOW-MO: ON' : 'SLOW-MO: OFF', color: slowMoOn ? UI_PALETTE.cyan : '#64748b', variant: slowMoOn ? 'active' : 'off' },
-        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
-        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
         { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
-        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
         { id: 'cycle_colorblind', label: cbText, color: cbMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: cbMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.cyan : '#64748b', variant: hapticsOn ? 'active' : 'off' },
-        { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
         { id: 'toggle_mono_audio', label: monoText, color: monoOn ? UI_PALETTE.cyan : '#64748b', variant: monoOn ? 'active' : 'off' },
         { id: 'cycle_assist_proj', label: assistProjText, color: assist.enemyProjSpeedMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.enemyProjSpeedMult < 0.99 ? 'active' : 'off' },
         { id: 'cycle_assist_dmg', label: assistDmgText, color: assist.damageTakenMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.damageTakenMult < 0.99 ? 'active' : 'off' },
@@ -17327,12 +17369,14 @@ export class Renderer {
       ctx.letterSpacing = effectiveTracking;
     }
     const largeScale = Storage.getLargeText?.() ? 1.24 : 1.0;
+    const isMobScreen = this.width <= 460 || this._isTouchPlatform();
+    const effectiveMinSize = Math.max(minSize, largeScale > 1 ? 10.5 : isMobScreen ? 8.4 : minSize);
     let size = maxSize * largeScale;
     ctx.font = `${weight} ${size}px ${resolvedFamily}`;
     if (typeof ctx.measureText === 'function') {
       const measured = ctx.measureText(str).width;
       if (measured > safeMaxW && measured > 0) {
-        size = Math.max(minSize, Math.floor(size * (safeMaxW / measured) * 10) / 10);
+        size = Math.max(effectiveMinSize, Math.floor(size * (safeMaxW / measured) * 10) / 10);
         ctx.font = `${weight} ${size}px ${resolvedFamily}`;
       }
     }
@@ -17391,6 +17435,23 @@ export class Renderer {
     const rect = this._getHudControlsRect();
     if (rect && rect.height > 0 && rect.bottom > 0 && rect.bottom <= 96) {
       inset = Math.max(inset, Math.ceil(rect.bottom) + 6);
+    }
+    return inset;
+  }
+
+  _getSafeBottomInset(desktopDefault = 10) {
+    let inset = desktopDefault;
+    if (typeof document !== 'undefined' && typeof getComputedStyle === 'function') {
+      try {
+        const raw = getComputedStyle(document.documentElement)?.getPropertyValue('--ad-safe-bottom');
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          inset = Math.max(inset, Math.ceil(parsed));
+        }
+      } catch (_) { }
+    }
+    if (this._isTouchPlatform() && this.height >= 500) {
+      inset = Math.max(inset, 16);
     }
     return inset;
   }
@@ -17687,16 +17748,17 @@ export class Renderer {
     drawShape();
     ctx.fill();
     ctx.stroke();
-    if (!isDisabled && isHovered) {
+    if (!isDisabled && (isHovered || isPressed)) {
       ctx.save();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = _hexToRgba(accent, 0.55);
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isPressed ? '#ffffff' : _hexToRgba(accent, 0.55);
+      ctx.lineWidth = isPressed ? 2.0 : 1.6;
+      const expand = isPressed ? 3 : 2;
       if (useChamfer) {
-        this._drawChamferRect(ctx, x - 2, y - 2, w + 4, h + 4, Math.min(10, Math.max(5, Math.floor(h * 0.22)) + 2));
+        this._drawChamferRect(ctx, x - expand, y - expand, w + expand * 2, h + expand * 2, Math.min(10, Math.max(5, Math.floor(h * 0.22)) + expand));
       } else {
         ctx.beginPath();
-        this._drawRoundedRect(ctx, x - 2, y - 2, w + 4, h + 4, radius + 2);
+        this._drawRoundedRect(ctx, x - expand, y - expand, w + expand * 2, h + expand * 2, radius + expand);
       }
       ctx.stroke();
       ctx.restore();

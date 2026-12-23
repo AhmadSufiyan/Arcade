@@ -400,6 +400,26 @@
             <div class="howto-info-pill"><span class="hp-dot hp-red"></span><strong>CRIMSON RAPTOR:</strong> +15 Max Shield &amp; 10% Armor</div>
             <div class="howto-info-pill"><span class="hp-dot hp-violet"></span><strong>VOID PHANTOM:</strong> +20% Dash range &amp; fast cooldown</div>
           </div>
+          <div id="htpGesturePractice" class="htp-practice-strip" aria-label="Interactive gesture practice">
+            <div id="htpPracticeStick" class="htp-practice-pad" role="button" tabindex="0">
+              <div class="htp-pad-top">
+                <span class="htp-pad-title">TRY STEER</span>
+                <span id="htpSteerBadge" class="htp-pad-badge">DRAG HERE</span>
+              </div>
+              <div class="htp-pad-arena">
+                <div id="htpPracticeKnob" class="htp-pad-knob"></div>
+              </div>
+            </div>
+            <div id="htpPracticeDash" class="htp-practice-pad" role="button" tabindex="0">
+              <div class="htp-pad-top">
+                <span class="htp-pad-title">TRY PHASE DASH</span>
+                <span id="htpDashBadge" class="htp-pad-badge">2× TAP / SHIFT</span>
+              </div>
+              <div class="htp-pad-arena htp-dash-arena">
+                <span class="htp-dash-Prompt">⚡ BLINK TEST</span>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- TAB 2: COINS, SHIELD, MAGNET & PICKUPS -->
@@ -525,6 +545,10 @@
       <div id="howToScrollCue" class="howto-scroll-cue hidden" aria-hidden="true">↓ Scroll down to read all</div>
 
       <div class="tutorial-footer-sticky">
+        <div class="htp-a11y-row" role="group" aria-label="Accessibility quick toggles">
+          <button id="btnHtpReducedMotion" class="hud-btn htp-a11y-chip" type="button" aria-pressed="false">REDUCED MOTION: OFF</button>
+          <button id="btnHtpLargeText" class="hud-btn htp-a11y-chip" type="button" aria-pressed="false">LARGER TEXT: OFF</button>
+        </div>
         <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Stick Position &amp; Audio/VFX anytime in Settings / Pause [⏸].</div>
         <label class="tutorial-dont-show">
           <input id="chkBriefingDontShow" type="checkbox" checked />

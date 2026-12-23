@@ -142,6 +142,7 @@ export class InputManager {
     this._lastTapWasDrag = false;
     this._lastDragEndTime = 0;
     this._lastMoveInputAt = 0;
+    this._lastUiTapAt = 0;
 
     // Optional legacy virtual stick state for fallback
     this.touchEnabled = false;
@@ -166,6 +167,15 @@ export class InputManager {
       this._unlocked = true;
       this._onFirstGesture();
     }
+  }
+
+  /**
+   * Suppresses double-tap Phase Dash briefly after tapping HUD or menu controls
+   * so rapid UI taps never fire an unintended Dash.
+   */
+  notifyUiTap() {
+    this._lastUiTapAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this._lastTapTime = 0;
   }
 
   _bindEvents() {
@@ -291,7 +301,10 @@ export class InputManager {
         // Double-tap detection for instant Phase Dash gesture on touch (stationary double-tap guard avoids drag misfires)
         const now = performance.now();
         const tapDist = Math.hypot(e.clientX - (this._lastTapX || e.clientX), e.clientY - (this._lastTapY || e.clientY));
-        const coolAfterDrag = now - (this._lastDragEndTime || 0) > 100 && now - (this._lastMoveInputAt || 0) >= 90;
+        const coolAfterDrag =
+          now - (this._lastDragEndTime || 0) > 100 &&
+          now - (this._lastMoveInputAt || 0) >= 90 &&
+          now - (this._lastUiTapAt || 0) >= 240;
         if (
           e.pointerType !== 'mouse' &&
           !this._lastTapWasDrag &&

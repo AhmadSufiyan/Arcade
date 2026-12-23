@@ -110,6 +110,7 @@ export class Game {
     onOpenTouchCustomizer,
     onRequestExitConfirm,
     onInstallPwa,
+    onFirstSectorCleared,
     onTriggerAppUpdate,
     isDomModalOpen,
     onCloseDomModals,
@@ -124,6 +125,7 @@ export class Game {
     this.onOpenTouchCustomizer = onOpenTouchCustomizer;
     this.onRequestExitConfirm = onRequestExitConfirm;
     this.onInstallPwa = onInstallPwa;
+    this.onFirstSectorCleared = onFirstSectorCleared;
     this.onTriggerAppUpdate = onTriggerAppUpdate;
     this.onScreenReaderAnnounce = onScreenReaderAnnounce;
     this._lastSrAnnouncement = '';
@@ -385,6 +387,9 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this._tipFirstDashShown = false;
+    this._tipFirstCoinShown = false;
+    this._tipFirstAtomShown = false;
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.enemiesKilledThisRun = 0;
@@ -431,6 +436,12 @@ export class Game {
     );
     this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
     this.loop.reducedMotion = Boolean(Storage.getReducedMotion?.());
+    const cpuCores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 8) : 8;
+    const isLowCoreDevice = cpuCores > 0 && cpuCores <= 4;
+    if (isLowCoreDevice && Storage.getAdaptiveVfx?.() !== false) {
+      this.loop.vfxBudgetScale = 0.72;
+      this.particles?.setVfxBudget?.(0.72);
+    }
     this._thermalBatterySaver = false;
     this.loop.onVfxBudgetChange = (scale) => {
       if (Storage.getAdaptiveVfx?.() === false) {
@@ -771,6 +782,9 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this._tipFirstDashShown = false;
+    this._tipFirstCoinShown = false;
+    this._tipFirstAtomShown = false;
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
@@ -2590,7 +2604,11 @@ export class Game {
     if (this.input.pointerJustClicked) {
       const hitId = hoverHit;
       if (hitId) {
+        this.input?.notifyUiTap?.();
         this.renderer?.triggerButtonPress?.(hitId);
+        if (this.state !== 'PLAYING') {
+          this.triggerHaptic?.(8);
+        }
       }
       if (hitId || this.state !== 'PLAYING') {
         const rippleCol =
@@ -2780,17 +2798,29 @@ export class Game {
       }
       if (hitId === 'open_atom_showcase') {
         this.sound.playUiClick?.();
-        this.showToast('ATOM [SPACE]: TACTICAL NUKE — CLEARS NEARBY ENEMY FIRE & DEALS MASSIVE BLAST', '#a855f7', 2.2);
+        if (!Storage.hasSeenTouchOverlay?.()) {
+          this.onOpenHowToPlay?.('bombs');
+        } else {
+          this.showToast('ATOM [SPACE]: TACTICAL NUKE — CLEARS NEARBY ENEMY FIRE & DEALS MASSIVE BLAST', '#a855f7', 2.2);
+        }
         return;
       }
       if (hitId === 'open_tsar_showcase') {
         this.sound.playUiClick?.();
-        this.showToast('TSAR [T]: KILL-CHARGED SUPERWEAPON — INCINERATES ALL HOSTILES', '#ff5c38', 2.2);
+        if (!Storage.hasSeenTouchOverlay?.()) {
+          this.onOpenHowToPlay?.('bombs');
+        } else {
+          this.showToast('TSAR [T]: KILL-CHARGED SUPERWEAPON — INCINERATES ALL HOSTILES', '#ff5c38', 2.2);
+        }
         return;
       }
       if (hitId === 'open_dash_showcase') {
         this.sound.playUiClick?.();
-        this.showToast('PHASE DASH [SHIFT / 2x TAP]: I-FRAMES + BULLET CANCEL WARP', '#38e8ff', 2.2);
+        if (!Storage.hasSeenTouchOverlay?.()) {
+          this.onOpenHowToPlay?.('controls');
+        } else {
+          this.showToast('PHASE DASH [SHIFT / 2x TAP]: I-FRAMES + BULLET CANCEL WARP', '#38e8ff', 2.2);
+        }
         return;
       }
       if (hitId === 'open_suggestion') {
@@ -2841,7 +2871,7 @@ export class Game {
         this.scoresDifficultyTab = this.difficultyMode === 'easy' ? 'normal' : this.difficultyMode;
         this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         const p = DifficultyDirector.getPreset(this.difficultyMode);
-        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
+        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS) — ${p.desc || 'Balanced threat scaling'}`, p.accent, 2.0);
         return;
       }
       if (hitId === 'open_campaign') {
@@ -3031,7 +3061,7 @@ export class Game {
         this.scoresDifficultyTab = (this.difficultyMode === 'easy' || this.difficultyMode === 'cadet') ? 'normal' : this.difficultyMode;
         this.highScores = Storage.getHighScores(this.scoresDifficultyTab);
         const p = DifficultyDirector.getPreset(this.difficultyMode);
-        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS)`, p.accent, 1.5);
+        this.showToast(`DIFFICULTY: ${p.label} (${Math.round(p.scoreMult * 100)}% PTS) — ${p.desc || 'Balanced threat scaling'}`, p.accent, 2.0);
         return;
       }
       if (hitId === 'cycle_mode') {
@@ -4855,9 +4885,17 @@ export class Game {
           this.onCombatEvent({ type: 'ability_ready' });
           this.dashReadyFlashTimer = 0.45;
           this.triggerHaptic(12);
+          if (!this._tipFirstDashShown && (this.waveManager?.wave || 1) <= 3 && !this.isTestFlight) {
+            this._tipFirstDashShown = true;
+            this.showToast?.('⚡ DASH CHARGED — Double-tap or [Shift] to blink through enemy fire!', '#38f2ff', 2.3);
+          }
           this.onHudSync?.();
         },
         onAtomRecharged: () => {
+          if (!this._tipFirstAtomShown && (this.player?.nukeCount || 0) > 0 && !this.isTestFlight) {
+            this._tipFirstAtomShown = true;
+            this.showToast?.('⚛ ATOM READY — Hold for Boss Bombs or press [Space]/ATOM to clear salvos!', '#a855f7', 2.4);
+          }
           this.onHudSync?.();
         },
         onAtomCooldownReady: () => {
@@ -5327,6 +5365,9 @@ export class Game {
           this.waveComboPeak = 1;
           const clearedWaveEarly = Math.max(1, (nextWave || 2) - 1);
           const careerRunsEarly = Storage.getCareerStats?.()?.totalRuns || 0;
+          if (!this.isTestFlight && !this.isPracticeMode && clearedWaveEarly === 1) {
+            this.onFirstSectorCleared?.();
+          }
           if (!this.isTestFlight && !this.isPracticeMode && clearedWaveEarly <= 3 && careerRunsEarly < 4) {
             const waveSalvageBonus = clearedWaveEarly === 1 ? 160 : clearedWaveEarly === 2 ? 220 : 280;
             this.bonusScrapEarned = (this.bonusScrapEarned || 0) + waveSalvageBonus;
@@ -7148,6 +7189,15 @@ export class Game {
           this.triggerHaptic(res.storedBomb || res.isRiskBait || pu.type === 'heal' ? 22 : 12);
         } else {
           this.triggerHaptic(10);
+        }
+        const careerRunsNow = Storage.getCareerStats?.()?.totalRuns || 0;
+        if (!this._tipFirstCoinShown && pu.type === 'coin' && careerRunsNow <= 4 && !this.isTestFlight) {
+          this._tipFirstCoinShown = true;
+          this.showToast?.('🪙 COIN +15 CR — Spend Scrap in Hangar to unlock Weapons & Cores!', '#fbbf24', 2.2);
+        }
+        if (!this._tipFirstAtomShown && pu.type === 'bomb' && !this.isTestFlight) {
+          this._tipFirstAtomShown = true;
+          this.showToast?.('⚛ ATOM ARMED — Hold for Boss Bombs or clear dense salvos!', '#a855f7', 2.4);
         }
         if (res.storedBomb) {
           this.onHudSync?.();

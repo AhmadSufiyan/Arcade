@@ -932,15 +932,27 @@ export class Storage {
     };
   }
 
+  static getSafeDefaultTouchLayout(orient = Storage.getCurrentOrientationKey()) {
+    const isLand = orient === 'landscape';
+    return {
+      stickDx: isLand ? 10 : 6,
+      stickDy: isLand ? -10 : -14,
+      stickScale: 1.0,
+      clusterDx: isLand ? -10 : -6,
+      clusterDy: isLand ? -10 : -14,
+      clusterScale: 1.0,
+    };
+  }
+
   static getTouchLayout(orient = Storage.getCurrentOrientationKey()) {
     const key = orient === 'landscape' ? 'landscape' : 'portrait';
     try {
       const raw = localStorage.getItem(Storage.TOUCH_LAYOUT_KEY);
-      if (!raw) return Storage.clampTouchLayout();
+      if (!raw) return Storage.getSafeDefaultTouchLayout(key);
       const parsed = JSON.parse(raw);
-      return Storage.clampTouchLayout(parsed?.[key] || {});
+      return Storage.clampTouchLayout(parsed?.[key] || Storage.getSafeDefaultTouchLayout(key));
     } catch {
-      return Storage.clampTouchLayout();
+      return Storage.getSafeDefaultTouchLayout(key);
     }
   }
 
@@ -966,11 +978,11 @@ export class Storage {
     try {
       if (!orient) {
         localStorage.removeItem(Storage.TOUCH_LAYOUT_KEY);
-        return Storage.clampTouchLayout();
+        return Storage.getSafeDefaultTouchLayout(Storage.getCurrentOrientationKey());
       }
-      return Storage.setTouchLayout(orient, Storage.clampTouchLayout());
+      return Storage.setTouchLayout(orient, Storage.getSafeDefaultTouchLayout(orient));
     } catch {
-      return Storage.clampTouchLayout();
+      return Storage.getSafeDefaultTouchLayout(orient || Storage.getCurrentOrientationKey());
     }
   }
 
