@@ -175,17 +175,38 @@ export class Background {
 
     ctx.save();
 
-    // Nebulae
+    // Nebulae (pre-baked radial stamps eliminate per-frame radial gradient allocations)
     if (!this.performanceMode && this.nebulae.length > 0) {
       ctx.globalCompositeOperation = 'lighter';
       for (const n of this.nebulae) {
-        const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
-        g.addColorStop(0, n.color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
-        ctx.fill();
+        if (!n._stamp && typeof document !== 'undefined') {
+          try {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const gctx = c.getContext?.('2d');
+            if (gctx && typeof gctx.createRadialGradient === 'function') {
+              const g = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+              g.addColorStop(0, n.color);
+              g.addColorStop(1, 'rgba(0,0,0,0)');
+              gctx.fillStyle = g;
+              gctx.fillRect(0, 0, 128, 128);
+              n._stamp = c;
+            }
+          } catch (_) {}
+        }
+        if (n._stamp && typeof ctx.drawImage === 'function') {
+          const r = n.radius;
+          ctx.drawImage(n._stamp, n.x - r, n.y - r, r * 2, r * 2);
+        } else if (typeof ctx.createRadialGradient === 'function') {
+          const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
+          g.addColorStop(0, n.color);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.globalCompositeOperation = 'source-over';
     }

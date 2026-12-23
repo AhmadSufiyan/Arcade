@@ -148,8 +148,9 @@ export class GameLoop {
     }
 
     const fixedDt = GameLoop.FIXED_DT;
+    const maxSteps = (this.autoPerfActive || this.fps < 44) ? 2 : 4;
     let steps = 0;
-    while (this._accumulator >= fixedDt && steps < 4) {
+    while (this._accumulator >= fixedDt && steps < maxSteps) {
       steps += 1;
       try {
         if (this._hitStopFrames > 0) {
@@ -165,7 +166,7 @@ export class GameLoop {
         break;
       }
     }
-    if (steps >= 4) {
+    if (steps >= maxSteps) {
       this._accumulator = Math.min(this._accumulator, fixedDt);
     }
 

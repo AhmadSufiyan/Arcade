@@ -7848,10 +7848,14 @@ export class Game {
     this.atomFiredFlashTimer = 0.45;
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
+    let atomShatterLeft = 18;
     for (const p of this.projectiles.active) {
       if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, startX, startY) <= 125 * 125) {
         p.life = 0;
-        this.particles.spawnBulletShatter?.(p.x, p.y);
+        if (atomShatterLeft > 0) {
+          atomShatterLeft -= 1;
+          this.particles.spawnBulletShatter?.(p.x, p.y);
+        }
       }
     }
     const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.88;
@@ -7873,6 +7877,7 @@ export class Game {
       const baseNovaDmg = Math.round((this.player.getAtomDamage?.(this.waveManager?.wave || 1) || 85) * 0.65);
       const elitePct = atomEvo.eliteDmgPct || 0.40;
       this.particles.spawnShockwave(startX, startY, '#38f2ff', 155, 3.0);
+      let novaKillCount = 0;
       for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
         const foe = this.enemies[ei];
         if (!foe) continue;
@@ -7882,7 +7887,8 @@ export class Game {
             : Math.max(baseNovaDmg, (foe.hp || 60) + 10);
           foe.takeDamage(dmg);
           if ((foe.hp || 0) <= 0) {
-            this._handleEnemyKilled(ei, false);
+            novaKillCount += 1;
+            this._handleEnemyKilled(ei, false, { compactVfx: novaKillCount > 4 });
           }
         }
       }
@@ -8182,6 +8188,7 @@ export class Game {
             const ty = 80 + Math.random() * Math.max(120, h - 180);
             this.particles.spawnExplosion(tx, ty, '#ff8c1a', 1.8);
             this.particles.spawnShockwave(tx, ty, '#ff385c', chainR, 2.2);
+            let chainKillCount = 0;
             for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
               const ce = this.enemies[ei];
               if (!ce) continue;
@@ -8189,7 +8196,8 @@ export class Game {
                 const cdmg = ce.isElite ? Math.round((ce.maxHp || 150) * chainElitePct) : Math.max(180, (ce.hp || 80) + 10);
                 ce.takeDamage?.(cdmg);
                 if ((ce.hp || 0) <= 0) {
-                  this._handleEnemyKilled(ei, false);
+                  chainKillCount += 1;
+                  this._handleEnemyKilled(ei, false, { compactVfx: chainKillCount > 4 });
                 }
               }
             }

@@ -10952,7 +10952,7 @@ export class Renderer {
     // Render Astra-X7 transparent hero sprite rotated to nose-left (-PI/2) with isometric tilt
     ctx.save();
     ctx.scale(1.04, 1.12);
-    if ('shadowBlur' in ctx) {
+    if (this._isGlowEnabled() && 'shadowBlur' in ctx) {
       ctx.shadowColor = glowCol;
       ctx.shadowBlur = 22;
     }
@@ -12768,8 +12768,7 @@ export class Renderer {
     const cardGrad = ctx.createLinearGradient(px, py, px + panelW, py + panelH);
     cardGrad.addColorStop(0, 'rgba(7, 21, 37, 0.97)');
     cardGrad.addColorStop(1, 'rgba(10, 28, 51, 0.97)');
-    ctx.shadowColor = 'rgba(0, 229, 255, 0.28)';
-    ctx.shadowBlur = 28;
+    this._applyGlow(ctx, 'rgba(0, 229, 255, 0.28)', 28);
     ctx.fillStyle = cardGrad;
     ctx.beginPath();
     this._drawRoundedRect(ctx, px, py, panelW, panelH, 18);
@@ -12919,8 +12918,7 @@ export class Renderer {
       pGrad.addColorStop(0, '#00c4e0');
       pGrad.addColorStop(1, '#00e5ff');
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 229, 255, 0.38)';
-      ctx.shadowBlur = 14;
+      this._applyGlow(ctx, 'rgba(0, 229, 255, 0.38)', 14);
       ctx.fillStyle = pGrad;
       ctx.beginPath();
       this._drawRoundedRect(ctx, bx, by, bw, bh, 11);
@@ -13036,8 +13034,7 @@ export class Renderer {
     embGrad.addColorStop(0, '#7df9ff');
     embGrad.addColorStop(0.55, '#38bdf8');
     embGrad.addColorStop(1, '#c084fc');
-    ctx.shadowColor = 'rgba(56, 242, 255, 0.55)';
-    ctx.shadowBlur = 12;
+    this._applyGlow(ctx, 'rgba(56, 242, 255, 0.55)', 12);
     ctx.strokeStyle = embGrad;
     ctx.lineWidth = Math.max(2, effSize * 0.11);
     ctx.beginPath();
@@ -13057,8 +13054,7 @@ export class Renderer {
     aGrad.addColorStop(0.55, '#58d8ff');
     aGrad.addColorStop(1, '#38bdf8');
     ctx.fillStyle = aGrad;
-    ctx.shadowColor = 'rgba(88, 216, 255, 0.45)';
-    ctx.shadowBlur = 14;
+    this._applyGlow(ctx, 'rgba(88, 216, 255, 0.45)', 14);
     ctx.fillText(partA, textX, y);
 
     const bX = textX + wA;
@@ -13985,8 +13981,7 @@ export class Renderer {
         // Glowing trail color beam preview inside bottom of each swatch
         ctx.save();
         ctx.strokeStyle = tr.color || UI_PALETTE.cyan;
-        ctx.shadowColor = tr.color || UI_PALETTE.cyan;
-        ctx.shadowBlur = isEq ? 9 : 4;
+        this._applyGlow(ctx, tr.color || UI_PALETTE.cyan, isEq ? 9 : 4);
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(tx + 8, tY + trailRowH - 5.5);
@@ -14115,8 +14110,7 @@ export class Renderer {
       }
       ctx.strokeStyle = isPressed ? '#ffffff' : (isResume ? '#a7f3d0' : '#bae6fd');
       ctx.lineWidth = isPressed ? 2.0 : 1.6;
-      ctx.shadowColor = _hexToRgba(isResume ? '#34d399' : '#38bdf8', isHovered || isPressed ? 0.6 : 0.35);
-      ctx.shadowBlur = isHovered || isPressed ? 18 : 12;
+      this._applyGlow(ctx, _hexToRgba(isResume ? '#34d399' : '#38bdf8', isHovered || isPressed ? 0.6 : 0.35), isHovered || isPressed ? 18 : 12);
     } else {
       const baseAlpha = isPressed ? 0.28 : isHovered ? 0.22 : isHighlighted ? 0.16 : 0.08;
       if (typeof ctx.createLinearGradient === 'function') {
@@ -14136,8 +14130,7 @@ export class Renderer {
             : 'rgba(148, 163, 184, 0.24)';
       ctx.lineWidth = isHovered || isPressed ? 1.6 : 1.1;
       if (isHovered || isHighlighted || isPressed) {
-        ctx.shadowColor = _hexToRgba(color, 0.35);
-        ctx.shadowBlur = 10;
+        this._applyGlow(ctx, _hexToRgba(color, 0.35), 10);
       }
     }
 
@@ -14485,7 +14478,7 @@ export class Renderer {
       ctx.translate(shipCx, shipCy + Math.sin(nowOrb * 2.2) * 3);
       ctx.transform(1.16, -0.18, 0.24, 0.8 + Math.sin(nowOrb * 1.4) * 0.04, 0, 0); // 3/4 Isometric 3D Studio Render angle
       ctx.rotate(shipRot);
-      if ('shadowBlur' in ctx) {
+      if (this._isGlowEnabled() && 'shadowBlur' in ctx) {
         ctx.shadowColor = skCol;
         ctx.shadowBlur = 16;
       }
@@ -16076,11 +16069,39 @@ export class Renderer {
     const isNarrow = this.width < 440;
     const isShort = this.height < 520;
     const panelW = Math.min(468, this.width - 24);
-    const panelH = Math.min(isShort ? 330 : 464, this.height - 24);
+    const panelH = Math.min(isShort ? 330 : (this.width < 540 && this.height >= 720 ? 556 : 478), this.height - 24);
+    const panelX = cx - panelW / 2;
     const topY = cy - panelH / 2;
 
-    this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH, UI_PALETTE.coral);
-    this._drawCornerBrackets(ctx, cx - panelW / 2 + 8, topY + 8, panelW - 16, panelH - 16, 10, UI_PALETTE.coral, 1.4);
+    // Outer Sci-Fi Cyan-Steel Hull Frame + Tactical Shoulder Hatch Ticks + Glowing Nodes
+    this._drawGlassPanel(ctx, panelX, topY, panelW, panelH, '#38bdf8');
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.42)';
+    ctx.lineWidth = 1.15;
+    this._drawChamferRect(ctx, panelX + 5, topY + 5, panelW - 10, panelH - 10, 11);
+    ctx.stroke();
+    this._drawCornerBrackets(ctx, panelX + 8, topY + 8, panelW - 16, panelH - 16, 10, '#38f2ff', 1.45);
+    // Subtle shoulder hatch ticks on top armor rails
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
+    ctx.lineWidth = 1.25;
+    for (let t = 0; t < 5; t++) {
+      const lx = panelX + 26 + t * 6;
+      const rxTick = panelX + panelW - 26 - t * 6;
+      ctx.beginPath();
+      ctx.moveTo(lx, topY + 8);
+      ctx.lineTo(lx - 4, topY + 13);
+      ctx.moveTo(rxTick, topY + 8);
+      ctx.lineTo(rxTick + 4, topY + 13);
+      ctx.stroke();
+    }
+    // Glowing cyan bottom armor rail nodes
+    ctx.fillStyle = '#38f2ff';
+    for (const dotX of [panelX + 18, panelX + panelW - 18]) {
+      ctx.beginPath();
+      ctx.arc(dotX, topY + panelH - 7, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -16093,47 +16114,48 @@ export class Renderer {
       ctx.lineWidth = 1.2;
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(cx + side * 12, topY + 15);
-        ctx.lineTo(cx + side * 56, topY + 8);
-        ctx.lineTo(cx + side * 42, topY + 22);
+        ctx.moveTo(cx + side * 12, topY + 18);
+        ctx.lineTo(cx + side * 56, topY + 11);
+        ctx.lineTo(cx + side * 42, topY + 25);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
       ctx.fillStyle = '#ff385c';
       ctx.beginPath();
-      ctx.arc(cx, topY + 15, 7, 0, Math.PI * 2);
+      ctx.arc(cx, topY + 18, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#090d1a';
-      ctx.fillRect(cx - 3.2, topY + 13.5, 2.2, 2.2);
-      ctx.fillRect(cx + 1.0, topY + 13.5, 2.2, 2.2);
+      ctx.fillRect(cx - 3.2, topY + 16.5, 2.2, 2.2);
+      ctx.fillRect(cx + 1.0, topY + 16.5, 2.2, 2.2);
       ctx.restore();
     }
 
-    // 0. Tactical Eyebrow Tag (MISSION REPORT / PRACTICE REPORT) on top border
+    // 0. Hexagonal Chamfered MISSION REPORT Metallic Badge on top frame seam
     ctx.save();
     const reportTag = game.isPracticeMode ? 'PRACTICE REPORT' : 'MISSION REPORT';
-    const repW = isShort ? 104 : 118;
-    ctx.fillStyle = '#091529';
-    ctx.strokeStyle = game.isPracticeMode ? 'rgba(56, 242, 255, 0.55)' : 'rgba(251, 113, 133, 0.58)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, cx - repW / 2, topY - 9, repW, 17, 8.5);
+    const repW = isShort ? 116 : 138;
+    const repH = isShort ? 17 : 20;
+    ctx.fillStyle = '#0e2240';
+    ctx.strokeStyle = game.isPracticeMode ? '#38f2ff' : '#7dd3fc';
+    ctx.lineWidth = 1.3;
+    this._drawChamferRect(ctx, cx - repW / 2, topY - repH / 2 + 1, repW, repH, 7);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `800 8.5px ${UI_FONTS.mono}`;
-    ctx.fillStyle = game.isPracticeMode ? '#7df9ff' : '#fda4af';
-    ctx.fillText(reportTag, cx, topY - 0.5);
+    ctx.font = `800 ${isShort ? 8.2 : 9.2}px ${UI_FONTS.mono}`;
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillText(reportTag, cx, topY + 1.5);
     ctx.restore();
 
-    // 1. SIGNAL LOST Header with layered glow & crisp typographic shadow
-    const titleSize = isNarrow ? 25 : 33;
-    ctx.fillStyle = UI_PALETTE.coral;
-    ctx.shadowColor = 'rgba(251, 113, 133, 0.55)';
-    ctx.shadowBlur = 16;
-    this._drawFittedText(ctx, 'SIGNAL LOST', cx, topY + (isShort ? 24 : 34), panelW - 24, {
+    // 1. >> SIGNAL LOST << Header with triple cyber-chevrons & layered crimson glow
+    const titleSize = isNarrow ? 25 : 32;
+    const titleY = topY + (isShort ? 24 : 38);
+    ctx.save();
+    ctx.fillStyle = '#ff5277';
+    this._applyGlow(ctx, 'rgba(255, 45, 85, 0.62)', 16);
+    this._drawFittedText(ctx, 'SIGNAL LOST', cx, titleY, panelW - 84, {
       weight: 900,
       maxSize: titleSize,
       fontType: 'display',
@@ -16141,14 +16163,33 @@ export class Renderer {
       textShadow: 'rgba(2, 6, 18, 0.85)',
     });
     ctx.shadowBlur = 0;
+    if (!isShort) {
+      const chevOff = Math.min(panelW * 0.36, isNarrow ? 114 : 134);
+      ctx.strokeStyle = 'rgba(255, 68, 108, 0.82)';
+      ctx.lineWidth = 2.0;
+      for (let c = 0; c < 3; c++) {
+        const dxL = cx - chevOff - c * 7;
+        const dxR = cx + chevOff + c * 7;
+        ctx.globalAlpha = 0.9 - c * 0.24;
+        ctx.beginPath();
+        ctx.moveTo(dxL - 5, titleY - 7);
+        ctx.lineTo(dxL + 1, titleY);
+        ctx.lineTo(dxL - 5, titleY + 7);
+        ctx.moveTo(dxR + 5, titleY - 7);
+        ctx.lineTo(dxR - 1, titleY);
+        ctx.lineTo(dxR + 5, titleY + 7);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
 
     // 2. Terminated by summary + icon + 1-sentence tactical tip
     const deathTipInfo = game.getDeathTacticalTip?.(game.terminatedBy) || { icon: '🛸', tip: '' };
-    let curY = topY + (isShort ? 44 : 56);
+    let curY = topY + (isShort ? 43 : 60);
     ctx.fillStyle = '#fda4af';
-    this._drawFittedText(ctx, `${deathTipInfo.icon} TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 24, {
+    this._drawFittedText(ctx, `${deathTipInfo.icon} TERMINATED BY: ${game.terminatedBy || 'HOSTILE COMBAT'}`, cx, curY, panelW - 26, {
       weight: 700,
-      maxSize: 11.2,
+      maxSize: 10.6,
       fontType: 'display',
     });
     if (!isShort && deathTipInfo.tip) {
@@ -16156,58 +16197,78 @@ export class Renderer {
       ctx.fillStyle = '#7df9ff';
       this._drawFittedText(ctx, deathTipInfo.tip, cx, curY, panelW - 30, {
         weight: 600,
-        maxSize: 9.2,
+        maxSize: 9.0,
         fontType: 'body',
       });
     }
 
-    // 3. Score & Best Score Readout + NEW PERSONAL BEST Ribbon
+    // 3. Chamfered FINAL SCORE Telemetry Module + Heraldic Rank Shield + NEW PERSONAL BEST Ribbon
     const topRecord = game.highScores?.[0]?.score || 0;
     const bestScore = Math.max(game.score || 0, topRecord);
     const isNewBest = game.score > 0 && game.score >= bestScore;
-    curY += isShort ? 18 : 20;
+    curY += isShort ? 16 : 18;
     if (isNewBest && !isShort) {
       ctx.save();
       ctx.fillStyle = 'rgba(16, 185, 129, 0.24)';
       ctx.strokeStyle = '#ffd700';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, cx - 96, curY - 10, 192, 18, 9);
+      this._drawRoundedRect(ctx, cx - 96, curY - 9, 192, 16, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = UI_PALETTE.emerald;
-      ctx.font = `900 9.6px ${UI_FONTS.display}`;
+      ctx.font = `900 9.0px ${UI_FONTS.display}`;
       ctx.fillText('★ NEW GALACTIC RECORD! ★', cx, curY - 0.5);
       ctx.restore();
-      curY += 18;
+      curY += 16;
     }
 
-    // Score first + Heraldic Performance Rank Shield (S/A/B/C/D), supporting statistics second.
+    const scoreBoxW = panelW - 28;
+    const scoreBoxX = cx - scoreBoxW / 2;
+    const scoreBoxY = curY - 9;
+    const scoreBoxH = isShort ? 44 : 62;
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 17, 36, 0.90)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
+    ctx.lineWidth = 1.2;
+    this._drawChamferRect(ctx, scoreBoxX, scoreBoxY, scoreBoxW, scoreBoxH, 9);
+    ctx.fill();
+    ctx.stroke();
+    this._drawCornerBrackets(ctx, scoreBoxX + 3, scoreBoxY + 3, scoreBoxW - 6, scoreBoxH - 6, 6, 'rgba(125, 211, 252, 0.58)', 1.1);
+    const divY = scoreBoxY + scoreBoxH - (isShort ? 14 : 18);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(scoreBoxX + 10, divY);
+    ctx.lineTo(scoreBoxX + scoreBoxW - 10, divY);
+    ctx.stroke();
+    ctx.restore();
+
     const perfRank = game.getRunPerformanceRank?.() || { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
-    const rankBoxSize = isShort ? 32 : 40;
-    const rankBx = Math.min(cx + panelW / 2 - rankBoxSize - 16, cx + 106);
-    const rankBy = curY - 4;
+    const rankBoxSize = isShort ? 28 : 38;
+    const rankBx = scoreBoxX + scoreBoxW - rankBoxSize - 14;
+    const rankBy = scoreBoxY + (divY - scoreBoxY - rankBoxSize) / 2 + 1;
     this._drawRankShield(ctx, rankBx + rankBoxSize / 2, rankBy + rankBoxSize * 0.48, rankBoxSize * 0.48, perfRank.grade);
 
     const survTotal = Math.max(0, Math.floor(game.runSurvivalSeconds || 0));
     const survMm = String(Math.floor(survTotal / 60)).padStart(2, '0');
     const survSs = String(survTotal % 60).padStart(2, '0');
+    const scoreTextX = isShort ? cx - 12 : cx - 16;
+    const scoreTextMaxW = Math.max(120, scoreBoxW - rankBoxSize - 44);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#91a4bd';
-    this._drawFittedText(ctx, 'FINAL SCORE', cx, curY - 3, panelW - 24, {
-      weight: 700, maxSize: isShort ? 8 : 9, fontType: 'mono',
+    this._drawFittedText(ctx, 'FINAL SCORE', scoreTextX, scoreBoxY + (isShort ? 7 : 10), scoreTextMaxW, {
+      weight: 700, maxSize: isShort ? 7.6 : 8.8, fontType: 'mono',
     });
-    curY += isShort ? 9 : 11;
-    ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : UI_PALETTE.cyanBright;
-    this._drawFittedText(ctx, Number(game.score || 0).toLocaleString('en-IN'), cx, curY, panelW - 24, {
-      weight: 900, maxSize: isShort ? 20 : 26, fontType: 'mono',
+    ctx.fillStyle = isNewBest ? UI_PALETTE.emerald : '#e0f2fe';
+    this._drawFittedText(ctx, Number(game.score || 0).toLocaleString('en-IN'), scoreTextX, scoreBoxY + (isShort ? 20 : 28), scoreTextMaxW, {
+      weight: 900, maxSize: isShort ? 18 : 25, fontType: 'mono',
     });
-    curY += isShort ? 14 : 19;
-    ctx.fillStyle = UI_PALETTE.textSub;
-    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  TIME ${survMm}:${survSs}  •  COMBO x${game.maxCombo || 1}`, cx, curY, panelW - 24, {
-      weight: 700, maxSize: isShort ? 7.8 : 9.4, fontType: 'mono',
+    ctx.fillStyle = '#cbd5e1';
+    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  TIME ${survMm}:${survSs}  •  COMBO x${game.maxCombo || 1}`, cx, divY + (isShort ? 7 : 9), scoreBoxW - 18, {
+      weight: 700, maxSize: isShort ? 7.4 : 8.8, fontType: 'mono',
     });
-    curY += isShort ? 12 : 16;
+    curY = scoreBoxY + scoreBoxH + (isShort ? 8 : 11);
 
     // Compact Symmetrical 2-Card Run Telemetry Strip + MVK/Bomb Highlight & Optional 2.5s Mini-Replay
     const scrapProg = (game.deathSeqMax || 0) > 0
@@ -16248,7 +16309,7 @@ export class Renderer {
         sub: hasReplay
           ? `DASH:${dashCount} · BEST COMBO: x${game.maxCombo || 1}`
           : `BEST COMBO: x${game.maxCombo || 1}`,
-        col: UI_PALETTE.violet,
+        col: UI_PALETTE.cyan,
       },
     ];
     for (let sIdx = 0; sIdx < goCards.length; sIdx++) {
@@ -16460,6 +16521,22 @@ export class Renderer {
         UI_PALETTE.coral,
         { variant: 'solid_red', fontSize: 15, radius: 11 }
       );
+      // Armored tactical edge hatch ribs inside RETRY button
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 228, 230, 0.24)';
+      ctx.lineWidth = 1.5;
+      const rBtnX = cx - ctaW / 2;
+      for (let hb = 0; hb < 4; hb++) {
+        const hxL = rBtnX + 14 + hb * 5;
+        const hxR = rBtnX + ctaW - 14 - hb * 5;
+        ctx.beginPath();
+        ctx.moveTo(hxL, curY + retryH - 4);
+        ctx.lineTo(hxL + 4, curY + retryH - 9);
+        ctx.moveTo(hxR, curY + retryH - 4);
+        ctx.lineTo(hxR - 4, curY + retryH - 9);
+        ctx.stroke();
+      }
+      ctx.restore();
       curY += retryH + (isShort ? 8 : 10);
 
       const subW = Math.min(264, ctaW - 12);
@@ -16505,48 +16582,77 @@ export class Renderer {
       curY += subH + (isShort ? 10 : 14);
     }
 
-    // 4. Next Unlock / Pilot Goal Progress Bar + Responsive Leaderboard
+    // 4. Striped Next Unlock / Pilot Goal Progress Bar + Framed TOP PILOTS Leaderboard
     const unlockGoal = Storage.getNextUnlockGoal?.();
     let remainingH = topY + panelH - 18 - curY;
     if (unlockGoal && remainingH >= 28) {
-      const barW = Math.min(340, panelW - 36);
+      const barW = Math.min(368, panelW - 28);
       const barX = cx - barW / 2;
-      const barH = 22;
+      const barH = 24;
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 18, 38, 0.88)';
-      ctx.strokeStyle = _hexToRgba(unlockGoal.color, 0.52);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, barX, curY, barW, barH, 7);
+      ctx.fillStyle = 'rgba(8, 17, 36, 0.92)';
+      ctx.strokeStyle = _hexToRgba(unlockGoal.color, 0.68);
+      ctx.lineWidth = 1.25;
+      this._drawChamferRect(ctx, barX, curY, barW, barH, 7);
       ctx.fill();
       ctx.stroke();
 
-      const fillW = Math.max(6, Math.round((barW - 4) * Math.max(0.04, Math.min(1, unlockGoal.pct || 0))));
-      ctx.fillStyle = _hexToRgba(unlockGoal.color, 0.24);
+      const innerW = barW - 8;
+      const trackY = curY + barH - 8;
+      const trackH = 5;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+      ctx.fillRect(barX + 4, trackY, innerW, trackH);
+      const fillW = Math.max(8, Math.round(innerW * Math.max(0.05, Math.min(1, unlockGoal.pct || 0))));
+      ctx.fillStyle = _hexToRgba(unlockGoal.color, 0.85);
+      ctx.fillRect(barX + 4, trackY, fillW, trackH);
+      // Clipped diagonal tactical stripes across progress fill
+      ctx.save();
       ctx.beginPath();
-      this._drawRoundedRect(ctx, barX + 2, curY + 2, fillW, barH - 4, 5);
-      ctx.fill();
+      ctx.rect(barX + 4, trackY, fillW, trackH);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 1.4;
+      for (let sx = barX; sx < barX + 4 + fillW + 8; sx += 7) {
+        ctx.beginPath();
+        ctx.moveTo(sx, trackY + trackH);
+        ctx.lineTo(sx + 4, trackY);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = unlockGoal.ready ? '#86efac' : '#f8fafc';
       const goGoalTitle = unlockGoal.ready ? '✓ UNLOCK READY · OPEN HANGAR!' : unlockGoal.title;
-      this._drawFittedText(ctx, goGoalTitle, barX + 9, curY + barH / 2 + 0.5, barW * 0.62, { weight: 800, maxSize: 8.8, fontType: 'display' });
+      this._drawFittedText(ctx, goGoalTitle, barX + 8, curY + 8, barW * 0.62, { weight: 800, maxSize: 8.6, fontType: 'display' });
       ctx.textAlign = 'right';
       ctx.fillStyle = unlockGoal.color;
-      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 9, curY + barH / 2 + 0.5, barW * 0.36, { weight: 800, maxSize: 8.6, fontType: 'mono' });
+      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 8, curY + 8, barW * 0.36, { weight: 800, maxSize: 8.4, fontType: 'mono' });
       ctx.restore();
       curY += barH + (isShort ? 5 : 8);
       remainingH = topY + panelH - 18 - curY;
     }
     if (remainingH >= 56) {
       const maxRows = remainingH >= 134 ? 5 : remainingH >= 92 ? 3 : 2;
-      this._renderLeaderboard(ctx, cx, curY, game.highScores, maxRows);
+      this._renderLeaderboard(ctx, cx, curY, game.highScores, maxRows, 'TOP PILOTS', {
+        framed: true,
+        width: panelW - 28,
+      });
     }
 
-    // 5. Mobile tap hint
-    ctx.font = `600 10px ${UI_FONTS.body}`;
-    ctx.fillStyle = UI_PALETTE.textMuted;
+    // 5. Mobile tap hint with subtle flanking lines
+    ctx.save();
+    ctx.font = `700 9.5px ${UI_FONTS.mono}`;
+    ctx.fillStyle = '#94a3b8';
     ctx.fillText('TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 24, topY + panelH - 10);
+    ctx.lineTo(cx - 88, topY + panelH - 10);
+    ctx.moveTo(cx + 88, topY + panelH - 10);
+    ctx.lineTo(panelX + panelW - 24, topY + panelH - 10);
+    ctx.stroke();
+    ctx.restore();
 
     // Expanded Interactive Kill-Cam Replay Modal (toggled by tapping mini-replay box)
     if (game.deathReplayExpanded && hasReplay) {
@@ -16643,16 +16749,39 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5, heading = 'TOP PILOTS') {
-    const tableW = Math.max(210, Math.min(430, this.width - 42));
+  _renderLeaderboard(ctx, cx, startY, scores, maxRows = 5, heading = 'TOP PILOTS', opts = {}) {
+    const tableW = opts.width || Math.max(210, Math.min(430, this.width - 42));
     const tableX = cx - tableW / 2;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = UI_PALETTE.amber;
-    this._drawFittedText(ctx, heading, cx, startY + 5, tableW, { weight: 800, maxSize: 12, fontType: 'display' });
-
     const isCompact = maxRows < 5;
     const rowH = isCompact ? 17 : 21;
     const rankColors = [UI_PALETTE.cyanBright, '#fde68a', '#e2e8f0'];
+
+    if (opts.framed) {
+      const shownCount = Math.min(maxRows, Math.max(1, (scores || []).length));
+      const boxH = 22 + shownCount * rowH + 6;
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 17, 36, 0.88)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.15;
+      this._drawChamferRect(ctx, tableX, startY, tableW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+      const tabW = Math.min(130, tableW * 0.45);
+      ctx.fillStyle = '#0f2444';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+      this._drawChamferRect(ctx, cx - tabW / 2, startY - 4, tabW, 15, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = opts.framed ? '#e0f2fe' : UI_PALETTE.amber;
+    this._drawFittedText(ctx, heading, cx, startY + (opts.framed ? 4 : 5), tableW, {
+      weight: 800,
+      maxSize: opts.framed ? 10 : 12,
+      fontType: 'display',
+    });
 
     for (let i = 0; i < maxRows; i++) {
       const entry = scores[i];

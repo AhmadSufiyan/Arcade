@@ -1427,10 +1427,20 @@ if (volumeSlider) {
   });
 }
 
-window.addEventListener('resize', () => game.resize());
+let _resizeRafId = 0;
+const scheduleViewportResize = () => {
+  if (_resizeRafId) return;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+  _resizeRafId = raf(() => {
+    _resizeRafId = 0;
+    game.resize();
+  });
+};
+window.addEventListener('resize', scheduleViewportResize);
 window.addEventListener('orientationchange', () => {
-  setTimeout(() => game.resize(), 100);
+  setTimeout(scheduleViewportResize, 120);
 });
+window.visualViewport?.addEventListener?.('resize', scheduleViewportResize);
 
 // Expose lightweight read-only state hook for verification/playtest diagnostics
 window.__AETHER_DRIFT__ = {

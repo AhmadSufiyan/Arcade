@@ -775,9 +775,28 @@ if (
   !rendererSrcForDeepDive.includes('EMPTY PASSIVES') ||
   !rendererSrcForDeepDive.includes('isNextTarget') ||
   !rendererSrcForDeepDive.includes('TRY IN TEST FLIGHT') ||
-  !rendererSrcForDeepDive.includes('di.hadShield')
+  !rendererSrcForDeepDive.includes('di.hadShield') ||
+  !rendererSrcForDeepDive.includes('framed: true')
 ) {
-  throw new Error('Expected Renderer.js to include Hangar empty-slot guidance, cheapest unlock highlight, Test Flight cue, and shield/hull hit color differentiation');
+  throw new Error('Expected Renderer.js to include Hangar empty-slot guidance, cheapest unlock highlight, Test Flight cue, shield/hull hit color differentiation, and framed Game Over leaderboard');
+}
+
+// 24. Mobile Responsiveness, WebAudio Voice Ceiling & Zero-Stall Render Hardening
+const bgSrc = fs.readFileSync(path.join(process.cwd(), 'src/render/Background.js'), 'utf8');
+const sndSrc = fs.readFileSync(path.join(process.cwd(), 'src/audio/SoundEngine.js'), 'utf8');
+const loopSrc = fs.readFileSync(path.join(process.cwd(), 'src/engine/GameLoop.js'), 'utf8');
+const cssSrc = fs.readFileSync(path.join(process.cwd(), 'style.css'), 'utf8');
+if (!bgSrc.includes('_stamp') || !sndSrc.includes('_trackAudioNode') || !sndSrc.includes('_canSpawnVoice')) {
+  throw new Error('Expected Background nebula stamp caching and SoundEngine active voice throttling');
+}
+if (!loopSrc.includes('maxSteps = (this.autoPerfActive || this.fps < 44) ? 2 : 4')) {
+  throw new Error('Expected GameLoop catch-up step clamping under low FPS');
+}
+if (!cssSrc.includes('max-width: 380px') || !cssSrc.includes('100dvh') || !cssSrc.includes('.gh-cockpit-frame-svg')) {
+  throw new Error('Expected narrow-phone <= 380px CSS rules and mobile SVG filter offload');
+}
+if (!uxMainJsSrc.includes('visualViewport') || !uxMainJsSrc.includes('scheduleViewportResize')) {
+  throw new Error('Expected src/main.js to handle visualViewport resize transitions cleanly');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

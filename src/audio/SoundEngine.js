@@ -39,6 +39,7 @@ export class SoundEngine {
     this._bassTimerId = 0;
     this.musicFilter = null;
     this._hitVoices = [];
+    this._activeNodeCount = 0;
 
     // Jet Fighter Thruster Engine Sound state
     this._jetTurbineOsc = null;
@@ -276,6 +277,28 @@ export class SoundEngine {
 
   _ready() {
     return this.ctx && this.ctx.state === 'running' && !this.muted;
+  }
+
+  _canSpawnVoice(limit = 24) {
+    return (this._activeNodeCount || 0) < limit;
+  }
+
+  _trackAudioNode(node, cleanupNodes = null) {
+    if (!node) return;
+    this._activeNodeCount = (this._activeNodeCount || 0) + 1;
+    let cleaned = false;
+    const finish = () => {
+      if (cleaned) return;
+      cleaned = true;
+      this._activeNodeCount = Math.max(0, (this._activeNodeCount || 1) - 1);
+      try { node.disconnect?.(); } catch (_) {}
+      if (Array.isArray(cleanupNodes)) {
+        for (const extra of cleanupNodes) {
+          try { extra?.disconnect?.(); } catch (_) {}
+        }
+      }
+    };
+    try { node.onended = finish; } catch (_) {}
   }
 
   /**
@@ -570,6 +593,7 @@ export class SoundEngine {
    */
   playExplosion(size = 1) {
     if (!this._ready() || !this.noiseBuffer) return;
+    if (!this._canSpawnVoice(28) && size < 1.8) return;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (size < 1.6 && nowMs - (this._lastExplosionMs || 0) < 48) {
       return;
@@ -590,6 +614,7 @@ export class SoundEngine {
       subGain.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.34, dur * 0.7));
       sub.connect(subGain);
       subGain.connect(this.masterGain);
+      this._trackAudioNode(sub, [subGain]);
       sub.start(t);
       sub.stop(t + Math.min(0.36, dur * 0.72));
     } catch (_) {}
@@ -611,6 +636,7 @@ export class SoundEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.masterGain);
+    this._trackAudioNode(src, [filter, gain]);
     src.start(t);
     src.stop(t + dur + 0.02);
 
@@ -2647,7 +2673,7 @@ export class SoundEngine {
    * Distinct darker, low-priority hostile shot family differentiated by enemy archetype & shot kind.
    */
   playEnemyShot(kind = 'plasma', pan = 0, enemyType = 'scout') {
-    if (!this._ready()) return;
+    if (!this._ready() || !this._canSpawnVoice(20)) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - (this._lastEnemyShotMs || 0) < 90) return;
     this._lastEnemyShotMs = now;
@@ -2676,6 +2702,7 @@ export class SoundEngine {
       osc.connect(filter);
       filter.connect(gain);
       this._connectSfx(gain, pan * 0.75);
+      this._trackAudioNode(osc, [filter, gain]);
       osc.start(t);
       osc.stop(t + 0.125);
     } catch (_) {}
