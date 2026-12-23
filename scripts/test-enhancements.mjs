@@ -706,6 +706,22 @@ if (
   throw new Error('Expected Phase C4 HUD Scale / Heartbeat / Slow-Mo controls and player hitFlashColor in Renderer.js');
 }
 
+// 22. HD Sprite Resolution & Stepped Mipmap / Combat DPR Sharpness
+const spriteDir = path.join(process.cwd(), 'assets/sprites');
+for (const fname of fs.readdirSync(spriteDir)) {
+  if (!fname.endsWith('.png')) continue;
+  const buf = fs.readFileSync(path.join(spriteDir, fname));
+  const sw = buf.readUInt32BE(16);
+  const sh = buf.readUInt32BE(20);
+  const minRequired = fname.startsWith('hero-') || fname.startsWith('boss-') ? 720 : 520;
+  if (Math.max(sw, sh) < minRequired) {
+    throw new Error(`Expected HD sprite ${fname} >= ${minRequired}px, got ${sw}x${sh}`);
+  }
+}
+if (!rendererSrcForDeepDive.includes('20261223hd') || !rendererSrcForDeepDive.includes('curW * 0.5 > bw * 1.15')) {
+  throw new Error('Expected Renderer.js to use 20261223hd cache-buster and progressive 2x stepped mipmap scaling');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

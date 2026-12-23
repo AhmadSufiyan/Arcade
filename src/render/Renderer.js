@@ -137,11 +137,7 @@ export class Renderer {
       img.onload = () => {
         entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
       };
-      if (key.startsWith('hero-')) {
-        img.src = `assets/sprites/${key}.png?v=20261220a`;
-      } else {
-        img.src = `assets/sprites/${key}.png?v=20261219b`;
-      }
+      img.src = `assets/sprites/${key}.png?v=20261223hd`;
       entry.img = img;
       this._combatSprites[key] = entry;
     }
@@ -166,13 +162,35 @@ export class Renderer {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
       return null;
     }
-    const dprScale = this.dpr || 1;
+    const dprScale = Math.max(1.5, this.dpr || 1);
     const bw = Math.max(8, Math.round((dw * dprScale) / 4) * 4);
     const bh = Math.max(8, Math.round((dh * dprScale) / 4) * 4);
     const cacheKey = `${key}|${bw}x${bh}`;
     const existing = this._scaledSpriteCache?.get(cacheKey);
     if (existing) return existing;
     try {
+      const iw = entry.img.naturalWidth || entry.img.width || bw;
+      const ih = entry.img.naturalHeight || entry.img.height || bh;
+      // Progressive 2x stepped mipmap halving keeps HD sprites razor-sharp at small canvas sizes
+      let curSrc = entry.img;
+      let curW = iw;
+      let curH = ih;
+      while (curW * 0.5 > bw * 1.15 && curH * 0.5 > bh * 1.15 && curW > bw * 2) {
+        const nextW = Math.max(bw, Math.round(curW * 0.5));
+        const nextH = Math.max(bh, Math.round(curH * 0.5));
+        const step = document.createElement('canvas');
+        step.width = nextW;
+        step.height = nextH;
+        const stx = step.getContext?.('2d');
+        if (!stx || typeof stx.drawImage !== 'function') break;
+        if ('imageSmoothingEnabled' in stx) stx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in stx) stx.imageSmoothingQuality = 'high';
+        stx.drawImage(curSrc, 0, 0, nextW, nextH);
+        curSrc = step;
+        curW = nextW;
+        curH = nextH;
+      }
+
       const c = document.createElement('canvas');
       c.width = bw;
       c.height = bh;
@@ -180,7 +198,7 @@ export class Renderer {
       if (!sctx || typeof sctx.drawImage !== 'function') return null;
       if ('imageSmoothingEnabled' in sctx) sctx.imageSmoothingEnabled = true;
       if ('imageSmoothingQuality' in sctx) sctx.imageSmoothingQuality = 'high';
-      sctx.drawImage(entry.img, 0, 0, bw, bh);
+      sctx.drawImage(curSrc, 0, 0, bw, bh);
       if (this._scaledSpriteCache.size > 96) {
         this._scaledSpriteCache.clear();
       }
@@ -210,7 +228,8 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     ctx.translate(x, y);
     if (rot !== 0) ctx.rotate(rot);
-    if (!cached && 'imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
     if (isFlashing && flashAlphaScale > 0) {
       ctx.globalCompositeOperation = 'lighter';
@@ -250,9 +269,9 @@ export class Renderer {
       // Crisp 1.5x Retina UI on mobile menus; drop to 1.0x in active combat for 60fps fill-rate
       targetDpr = isCombat ? 1.0 : Math.min(rawDpr, 1.5);
     } else if (this.vfxTier === 'MED') {
-      targetDpr = Math.min(rawDpr, 1.35);
+      targetDpr = Math.min(rawDpr, 1.5);
     } else {
-      targetDpr = isCombat ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2.0);
+      targetDpr = Math.min(rawDpr, 2.0);
     }
 
     if (forceBufferUpdate || Math.abs(targetDpr - (this.dpr || 1)) > 0.02 || this._lastDprCombat !== isCombat) {
