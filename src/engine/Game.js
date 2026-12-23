@@ -2718,6 +2718,10 @@ export class Game {
         this.titleModeSelectOpen = !this.titleModeSelectOpen;
         return;
       }
+      if (hitId === 'title_daily_quick') {
+        this.startGame(false, true);
+        return;
+      }
       if (hitId === 'close_mode_select') {
         this.titleModeSelectOpen = false;
         return;
@@ -3861,6 +3865,13 @@ export class Game {
     }
 
     for (const e of this.enemies) {
+      const remCleanup = Math.max(0, (this.waveManager.currentWaveQuota || 99) - (this.waveManager.currentWaveKills || 0));
+      if (!this.boss && this.enemies.length <= 3 && remCleanup <= 3 && e.type !== 'turret' && e.type !== 'asteroid') {
+        const pullX = w * 0.5 - e.x;
+        const pullY = Math.min(h * 0.42, (this.player?.y || h * 0.78) * 0.62) - e.y;
+        e.x += pullX * Math.min(0.45, unitDt * 0.42);
+        e.y += pullY * Math.min(0.45, unitDt * 0.32);
+      }
       e.update(dt, this.player.x, this.player.y, w, h, () => { });
     }
 
@@ -3955,6 +3966,12 @@ export class Game {
       this.damageDirectionIndicator.timer -= dt;
       if (this.damageDirectionIndicator.timer <= 0) {
         this.damageDirectionIndicator = null;
+      }
+    }
+    if (this.ambushEdgeTelegraph) {
+      this.ambushEdgeTelegraph.timer -= dt;
+      if (this.ambushEdgeTelegraph.timer <= 0) {
+        this.ambushEdgeTelegraph = null;
       }
     }
     // Combat UI Fading (Section 4 & 9): fade planet labels & non-critical flavor text to ~28% during active fights, restore smoothly after 1.15s clear
@@ -5423,6 +5440,13 @@ export class Game {
           }
         }
       }
+      const remCleanup = Math.max(0, (this.waveManager.currentWaveQuota || 99) - (this.waveManager.currentWaveKills || 0));
+      if (!this.boss && this.enemies.length <= 3 && remCleanup <= 3 && e.type !== 'turret' && e.type !== 'asteroid') {
+        const pullX = w * 0.5 - e.x;
+        const pullY = Math.min(h * 0.42, (this.player?.y || h * 0.78) * 0.62) - e.y;
+        e.x += pullX * Math.min(0.45, unitDt * 0.42);
+        e.y += pullY * Math.min(0.45, unitDt * 0.32);
+      }
       e.update(
         unitDt,
         this.player.x,
@@ -6038,6 +6062,20 @@ export class Game {
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
       this.sound.playBossSting?.(this.waveManager.tuning?.isMiniBossWave);
       this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
+      // Story/onboarding Atom supply so new pilots who tested Atom on Wave 1 still get the Mini-Boss payoff
+      const careerRunsBoss = Storage.getCareerStats?.()?.totalRuns || 0;
+      if (
+        (this.waveManager.wave || 1) <= 4 &&
+        careerRunsBoss < 4 &&
+        (this.player.nukeCount || 0) === 0 &&
+        !this._miniBossAtomGrantedThisRun
+      ) {
+        this._miniBossAtomGrantedThisRun = true;
+        this.player.nukeCount = 1;
+        this.player.atomCooldown = 0;
+        this.showToast?.('⚛ TACTICAL ATOM SUPPLIED — USE ON BOSS BOMBS OR ESCORTS!', '#38f2ff', 2.8);
+        this.onHudSync?.();
+      }
       this.renderer.addShake(0, 1, 10);
       this._syncAudioState();
       return;
@@ -6233,6 +6271,15 @@ export class Game {
       ? { x: Math.random() < 0.5 ? 28 : w - 28, y: 68 + Math.random() * Math.max(60, h * 0.30) }
       : this._randomEdgePos(w, h, entry.topOnly);
     const isSideLane = laneAnchor.x < 10 || laneAnchor.x > w - 10;
+    if (isAmbushEntry && !entry.isBossSummon) {
+      this.ambushEdgeTelegraph = {
+        side: laneAnchor.x < w * 0.5 ? 'left' : 'right',
+        y: Math.max(76, Math.min(h * 0.6, laneAnchor.y)),
+        timer: 0.95,
+        maxTimer: 0.95,
+      };
+      this.sound.playTelegraphWarning?.('charger');
+    }
     for (let i = 0; i < count; i++) {
       const spreadIdx = i - (count - 1) / 2;
       const sx = isSideLane
@@ -7426,6 +7473,13 @@ export class Game {
         }
       }
       this._syncAudioState();
+      if (res.newPhase === 2 && !this.boss._p2SupportSpawned && this.gameMode !== 'boss_rush') {
+        this.boss._p2SupportSpawned = true;
+        const bw = this.renderer?.width || 640;
+        const droneType = (this.waveManager?.wave || 1) >= 5 ? 'scout' : 'swarmer';
+        this._queueSpawnEnemy?.(droneType, Math.max(42, bx - 110), Math.max(72, by + 20), { flankSide: -1 }, 0.45);
+        this._queueSpawnEnemy?.(droneType, Math.min(bw - 42, bx + 110), Math.max(72, by + 20), { flankSide: 1 }, 0.45);
+      }
       if (res.newPhase >= (this.boss.maxPhases || 1)) {
         this.triggerWingmanComms?.('BOSS CORE EXPOSED — PUSH NOW!', color, true, 2.0);
       }

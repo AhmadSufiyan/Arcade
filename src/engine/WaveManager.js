@@ -368,6 +368,19 @@ export class WaveManager {
     this.waveConfig = getWaveConfig(waveNumber);
     this.waveConfigName = this.waveConfig.name;
     this.encounterPattern = isBossRush ? 'BOSS' : this.waveConfig.encounterType;
+    this.waveRole = this.isBossWave
+      ? (waveNumber % 10 === 0 ? 'SECTOR_BOSS' : 'MINI_BOSS')
+      : tableSpec.isBreather
+        ? 'BREATHER'
+        : this.encounterPattern === 'AMBUSH'
+          ? 'AMBUSH'
+          : this.encounterPattern === 'SNIPER'
+            ? 'SNIPER_CORRIDOR'
+            : this.encounterPattern === 'ELITE'
+              ? 'ELITE_PACK'
+              : waveNumber === 1
+                ? 'TEACH'
+                : 'STANDARD';
     this.announcementText = this.waveConfig.announcement;
     this.spawnSettings = getSpawnSettings(waveNumber);
     this.currentWaveKills = 0;
@@ -694,6 +707,10 @@ export class WaveManager {
     const spec = getWaveSpawnSpec(this.wave);
     if (spec?.isBreather) return 'BREATHER';
     return this.waveConfig?.encounterType || 'HAZARD';
+  }
+
+  getWaveRoleLabel() {
+    return this.waveRole || this.getWaveShortLabel();
   }
 
   /**

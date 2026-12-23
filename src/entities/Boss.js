@@ -497,6 +497,18 @@ export class Boss {
     return titles[this.bossType]?.[phase] || `⚠ PHASE ${phase} ⚠`;
   }
 
+  getPhaseShortName(phase = this.phase) {
+    if (phase >= 4) return 'BERSERK OVERDRIVE';
+    const shortNames = {
+      fractal_warden: { 1: 'SWEEP AUTHORITY', 2: 'CRYSTAL SPIRAL', 3: 'NOVA CORE' },
+      vesper: { 1: 'PHASE ASSAULT', 2: 'ECHO WEAVER', 3: 'RIFT ASSASSIN' },
+      helix: { 1: 'HIVE CORE', 2: 'SWARM UNLEASHED', 3: 'CORE OVERCHARGE' },
+      oblivion_rail: { 1: 'RAIL SENTRY', 2: 'CHARGE BEAM', 3: 'CORE EXPOSED' },
+      dreadnought: { 1: 'TITAN SIEGE', 2: 'CROSS LASERS', 3: 'TITAN OVERLOAD' },
+    };
+    return shortNames[this.bossType]?.[phase] || `PHASE ${phase}`;
+  }
+
   damageCore(amount) {
     // Vesper is completely invulnerable while phase-shifted
     if (this.bossType === 'vesper' && this.isPhased) {

@@ -799,6 +799,37 @@ if (!uxMainJsSrc.includes('visualViewport') || !uxMainJsSrc.includes('scheduleVi
   throw new Error('Expected src/main.js to handle visualViewport resize transitions cleanly');
 }
 
+// 25. Pacing, Wave Taxonomy, Boss Phase Stance Contracts & Title Daily Pill
+const { Boss: PacBoss } = (await loadMod('src/entities/Boss.js')).namespace;
+const pacWm = new WaveManager();
+pacWm.startWave(1);
+if (pacWm.getWaveRoleLabel() !== 'TEACH') {
+  throw new Error(`Expected Wave 1 waveRole to be TEACH, got ${pacWm.getWaveRoleLabel()}`);
+}
+pacWm.startWave(3);
+if (pacWm.getWaveRoleLabel() !== 'MINI_BOSS') {
+  throw new Error(`Expected Wave 3 waveRole to be MINI_BOSS, got ${pacWm.getWaveRoleLabel()}`);
+}
+const warden = new PacBoss(640, 3, 'fractal_warden');
+if (warden.getPhaseShortName(1) !== 'SWEEP AUTHORITY' || warden.getPhaseShortName(2) !== 'CRYSTAL SPIRAL') {
+  throw new Error(`Unexpected Fractal Warden phase short names: P1=${warden.getPhaseShortName(1)}, P2=${warden.getPhaseShortName(2)}`);
+}
+if (
+  !uxGameJsSrc.includes('ambushEdgeTelegraph') ||
+  !uxGameJsSrc.includes('_miniBossAtomGrantedThisRun') ||
+  !uxGameJsSrc.includes('_p2SupportSpawned') ||
+  !uxGameJsSrc.includes('title_daily_quick')
+) {
+  throw new Error('Expected Game.js to wire ambushEdgeTelegraph, Wave 3 Mini-Boss Atom supply, P2 support drones, and title_daily_quick');
+}
+if (
+  !rendererSrcForDeepDive.includes('FLANK AMBUSH') ||
+  !rendererSrcForDeepDive.includes('getPhaseShortName') ||
+  !rendererSrcForDeepDive.includes('title_daily_quick')
+) {
+  throw new Error('Expected Renderer.js to render flank ambush telegraph, boss phase stance name, and clickable daily challenge pill');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

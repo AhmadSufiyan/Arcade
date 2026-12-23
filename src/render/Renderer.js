@@ -1050,6 +1050,26 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    if (game.ambushEdgeTelegraph && game.ambushEdgeTelegraph.timer > 0) {
+      const ae = game.ambushEdgeTelegraph;
+      const aeAlpha = Math.max(0, Math.min(1, ae.timer / (ae.maxTimer || 0.95)));
+      const isLeft = ae.side === 'left';
+      const ex = isLeft ? 8 : this.width - 8;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin((ae.timer || 0) * 14)) * aeAlpha;
+      ctx.strokeStyle = '#ff385c';
+      ctx.fillStyle = '#ff385c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ex, Math.max(66, ae.y - 44));
+      ctx.lineTo(ex, Math.min(this.height - 90, ae.y + 44));
+      ctx.stroke();
+      ctx.font = `900 9px ${UI_FONTS.mono}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = isLeft ? 'left' : 'right';
+      ctx.fillText(isLeft ? '▶ FLANK AMBUSH' : 'FLANK AMBUSH ◀', isLeft ? 14 : this.width - 14, ae.y);
+      ctx.restore();
+    }
     if (game.pickupEdgeGlow && game.pickupEdgeGlow.timer > 0) {
       const glowRatio = Math.max(0, Math.min(1, game.pickupEdgeGlow.timer / (game.pickupEdgeGlow.maxTimer || 0.52)));
       ctx.save();
@@ -8883,8 +8903,13 @@ export class Renderer {
       ctx.font = `700 8.5px ${UI_FONTS.mono}`;
       ctx.textAlign = 'left';
       ctx.fillStyle = bPhase >= 3 ? '#fda4af' : '#e2e8f0';
-      ctx.fillText(`P${bPhase}/${bMaxPhases} • ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()} HP`, pipX + 3, subRowY + 0.5);
-
+      const phaseShort = game.boss.getPhaseShortName?.(bPhase) || '';
+      const phaseStr = phaseShort ? `P${bPhase}/${bMaxPhases} · ${phaseShort}` : `P${bPhase}/${bMaxPhases}`;
+      this._drawFittedText(ctx, `${phaseStr} • ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()} HP`, pipX + 3, subRowY + 0.5, Math.max(90, innerW - (pipX - barX) - 66), {
+        weight: 700,
+        maxSize: 8.5,
+        fontType: 'mono',
+      });
       ctx.textAlign = 'right';
       ctx.fillStyle = armingBomb ? '#ff385c' : bombsLeft > 0 ? '#ffbe4d' : '#64748b';
       const bombPips = bombsLeft > 0 && bombsLeft <= 4 ? '💣'.repeat(bombsLeft) : `💣 ${bombsLeft}`;
@@ -12169,12 +12194,14 @@ export class Renderer {
         const bannerW = Math.min(340, coinX - (22 + pilotW + 24));
         const bannerX = 22 + pilotW + 12;
         const dailyText = totalRunsCareer > 0
-          ? `⚡ DAILY: ${dailyToday.name}  •  BEST W${career.highestWave || 1} (${unlockedShipCount}/4 SHIPS)`
-          : `⚡ DAILY: ${dailyToday.name} — ${dailyToday.desc}`;
+          ? `⚡ DAILY READY: ${dailyToday.name} · PLAY  •  BEST W${career.highestWave || 1}`
+          : `⚡ DAILY READY: ${dailyToday.name} — ${dailyToday.desc} · PLAY`;
+        this.buttons.push({ id: 'title_daily_quick', x: bannerX, y: pillY, w: bannerW, h: pillH });
+        const dHov = this.hoveredButtonId === 'title_daily_quick';
         ctx.save();
-        ctx.fillStyle = 'rgba(8, 17, 38, 0.72)';
-        ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)';
-        ctx.lineWidth = 1;
+        ctx.fillStyle = dHov ? 'rgba(16, 40, 74, 0.90)' : 'rgba(8, 17, 38, 0.78)';
+        ctx.strokeStyle = dHov ? '#38f2ff' : 'rgba(56, 242, 255, 0.42)';
+        ctx.lineWidth = dHov ? 1.4 : 1;
         ctx.beginPath();
         this._drawRoundedRect(ctx, bannerX, pillY, bannerW, pillH, 9);
         ctx.fill();
