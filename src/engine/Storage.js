@@ -173,6 +173,9 @@ export class Storage {
   static HIT_FLASH_MODE_KEY = 'sog_hit_flash_mode_v1';
   static DMG_NUMBERS_MODE_KEY = 'sog_dmg_numbers_mode_v1';
   static SCREEN_EDGE_WARN_KEY = 'sog_screen_edge_warn_v1';
+  static HUD_SCALE_KEY = 'sog_hud_scale_v1';
+  static HEARTBEAT_AUDIO_KEY = 'sog_heartbeat_audio_v1';
+  static SLOW_MOTION_KEY = 'sog_slow_motion_v1';
   static TOUCH_OVERLAY_KEY = 'aether_drift_touch_overlay_v1';
   static AUTO_FIRE_KEY = 'aether_drift_autofire_v1';
   static TOUCH_BTN_SIZE_KEY = 'aether_drift_btn_size_v1';
@@ -648,6 +651,74 @@ export class Storage {
   static toggleScreenEdgeWarnings() {
     const next = !Storage.getScreenEdgeWarnings();
     Storage.setScreenEdgeWarnings(next);
+    return next;
+  }
+
+  static getHudScale() {
+    try {
+      const m = localStorage.getItem(Storage.HUD_SCALE_KEY);
+      if (m === 'small' || m === 'normal' || m === 'large') return m;
+      return 'normal';
+    } catch {
+      return 'normal';
+    }
+  }
+
+  static setHudScale(scale) {
+    try {
+      const clean = scale === 'small' || scale === 'large' ? scale : 'normal';
+      localStorage.setItem(Storage.HUD_SCALE_KEY, clean);
+    } catch (_) {}
+  }
+
+  static cycleHudScale() {
+    const cur = Storage.getHudScale();
+    const next = cur === 'normal' ? 'large' : cur === 'large' ? 'small' : 'normal';
+    Storage.setHudScale(next);
+    return next;
+  }
+
+  static getHeartbeatAudioEnabled() {
+    try {
+      const v = localStorage.getItem(Storage.HEARTBEAT_AUDIO_KEY);
+      if (v === null) return true;
+      return v !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  static setHeartbeatAudioEnabled(val) {
+    try {
+      localStorage.setItem(Storage.HEARTBEAT_AUDIO_KEY, String(Boolean(val)));
+    } catch (_) {}
+  }
+
+  static toggleHeartbeatAudio() {
+    const next = !Storage.getHeartbeatAudioEnabled();
+    Storage.setHeartbeatAudioEnabled(next);
+    return next;
+  }
+
+  static getSlowMotionEnabled() {
+    try {
+      const v = localStorage.getItem(Storage.SLOW_MOTION_KEY);
+      if (v === null) return true;
+      return v !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  static setSlowMotionEnabled(val) {
+    try {
+      localStorage.setItem(Storage.SLOW_MOTION_KEY, String(Boolean(val)));
+    } catch (_) {}
+  }
+
+  static toggleSlowMotion() {
+    const next = !Storage.getSlowMotionEnabled();
+    Storage.setSlowMotionEnabled(next);
     return next;
   }
 
@@ -2613,6 +2684,9 @@ export class Storage {
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,
       Storage.SCREEN_EDGE_WARN_KEY,
+      Storage.HUD_SCALE_KEY,
+      Storage.HEARTBEAT_AUDIO_KEY,
+      Storage.SLOW_MOTION_KEY,
     ];
     try {
       for (const k of knownKeys) {

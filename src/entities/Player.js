@@ -151,6 +151,7 @@ export class Player {
 
     this.invulnTimer = 0;
     this.hitFlashTimer = 0;
+    this.hitFlashColor = '#ffffff';
     this.recoilFlashTimer = 0;
     this.recoilWeaponColor = '#ffbe4d';
     this.thrustIntensity = 0;

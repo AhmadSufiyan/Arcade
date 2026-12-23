@@ -17,7 +17,7 @@ import {
   ThrusterAudio,
 } from './AetherImmersion.js';
 import { SpaceBackground } from '../render/SpaceBackground.js';
-import { ParticleSystem } from '../render/ParticleSystem.js';
+import { ParticleSystem, WEAPON_FEEDBACK_PROFILES } from '../render/ParticleSystem.js';
 import { Analytics } from './Analytics.js';
 import { MonetizationManager } from './MonetizationManager.js';
 import { DifficultyDirector } from './DifficultyDirector.js';
@@ -287,6 +287,8 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this._slowMoCooldownUntil = 0;
+    this._nearMissRewardCdUntil = 0;
     this.salvageVacuumTimer = 0;
     this.lastStandUsed = false;
     this.lastStandTimer = 0;
@@ -617,6 +619,9 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this._slowMoCooldownUntil = 0;
+    this._nearMissRewardCdUntil = 0;
+    this._applyHudScalePref?.();
     this.salvageVacuumTimer = 0;
     this.lastStandUsed = false;
     this.lastStandTimer = 0;
@@ -1980,6 +1985,8 @@ export class Game {
     this._waveCompletionTriggeredForWave = 0;
     this.dashSpeedLinesTimer = 0;
     this.atomSlowMoTimer = 0;
+    this._slowMoCooldownUntil = 0;
+    this._nearMissRewardCdUntil = 0;
     this.salvageVacuumTimer = 0;
     this.lastStandUsed = false;
     this.lastStandTimer = 0;
@@ -2080,7 +2087,8 @@ export class Game {
         this.particles.spawnSparks(cx, cy, confettiCols[ci % confettiCols.length], 6, 260, 2.0);
       }
     }
-    this.waveCompleteSlowMoTimer = opts.bossEliminated ? 0.45 : 0.72;
+    this.waveCompleteSlowMoTimer = 0;
+    this._triggerSlowMo('waveCompleteSlowMoTimer', opts.bossEliminated ? 0.35 : 0.32);
 
     const repairAmount = Math.max(12, 22 - wNum);
     this.waveCompleteBanner = {
@@ -2116,6 +2124,24 @@ export class Game {
     }
   }
 
+  _applyHudScalePref() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const scaleMode = Storage.getHudScale?.() || 'normal';
+    document.body.dataset.hudScale = scaleMode;
+  }
+
+  _triggerSlowMo(timerProp, durationSec, bypassCooldown = false) {
+    if (Storage.getReducedMotion?.() || Storage.getSlowMotionEnabled?.() === false) return false;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!bypassCooldown && now < (this._slowMoCooldownUntil || 0)) return false;
+    const cappedDur = bypassCooldown ? durationSec : Math.min(0.40, Math.max(0.05, durationSec));
+    this[timerProp] = Math.max(this[timerProp] || 0, cappedDur);
+    if (!bypassCooldown) {
+      this._slowMoCooldownUntil = now + 1500;
+    }
+    return true;
+  }
+
   /**
    * Central Combat Feedback Event Bus (Spec 11.1):
    * Coordinates VFX, material hit flash, floating combat text, per-entity hitstop,
@@ -2130,16 +2156,19 @@ export class Game {
       isCrit = false,
       isWeakPoint = false,
       damageType = 'hull',
+      weaponId = 'standard',
+      weaponKind = 'bullet',
       position = null,
       direction = null,
     } = event;
     const rw = Math.max(1, this.renderer?.width || 640);
     const sx = position?.x ?? target?.x ?? this.player?.x ?? rw * 0.5;
     const sy = position?.y ?? target?.y ?? this.player?.y ?? 200;
-    const pan = Math.max(-0.85, Math.min(0.85, (sx / rw - 0.5) * 1.6));
+    const pan = Math.max(-0.6, Math.min(0.6, (sx / rw - 0.5) * 1.35));
     const flashMode = Storage.getHitFlashMode?.() || 'full';
     const dmgMode = Storage.getDamageNumberMode?.() || 'full';
     const flashDur = flashMode === 'off' ? 0 : flashMode === 'low' ? 0.045 : 0.085;
+    const wProf = WEAPON_FEEDBACK_PROFILES[weaponId] || WEAPON_FEEDBACK_PROFILES[weaponKind] || WEAPON_FEEDBACK_PROFILES.standard;
 
     if (type === 'enemy_hit' || type === 'shield_break') {
       const isShield = damageType === 'shield' || type === 'shield_break';
@@ -2150,21 +2179,22 @@ export class Game {
       if (target) {
         target.hitFlash = Math.max(target.hitFlash || 0, isBreak ? flashDur * 1.35 : flashDur);
         target.hitFlashColor = isBreak || isCrit ? '#ffffff' : isShield ? '#00d4ff' : '#ff6b4a';
-        if (isBreak) {
-          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.08);
-        } else if (isCrit) {
-          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.055);
-        } else if (damage >= 38) {
-          target.hitstopTimer = Math.max(target.hitstopTimer || 0, 0.03);
+        const hsDur = isBreak ? 0.085 : isCrit ? 0.055 : Math.max(wProf.hitstopSec || 0, damage >= 38 ? 0.03 : 0);
+        if (hsDur > 0) {
+          if (typeof target.applyHitstop === 'function') {
+            target.applyHitstop(hsDur);
+          } else {
+            target.hitstopTimer = Math.min(0.12, Math.max(target.hitstopTimer || 0, hsDur));
+          }
         }
       }
       const hitAngle = direction ? Math.atan2(direction.y || -1, direction.x || 0) : -Math.PI / 2;
-      this.particles.hitSparks?.(sx, sy, hitAngle, isBreak ? 12 : isCrit ? 9 : 6);
+      this.particles.hitSparks?.(sx, sy, hitAngle, isBreak ? 12 : isCrit ? 9 : wProf.hitCount);
       this.particles.spawnHitMarker?.(
         sx,
         sy,
         Boolean(isCrit || isBreak || target?.isElite),
-        isBreak ? '#ffffff' : isShield ? '#00d4ff' : isCrit ? '#facc15' : '#38f2ff'
+        isBreak ? '#ffffff' : isShield ? '#00d4ff' : isCrit ? '#facc15' : wProf.hitColor
       );
       if (isBreak) {
         this.particles.spawnShockwave(sx, sy, '#00d4ff', 54, 2.5);
@@ -2175,13 +2205,13 @@ export class Game {
         this.particles.spawnSparks(
           sx,
           sy,
-          isShield ? '#00d4ff' : isCrit ? '#facc15' : target?.color || '#ff6b4a',
-          isCrit ? 8 : 5,
-          isCrit ? 210 : 165,
-          isCrit ? 1.8 : 1.4
+          isShield ? '#00d4ff' : isCrit ? '#facc15' : (wProf.hitColor || target?.color || '#ff6b4a'),
+          isCrit ? 8 : wProf.hitCount,
+          isCrit ? 220 : wProf.hitSpeed,
+          isCrit ? 1.85 : wProf.hitSize
         );
         if (this.sound.playHitConfirm) {
-          this.sound.playHitConfirm({ type: isShield ? 'shield' : 'hull', isCrit, isWeakPoint, pan });
+          this.sound.playHitConfirm({ type: isShield ? 'shield' : 'hull', isCrit, isWeakPoint, pan, combo: this.combo || 1 });
         } else {
           this.sound.playHitTick?.(pan);
         }
@@ -2211,6 +2241,7 @@ export class Game {
             kind,
             mode: dmgMode,
             scale: popScale,
+            numericAmount: damage,
           });
         } else {
           this.particles.spawnPopup(
@@ -2222,16 +2253,21 @@ export class Game {
           );
         }
       }
+    } else if (type === 'enemy_kill') {
+      if (target?._wasShielded) {
+        this.particles.spawnShockwave(sx, sy, '#ff6b4a', 62, 2.3);
+        this.particles.spawnSparks(sx, sy, '#00d4ff', 10, 220, 1.8);
+      }
     } else if (type === 'boss_hit') {
       if (this.boss) {
         this.boss.hitFlash = Math.max(this.boss.hitFlash || 0, flashDur);
         this.boss.hitFlashColor = isCrit || isWeakPoint ? '#ffffff' : '#ff6b4a';
         if (isWeakPoint) {
-          this.boss.hitstopTimer = Math.max(this.boss.hitstopTimer || 0, 0.065);
+          this.boss.hitstopTimer = Math.min(0.12, Math.max(this.boss.hitstopTimer || 0, 0.065));
         }
       }
       if (this.sound.playHitConfirm) {
-        this.sound.playHitConfirm({ type: 'hull', isCrit: Boolean(isCrit || isWeakPoint), isWeakPoint, pan });
+        this.sound.playHitConfirm({ type: 'hull', isCrit: Boolean(isCrit || isWeakPoint), isWeakPoint, pan, combo: this.combo || 1 });
       } else {
         this.sound.playHitTick?.(pan);
       }
@@ -2267,6 +2303,8 @@ export class Game {
       damage: dmg,
       isCrit: Boolean(proj?.isCrit),
       damageType,
+      weaponId: proj?.weaponId || this.player?.hangarWeapon || proj?.kind || 'standard',
+      weaponKind: proj?.kind || 'bullet',
       position: { x: sx, y: sy },
       direction: { x: Math.cos(hitAngle), y: Math.sin(hitAngle) },
     });
@@ -3074,6 +3112,28 @@ export class Game {
       if (hitId === 'toggle_edge_warnings') {
         const nextEdge = Storage.toggleScreenEdgeWarnings?.() ?? true;
         this.showToast(`EDGE WARNINGS: ${nextEdge ? 'ON' : 'OFF'}`, nextEdge ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_hud_scale') {
+        const nextScale = Storage.cycleHudScale?.() || 'normal';
+        this._applyHudScalePref?.();
+        this.showToast(`HUD SCALE: ${nextScale.toUpperCase()}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_heartbeat') {
+        const nextHb = Storage.toggleHeartbeatAudio?.() ?? true;
+        this.showToast(`HEARTBEAT AUDIO: ${nextHb ? 'ON' : 'OFF'}`, nextHb ? '#42ff9e' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_slow_motion') {
+        const nextSm = Storage.toggleSlowMotion?.() ?? true;
+        this.showToast(`SLOW MOTION: ${nextSm ? 'ON' : 'OFF'}`, nextSm ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -4469,6 +4529,7 @@ export class Game {
               damage: hasGatlingNova ? Math.round((s.damage || 14) * 1.65) : s.damage,
               isPlayer: true,
               kind: s.kind,
+              weaponId: this.player.hangarWeapon || s.kind || 'standard',
               color: bulletColor,
               pierce: s.pierce || 0,
               isCrit: Boolean(s.isCrit || hasGatlingNova),
@@ -4528,13 +4589,15 @@ export class Game {
             this.perfectDodgesThisRun = (this.perfectDodgesThisRun || 0) + 1;
             const bonus = 150 * (this.combo || 1);
             this.score += bonus;
-            this.perfectDodgeSlowMoTimer = 0.14;
+            this.perfectDodgeSlowMoTimer = 0;
+            this._triggerSlowMo('perfectDodgeSlowMoTimer', 0.14);
             this.flashScreen('#e0f7ff', 0.08, 0.24);
             this.comboTimer = Math.min(this.comboMaxTime || 4.0, (this.comboTimer || 0) + 0.65);
             this.comboPopScaleTimer = 0.24;
             this.triggerHaptic(12);
             this.particles.spawnPopup(px, py - 38, `⚡ PERFECT DODGE +${bonus}`, '#38f2ff', 1.15);
-            this.sound.playGraze?.();
+            const grazePan = Math.max(-0.6, Math.min(0.6, (p.x / Math.max(1, this.renderer?.width || 640) - 0.5) * 1.2));
+            this.sound.playGraze?.(grazePan);
             this.addStylePoints?.(6);
           }
 
@@ -4736,19 +4799,23 @@ export class Game {
       }
     }
 
-    // Low-health urgent warning alarm / cardiac heartbeat pulse + subtle shake + music muffle (<=30% HP)
+    // Low-health urgent warning alarm / cardiac heartbeat pulse + subtle shake + music muffle (<=25% HP)
     const hpRatio = this.player.hp > 0 ? this.player.hp / (this.player.maxHp || 100) : 0;
-    const isLowHp = hpRatio > 0 && hpRatio < 0.40;
+    const isLowHp = hpRatio > 0 && hpRatio <= 0.25;
     if (isLowHp !== Boolean(this._lastMusicLowHp)) {
       this._syncAudioState();
     }
-    if (isLowHp) {
+    if (
+      isLowHp &&
+      Storage.getHeartbeatAudioEnabled?.() !== false &&
+      !Storage.getReducedMotion?.()
+    ) {
       this.lowHpAlarmTimer -= playerDt;
       if (this.lowHpAlarmTimer <= 0) {
-        const isCritical = hpRatio <= 0.15;
-        this.lowHpAlarmTimer = isCritical ? 0.55 : 0.7;
+        const isCritical = hpRatio <= 0.10;
+        this.lowHpAlarmTimer = isCritical ? 0.50 : 0.72;
         this.sound.playHeartbeat?.(isCritical ? 1.5 : 1.0);
-        this.renderer.addShake(0, 1, isCritical ? 3.2 : 2.5);
+        this.renderer.addShake(0, 1, isCritical ? 2.8 : 2.0);
       }
     } else {
       this.lowHpAlarmTimer = 0;
@@ -6527,8 +6594,13 @@ export class Game {
             dSq <= Math.max(28, p.radius + (pl.grazeRadius || 22)) ** 2 &&
             ((p.x - pl.x) * (p.vx || 0) + (p.y - pl.y) * (p.vy || 0)) >= 0
           ) {
-            // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat
+            // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat (0.4s reward cooldown)
             p.grazed = true;
+            const nowGrazeMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (nowGrazeMs < (this._nearMissRewardCdUntil || 0)) {
+              continue;
+            }
+            this._nearMissRewardCdUntil = nowGrazeMs + 400;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
             this.flowStateTimer = Math.max(this.flowStateTimer || 0, 3.6);
             if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('dash_bullets')) {
@@ -6577,7 +6649,8 @@ export class Game {
             this._spawnHudFlyer?.(pl.x, pl.y - 20, 'score', '#ffbe4d');
             this.flashScreen('#ffbe4d', 0.055, 0.16);
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');
-            this.sound.playGraze?.();
+            const grazePan = Math.max(-0.6, Math.min(0.6, (p.x / Math.max(1, this.renderer?.width || 640) - 0.5) * 1.2));
+            this.sound.playGraze?.(grazePan);
             this.addStylePoints?.(6);
             this._nearMissStreak = (this._nearMissStreak || 0) + 1;
             this._nearMissStreakTimer = 4.2;
@@ -7874,7 +7947,8 @@ export class Game {
     // Ignition + Heavy Shake + Hit-Stop + Atomic Mushroom Detonation + Expanding Tactical Shockwave
     this.nukeFlashTimer = 0.14;
     this.atomShakeTimer = 0.42;
-    this.atomSlowMoTimer = 0.28;
+    this.atomSlowMoTimer = 0;
+    this._triggerSlowMo('atomSlowMoTimer', 0.28);
     this.chromaticTimer = 0.26;
     this.loop?.triggerHitStop?.(4);
     this._abilitySafeWindowTimer = Math.max(this._abilitySafeWindowTimer || 0, trigShieldDur);
@@ -8546,8 +8620,15 @@ export class Game {
       const shakeIntensity = e.isElite ? 14 : (4.5 * scale);
       this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, shakeIntensity);
     }
-    if ((e.type !== 'swarmer' || e.isElite) && allowDrop) {
-      this.loop.triggerHitStop(e.isElite ? 4 : 2);
+    if (e._wasShielded && !compactVfx) {
+      this.onCombatEvent({
+        type: 'enemy_kill',
+        target: e,
+        position: { x: e.x, y: e.y },
+      });
+    }
+    if (e.isElite && allowDrop) {
+      this.loop.triggerHitStop(3);
     }
     if (allowDrop) {
       this.sound.playExplosion(e.isElite ? 2.2 : scale);
@@ -9023,15 +9104,18 @@ export class Game {
     }
     this.loop.triggerHitStop(3);
 
+    const plPan = Math.max(-0.6, Math.min(0.6, ((this.player.x / Math.max(1, this.renderer?.width || 640)) - 0.5) * 1.2));
+    const shieldJustBroke = hadShield && this.player.hp <= 30 && this.player.hp > 0;
+    this.player.hitFlashColor = shieldJustBroke ? '#ffffff' : hadShield ? '#00d4ff' : '#ff385c';
     if (hadShield) {
       // High shield deflection: neon blue deflection sparks and ping
       this.particles.spawnSparks(this.player.x, this.player.y, '#38f2ff', 14, 280, 2.6);
       this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 38, 2.0);
-      this.sound.playShieldDeflect?.();
+      this.sound.playShieldDeflect?.(plPan);
     } else {
       // Critical hull breach: fiery red sparks
       this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 18, 300, 3.0);
-      this.sound.playPlayerHit();
+      this.sound.playPlayerHit(plPan);
     }
 
     const shortSource = String(sourceName || 'HOSTILE FIRE')

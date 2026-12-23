@@ -1,6 +1,22 @@
 import { ObjectPool } from '../engine/ObjectPool.js';
 
 /**
+ * Data-driven weapon visual feedback profiles (Spec C1).
+ * Preserves color identity even when particle counts are scaled on Low VFX.
+ */
+export const WEAPON_FEEDBACK_PROFILES = {
+  standard: { hitColor: '#38f2ff', hitCount: 5, hitSpeed: 170, hitSize: 1.4, hitstopSec: 0 },
+  bullet: { hitColor: '#38f2ff', hitCount: 5, hitSpeed: 170, hitSize: 1.4, hitstopSec: 0 },
+  heavy_cannon: { hitColor: '#fb923c', hitCount: 9, hitSpeed: 230, hitSize: 2.1, hitstopSec: 0.055 },
+  twin_linked: { hitColor: '#7df9ff', hitCount: 7, hitSpeed: 185, hitSize: 1.5, hitstopSec: 0.02 },
+  spread_shot: { hitColor: '#ff8822', hitCount: 8, hitSpeed: 205, hitSize: 1.6, hitstopSec: 0.025 },
+  shotgun: { hitColor: '#ff8822', hitCount: 8, hitSpeed: 205, hitSize: 1.6, hitstopSec: 0.025 },
+  rail_lance: { hitColor: '#00ffe5', hitCount: 10, hitSpeed: 260, hitSize: 1.9, hitstopSec: 0.06 },
+  laser: { hitColor: '#00ffe5', hitCount: 8, hitSpeed: 240, hitSize: 1.8, hitstopSec: 0.04 },
+  seeker: { hitColor: '#c084fc', hitCount: 7, hitSpeed: 195, hitSize: 1.7, hitstopSec: 0.025 },
+};
+
+/**
  * Object-pooled VFX manager for sparks, shockwave rings, geometric debris,
  * Phase Dash afterimages, and floating damage/score popups.
  */
@@ -716,45 +732,61 @@ export class ParticleSystem {
    * Pooled floating combat text supporting damage types and accessibility modes
    * ('full' | 'simple' | 'off').
    */
-  spawnCombatText(x, y, text, { kind = 'normal', mode = 'full', scale = 1 } = {}) {
+  spawnCombatText(x, y, text, { kind = 'normal', mode = 'full', scale = 1, numericAmount = null } = {}) {
     if (mode === 'off') return;
+    // Anti-stacking Y nudge so rapid numbers on the same target stay readable
+    let drawY = y;
+    let stackOffset = 0;
+    for (const existing of this.popups.active) {
+      if (Math.abs(existing.x - x) < 24 && Math.abs(existing.y - drawY) < 13) {
+        stackOffset += 13;
+        if (stackOffset >= 39) break;
+      }
+    }
+    drawY -= stackOffset;
+
     if (mode === 'simple') {
-      this.spawnPopup(x, y, String(text), '#ffffff', 0.92, { maxLife: 0.68, vy: -38 });
+      this.spawnPopup(x, drawY, String(text), '#ffffff', 0.92, { maxLife: 0.68, vy: -38 });
       return;
     }
+    // Damage-band scaling (<10 small, 10-49 normal, >=50 large) + 1.4x crit multiplier (Spec A3)
+    const bandMult = typeof numericAmount === 'number' && Number.isFinite(numericAmount)
+      ? (numericAmount < 10 ? 0.88 : numericAmount >= 50 ? 1.18 : 1.0)
+      : 1.0;
+    const effScale = scale * bandMult;
     if (kind === 'crit') {
-      this.spawnPopup(x, y, String(text), '#facc15', Math.max(scale, 1.32), {
+      this.spawnPopup(x, drawY, String(text), '#facc15', Math.max(effScale * 1.15, 1.38), {
         vx: (Math.random() - 0.5) * 20,
         vy: -56,
-        maxLife: 0.92,
+        maxLife: 0.95,
         popBounce: true,
       });
     } else if (kind === 'overkill') {
-      this.spawnPopup(x, y, String(text), '#fb923c', Math.max(scale, 1.48), {
+      this.spawnPopup(x, drawY, String(text), '#fb923c', Math.max(effScale * 1.25, 1.52), {
         vx: (Math.random() - 0.5) * 16,
         vy: -60,
-        maxLife: 0.98,
+        maxLife: 1.0,
         popBounce: true,
       });
     } else if (kind === 'shield') {
-      this.spawnPopup(x, y, String(text), '#00d4ff', Math.min(1.05, scale * 0.92), {
+      this.spawnPopup(x, drawY, String(text), '#00d4ff', Math.min(1.12, effScale * 0.95), {
         vx: (Math.random() - 0.5) * 24,
         vy: -36,
-        maxLife: 0.55,
+        maxLife: 0.58,
       });
     } else if (kind === 'glance') {
-      this.spawnPopup(x, y, String(text), '#94a3b8', 0.8, {
+      this.spawnPopup(x, drawY, String(text), '#94a3b8', 0.8, {
         vx: 0,
         vy: -10,
         maxLife: 0.42,
       });
     } else if (kind === 'heal') {
-      this.spawnPopup(x, y, String(text), '#42ff9e', scale, { vy: -34, maxLife: 0.88 });
+      this.spawnPopup(x, drawY, String(text), '#42ff9e', effScale, { vy: -34, maxLife: 0.88 });
     } else {
-      this.spawnPopup(x, y, String(text), '#f8fafc', scale, {
+      this.spawnPopup(x, drawY, String(text), '#f8fafc', effScale, {
         vx: (Math.random() - 0.5) * 28,
         vy: -42,
-        maxLife: 0.72,
+        maxLife: 0.74,
       });
     }
   }

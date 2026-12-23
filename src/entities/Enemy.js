@@ -66,6 +66,8 @@ export class Enemy {
     this.hitFlash = 0;
     this.hitFlashColor = '#ffffff';
     this.hitstopTimer = 0;
+    this._hitstopLockout = 0;
+    this._wasShielded = false;
     this.age = 0;
     this.preFireWarn = false;
     this.opts = opts;
@@ -378,6 +380,7 @@ export class Enemy {
       // Frontal shield covers ~150 degrees (0.82 rad from nose)
       if (angleDiff > Math.PI * 0.45) {
         // Frontal hit: energy barrier absorbs damage
+        this._wasShielded = true;
         this.shieldHp -= amount;
         this.hitFlash = 0.08;
         this.hitFlashColor = this.shieldHp <= 0 ? '#ffffff' : '#00d4ff';
@@ -503,13 +506,29 @@ export class Enemy {
    * @param {(projOpts: object) => void} onFire
    * @param {(enemy: Enemy) => void} [onTelegraph]
    */
+  /**
+   * Apply per-entity hitstop capped at 120ms with brief anti-lockout cooldown so
+   * continuous rapid fire cannot indefinitely freeze an enemy.
+   */
+  applyHitstop(durationSec = 0.05) {
+    if ((this._hitstopLockout || 0) > 0) return;
+    const clamped = Math.max(0, Math.min(0.12, Number(durationSec) || 0));
+    this.hitstopTimer = Math.min(0.12, Math.max(this.hitstopTimer || 0, clamped));
+  }
+
   update(dt, playerX, playerY, width, height, onFire, onTelegraph) {
     this._ensureBehaviorInit();
     this.age += dt;
     this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if ((this._hitstopLockout || 0) > 0) {
+      this._hitstopLockout = Math.max(0, this._hitstopLockout - dt);
+    }
     if ((this.hitstopTimer || 0) > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      if (this.hitstopTimer === 0) {
+        this._hitstopLockout = 0.16;
+      }
       return;
     }
     if (this.telegraphTimer > 0) {

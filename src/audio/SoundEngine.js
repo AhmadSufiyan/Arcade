@@ -290,7 +290,7 @@ export class SoundEngine {
     ) {
       try {
         const panner = this.ctx.createStereoPanner();
-        panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), this.ctx.currentTime);
+        panner.pan.setValueAtTime(Math.max(-0.6, Math.min(0.6, pan)), this.ctx.currentTime);
         node.connect(panner);
         panner.connect(this.masterGain);
         return;
@@ -985,8 +985,9 @@ export class SoundEngine {
     }
   }
 
-  playPlayerHit() {
+  playPlayerHit(pan = 0) {
     if (!this._ready()) return;
+    this._claimHitVoice(100, 180);
     const t = this.ctx.currentTime;
 
     // Layer 1: Tearing hull puncture sawtooth
@@ -998,7 +999,7 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.28, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    this._connectSfx(gain, pan);
     osc.start(t);
     osc.stop(t + 0.31);
 
@@ -1011,13 +1012,14 @@ export class SoundEngine {
     kickGain.gain.setValueAtTime(0.35, t);
     kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     kick.connect(kickGain);
-    kickGain.connect(this.masterGain);
+    this._connectSfx(kickGain, pan);
     kick.start(t);
     kick.stop(t + 0.25);
   }
 
   playShieldDeflect(pan = 0) {
     if (!this._ready()) return;
+    if (!this._claimHitVoice(80, 95)) return;
     try {
       const t = this.ctx.currentTime;
       const jitter = 0.96 + Math.random() * 0.08;
@@ -1056,8 +1058,9 @@ export class SoundEngine {
     } catch (_) {}
   }
 
-  playGraze() {
+  playGraze(pan = 0) {
     if (!this._ready()) return;
+    if (!this._claimHitVoice(10, 45)) return;
     try {
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -1068,7 +1071,7 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.095, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
       osc.connect(gain);
-      this._connectSfx(gain, (Math.random() - 0.5) * 0.4);
+      this._connectSfx(gain, pan || (Math.random() - 0.5) * 0.4);
       osc.start(t);
       osc.stop(t + 0.06);
 
@@ -2424,9 +2427,10 @@ export class SoundEngine {
 
   /**
    * Enforces max 6 concurrent hit feedback voices using priority voice stealing
-   * (player/break=4 > crit=3 > shield=2 > hull=1).
+   * (player_damage=100 > shield_break=90 > ability=80 > crit=60 > hit=40 > near_miss=10).
    */
-  _claimHitVoice(priority = 1, durationMs = 75, maxVoices = 6) {
+  _claimHitVoice(priority = 40, durationMs = 75, maxVoices = 6) {
+    const normPrio = priority <= 4 ? priority * 25 : priority;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (!Array.isArray(this._hitVoices)) this._hitVoices = [];
     this._hitVoices = this._hitVoices.filter((v) => v.expiresAt > now);
@@ -2439,40 +2443,41 @@ export class SoundEngine {
           lowestIdx = i;
         }
       }
-      if (lowestIdx >= 0 && priority > lowestPrio) {
+      if (lowestIdx >= 0 && normPrio > lowestPrio) {
         this._hitVoices.splice(lowestIdx, 1);
       } else {
         return false;
       }
     }
-    this._hitVoices.push({ priority, expiresAt: now + durationMs });
+    this._hitVoices.push({ priority: normPrio, expiresAt: now + durationMs });
     return true;
   }
 
   /**
-   * Layered, spatially-panned hit confirmation sound differentiated by material:
+   * Layered, spatially-panned hit confirmation sound differentiated by material & combo pitch:
    * shield (crisp metallic ping), hull (heavy thud/crunch), and crit (sharp crack).
    */
-  playHitConfirm({ type = 'hull', isCrit = false, isWeakPoint = false, pan = 0 } = {}) {
+  playHitConfirm({ type = 'hull', isCrit = false, isWeakPoint = false, pan = 0, combo = 1 } = {}) {
     if (!this.ctx || this.muted) return;
     if (isCrit) {
-      this.playCritHit(isWeakPoint, pan);
+      this.playCritHit(isWeakPoint, pan, combo);
       return;
     }
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - (this._lastHitTickMs || 0) < 38) return;
-    const priority = type === 'shield' ? 2 : 1;
+    const priority = type === 'shield' ? 50 : 40;
     if (!this._claimHitVoice(priority, 55)) return;
     this._lastHitTickMs = now;
     try {
       const t = this.ctx.currentTime;
-      const jitter = 0.93 + Math.random() * 0.14;
+      const comboPitch = 1 + Math.min(0.24, Math.max(0, (combo || 1) - 1) * 0.015);
+      const jitter = (0.93 + Math.random() * 0.14) * comboPitch;
       if (type === 'shield') {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(1280 * jitter, t);
-        osc.frequency.exponentialRampToValueAtTime(720, t + 0.045);
+        osc.frequency.exponentialRampToValueAtTime(720 * comboPitch, t + 0.045);
         gain.gain.setValueAtTime(0.085, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
         osc.connect(gain);
@@ -2484,7 +2489,7 @@ export class SoundEngine {
         const pGain = this.ctx.createGain();
         ping.type = 'triangle';
         ping.frequency.setValueAtTime(1920 * jitter, t);
-        ping.frequency.exponentialRampToValueAtTime(1180, t + 0.036);
+        ping.frequency.exponentialRampToValueAtTime(1180 * comboPitch, t + 0.036);
         pGain.gain.setValueAtTime(0.045, t);
         pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
         ping.connect(pGain);
@@ -2499,7 +2504,7 @@ export class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(860 * jitter, t);
-      osc.frequency.exponentialRampToValueAtTime(280, t + 0.038);
+      osc.frequency.exponentialRampToValueAtTime(280 * comboPitch, t + 0.038);
       gain.gain.setValueAtTime(0.08, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
       osc.connect(gain);
@@ -2531,15 +2536,16 @@ export class SoundEngine {
   /**
    * Sparkly crystalline confirmation chime for Critical Hits & Weak-Point strikes.
    */
-  playCritHit(isWeakPoint = false, pan = 0) {
+  playCritHit(isWeakPoint = false, pan = 0, combo = 1) {
     if (!this._ready()) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - (this._lastCritHitMs || 0) < 70) return;
-    if (!this._claimHitVoice(3, 85)) return;
+    if (!this._claimHitVoice(60, 85)) return;
     this._lastCritHitMs = now;
     try {
       const t = this.ctx.currentTime;
-      const notes = isWeakPoint ? [1480, 2220] : [1320, 1760];
+      const comboPitch = 1 + Math.min(0.18, Math.max(0, (combo || 1) - 1) * 0.01);
+      const notes = isWeakPoint ? [1480 * comboPitch, 2220 * comboPitch] : [1320 * comboPitch, 1760 * comboPitch];
       notes.forEach((f, idx) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -2562,7 +2568,7 @@ export class SoundEngine {
    */
   playShieldBreak(pan = 0) {
     if (!this._ready()) return;
-    this._claimHitVoice(4, 150);
+    this._claimHitVoice(90, 150);
     try {
       const t = this.ctx.currentTime;
       const sweep = this.ctx.createOscillator();

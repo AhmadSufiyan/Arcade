@@ -656,6 +656,56 @@ if (
   throw new Error('Expected accessibility safeguard buttons and urgent Atom HUD indicator');
 }
 
+// 21. Phase A/B/C Complete Spec (C1 Weapon Profiles, B1 Anti-Lock Hitstop, A3 Anti-Stacking & Band Scale, C3 Slow-Mo Cooldown, C4 HUD Scale / Heartbeat / Slow-Mo Settings)
+if (Storage.cycleHudScale() !== 'large' || Storage.cycleHudScale() !== 'small' || Storage.cycleHudScale() !== 'normal') {
+  throw new Error('Expected cycleHudScale normal -> large -> small -> normal');
+}
+if (Storage.toggleHeartbeatAudio() !== false || Storage.toggleHeartbeatAudio() !== true) {
+  throw new Error('Expected toggleHeartbeatAudio true -> false -> true');
+}
+if (Storage.toggleSlowMotion() !== false || Storage.toggleSlowMotion() !== true) {
+  throw new Error('Expected toggleSlowMotion true -> false -> true');
+}
+hitstopFoe._hitstopLockout = 0;
+hitstopFoe.hitstopTimer = 0;
+hitstopFoe.applyHitstop(0.25);
+if (hitstopFoe.hitstopTimer > 0.1201) {
+  throw new Error(`Expected applyHitstop capped at 120ms, got ${hitstopFoe.hitstopTimer}`);
+}
+hitstopFoe.update(0.15, 260, 600, 600, 800, () => {});
+hitstopFoe.applyHitstop(0.08);
+if (hitstopFoe.hitstopTimer !== 0) {
+  throw new Error('Expected hitstop anti-lockout cooldown to prevent immediate re-freeze');
+}
+const { WEAPON_FEEDBACK_PROFILES } = (await loadMod('src/render/ParticleSystem.js')).namespace;
+if (!WEAPON_FEEDBACK_PROFILES?.heavy_cannon || !WEAPON_FEEDBACK_PROFILES?.rail_lance) {
+  throw new Error('Expected WEAPON_FEEDBACK_PROFILES to define heavy_cannon and rail_lance');
+}
+combatPs.clear();
+combatPs.spawnCombatText(150, 200, '8', { kind: 'normal', mode: 'full', numericAmount: 8 });
+combatPs.spawnCombatText(150, 200, '60', { kind: 'crit', mode: 'full', numericAmount: 60 });
+if (
+  combatPs.popups.active.length !== 2 ||
+  !(combatPs.popups.active[1].y < combatPs.popups.active[0].y) ||
+  !(combatPs.popups.active[1].scale > combatPs.popups.active[0].scale)
+) {
+  throw new Error('Expected anti-stacking Y offset and damage-band/crit scaling on combat text');
+}
+atomGame._slowMoCooldownUntil = 0;
+const firstSm = atomGame._triggerSlowMo('atomSlowMoTimer', 0.30);
+const secondSm = atomGame._triggerSlowMo('atomSlowMoTimer', 0.30);
+if (firstSm !== true || secondSm !== false) {
+  throw new Error(`Expected 1.5s global slow-mo cooldown to block back-to-back triggers, first=${firstSm}, second=${secondSm}`);
+}
+if (
+  !rendererSrcForDeepDive.includes('cycle_hud_scale') ||
+  !rendererSrcForDeepDive.includes('toggle_heartbeat') ||
+  !rendererSrcForDeepDive.includes('toggle_slow_motion') ||
+  !rendererSrcForDeepDive.includes('player.hitFlashColor')
+) {
+  throw new Error('Expected Phase C4 HUD Scale / Heartbeat / Slow-Mo controls and player hitFlashColor in Renderer.js');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

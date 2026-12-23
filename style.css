@@ -3444,6 +3444,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #fed7aa;
 }
 
+body[data-hud-scale="small"] .gameplay-header.is-playing-mode {
+  transform: scale(0.9);
+  transform-origin: top center;
+}
+
+body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
+  transform: scale(1.1);
+  transform-origin: top center;
+}
+
 .gh-atom-btn.is-recommended,
 .mobile-atom-btn.is-recommended {
   border-color: #fbbf24;

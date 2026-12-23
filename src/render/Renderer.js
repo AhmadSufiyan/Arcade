@@ -1612,34 +1612,48 @@ export class Renderer {
   }
 
   _renderLowHealthVignette(ctx, game) {
-    if (game.state !== 'PLAYING') return;
+    if (game.state !== 'PLAYING') {
+      this._lowHpVignetteAlpha = 0;
+      return;
+    }
     const player = game.player;
     const hpRatio = player ? player.hp / (player.maxHp || 100) : 1;
-    if (!player || player.hp <= 0 || hpRatio >= 0.40) return;
+    const isLow = Boolean(player && player.hp > 0 && hpRatio < 0.40);
+    const isDanger = isLow && hpRatio <= 0.25;
+    const isCritical = isLow && hpRatio <= 0.10;
+    const reducedMotion = Boolean(Storage.getReducedMotion?.());
+    let targetAlpha = 0;
+    if (isLow) {
+      const pulseSpeed = isCritical ? 0.011 : isDanger ? 0.008 : 0.006;
+      const pulse = reducedMotion ? 0.5 : (0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed));
+      const base = isCritical ? 0.24 : isDanger ? 0.16 : 0.08;
+      targetAlpha = base * (0.72 + 0.28 * pulse);
+      if (game.damageDirectionIndicator && game.damageDirectionIndicator.timer > 0) {
+        targetAlpha *= 0.45;
+      }
+    }
+    const prevAlpha = this._lowHpVignetteAlpha || 0;
+    const rate = targetAlpha > prevAlpha ? 0.25 : 0.08;
+    const curAlpha = prevAlpha + (targetAlpha - prevAlpha) * rate;
+    this._lowHpVignetteAlpha = curAlpha < 0.004 && targetAlpha === 0 ? 0 : curAlpha;
+    if (this._lowHpVignetteAlpha <= 0.004) return;
 
     ctx.save();
-    const dangerRatio = Math.min(1, (0.40 - hpRatio) / 0.40); // 0..1
-    const isLowHull = hpRatio < 0.25;
-    const isCritical = hpRatio <= 0.18;
-    const pulseSpeed = isCritical ? 0.012 : isLowHull ? 0.009 : 0.007;
-    const pulse = 0.45 + 0.55 * Math.sin(performance.now() * pulseSpeed);
-    const maxAlpha = (isLowHull ? 0.34 : 0.22 + dangerRatio * 0.45) * (0.65 + 0.35 * pulse);
-
     const cx = this.width / 2;
     const cy = this.height / 2;
-    const innerR = Math.min(this.width, this.height) * (0.36 - dangerRatio * 0.12);
+    const dangerRatio = Math.max(0, Math.min(1, (0.25 - hpRatio) / 0.25));
+    const innerR = Math.min(this.width, this.height) * (0.40 - dangerRatio * 0.10);
     const outerR = Math.hypot(cx, cy);
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
     grad.addColorStop(0, 'rgba(220, 20, 40, 0)');
-    grad.addColorStop(0.5, `rgba(220, 20, 40, ${maxAlpha * 0.4})`);
-    grad.addColorStop(1, `rgba(235, 10, 30, ${maxAlpha})`);
+    grad.addColorStop(0.55, `rgba(220, 20, 40, ${(this._lowHpVignetteAlpha * 0.45).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(235, 10, 30, ${this._lowHpVignetteAlpha.toFixed(3)})`);
 
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Critical Warning Alarm Banner safely below Boss Threat Card when HP <= 18%
-    if (isCritical && pulse > 0.3) {
+    if (isCritical && !reducedMotion) {
       ctx.textAlign = 'center';
       ctx.font = `900 11.5px ${UI_FONTS.display}`;
       ctx.fillStyle = '#ff2b4c';
@@ -2173,6 +2187,7 @@ export class Renderer {
       ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : '#00bfff';
       ctx.shadowBlur = 16;
     }
+    const heroFlashMode = Storage.getHitFlashMode?.() || 'full';
     const drewHeroSprite = this._drawCombatSprite(
       ctx,
       heroSpriteKey,
@@ -2181,7 +2196,9 @@ export class Renderer {
       heroSpriteSpan,
       heroSpriteSpan,
       Math.PI * 0.5,
-      player.hitFlashTimer > 0
+      heroFlashMode !== 'off' && player.hitFlashTimer > 0,
+      player.hitFlashColor || '#ffffff',
+      heroFlashMode === 'low' ? 0.5 : 1.0
     );
     if (!drewHeroSprite) {
       ctx.transform(1.12, -0.05, 0.07, 1.02, 0, 0);
@@ -15781,6 +15798,9 @@ export class Renderer {
       const hitFlashMode = Storage.getHitFlashMode?.() || 'full';
       const dmgNumMode = Storage.getDamageNumberMode?.() || 'full';
       const edgeWarnOn = Storage.getScreenEdgeWarnings?.() !== false;
+      const hudScaleMode = Storage.getHudScale?.() || 'normal';
+      const heartbeatOn = Storage.getHeartbeatAudioEnabled?.() !== false;
+      const slowMoOn = Storage.getSlowMotionEnabled?.() !== false;
 
       const avItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
@@ -15791,6 +15811,9 @@ export class Renderer {
         { id: 'toggle_hit_flash', label: `HIT FLASH: ${hitFlashMode.toUpperCase()}`, color: hitFlashMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: hitFlashMode !== 'off' ? 'active' : 'off' },
         { id: 'cycle_dmg_numbers', label: `DMG NUM: ${dmgNumMode.toUpperCase()}`, color: dmgNumMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: dmgNumMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_edge_warnings', label: edgeWarnOn ? 'EDGE WARN: ON' : 'EDGE WARN: OFF', color: edgeWarnOn ? UI_PALETTE.emerald : '#64748b', variant: edgeWarnOn ? 'active' : 'off' },
+        { id: 'cycle_hud_scale', label: `HUD SCALE: ${hudScaleMode.toUpperCase()}`, color: hudScaleMode !== 'normal' ? UI_PALETTE.cyan : '#94a3b8', variant: hudScaleMode !== 'normal' ? 'active' : 'off' },
+        { id: 'toggle_heartbeat', label: heartbeatOn ? 'HEARTBEAT: ON' : 'HEARTBEAT: OFF', color: heartbeatOn ? UI_PALETTE.emerald : '#64748b', variant: heartbeatOn ? 'active' : 'off' },
+        { id: 'toggle_slow_motion', label: slowMoOn ? 'SLOW-MO: ON' : 'SLOW-MO: OFF', color: slowMoOn ? UI_PALETTE.cyan : '#64748b', variant: slowMoOn ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
         { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
@@ -15809,7 +15832,7 @@ export class Renderer {
 
       const rowGap = panelH < 300 ? 4 : 7;
       const teleH = bodyAvail > 152 ? 14 : 0;
-      const { rows, btnH } = this._renderPauseButtonGrid(ctx, avItems, contentX, curY, contentW, bodyAvail - teleH, {
+      const { rows, btnH, rowGap: usedGap } = this._renderPauseButtonGrid(ctx, avItems, contentX, curY, contentW, bodyAvail - teleH, {
         isLandscapeShort,
         rowGap,
         minBtnH: 15,
@@ -15817,8 +15840,9 @@ export class Renderer {
         tightFont: false,
       });
       if (teleH > 0) {
-        const teleY = curY + rows * (btnH + rowGap) + 5;
-        if (teleY <= bodyMaxY - 4) {
+        const gridBot = curY + rows * btnH + Math.max(0, rows - 1) * (usedGap ?? rowGap);
+        const teleY = Math.min(bodyMaxY - 5, gridBot + 7);
+        if (teleY >= gridBot + 3 && teleY <= bodyMaxY - 4) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.font = `600 9.5px ${UI_FONTS.mono}`;
@@ -15895,15 +15919,22 @@ export class Renderer {
     availH,
     { isLandscapeShort = false, rowGap = 5, minBtnH = 14, maxBtnH = 28, tightFont = false } = {}
   ) {
-    const cols = isLandscapeShort && contentW >= 440 && items.length > 14
+    let cols = isLandscapeShort && contentW >= 440 && items.length > 14
       ? 4
       : isLandscapeShort && contentW >= 380 && items.length > 8
         ? 3
         : 2;
-    const colGap = 6;
+    let rows = Math.ceil(items.length / cols);
+    let effRowGap = rowGap;
+    let fitH = Math.floor((availH - effRowGap * (rows - 1)) / Math.max(1, rows));
+    if (cols === 2 && fitH < 16 && contentW >= 260 && items.length >= 16) {
+      cols = 3;
+      rows = Math.ceil(items.length / cols);
+      effRowGap = Math.min(rowGap, 4);
+      fitH = Math.floor((availH - effRowGap * (rows - 1)) / Math.max(1, rows));
+    }
+    const colGap = cols >= 3 ? 4 : 6;
     const colW = Math.floor((contentW - colGap * (cols - 1)) / cols);
-    const rows = Math.ceil(items.length / cols);
-    const fitH = Math.floor((availH - rowGap * (rows - 1)) / Math.max(1, rows));
     const maxFitH = Math.max(Math.min(minBtnH, fitH), fitH);
     const btnH = Math.min(maxBtnH, Math.max(12, maxFitH));
     for (let i = 0; i < items.length; i++) {
@@ -15914,10 +15945,10 @@ export class Renderer {
       const isFullLast = remOnRow === 1;
       const bx = isFullLast ? contentX : contentX + col * (colW + colGap);
       const bw = isFullLast ? contentW : colW;
-      const by = curY + row * (btnH + rowGap);
+      const by = curY + row * (btnH + effRowGap);
       this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, {
         variant: it.variant,
-        fontSize: tightFont && btnH <= 21 ? 9.0 : undefined,
+        fontSize: (tightFont || cols >= 3) && btnH <= 21 ? 8.6 : undefined,
         radius: 8,
       });
       // Visual pill toggle thumb for Settings ON/OFF controls
@@ -15942,7 +15973,7 @@ export class Renderer {
         ctx.restore();
       }
     }
-    return { rows, btnH };
+    return { rows, btnH, rowGap: effRowGap };
   }
 
   _renderGameOverOverlay(ctx, game) {
