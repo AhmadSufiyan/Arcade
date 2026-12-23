@@ -400,6 +400,13 @@ function openHowToPlay(defaultTab = null) {
   if (!touchTutorialModal) return;
   tutorialModalOpen = true;
   touchTutorialModal.classList.remove('hidden');
+  const chkDontShow = document.getElementById('chkBriefingDontShow');
+  if (chkDontShow && typeof Storage.hasSeenTouchOverlay === 'function') {
+    const hasSeen = Storage.hasSeenTouchOverlay();
+    if (localStorage?.getItem?.(Storage.TOUCH_OVERLAY_SEEN_KEY) !== null) {
+      chkDontShow.checked = Boolean(hasSeen);
+    }
+  }
   const startTab = defaultTab || (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls');
   setHowToTab(startTab);
   if (btnDismissTouchTutorial) {

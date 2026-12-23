@@ -932,6 +932,20 @@ if (
   throw new Error('Expected all 7 second-wave arcade upgrades in source files');
 }
 
+// 28. Mobile QA Consolidated Fix Checks: Sticky Manual Footer, Portrait Targets >=44px, Pause Clarity & Early Wave 1 Forgiveness
+const cssSrcQa = fs.readFileSync(path.resolve('style.css'), 'utf8');
+if (
+  !uxHtmlSrc.includes('tutorial-footer-sticky') ||
+  !uxHtmlSrc.includes('manual-touch-only') ||
+  !cssSrcQa.includes('.tutorial-footer-sticky') ||
+  !rendererSrcForDeepDive.includes('Exit run? Progress will be lost.') ||
+  !rendererSrcForDeepDive.includes('ABILITY PREVIEW') ||
+  rendererSrcForDeepDive.includes('TAP CONFIRM EXIT AGAIN') ||
+  !uxGameJsSrc.includes('portraitTopBias')
+) {
+  throw new Error('Expected Mobile QA consolidated fixes across HTML, CSS, Game.js, and Renderer.js');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

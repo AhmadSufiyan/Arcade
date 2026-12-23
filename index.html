@@ -375,7 +375,7 @@
                 <div class="anim-knob"></div>
               </div>
               <div class="tutorial-title">STEER &amp; FIRE</div>
-              <div class="tutorial-desc">Drag touch stick/finger or use <strong>WASD / Arrows</strong>. Auto-fire runs by default; <strong>[Q / E]</strong> swaps weapons (Bullet, Laser, Shotgun, Seeker).</div>
+              <div class="tutorial-desc"><span class="manual-touch-only">Slide left stick or drag finger anywhere to steer. Auto-fire runs by default; tap weapon bar below to swap guns.</span><span class="manual-kbd-only">Drag stick or use <strong>WASD / Arrows</strong>. Auto-fire runs by default; <strong>[Q / E]</strong> swaps weapons (Bullet, Laser, Shotgun, Seeker).</span></div>
             </div>
             <div class="tutorial-col">
               <div class="tutorial-step-tag">02 / EVADE</div>
@@ -383,7 +383,7 @@
                 <div class="anim-btn dash-preview">💨 DASH</div>
               </div>
               <div class="tutorial-title">PHASE DASH</div>
-              <div class="tutorial-desc">Double-tap, tap Dash, or press <strong>[Shift] / Right-Click</strong> to blink with invulnerability &amp; cancel enemy bullets in your wake.</div>
+              <div class="tutorial-desc"><span class="manual-touch-only"><strong>Double-tap anywhere</strong> on screen to blink with invulnerability frames &amp; erase nearby enemy bullets.</span><span class="manual-kbd-only">Double-tap or press <strong>[Shift] / Right-Click</strong> to blink with invulnerability &amp; cancel enemy bullets in your wake.</span></div>
             </div>
             <div class="tutorial-col">
               <div class="tutorial-step-tag">03 / SUPER</div>
@@ -391,7 +391,7 @@
                 <div class="anim-btn atom-preview">⚛ ATOM</div>
               </div>
               <div class="tutorial-title">ATOM &amp; TSAR</div>
-              <div class="tutorial-desc"><strong>ATOM [Space]</strong> defends &amp; counters Boss Bombs. <strong>TSAR [T]</strong> charges through enemy kills for massive strike damage.</div>
+              <div class="tutorial-desc"><span class="manual-touch-only">Tap <strong>ATOM</strong> to counter Boss Bombs &amp; shield up. Charge <strong>TSAR</strong> via kills for arena-wide devastation.</span><span class="manual-kbd-only"><strong>ATOM [Space]</strong> defends &amp; counters Boss Bombs. <strong>TSAR [T]</strong> charges through enemy kills for massive strike damage.</span></div>
             </div>
           </div>
           <div class="howto-mini-grid">
@@ -459,7 +459,7 @@
                   <circle cx="16" cy="16" r="3.4" fill="#ffffff"/>
                 </svg>
                 <div>
-                  <div class="howto-bomb-name">ATOM WARHEAD <span class="howto-key">[SPACE]</span></div>
+                  <div class="howto-bomb-name">ATOM WARHEAD <span class="howto-key manual-kbd-only">[SPACE]</span></div>
                   <div class="howto-bomb-role">Emergency Defense &amp; Boss Bomb Counter</div>
                 </div>
               </div>
@@ -481,7 +481,7 @@
                   <path d="M16 16L11 24.6A10 10 0 0 1 6 16.2Z" fill="#ff385c"/>
                 </svg>
                 <div>
-                  <div class="howto-bomb-name">TSAR BOMBA <span class="howto-key">[T]</span></div>
+                  <div class="howto-bomb-name">TSAR BOMBA <span class="howto-key manual-kbd-only">[T]</span></div>
                   <div class="howto-bomb-role">Skill-Earned Strategic Superweapon</div>
                 </div>
               </div>
@@ -523,14 +523,16 @@
         </section>
       </div>
 
-      <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Stick Position &amp; Audio/VFX anytime in Settings / Pause [⏸].</div>
-      <label class="tutorial-dont-show">
-        <input id="chkBriefingDontShow" type="checkbox" checked />
-        <span>Don't show automatically again (reopen via [?] or HOW TO PLAY anytime)</span>
-      </label>
-      <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
-        LAUNCH INTERCEPTOR
-      </button>
+      <div class="tutorial-footer-sticky">
+        <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Stick Position &amp; Audio/VFX anytime in Settings / Pause [⏸].</div>
+        <label class="tutorial-dont-show">
+          <input id="chkBriefingDontShow" type="checkbox" checked />
+          <span>Don't show automatically again (reopen via [?] or HOW TO PLAY anytime)</span>
+        </label>
+        <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
+          LAUNCH INTERCEPTOR
+        </button>
+      </div>
     </div>
   </div>
 

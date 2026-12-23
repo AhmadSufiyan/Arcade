@@ -776,6 +776,9 @@ export class Game {
       !Storage.hasSeenRotateHint?.()
     ) {
       Storage.markRotateHintSeen?.();
+      this._pendingPortraitHint = true;
+    } else {
+      this._pendingPortraitHint = false;
     }
     this.player.setSkin((isValid && saved.player?.skin) || Storage.getShipSkin?.() || 'cyan');
     this.player.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
@@ -2687,9 +2690,9 @@ export class Game {
       if (hitId === 'title') {
         const wasGameOver = this.state === 'GAME_OVER';
         if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
-          this._abandonConfirmUntil = Date.now() + 3500;
+          this._abandonConfirmUntil = Date.now() + 4500;
           this.sound.playUiClick?.();
-          this.showToast?.('TAP CONFIRM EXIT AGAIN TO LEAVE RUN', '#ffbe4d', 2.2);
+          this.showToast?.('Exit run? Progress will be lost. Tap CONFIRM EXIT or RESUME.', '#ffbe4d', 2.6);
           return;
         }
         this._abandonConfirmUntil = 0;
@@ -4548,12 +4551,13 @@ export class Game {
       if (this.tutorialStep === 0 && (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2)) {
         this.tutorialStep = 1;
       }
-      if (!this.dashTutorialSpawned && (this.wave1MoveTime || 0) >= 1.2 && (this.wave1Elapsed || 0) >= 3.5) {
+      if (!this.dashTutorialSpawned && (this.wave1MoveTime || 0) >= 1.5 && (this.wave1Elapsed || 0) >= 4.0) {
         this.dashTutorialSpawned = true;
         this.dashTutorialActive = true;
         this.dashReadyFlashTimer = Math.max(this.dashReadyFlashTimer || 0, 1.1);
+        const isTouchPopup = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 88, 2.4);
-        this.particles.spawnPopup(this.player.x, this.player.y - 46, '⚡ PRESS [SHIFT] TO DASH!', '#38f2ff', 1.2);
+        this.particles.spawnPopup(this.player.x, this.player.y - 46, isTouchPopup ? '⚡ DOUBLE-TAP TO DASH!' : '⚡ PRESS [SHIFT] TO DASH!', '#38f2ff', 1.2);
         const lineY = Math.max(70, this.player.y - 175);
         for (let bi = -2; bi <= 2; bi++) {
           const p = this.projectiles.acquire();
@@ -4572,15 +4576,20 @@ export class Game {
         }
       }
       if (this.dashTutorialActive) {
-        const isTouchDevice = typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
+        const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.activeTutorialHint = isTouchDevice
-          ? 'TAP DASH OR DOUBLE-TAP TO PHASE THROUGH BULLETS (INVULNERABLE)!'
+          ? 'DOUBLE-TAP ANYWHERE TO PHASE-DASH THROUGH BULLETS (INVULNERABLE)!'
           : 'PRESS [SHIFT] TO PHASE-DASH THROUGH BULLETS (INVULNERABLE)!';
       } else {
         this.activeTutorialHint = null;
       }
     } else {
       this.activeTutorialHint = null;
+    }
+
+    if (this._pendingPortraitHint && (this.wave1Elapsed || 0) >= 12.0 && !this.dashTutorialActive && this.moveGestureHintTimer <= 0) {
+      this._pendingPortraitHint = false;
+      this.showToast?.('⟳ Portrait mode · Rotate landscape anytime for wider dodge room!', '#38f2ff', 2.8);
     }
 
     if (this.moveGestureHintTimer <= 0) {
@@ -6508,7 +6517,9 @@ export class Game {
   }
 
   _randomEdgePos(w, h, topOnly = false) {
-    return SpawnDirector.pickSafeEdgePos(w, h, this.player?.x, this.player?.y, topOnly, 165);
+    // In narrow portrait viewports, bias heavily toward top-lane entry so dodging stays fair horizontally
+    const portraitTopBias = h > w * 1.15 && ((this.waveManager?.wave || 1) <= 1 || Math.random() < 0.80);
+    return SpawnDirector.pickSafeEdgePos(w, h, this.player?.x, this.player?.y, topOnly || portraitTopBias, 165);
   }
 
   /**
@@ -9407,7 +9418,7 @@ export class Game {
       Math.round(amount * (this.player.lifeStabilityMult ?? 0.75) * earlyCollisionMult * assistDmgMult)
     );
     if (isCollision && curW <= 2 && !String(sourceName).includes('TITAN')) {
-      stabilizedDamage = Math.min(9, stabilizedDamage);
+      stabilizedDamage = Math.min(curW === 1 ? 7 : 9, stabilizedDamage);
     }
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
 

@@ -274,9 +274,9 @@ export class InputManager {
           this.isTouchDrag = true;
         }
 
-        // Double-tap detection for instant Phase Dash gesture on touch
+        // Double-tap detection for instant Phase Dash gesture on touch (350ms forgiving window)
         const now = performance.now();
-        if (now - this._lastTapTime < 290) {
+        if (now - this._lastTapTime < 350) {
           this.dashJustTriggered = true;
           this.dashBufferTimer = 0.1;
         }

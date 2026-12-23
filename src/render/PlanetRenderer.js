@@ -670,8 +670,9 @@ export class PlanetRenderer {
     const pillX = Math.max(8, Math.min(this.width - pillW - 8, p.x - pillW * 0.5));
     const pillCx = pillX + pillW * 0.5;
 
-    const combFade = Math.max(0.26, Math.min(1.0, Number(nameplateAlpha) || 1.0));
-    ctx.globalAlpha = Math.max(0.22, (1 - bossDarken * 0.6) * 0.9 * combFade);
+    const combFade = Math.max(0.24, Math.min(1.0, Number(nameplateAlpha) || 1.0));
+    const hudProxFade = anchorY < 155 ? 0.58 : 1.0;
+    ctx.globalAlpha = Math.max(0.18, (1 - bossDarken * 0.6) * 0.85 * combFade * hudProxFade);
 
     // Subtle HUD pointer line tying the telemetry badge directly to the planet sphere
     const rimY = p.y + drawRadiusY * 0.45;

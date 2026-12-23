@@ -1539,18 +1539,18 @@ body.large-text-ui .exit-confirm-card {
   box-shadow: 0 20px 54px rgba(0, 0, 0, 0.68), 0 0 24px rgba(56, 189, 248, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   max-width: 492px;
   width: 100%;
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: clamp(14px, 3vw, 24px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
+  overflow: hidden;
+  padding: clamp(12px, 3vw, 22px);
   text-align: center;
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
-  gap: clamp(10px, 2vw, 16px);
+  gap: clamp(8px, 1.8vw, 14px);
 }
 
 .tutorial-header-row {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1609,7 +1609,7 @@ body.large-text-ui .exit-confirm-card {
   gap: 10px;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 780px) {
   .tutorial-grid,
   .tutorial-grid-3 {
     grid-template-columns: 1fr;
@@ -1648,10 +1648,12 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .tutorial-anim {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  min-height: 54px;
+  height: auto;
+  flex-shrink: 0;
   position: relative;
-  margin-bottom: 8px;
+  margin: 2px 0 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1715,22 +1717,27 @@ body.large-text-ui .exit-confirm-card {
 
 .tutorial-title {
   font-family: var(--ad-font-display);
-  font-size: clamp(11px, 2.9vw, 13px);
+  font-size: clamp(11.5px, 3vw, 13.5px);
   font-weight: 800;
   color: #ffffff;
   letter-spacing: 0.05em;
   margin-bottom: 4px;
-  white-space: nowrap;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .tutorial-desc {
   font-family: var(--ad-font-body);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ad-muted);
-  line-height: 1.4;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.manual-touch-only { display: none; }
+@media (hover: none) and (pointer: coarse), (max-width: 780px) {
+  .manual-touch-only { display: inline; }
+  .manual-kbd-only { display: none !important; }
 }
 
 .touch-tutorial-card.howto-manual-card {
@@ -1757,6 +1764,7 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .howto-tabs {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
@@ -1788,7 +1796,22 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-panels {
   text-align: left;
-  min-height: 214px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 4px 16px;
+}
+
+.tutorial-footer-sticky {
+  flex-shrink: 0;
+  border-top: 1px solid rgba(56, 189, 248, 0.22);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: linear-gradient(180deg, rgba(6, 12, 28, 0.35), rgba(5, 10, 24, 0.96));
 }
 
 .howto-panel.hidden {
@@ -1837,11 +1860,13 @@ body.large-text-ui .exit-confirm-card {
   align-items: flex-start;
   gap: 10px;
   padding: 10px;
+  min-width: 0;
   border-radius: 10px;
   background: rgba(9, 19, 40, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.24);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
+.howto-hd-body { min-width: 0; flex: 1; }
 
 .howto-hd-ico {
   width: 34px;
@@ -1891,9 +1916,10 @@ body.large-text-ui .exit-confirm-card {
 .tag-cyan { background: rgba(56, 242, 255, 0.16); color: #7df9ff; border: 1px solid rgba(56, 242, 255, 0.4); }
 
 .howto-hd-desc {
-  font-size: 10.6px;
+  font-size: 11px;
   color: #cbd5e1;
-  line-height: 1.38;
+  line-height: 1.44;
+  overflow-wrap: anywhere;
 }
 
 .howto-bombs-grid,
@@ -1905,10 +1931,12 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-bomb-card,
 .howto-perk-box {
-  padding: 10px 11px;
+  padding: 11px 12px;
+  min-width: 0;
   border-radius: 10px;
   background: rgba(9, 19, 40, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.25);
+  overflow-wrap: anywhere;
 }
 
 .bomb-atom { border-color: rgba(56, 242, 255, 0.44); }
@@ -1955,13 +1983,13 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-bomb-list {
   margin: 0;
-  padding-left: 15px;
+  padding-left: 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 10.4px;
+  gap: 5px;
+  font-size: 11px;
   color: #cbd5e1;
-  line-height: 1.35;
+  line-height: 1.44;
 }
 
 .howto-sec-title {
@@ -1982,7 +2010,7 @@ body.large-text-ui .exit-confirm-card {
   line-height: 1.35;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 780px) {
   .howto-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
@@ -2071,11 +2099,11 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .top-util-btn {
-    min-height: 34px !important;
-    min-width: 34px !important;
-    width: 34px !important;
-    height: 34px !important;
-    font-size: 13px !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 14px !important;
   }
 
   .top-pause-btn {
@@ -2094,7 +2122,7 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .touch-overlay {
-    --touch-scale: 0.86;
+    --touch-scale: 0.80;
   }
 
   .touch-overlay[data-btn-size="S"] {
@@ -3255,9 +3283,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 8px auto 10px;
-  font-size: 12px;
+  min-height: 36px;
+  margin: 2px auto 2px;
+  font-size: 11.5px;
   color: #cbd5e1;
+  cursor: pointer;
+}
+.tutorial-dont-show input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #38f2ff;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
