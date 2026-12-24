@@ -12363,9 +12363,9 @@ export class Renderer {
       const dChipW = Math.floor((menuW - chipGap * 2) * 0.30);
       const sChipW = menuW - mChipW - dChipW - chipGap * 2;
       const qSlotLabel = `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`;
-      this._drawButton(ctx, 'open_mode_select', leftX, chipY, mChipW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 7 });
-      this._drawButton(ctx, 'cycle_difficulty', leftX + mChipW + chipGap, chipY, dChipW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.4, radius: 7 });
-      this._drawButton(ctx, 'toggle_quick_loadout', leftX + mChipW + dChipW + chipGap * 2, chipY, sChipW, 24, qSlotLabel, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.4, radius: 7 });
+      this._drawButton(ctx, 'open_mode_select', leftX, chipY, mChipW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', leftX + mChipW + chipGap, chipY, dChipW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.4, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', leftX + mChipW + dChipW + chipGap * 2, chipY, sChipW, 24, qSlotLabel, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.4, radius: 7, hitPad: 16 });
 
       // Primary Hero PLAY CTA
       const playY = chipY + 34;
@@ -12580,9 +12580,9 @@ export class Renderer {
       const mW = Math.floor((colW - chipGap * 2) * 0.44);
       const dW = Math.floor((colW - chipGap * 2) * 0.30);
       const sW = colW - mW - dW - chipGap * 2;
-      this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.2, radius: 6 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.0, radius: 6 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 24, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.0, radius: 6 });
+      this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.0, radius: 6, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 24, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.0, radius: 6, hitPad: 16 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
@@ -12665,20 +12665,8 @@ export class Renderer {
       this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.54 : 0.68, { alpha: 0.42 });
       this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW, logoH);
 
-      // Mode / Difficulty / Loadout Slot chips (crisp tooltips + generous gap above PLAY)
-      const mpGap = 5;
-      const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 30 : 34;
-      const mpY = logoTop + logoH + (compact ? 5 : 8);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.0, radius: 8 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 9.0, radius: 8 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.8, radius: 8 });
-      this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
-      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
-      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
-
-      // Primary Hero PLAY CTA (>= 48px height guaranteed, clear gap below mode chips)
-      const playY = mpY + mpH + (compact ? 8 : 12);
+      // Primary Hero PLAY CTA (>= 48px height guaranteed, cleanly separated above mode chips)
+      const playY = logoTop + logoH + (compact ? 6 : 10);
       const playH = 48;
       if (hasResume) {
         const rHalf = Math.floor((colW - 6) * 0.52);
@@ -12692,8 +12680,20 @@ export class Renderer {
         }
       }
 
+      // Secondary row below PLAY: Mode / Difficulty / Loadout Slot chips (generous hit targets, zero PLAY overlap)
+      const mpGap = 6;
+      const mpW = Math.floor((colW - mpGap * 2) / 3);
+      const mpH = compact ? 34 : 38;
+      const mpY = playY + playH + (compact ? 7 : 9);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 8, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 9.2, radius: 8, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 9.0, radius: 8, hitPad: 16 });
+      this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
+      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
+      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
+
       // Main Navigation Cards (>= 48px touch targets; 1+3 layout on narrow phones, 2x2 on standard portrait)
-      const gTop = playY + playH + (compact ? 7 : 10);
+      const gTop = mpY + mpH + (compact ? 7 : 10);
       const gGap = compact ? 6 : 9;
       let cardsBottomY = gTop;
       if (isNarrowPortrait) {
@@ -15750,8 +15750,8 @@ export class Renderer {
     ctx.restore();
 
     // Pre-compute bottom footer anchor so body rows always stay strictly above footer
-    const footerResH = isTitleSettings ? (isShort ? 29 : 34) : (panelH < 280 ? 23 : isShort ? 27 : 32);
-    const footerTriH = panelH < 280 ? 20 : (isShort ? 23 : 27);
+    const footerResH = isTitleSettings ? (isShort ? 30 : 34) : (panelH < 280 ? 24 : isShort ? 28 : 34);
+    const footerTriH = panelH < 280 ? 24 : (isShort ? 28 : 34);
     const footerH = isTitleSettings ? footerResH : (footerResH + footerTriH + 5);
     const footerY = topY + panelH - footerH - 8;
     const bodyMaxY = footerY - 6;
@@ -16224,8 +16224,9 @@ export class Renderer {
       const handText = curHand === 'mirrored' ? 'HAND: LEFT (MIRRORED)' : 'HAND: RIGHT';
       const compactOn = Boolean(Storage.getCompactControls?.());
       const compactText = compactOn ? 'COMPACT: ON' : 'COMPACT: OFF';
-      const compactHudOn = Boolean(Storage.getCompactHud?.());
-      const compactHudText = compactHudOn ? 'COMPACT HUD: ON' : 'COMPACT HUD: OFF';
+      const hudModeVal = String(Storage.getHudMode?.() || (Storage.getCompactHud?.() ? 'compact' : 'auto')).toUpperCase();
+      const compactHudOn = hudModeVal !== 'FULL';
+      const compactHudText = `HUD: ${hudModeVal}`;
       const autoFireOn = Boolean(game.input.autoFire);
       const autoFireText = autoFireOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
       const btnSize = Storage.getTouchButtonSize?.() || 'M';
@@ -16442,7 +16443,7 @@ export class Renderer {
       const triGap = 6;
       const triW = Math.floor((contentW - triGap * 2) / 3);
       const triY = footerY + footerResH + 5;
-      this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#94a3b8', { variant: 'secondary', radius: 8 });
+      this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#94a3b8', { variant: 'secondary', radius: 8, hitPad: 16 });
       this._drawButton(
         ctx,
         'restart',
@@ -16452,7 +16453,7 @@ export class Renderer {
         footerTriH,
         confirmRestart ? 'CONFIRM RESTART' : '⚠ RESTART',
         confirmRestart ? '#ff385c' : UI_PALETTE.amber,
-        { variant: confirmRestart ? 'solid_red' : 'gold', radius: 8 }
+        { variant: confirmRestart ? 'solid_red' : 'gold', radius: 8, hitPad: 16 }
       );
       this._drawButton(
         ctx,
@@ -16463,7 +16464,7 @@ export class Renderer {
         footerTriH,
         confirmAbandon ? 'CONFIRM EXIT' : 'MAIN MENU',
         confirmAbandon ? '#ff385c' : '#94a3b8',
-        { variant: confirmAbandon ? 'active' : 'secondary', radius: 8 }
+        { variant: confirmAbandon ? 'active' : 'secondary', radius: 8, hitPad: 16 }
       );
     }
 
@@ -16974,9 +16975,10 @@ export class Renderer {
 
       const isTouchEnv = this._isTouchPlatform();
       const rowW = Math.min(312, panelW - 28);
-      const retryH = isShort ? 32 : 40;
-      const saveH = isShort ? 24 : 28;
-      const saveW = Math.min(200, Math.floor(rowW * 0.68));
+      const retryH = isShort ? 36 : 44;
+      const saveH = isShort ? 26 : 30;
+      const secGap = 8;
+      const secW = Math.floor((rowW - secGap) / 2);
       this._drawButton(
         ctx,
         'retry',
@@ -16986,19 +16988,30 @@ export class Renderer {
         retryH,
         isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)',
         UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: isShort ? 12.5 : 14, radius: 10 }
+        { variant: 'solid_cyan', fontSize: isShort ? 13 : 14.5, radius: 10, hitPad: 16 }
       );
-      curY += retryH + (isShort ? 5 : 7);
+      curY += retryH + (isShort ? 6 : 8);
       this._drawButton(
         ctx,
         'saveScore',
-        cx - saveW / 2,
+        cx - rowW / 2,
         curY,
-        saveW,
+        secW,
         saveH,
         'SAVE RECORD',
         UI_PALETTE.emerald,
-        { variant: 'active', fontSize: 10, radius: 8 }
+        { variant: 'active', fontSize: 9.8, radius: 8, hitPad: 16 }
+      );
+      this._drawButton(
+        ctx,
+        'shareIntel',
+        cx - rowW / 2 + secW + secGap,
+        curY,
+        rowW - secW - secGap,
+        saveH,
+        'SHARE',
+        UI_PALETTE.cyan,
+        { variant: 'secondary', fontSize: 9.8, radius: 8, hitPad: 16 }
       );
       curY += saveH + (isShort ? 8 : 12);
     } else {
@@ -17715,7 +17728,7 @@ export class Renderer {
   }
 
   _drawButton(ctx, id, x, y, w, h, label, color, opts = {}) {
-    this.buttons.push({ id, x, y, w, h });
+    this.buttons.push({ id, x, y, w, h, ...(opts.hitPad != null ? { hitPad: opts.hitPad } : {}) });
     const isHovered = this.hoveredButtonId === id;
     const isPressed = this.isButtonPressed(id);
     const isDisabled = Boolean(opts.disabled);

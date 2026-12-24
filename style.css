@@ -915,7 +915,7 @@ body.large-text-ui .exit-confirm-card {
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(126px + env(safe-area-inset-bottom, 0px));
+  height: calc(134px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   z-index: 0;
 }
@@ -935,7 +935,7 @@ body.large-text-ui .exit-confirm-card {
 .footer-weapon-btn {
   position: absolute;
   left: 50%;
-  bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+  bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 20px));
   transform: translateX(-50%);
   z-index: 12;
   pointer-events: auto;
@@ -943,8 +943,8 @@ body.large-text-ui .exit-confirm-card {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 132px;
-  height: 28px;
+  min-width: 138px;
+  height: 30px;
   padding: 0 12px;
   border-radius: 6px;
   background: linear-gradient(180deg, rgba(16, 36, 62, 0.96) 0%, rgba(7, 15, 30, 0.98) 100%);
@@ -3600,6 +3600,84 @@ body.large-text-ui .gh-sector-num {
   gap: 3px 4px;
   align-items: center;
   padding: 6px 8px 8px;
+  transform-origin: top center;
+  transition: opacity 0.25s ease, transform 0.25s ease, padding 0.25s ease;
+}
+
+.gh-expand-btn {
+  display: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  color: #7df9ff;
+  background: rgba(8, 20, 46, 0.86);
+  border: 1px solid rgba(56, 242, 255, 0.45);
+  pointer-events: auto;
+}
+
+.gameplay-header.is-menu-mode .gh-expand-btn {
+  display: none !important;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud {
+  padding: 3px 6px 4px;
+  opacity: 0.92;
+  transform: scaleY(0.95);
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-label-cyan,
+.gameplay-header.is-playing-mode.is-compact-hud .gh-best-pill,
+.gameplay-header.is-playing-mode.is-compact-hud .gh-combo-delta,
+.gameplay-header.is-playing-mode.is-compact-hud .gh-wave-sub,
+.gameplay-header.is-playing-mode.is-compact-hud .gh-credits-pill {
+  display: none !important;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-cockpit-frame-svg {
+  max-height: 62px;
+  opacity: 0.72;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-vitals-box {
+  gap: 3px;
+  padding: 2px 6px 2px 4px;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-score-center {
+  padding: 2px 6px 3px;
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-score-num {
+  font-size: clamp(14px, 2.2vw, 19px);
+}
+
+.gameplay-header.is-playing-mode.is-compact-hud .gh-desktop-abilities {
+  opacity: 0.88;
+}
+
+.gameplay-header.is-playing-mode.is-low-life-hud {
+  opacity: 1 !important;
+}
+
+.gameplay-header.is-playing-mode.is-low-life-hud .gh-vitals-box {
+  filter: drop-shadow(0 0 8px rgba(251, 55, 88, 0.58));
+}
+
+body.reduced-motion .gameplay-header.is-playing-mode,
+body.reduced-motion .gameplay-header.is-playing-mode * {
+  transition: none !important;
 }
 
 .gh-cockpit-frame-svg {

@@ -903,6 +903,10 @@ export class Storage {
   static JOYSTICK_MODE_KEY = 'sog_joystick_mode_v1';
   static JOYSTICK_DEADZONE_KEY = 'sog_joy_deadzone_v1';
   static COMPACT_HUD_KEY = 'sog_compact_hud_v1';
+  static HUD_MODE_KEY = 'sog_hud_mode_v1';
+  static HUD_COMPACT_DELAY_KEY = 'sog_hud_compact_delay_v1';
+  static PLAYER_SKILL_RATING_KEY = 'sog_player_skill_rating_v1';
+  static TITLE_PILL_TIP_SEEN_KEY = 'sog_title_pill_tip_v1';
   static EXPANDED_HITBOX_KEY = 'sog_expanded_hitbox_v1';
   static DASH_INPUT_MODE_KEY = 'sog_dash_mode_v1';
   static ONE_THUMB_KEY = 'sog_one_thumb_v1';
@@ -1046,24 +1050,90 @@ export class Storage {
     return next;
   }
 
-  static getCompactHud() {
+  static getHudMode() {
     try {
-      return localStorage.getItem(Storage.COMPACT_HUD_KEY) === 'true';
+      const m = localStorage.getItem(Storage.HUD_MODE_KEY);
+      if (m === 'auto' || m === 'full' || m === 'compact') return m;
+      if (localStorage.getItem(Storage.COMPACT_HUD_KEY) === 'true') return 'compact';
+      return 'auto';
     } catch {
-      return false;
+      return 'auto';
     }
   }
 
-  static setCompactHud(enabled) {
+  static setHudMode(mode = 'auto') {
+    const clean = mode === 'compact' ? 'compact' : mode === 'full' ? 'full' : 'auto';
     try {
-      localStorage.setItem(Storage.COMPACT_HUD_KEY, enabled ? 'true' : 'false');
+      localStorage.setItem(Storage.HUD_MODE_KEY, clean);
+      localStorage.setItem(Storage.COMPACT_HUD_KEY, clean === 'compact' ? 'true' : 'false');
     } catch (_) { }
+    return clean;
+  }
+
+  static cycleHudMode() {
+    const cur = Storage.getHudMode();
+    const order = ['auto', 'compact', 'full'];
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    return Storage.setHudMode(next);
+  }
+
+  static getCompactHud() {
+    return Storage.getHudMode() === 'compact';
+  }
+
+  static setCompactHud(enabled) {
+    Storage.setHudMode(enabled ? 'compact' : 'full');
   }
 
   static toggleCompactHud() {
     const next = !Storage.getCompactHud();
     Storage.setCompactHud(next);
     return next;
+  }
+
+  static getHudCompactDelay() {
+    try {
+      const n = Number(localStorage.getItem(Storage.HUD_COMPACT_DELAY_KEY));
+      return Number.isFinite(n) && n >= 2 && n <= 12 ? n : 5;
+    } catch {
+      return 5;
+    }
+  }
+
+  static getPlayerSkillRating() {
+    try {
+      const raw = localStorage.getItem(Storage.PLAYER_SKILL_RATING_KEY);
+      if (raw === null || raw === '') return 500;
+      const n = Number(raw);
+      return Number.isFinite(n) ? Math.max(0, Math.min(1000, Math.round(n))) : 500;
+    } catch {
+      return 500;
+    }
+  }
+
+  static updatePlayerSkillRating({ waveReached = 1, deaths = 1, avgCombo = 1, dmgTaken = 0 } = {}) {
+    const cur = Storage.getPlayerSkillRating();
+    const perfSignal =
+      Math.min(1000, Math.max(0, 340 + (waveReached - 1) * 55 + Math.min(250, (avgCombo - 1) * 18) - Math.min(180, dmgTaken * 0.6) - (deaths > 0 && waveReached <= 1 ? 90 : 0)));
+    const next = Math.max(0, Math.min(1000, Math.round(cur * 0.8 + perfSignal * 0.2)));
+    try {
+      localStorage.setItem(Storage.PLAYER_SKILL_RATING_KEY, String(next));
+    } catch (_) { }
+    return next;
+  }
+
+  static hasSeenTitlePillTip() {
+    try {
+      return localStorage.getItem(Storage.TITLE_PILL_TIP_SEEN_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static markTitlePillTipSeen() {
+    try {
+      localStorage.setItem(Storage.TITLE_PILL_TIP_SEEN_KEY, 'true');
+    } catch (_) { }
   }
 
   static getShowFps() {

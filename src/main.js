@@ -19,6 +19,7 @@ const btnTouchNuke = document.getElementById('btnTouchNuke');
 const nukeBadge = document.getElementById('nukeBadge');
 const btnTouch = document.getElementById('btnTouch');
 const btnPause = document.getElementById('btnPause');
+const btnHudExpand = document.getElementById('btnHudExpand');
 const btnMute = document.getElementById('btnMute');
 const btnFullscreen = document.getElementById('btnFullscreen');
 const gameplayHeader = document.getElementById('gameplayHeader');
@@ -1075,7 +1076,47 @@ function syncHudUI() {
     document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && effectiveTouchVisible);
   }
 
-  if (btnPause) {
+  if (btnHudExpand) {
+  let lastExpandTapAt = 0;
+  const triggerHudExpand = (e) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastExpandTapAt < 220) return;
+    lastExpandTapAt = now;
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    input.notifyUiTap?.();
+    game.expandHudTemporarily?.(3.0);
+    btnHudExpand.blur();
+  };
+  btnHudExpand.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') triggerHudExpand(e);
+  });
+  btnHudExpand.addEventListener('click', triggerHudExpand);
+}
+
+if (gameplayHeader) {
+  let hdrHoldTimer = null;
+  const clearHdrHold = () => {
+    if (hdrHoldTimer !== null) {
+      clearTimeout(hdrHoldTimer);
+      hdrHoldTimer = null;
+    }
+  };
+  gameplayHeader.addEventListener('pointerdown', (e) => {
+    if (game?.state !== 'PLAYING' || game.hudCompactState !== 'COMPACT') return;
+    if (e.target?.closest?.('button')) return;
+    clearHdrHold();
+    hdrHoldTimer = setTimeout(() => {
+      hdrHoldTimer = null;
+      game.expandHudTemporarily?.(3.0);
+    }, 400);
+  });
+  gameplayHeader.addEventListener('pointerup', clearHdrHold);
+  gameplayHeader.addEventListener('pointercancel', clearHdrHold);
+  gameplayHeader.addEventListener('pointerleave', clearHdrHold);
+}
+
+if (btnPause) {
     if (game.state === 'PAUSED') {
       btnPause.title = 'Resume Game (P / Esc)';
       btnPause.setAttribute('aria-label', 'Resume Game');
@@ -1097,11 +1138,24 @@ function syncHudUI() {
   // Sync Futuristic 2-Row CSS Grid Gameplay Header
   const hasRealDomHeader = Boolean(gameplayHeader && gameplayHeader.id === 'gameplayHeader');
   const isGameplayHudVisible = hasRealDomHeader && (game.state === 'PLAYING' || game.state === 'PAUSED');
+  const isCompactHudActive = Boolean(isGameplayHudVisible && game.state === 'PLAYING' && game.hudCompactState === 'COMPACT');
+  const isLowLifeHud = Boolean(isGameplayHudVisible && game.hudLowLifeKeepVisible);
   if (hasRealDomHeader) {
     if (_hdrHudCache.visible !== isGameplayHudVisible) {
       _hdrHudCache.visible = isGameplayHudVisible;
       gameplayHeader.classList.toggle('is-playing-mode', isGameplayHudVisible);
       gameplayHeader.classList.toggle('is-menu-mode', !isGameplayHudVisible);
+    }
+    if (_hdrHudCache.compactHud !== isCompactHudActive) {
+      _hdrHudCache.compactHud = isCompactHudActive;
+      gameplayHeader.classList.toggle('is-compact-hud', isCompactHudActive);
+    }
+    if (_hdrHudCache.lowLifeHud !== isLowLifeHud) {
+      _hdrHudCache.lowLifeHud = isLowLifeHud;
+      gameplayHeader.classList.toggle('is-low-life-hud', isLowLifeHud);
+    }
+    if (btnHudExpand) {
+      btnHudExpand.setAttribute('aria-expanded', String(!isCompactHudActive));
     }
     game._domHudActive = isGameplayHudVisible;
     if (isGameplayHudVisible && typeof gameplayHeader.getBoundingClientRect === 'function') {
@@ -1581,6 +1635,46 @@ if (btnMobileAutoFire) {
     game.toggleAutoFire();
     btnMobileAutoFire.blur();
   });
+}
+
+if (btnHudExpand) {
+  let lastExpandTapAt = 0;
+  const triggerHudExpand = (e) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastExpandTapAt < 220) return;
+    lastExpandTapAt = now;
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    input.notifyUiTap?.();
+    game.expandHudTemporarily?.(3.0);
+    btnHudExpand.blur();
+  };
+  btnHudExpand.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') triggerHudExpand(e);
+  });
+  btnHudExpand.addEventListener('click', triggerHudExpand);
+}
+
+if (gameplayHeader) {
+  let hdrHoldTimer = null;
+  const clearHdrHold = () => {
+    if (hdrHoldTimer !== null) {
+      clearTimeout(hdrHoldTimer);
+      hdrHoldTimer = null;
+    }
+  };
+  gameplayHeader.addEventListener('pointerdown', (e) => {
+    if (game?.state !== 'PLAYING' || game.hudCompactState !== 'COMPACT') return;
+    if (e.target?.closest?.('button')) return;
+    clearHdrHold();
+    hdrHoldTimer = setTimeout(() => {
+      hdrHoldTimer = null;
+      game.expandHudTemporarily?.(3.0);
+    }, 400);
+  });
+  gameplayHeader.addEventListener('pointerup', clearHdrHold);
+  gameplayHeader.addEventListener('pointercancel', clearHdrHold);
+  gameplayHeader.addEventListener('pointerleave', clearHdrHold);
 }
 
 if (btnPause) {

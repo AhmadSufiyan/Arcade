@@ -176,6 +176,15 @@ export class WaveManager {
       this.wave || 1,
       this.adaptiveDirector?.aggression || 0
     );
+    if (this._waveTuningBase) {
+      const rb = this.adaptiveDirector?.rubberBand;
+      if (rb && this.tuning) {
+        this.tuning.spawnInterval = Math.max(0.50, +(this._waveTuningBase.spawnInterval / Math.max(0.75, rb.spawnMult || 1)).toFixed(3));
+        this.tuning.projSpeedScale = +(this._waveTuningBase.projSpeedScale * (rb.projMult || 1)).toFixed(3);
+        this.tuning.dropChance = Math.min(0.45, +(this._waveTuningBase.dropChance * (rb.orbBias || 1)).toFixed(3));
+        this.tuning.eliteChance = Math.max(0, Math.min(0.45, +(this._waveTuningBase.eliteChance + (rb.eliteShift || 0)).toFixed(3)));
+      }
+    }
     return this.lastDifficultyParams;
   }
 
@@ -185,6 +194,15 @@ export class WaveManager {
       this.wave || 1,
       this.adaptiveDirector?.aggression || 0
     );
+    if (this._waveTuningBase) {
+      const rb = this.adaptiveDirector?.rubberBand;
+      if (rb && this.tuning) {
+        this.tuning.spawnInterval = Math.max(0.50, +(this._waveTuningBase.spawnInterval / Math.max(0.75, rb.spawnMult || 1)).toFixed(3));
+        this.tuning.projSpeedScale = +(this._waveTuningBase.projSpeedScale * (rb.projMult || 1)).toFixed(3);
+        this.tuning.dropChance = Math.min(0.45, +(this._waveTuningBase.dropChance * (rb.orbBias || 1)).toFixed(3));
+        this.tuning.eliteChance = Math.max(0, Math.min(0.45, +(this._waveTuningBase.eliteChance + (rb.eliteShift || 0)).toFixed(3)));
+      }
+    }
     return this.lastDifficultyParams;
   }
 
@@ -330,11 +348,13 @@ export class WaveManager {
       this._dailyRng = null;
     }
     const assistPrefs = this.gameMode === 'daily' ? null : Storage.getAssistPrefs?.();
+    const lifetimeRuns = Storage.getCareerStats?.()?.totalRuns || 0;
+    const skillRating = Storage.getPlayerSkillRating?.() ?? 500;
     this.directorEval = DifficultyDirector.evaluateWave(
       waveNumber,
       this.difficultyMode || 'normal',
       this.gameMode || 'standard',
-      { ...perfStats, assistPrefs }
+      { ...perfStats, assistPrefs, lifetimeRuns, skillRating }
     );
     this.stage = this.directorEval.stage;
     const preset = this.directorEval.preset;
@@ -364,6 +384,12 @@ export class WaveManager {
       threatBudget: this.directorEval.threatBudget,
       stageName: this.stage.name,
       spawnSpec: tableSpec,
+    };
+    this._waveTuningBase = {
+      spawnInterval: this.tuning.spawnInterval,
+      projSpeedScale: this.tuning.projSpeedScale,
+      dropChance: this.tuning.dropChance,
+      eliteChance: this.tuning.eliteChance,
     };
     this.waveConfig = getWaveConfig(waveNumber);
     this.waveConfigName = this.waveConfig.name;

@@ -1139,7 +1139,7 @@ const mobAuditRend2 = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'u
 if (
   !mobAuditHtml2.includes('htpQuickStart') ||
   !mobAuditHtml2.includes('btnHowToExpandGuide') ||
-  !mobAuditCss2.includes('bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 14px))') ||
+  !mobAuditCss2.includes('bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 20px))') ||
   !mobAuditCss2.includes('first-run-ghost') ||
   !mobAuditMain2.includes('hardWatchdog') ||
   !mobAuditGame2.includes('_restartConfirmUntil') ||
@@ -1148,6 +1148,88 @@ if (
   !mobAuditRend2.includes('CONFIRM RESTART')
 ) {
   throw new Error('Expected Quick Start card, safe-area weapon bar lift, splash failsafe, restart confirm, Cadet Shield & local leaderboard label');
+}
+
+// 35. Complete Fixes Guide (v2): HUD Compact State Machine + Dynamic Difficulty Scaling + Safe Layout Polish
+if (Storage.getHudMode() !== 'auto') {
+  throw new Error(`Expected default HUD mode to be auto, got ${Storage.getHudMode()}`);
+}
+if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'full' || Storage.cycleHudMode() !== 'auto') {
+  throw new Error('Expected cycleHudMode() to cycle auto -> compact -> full -> auto');
+}
+
+// Verify Adaptive HUD state machine transitions on atomGame
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+if (atomGame.hudCompactState !== 'FULL') {
+  throw new Error(`Expected HUD to start in FULL state, got ${atomGame.hudCompactState}`);
+}
+atomGame.hudFirstKillSeen = true;
+atomGame._updateHudCompactState(0.05);
+if (atomGame.hudCompactState !== 'FULL') {
+  throw new Error(`Expected active wave banner to hold HUD FULL, got ${atomGame.hudCompactState}`);
+}
+atomGame.waveManager.bannerTimer = 0;
+atomGame._updateHudCompactState(0.05);
+if (atomGame.hudCompactState !== 'COMPACT') {
+  throw new Error(`Expected HUD to transition to COMPACT after banner clears and first kill, got ${atomGame.hudCompactState}`);
+}
+atomGame.expandHudTemporarily(3.0);
+if (atomGame.hudCompactState !== 'FORCED_FULL') {
+  throw new Error(`Expected expandHudTemporarily() to enter FORCED_FULL, got ${atomGame.hudCompactState}`);
+}
+atomGame.player.hp = Math.max(1, Math.floor(atomGame.player.maxHp * 0.2));
+atomGame._updateHudCompactState(3.2);
+if (atomGame.hudCompactState !== 'COMPACT' || !atomGame.hudLowLifeKeepVisible) {
+  throw new Error(`Expected timer expiration back to COMPACT + low-life visibility flag, got state=${atomGame.hudCompactState}, lowLife=${atomGame.hudLowLifeKeepVisible}`);
+}
+atomGame.state = 'PAUSED';
+atomGame._updateHudCompactState(0.05);
+if (atomGame.hudCompactState !== 'FULL') {
+  throw new Error(`Expected PAUSED state to force FULL HUD, got ${atomGame.hudCompactState}`);
+}
+
+// Verify Performance Score & 15s Rubber-Band + PlayerSkillRating persistence
+const lowPerf = DifficultyDirector.computePerformanceScore({
+  hpRatio: 0.15,
+  recentDamageTaken: 55,
+  dashSuccessRate: 0.1,
+  combo: 1,
+  accuracy: 0.15,
+  atomEfficiency: 0.2,
+});
+const highPerf = DifficultyDirector.computePerformanceScore({
+  hpRatio: 0.96,
+  recentDamageTaken: 0,
+  dashSuccessRate: 0.9,
+  combo: 14,
+  accuracy: 0.85,
+  atomEfficiency: 1.0,
+});
+if (!(lowPerf < 35 && highPerf > 70)) {
+  throw new Error(`Expected computePerformanceScore separation (<35 vs >70), got low=${lowPerf}, high=${highPerf}`);
+}
+const rbDir = new AdaptiveDirector();
+rbDir.update({ healthRatio: 0.15, recentDamageTaken: 55, dashSuccessRate: 0.1, atomEfficiency: 0.2, combo: 1, accuracy: 0.15, modeId: 'survival' }, 15.0);
+rbDir.update({ healthRatio: 0.15, recentDamageTaken: 55, dashSuccessRate: 0.1, atomEfficiency: 0.2, combo: 1, accuracy: 0.15, modeId: 'survival' }, 15.0);
+if (!(rbDir.rubberBand.spawnMult < 1 && rbDir.rubberBand.projMult < 1 && rbDir.rubberBand.spawnMult >= 0.8)) {
+  throw new Error(`Expected consecutive low performance checks to ease spawn/proj within bounds, got ${JSON.stringify(rbDir.rubberBand)}`);
+}
+localStorage.removeItem(Storage.PLAYER_SKILL_RATING_KEY);
+const ratingAfterWin = Storage.updatePlayerSkillRating({ waveReached: 12, deaths: 0, avgCombo: 14, dmgTaken: 10 });
+if (!(ratingAfterWin > 500 && ratingAfterWin <= 1000)) {
+  throw new Error(`Expected updated PlayerSkillRating in (500, 1000], got ${ratingAfterWin}`);
+}
+
+// Verify Renderer portrait layout places mode chips BELOW PLAY & HTML/CSS expand affordance exists
+if (
+  !mobAuditHtml2.includes('btnHudExpand') ||
+  !mobAuditCss2.includes('.gameplay-header.is-playing-mode.is-compact-hud') ||
+  !mobAuditCss2.includes('is-low-life-hud') ||
+  !mobAuditMain2.includes('expandHudTemporarily') ||
+  !mobAuditRend2.includes('const mpY = playY + playH')
+) {
+  throw new Error('Expected compact HUD DOM/CSS wiring and portrait secondary mode chips below PLAY');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

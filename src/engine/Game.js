@@ -387,6 +387,11 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this.hudCompactState = 'FULL';
+    this.hudCombatTimer = 0;
+    this.hudForceFullTimer = 0;
+    this.hudFirstKillSeen = false;
+    this.hudLowLifeKeepVisible = false;
     this._tipFirstDashShown = false;
     this._tipFirstCoinShown = false;
     this._tipFirstAtomShown = false;
@@ -785,6 +790,11 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this.hudCompactState = 'FULL';
+    this.hudCombatTimer = 0;
+    this.hudForceFullTimer = 0;
+    this.hudFirstKillSeen = false;
+    this.hudLowLifeKeepVisible = false;
     this._tipFirstDashShown = false;
     this._tipFirstCoinShown = false;
     this._tipFirstAtomShown = false;
@@ -1994,7 +2004,56 @@ export class Game {
     return scrapEarned;
   }
 
+  expandHudTemporarily(duration = 3.0) {
+    this.hudCompactState = 'FORCED_FULL';
+    this.hudForceFullTimer = Math.max(this.hudForceFullTimer || 0, Number(duration) || 3.0);
+    this.onHudSync?.();
+  }
+
+  _updateHudCompactState(dt = 0) {
+    const prevState = this.hudCompactState;
+    const prevLowLife = Boolean(this.hudLowLifeKeepVisible);
+    const maxHp = Math.max(1, this.player?.maxHp || 100);
+    this.hudLowLifeKeepVisible = (this.player?.hp || 0) / maxHp <= 0.25;
+
+    const hudMode = Storage.getHudMode?.() || 'auto';
+    const forceFullEvent = Boolean(
+      this.state !== 'PLAYING' ||
+      this.boss ||
+      this.waveManager?.isBossWave ||
+      this.waveManager?.waveClearedData ||
+      this.waveChoiceOffer ||
+      (this.waveManager?.bannerTimer || 0) > 0
+    );
+
+    if (forceFullEvent) {
+      this.hudCompactState = 'FULL';
+    } else if (hudMode === 'full') {
+      this.hudCompactState = 'FULL';
+    } else if (this.hudForceFullTimer > 0) {
+      this.hudForceFullTimer = Math.max(0, this.hudForceFullTimer - dt);
+      this.hudCompactState = this.hudForceFullTimer > 0 ? 'FORCED_FULL' : 'COMPACT';
+    } else if (hudMode === 'compact') {
+      this.hudCompactState = 'COMPACT';
+    } else {
+      this.hudCombatTimer = (this.hudCombatTimer || 0) + dt;
+      const delay = Storage.getHudCompactDelay?.() || 5;
+      this.hudCompactState = (this.hudFirstKillSeen || this.hudCombatTimer >= delay) ? 'COMPACT' : 'FULL';
+    }
+
+    if (prevState !== this.hudCompactState || prevLowLife !== this.hudLowLifeKeepVisible) {
+      this.onHudSync?.();
+    }
+  }
+
   _setupTitleDemo() {
+    this.hudCompactState = 'FULL';
+    if (!Storage.hasSeenTitlePillTip?.()) {
+      Storage.markTitlePillTipSeen?.();
+      if (!this.toast) {
+        this.showToast?.('★ DECK BAR: Rank [Left] • Hangar [Coin] • 50 Sectors [Trophy] • Best [Crown]', '#7dd3fc', 3.2);
+      }
+    }
     this.sound?.stopHaptics?.();
     this.enemies.length = 0;
     this.boss = null;
@@ -3345,8 +3404,15 @@ export class Game {
       }
 
       if (hitId === 'toggle_compact_hud') {
-        const nextHud = Storage.toggleCompactHud?.();
-        this.showToast(`COMPACT HUD: ${nextHud ? 'ON' : 'OFF'}`, nextHud ? '#38f2ff' : '#94a3b8');
+        const nextMode = Storage.cycleHudMode?.() || 'auto';
+        this.hudCompactState = nextMode === 'compact' ? 'COMPACT' : 'FULL';
+        this.hudForceFullTimer = 0;
+        const msgMap = {
+          auto: 'HUD MODE: AUTO (COMPACT DURING COMBAT)',
+          compact: 'HUD MODE: ALWAYS COMPACT',
+          full: 'HUD MODE: ALWAYS FULL',
+        };
+        this.showToast(msgMap[nextMode] || 'HUD MODE UPDATED', nextMode === 'full' ? '#94a3b8' : '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -5269,6 +5335,7 @@ export class Game {
       }
     }
     if (!this.isTestFlight && !this.tsarBomba && !this.isBossBombActive()) {
+      this._updateHudCompactState(dt);
       this.timeSinceLastDamage = (this.timeSinceLastDamage || 0) + dt;
       if (!Array.isArray(this._recentDamageEvents)) this._recentDamageEvents = [];
       const nowSec = this.runSurvivalSeconds || 0;
@@ -5285,12 +5352,17 @@ export class Game {
         const recentAtomEff = Array.isArray(this._recentAtomCasts) && this._recentAtomCasts.length > 0
           ? this._recentAtomCasts.reduce((a, b) => a + b, 0) / this._recentAtomCasts.length
           : (this.waveManager.directorEval?.atomEfficiency ?? 1.0);
+        const shotsFiredNow = Math.max(1, this.shotsFiredThisRun || 1);
+        const accNow = Math.max(0, Math.min(1, (this.shotsHitThisRun || 0) / shotsFiredNow));
         this.waveManager.updateAdaptiveMetrics?.({
           healthRatio: (this.player.hp || 0) / Math.max(1, this.player.maxHp || 100),
           recentDamageTaken: recentDmg10s,
           dashSuccessRate: dashRate,
           atomEfficiency: recentAtomEff,
           timeSinceLastHurt: this.timeSinceLastDamage,
+          modeId: this.gameMode || 'standard',
+          combo: this.combo || 1,
+          accuracy: accNow,
         }, 0.6);
       }
 
@@ -8958,6 +9030,7 @@ export class Game {
     const compactVfx = Boolean(opts?.compactVfx);
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
+    this.hudFirstKillSeen = true;
     this.addTsarChargeProgress(e.isElite ? 2.5 : 1, {
       isBossSummon: Boolean(e.isBossSummon),
       isChild: Boolean(e.isChild),
@@ -9829,6 +9902,12 @@ export class Game {
         this.bossKillsThisRun || 0
       );
       Storage.recordRunCompleted?.();
+      Storage.updatePlayerSkillRating?.({
+        waveReached: this.waveManager?.wave || 1,
+        deaths: 1,
+        avgCombo: this.maxCombo || 1,
+        dmgTaken: this.damageTakenThisRun || 0,
+      });
       const finalRunXp = Math.floor(this.score * 0.1);
       if (finalRunXp > 0) {
         Storage.addPilotXp?.(finalRunXp);

@@ -151,6 +151,25 @@ export const PROGRESSION_STAGES = [
 ];
 
 export class DifficultyDirector {
+  static computePerformanceScore(stats = {}) {
+    const hpRatio = Math.max(0, Math.min(1, typeof stats.hpRatio === 'number' ? stats.hpRatio : 1.0));
+    const dmgTaken = Math.max(0, Number(stats.recentDamageTaken) || 0);
+    const dashSuccess = Math.max(0, Math.min(1, Number(stats.dashSuccessRate ?? 0.5)));
+    const combo = Math.max(1, Number(stats.combo || 1));
+    const accuracy = Math.max(0, Math.min(1, Number(stats.accuracy ?? 0.6)));
+    const atomEff = Math.max(0, Math.min(1, Number(stats.atomEfficiency ?? 0.8)));
+
+    // Weighted 0..100 performance score (high weight HP/damage, medium dash/combo/atom)
+    let pts = 50;
+    pts += (hpRatio - 0.55) * 44; // -24 .. +20
+    pts -= Math.min(28, dmgTaken * 0.55);
+    pts += (dashSuccess - 0.35) * 18;
+    pts += Math.min(16, (combo - 1) * 1.4);
+    pts += (accuracy - 0.4) * 10;
+    pts += (atomEff - 0.5) * 10;
+    return Math.max(0, Math.min(100, Math.round(pts)));
+  }
+
   static getStageForWave(wave = 1) {
     const w = Math.max(1, Math.floor(wave || 1));
     for (let i = PROGRESSION_STAGES.length - 1; i >= 0; i--) {
@@ -259,14 +278,24 @@ export class DifficultyDirector {
     const atomCooldownMult = clamp((preset.atomCdPresetMult || 1.0) * adaptive.atomCooldownMult, 0.78, 1.50);
     const bossBombPressure = clamp((preset.bossBombPressureMult || 1.0) * adaptive.bossBombPressure, 0.82, 1.35);
 
+    const lifetimeRuns = Number(perfStats.lifetimeRuns ?? 99);
+    const isCadetEarlyWave = w <= 2 && lifetimeRuns < 3;
+    const shipPowerFactor = Math.max(1.0, Math.min(1.12, Number(perfStats.shipPowerFactor) || 1.0));
+    const skillRating = typeof perfStats.skillRating === 'number' ? Math.max(0, Math.min(1000, perfStats.skillRating)) : 500;
+    const skillScale = w >= 6 && mode.id !== 'daily' && mode.id !== 'boss_rush'
+      ? clamp(1.0 + ((skillRating - 500) / 500) * 0.08, 0.92, 1.08)
+      : 1.0;
+    const cadetEaseSpawn = isCadetEarlyWave ? 0.88 : 1.0;
+    const cadetEaseProj = isCadetEarlyWave ? 0.92 : 1.0;
+
     const assistProjMult = mode.id === 'daily'
       ? 1.0
       : Math.max(0.65, Math.min(1.15, Number(perfStats.assistPrefs?.enemyProjSpeedMult) || 1.0));
     const isEndless = mode.id === 'survival' || mode.id === 'endless';
-    const spawnRate = Math.min(1.65, (0.72 + Math.min(20, w - 1) * 0.032) * preset.spawnRateMult * (isEndless ? 1.08 : 1.0));
-    const enemyHealth = Math.min(2.35, (1.0 + Math.min(22, w - 1) * 0.045) * preset.hpMult);
+    const spawnRate = Math.min(1.65, (0.72 + Math.min(20, w - 1) * 0.032) * preset.spawnRateMult * (isEndless ? 1.08 : 1.0) * cadetEaseSpawn * shipPowerFactor * skillScale);
+    const enemyHealth = Math.min(2.35, (1.0 + Math.min(22, w - 1) * 0.045) * preset.hpMult * (w >= 4 ? (1 + (shipPowerFactor - 1) * 0.5) : 1.0));
     const enemySpeed = Math.min(1.52, (1.0 + Math.min(24, w - 1) * 0.018) * preset.speedMult * adaptive.enemySpeedMult);
-    const projectileSpeed = Math.min(1.45, (1.0 + Math.min(20, w - 1) * 0.020) * preset.projSpeedMult * adaptive.projSpeedMult * assistProjMult);
+    const projectileSpeed = Math.min(1.45, (1.0 + Math.min(20, w - 1) * 0.020) * preset.projSpeedMult * adaptive.projSpeedMult * assistProjMult * cadetEaseProj * skillScale);
     const eliteChance = Math.min(0.40, Math.max(0, (w - 4) * 0.024) + preset.eliteBonus + adaptive.eliteBonus);
 
     const rawBudget = (stage.threatBudgetBase + w * 2.2) * preset.hpMult * adaptive.spawnBudgetMult;
@@ -339,6 +368,16 @@ export class AdaptiveDirector {
     this.lastSeed = null;
     this.lastTargetThreat = 0;
     this.lastWaveRequest = null;
+    this.rubberBand = {
+      timer: 0,
+      lowStreak: 0,
+      highStreak: 0,
+      lastPerfScore: 60,
+      spawnMult: 1.0,
+      projMult: 1.0,
+      orbBias: 1.0,
+      eliteShift: 0,
+    };
     this.performance = {
       healthRatio: 1,
       recentDamageTaken: 0,
@@ -357,6 +396,16 @@ export class AdaptiveDirector {
     this.lastSeed = null;
     this.lastTargetThreat = 0;
     this.lastWaveRequest = null;
+    this.rubberBand = {
+      timer: 0,
+      lowStreak: 0,
+      highStreak: 0,
+      lastPerfScore: 60,
+      spawnMult: 1.0,
+      projMult: 1.0,
+      orbBias: 1.0,
+      eliteShift: 0,
+    };
     this.performance = {
       healthRatio: 1,
       recentDamageTaken: 0,
@@ -403,6 +452,51 @@ export class AdaptiveDirector {
 
     const alpha = Math.max(0.05, Math.min(1, 0.22 * (Math.max(0.1, Number(dt) || 0.6) / 0.6)));
     this.aggression = Math.max(-1, Math.min(1, this.aggression + (target - this.aggression) * alpha));
+
+    // Short-term 15-20s Performance Score rubber-band (Lite + Standard dynamic tiers, capped +-20%)
+    const rb = this.rubberBand;
+    if (rb && playerStats.modeId !== 'daily' && playerStats.modeId !== 'boss_rush') {
+      rb.timer += Math.max(0, Number(dt) || 0);
+      if (rb.timer >= 15.0) {
+        rb.timer = 0;
+        const pScore = DifficultyDirector.computePerformanceScore({
+          hpRatio: p.healthRatio,
+          recentDamageTaken: p.recentDamageTaken,
+          dashSuccessRate: p.dashSuccessRate,
+          combo: playerStats.combo || 1,
+          accuracy: playerStats.accuracy ?? 0.6,
+          atomEfficiency: p.atomEfficiency,
+        });
+        rb.lastPerfScore = pScore;
+        const modeScale = playerStats.modeId === 'standard' ? 0.65 : 1.0;
+        if (pScore < 35) {
+          rb.lowStreak += 1;
+          rb.highStreak = 0;
+          if (rb.lowStreak >= 2) {
+            rb.spawnMult = Math.max(0.80, +(1.0 - 0.15 * modeScale).toFixed(3));
+            rb.projMult = Math.max(0.85, +(1.0 - 0.08 * modeScale).toFixed(3));
+            rb.orbBias = Math.min(1.25, +(1.0 + 0.18 * modeScale).toFixed(3));
+            rb.eliteShift = -0.05;
+          }
+        } else if (pScore > 70) {
+          rb.highStreak += 1;
+          rb.lowStreak = 0;
+          if (rb.highStreak >= 2) {
+            rb.spawnMult = Math.min(1.20, +(1.0 + 0.12 * modeScale).toFixed(3));
+            rb.projMult = Math.min(1.15, +(1.0 + 0.06 * modeScale).toFixed(3));
+            rb.orbBias = 1.0;
+            rb.eliteShift = 0.04;
+          }
+        } else {
+          rb.lowStreak = 0;
+          rb.highStreak = 0;
+          rb.spawnMult = +(rb.spawnMult + (1.0 - rb.spawnMult) * 0.5).toFixed(3);
+          rb.projMult = +(rb.projMult + (1.0 - rb.projMult) * 0.5).toFixed(3);
+          rb.orbBias = 1.0;
+          rb.eliteShift = 0;
+        }
+      }
+    }
     return this.aggression;
   }
 
