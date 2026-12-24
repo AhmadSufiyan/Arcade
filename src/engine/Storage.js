@@ -1434,6 +1434,47 @@ export class Storage {
   static RUN_STREAK_KEY = 'sog_run_streak_v1';
   static DISMISSED_UPDATE_KEY = 'sog_dismissed_update_ver_v1';
   static INSTALL_DISMISS_UNTIL_KEY = 'sog_install_dismiss_until_v1';
+  static INSTALL_SESSION_COUNT_KEY = 'sog_install_sessions_v1';
+  static PORTRAIT_FIT_KEY = 'sog_portrait_fit_v1';
+
+  static getInstallSessionCount() {
+    try {
+      const n = Number(localStorage.getItem(Storage.INSTALL_SESSION_COUNT_KEY) || 0);
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  static bumpInstallSession() {
+    try {
+      const next = Storage.getInstallSessionCount() + 1;
+      localStorage.setItem(Storage.INSTALL_SESSION_COUNT_KEY, String(next));
+      return next;
+    } catch {
+      return 1;
+    }
+  }
+
+  static shouldShowInstallChip() {
+    return !Storage.isInstallBannerDismissed() && Storage.getInstallSessionCount() <= 2;
+  }
+
+  static getPortraitFitMode() {
+    try {
+      return localStorage.getItem(Storage.PORTRAIT_FIT_KEY) === 'wide' ? 'wide' : 'optimized';
+    } catch {
+      return 'optimized';
+    }
+  }
+
+  static togglePortraitFitMode() {
+    const next = Storage.getPortraitFitMode() === 'wide' ? 'optimized' : 'wide';
+    try {
+      localStorage.setItem(Storage.PORTRAIT_FIT_KEY, next);
+    } catch (_) {}
+    return next;
+  }
 
   static isInstallBannerDismissed() {
     try {

@@ -392,6 +392,8 @@ export class Game {
     this.hudForceFullTimer = 0;
     this.hudFirstKillSeen = false;
     this.hudLowLifeKeepVisible = false;
+    this.pauseScrollY = 0;
+    this._pendingAtomLimitTip = false;
     this._tipFirstDashShown = false;
     this._tipFirstCoinShown = false;
     this._tipFirstAtomShown = false;
@@ -795,6 +797,8 @@ export class Game {
     this.hudForceFullTimer = 0;
     this.hudFirstKillSeen = false;
     this.hudLowLifeKeepVisible = false;
+    this.pauseScrollY = 0;
+    this._pendingAtomLimitTip = false;
     this._tipFirstDashShown = false;
     this._tipFirstCoinShown = false;
     this._tipFirstAtomShown = false;
@@ -994,8 +998,7 @@ export class Game {
       if (!this.isTestFlight && startWave === 1 && !this.isBossPractice) {
         this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
         if (!Storage.hasSeenAtomTip?.()) {
-          Storage.markAtomTipSeen?.(true);
-          this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
+          this._pendingAtomLimitTip = true;
         }
       }
     }
@@ -1813,6 +1816,7 @@ export class Game {
   pauseGame() {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
+    this.pauseScrollY = 0;
     this._abandonConfirmUntil = 0;
     this.shotsFiredThisRun = 0;
     this.shotsHitThisRun = 0;
@@ -2574,7 +2578,17 @@ export class Game {
         }
         this.renderer.updateShake(dt);
       }
-      // PAUSED leaves world frozen while still consuming input edge triggers
+      // PAUSED leaves world frozen while still consuming input edge triggers & pause scroll
+      if ((this.input?.outerTouchPulseTimer || 0) > 0) {
+        this.input.outerTouchPulseTimer = Math.max(0, this.input.outerTouchPulseTimer - dt);
+      }
+      if (this.state === 'PAUSED' || (this.state === 'TITLE' && this.titleSubscreen === 'settings')) {
+        const sb = this.renderer?._pauseScrollBounds;
+        const rawScroll = (this.input?.wheelDeltaY || 0) + (this.input?.touchScrollDeltaY || 0);
+        if (sb && Math.abs(rawScroll) > 0.25) {
+          this.pauseScrollY = Math.max(0, Math.min(sb.maxScroll || 0, (this.pauseScrollY || 0) + rawScroll));
+        }
+      }
     } finally {
       this.input.endTick();
     }
@@ -2714,6 +2728,7 @@ export class Game {
       }
       if (hitId && hitId.startsWith('pause_tab_')) {
         this.pauseTab = hitId.replace('pause_tab_', '');
+        this.pauseScrollY = 0;
         return;
       }
       if (this.state === 'PLAYING' && hitId === 'wave_choice_reroll') {
@@ -2874,29 +2889,38 @@ export class Game {
       }
       if (hitId === 'open_atom_showcase') {
         this.sound.playUiClick?.();
-        if (!Storage.hasSeenTouchOverlay?.()) {
-          this.onOpenHowToPlay?.('bombs');
-        } else {
-          this.showToast('ATOM [SPACE]: TACTICAL NUKE — CLEARS NEARBY ENEMY FIRE & DEALS MASSIVE BLAST', '#a855f7', 2.2);
-        }
+        const isTouch = this.renderer?._isTouchPlatform?.();
+        this.showToast(
+          isTouch
+            ? '⚛ ATOM: Survival Dome + sweeps bullets + Boss Bomb counter (1 charge W1–4)'
+            : '⚛ ATOM [SPACE]: Survival Dome + sweeps bullets + Boss Bomb counter',
+          '#a855f7',
+          2.8
+        );
         return;
       }
       if (hitId === 'open_tsar_showcase') {
         this.sound.playUiClick?.();
-        if (!Storage.hasSeenTouchOverlay?.()) {
-          this.onOpenHowToPlay?.('bombs');
-        } else {
-          this.showToast('TSAR [T]: KILL-CHARGED SUPERWEAPON — INCINERATES ALL HOSTILES', '#ff5c38', 2.2);
-        }
+        const isTouch = this.renderer?._isTouchPlatform?.();
+        this.showToast(
+          isTouch
+            ? '☢ TSAR: Charged by kills — massive blast breaks Boss shields & clears screen'
+            : '☢ TSAR [T]: Kill-charged superweapon — breaks Boss shields & clears screen',
+          '#ff5c38',
+          2.8
+        );
         return;
       }
       if (hitId === 'open_dash_showcase') {
         this.sound.playUiClick?.();
-        if (!Storage.hasSeenTouchOverlay?.()) {
-          this.onOpenHowToPlay?.('controls');
-        } else {
-          this.showToast('PHASE DASH [SHIFT / 2x TAP]: I-FRAMES + BULLET CANCEL WARP', '#38e8ff', 2.2);
-        }
+        const isTouch = this.renderer?._isTouchPlatform?.();
+        this.showToast(
+          isTouch
+            ? '💨 PHASE DASH (2× TAP): Invulnerable warp + cancels nearby enemy bullets'
+            : '💨 PHASE DASH [SHIFT]: Invulnerable warp + cancels nearby enemy bullets',
+          '#38e8ff',
+          2.8
+        );
         return;
       }
       if (hitId === 'open_suggestion') {
@@ -3403,6 +3427,19 @@ export class Game {
         return;
       }
 
+      if (hitId === 'toggle_portrait_fit') {
+        const nextFit = Storage.togglePortraitFitMode?.() || 'optimized';
+        this.sound.playUiClick?.();
+        this.showToast(
+          nextFit === 'optimized'
+            ? 'PORTRAIT VIEW: OPTIMIZED (TAP ROTATE FOR LANDSCAPE)'
+            : 'PORTRAIT VIEW: WIDE ARENA',
+          nextFit === 'optimized' ? '#42ff9e' : '#38f2ff'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
       if (hitId === 'toggle_compact_hud') {
         const nextMode = Storage.cycleHudMode?.() || 'auto';
         this.hudCompactState = nextMode === 'compact' ? 'COMPACT' : 'FULL';
@@ -3542,6 +3579,8 @@ export class Game {
       }
 
       if (hitId === 'install_pwa') {
+        Storage.dismissInstallBannerDays?.(14);
+        this.pwaInstallBannerDismissed = true;
         this.onInstallPwa?.();
         return;
       }
@@ -4700,12 +4739,13 @@ export class Game {
       }
     }
 
-    // Wave 1 first-time micro-tutorial: prompt and teach one clean Phase Dash through a sparse bullet line
+    // Wave 1 first-time micro-tutorial: sequence Move Guide -> Dash Demo -> Atom Tip -> Portrait Tip (never stacked)
     if (!this.tutorialCompleted && this.waveManager.wave === 1 && !this.dashTutorialDone) {
       if (this.tutorialStep === 0 && (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2)) {
         this.tutorialStep = 1;
       }
       if (!this.dashTutorialSpawned && (this.wave1MoveTime || 0) >= 1.5 && (this.wave1Elapsed || 0) >= 4.0) {
+        this.moveGestureHintTimer = 0;
         this.dashTutorialSpawned = true;
         this.dashTutorialActive = true;
         this.dashReadyFlashTimer = Math.max(this.dashReadyFlashTimer || 0, 1.1);
@@ -4741,7 +4781,24 @@ export class Game {
       this.activeTutorialHint = null;
     }
 
-    if (this._pendingPortraitHint && (this.wave1Elapsed || 0) >= 12.0 && !this.dashTutorialActive && this.moveGestureHintTimer <= 0) {
+    if (
+      this._pendingAtomLimitTip &&
+      !this.dashTutorialActive &&
+      this.moveGestureHintTimer <= 0 &&
+      (this.dashTutorialDone || (this.wave1Elapsed || 0) >= 11.0)
+    ) {
+      this._pendingAtomLimitTip = false;
+      Storage.markAtomTipSeen?.(true);
+      this.showToast?.('⚛ ATOM IS LIMITED (1 CHARGE W1–4) — SAVE FOR BOSS BOMBS!', '#fbbf24', 2.4);
+    }
+
+    if (
+      this._pendingPortraitHint &&
+      !this._pendingAtomLimitTip &&
+      (this.wave1Elapsed || 0) >= 14.5 &&
+      !this.dashTutorialActive &&
+      this.moveGestureHintTimer <= 0
+    ) {
       this._pendingPortraitHint = false;
       this.showToast?.('⟳ Portrait mode · Rotate landscape anytime for wider dodge room!', '#38f2ff', 2.8);
     }
@@ -4978,14 +5035,28 @@ export class Game {
           this.triggerHaptic(12);
           if (!this._tipFirstDashShown && (this.waveManager?.wave || 1) <= 3 && !this.isTestFlight) {
             this._tipFirstDashShown = true;
-            this.showToast?.('⚡ DASH CHARGED — Double-tap or [Shift] to blink through enemy fire!', '#38f2ff', 2.3);
+            const isTouch = this.renderer?._isTouchPlatform?.() && !this.input?.keyboardSessionDetected;
+            this.showToast?.(
+              isTouch
+                ? '⚡ DASH CHARGED — Double-tap anywhere to blink through enemy fire!'
+                : '⚡ DASH CHARGED — Double-tap or [Shift] to blink through enemy fire!',
+              '#38f2ff',
+              2.3
+            );
           }
           this.onHudSync?.();
         },
         onAtomRecharged: () => {
           if (!this._tipFirstAtomShown && (this.player?.nukeCount || 0) > 0 && !this.isTestFlight) {
             this._tipFirstAtomShown = true;
-            this.showToast?.('⚛ ATOM READY — Hold for Boss Bombs or press [Space]/ATOM to clear salvos!', '#a855f7', 2.4);
+            const isTouch = this.renderer?._isTouchPlatform?.() && !this.input?.keyboardSessionDetected;
+            this.showToast?.(
+              isTouch
+                ? '⚛ ATOM READY — Hold for Boss Bombs or tap ATOM button to clear salvos!'
+                : '⚛ ATOM READY — Hold for Boss Bombs or press [Space]/ATOM to clear salvos!',
+              '#a855f7',
+              2.4
+            );
           }
           this.onHudSync?.();
         },

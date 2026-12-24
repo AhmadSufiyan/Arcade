@@ -465,7 +465,8 @@ function openHowToPlay(defaultTab = null) {
     }
   }
   const startTab = defaultTab || (!hasSeen ? 'controls' : (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls'));
-  const expandInitially = Boolean(defaultTab || hasSeen || (typeof window !== 'undefined' && window.innerHeight >= 780));
+  // First-run defaults strictly to compact Quick Start only; expand only when user explicitly opens a tab or clicks Show Full Guide
+  const expandInitially = Boolean(defaultTab);
   setHowToExpanded(expandInitially);
   setHowToTab(startTab);
   syncHtpA11yChips();
@@ -487,9 +488,9 @@ function closeHowToPlay() {
   } else {
     Storage.setSeenTouchOverlay?.(false);
   }
-  if (deferredPwaPrompt && !pwaPostTutorialNotified && game) {
+  if (deferredPwaPrompt && !pwaPostTutorialNotified && game && Storage.shouldShowInstallChip?.()) {
     pwaPostTutorialNotified = true;
-    game.showToast?.('📲 TIP: Tap INSTALL APP on the deck for offline fullscreen play!', '#38f2ff', 3.0);
+    game.showToast?.('📲 TIP: Tap the top-bar 📲 icon anytime to install for offline play!', '#38f2ff', 2.8);
   }
 }
 
@@ -1311,6 +1312,8 @@ if (btnPause) {
 let deferredPwaPrompt = null;
 
 const triggerPwaInstall = () => {
+  Storage.dismissInstallBannerDays?.(14);
+  if (game) game.pwaInstallBannerDismissed = true;
   if (!deferredPwaPrompt) return;
   try {
     deferredPwaPrompt.prompt();
@@ -1325,6 +1328,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault?.();
     deferredPwaPrompt = e;
+    Storage.bumpInstallSession?.();
     if (game) game.pwaInstallAvailable = true;
   });
   window.addEventListener('appinstalled', () => {

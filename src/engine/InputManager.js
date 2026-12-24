@@ -80,6 +80,8 @@ export class InputManager {
     this.mouseDown = false;
     this.mouseMovedDistance = 0;
     this.useMouseAim = false;
+    this.wheelDeltaY = 0;
+    this.touchScrollDeltaY = 0;
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
     this.dashBufferTimer = 0; // 100ms dash input buffering window
@@ -143,6 +145,10 @@ export class InputManager {
     this._lastDragEndTime = 0;
     this._lastMoveInputAt = 0;
     this._lastUiTapAt = 0;
+    this.wheelDeltaY = 0;
+    this.touchScrollDeltaY = 0;
+    this.outerTouchPulseTimer = 0;
+    this._prevScrollClientY = null;
 
     // Optional legacy virtual stick state for fallback
     this.touchEnabled = false;
@@ -300,6 +306,9 @@ export class InputManager {
 
         // Double-tap detection for instant Phase Dash gesture on touch (stationary double-tap guard avoids drag misfires)
         const now = performance.now();
+        if (e.pointerType === 'touch') {
+          this.outerTouchPulseTimer = 0.22;
+        }
         const tapDist = Math.hypot(e.clientX - (this._lastTapX || e.clientX), e.clientY - (this._lastTapY || e.clientY));
         const coolAfterDrag =
           now - (this._lastDragEndTime || 0) > 100 &&
@@ -331,6 +340,7 @@ export class InputManager {
         this.touchStartClientY = e.clientY;
         this.touchCurrentClientX = e.clientX;
         this.touchCurrentClientY = e.clientY;
+        this._prevScrollClientY = e.clientY;
         this._touchNeedsAnchor = true;
 
         try {
@@ -350,6 +360,7 @@ export class InputManager {
         this.touchDragging = false;
         this.touchPointerId = null;
         this._touchNeedsAnchor = false;
+        this._prevScrollClientY = null;
       }
     };
 
@@ -391,6 +402,18 @@ export class InputManager {
       }
     });
 
+    this.canvas.addEventListener('wheel', (e) => {
+      if (!Number.isFinite(e.deltaY)) return;
+      this.wheelDeltaY += e.deltaY;
+    }, { passive: true });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.touchDragging && (this.touchPointerId === null || e.pointerId === this.touchPointerId)) {
+        if (this._prevScrollClientY != null) {
+          this.touchScrollDeltaY += (this._prevScrollClientY - e.clientY);
+        }
+        this._prevScrollClientY = e.clientY;
+      }
+    }, { passive: true });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._bindDeviceOrientation();
   }
@@ -1408,6 +1431,8 @@ export class InputManager {
     this.touchPointerId = null;
     this._touchNeedsAnchor = false;
     this.mouseDown = false;
+    this.wheelDeltaY = 0;
+    this.touchScrollDeltaY = 0;
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
     this.bombJustTriggered = false;
@@ -1420,6 +1445,8 @@ export class InputManager {
    */
   endTick() {
     this.keysJustPressed.clear();
+    this.wheelDeltaY = 0;
+    this.touchScrollDeltaY = 0;
     this.pointerJustClicked = false;
     this.dashJustTriggered = false;
     this.bombJustTriggered = false;

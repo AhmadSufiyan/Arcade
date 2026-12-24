@@ -1232,6 +1232,44 @@ if (
   throw new Error('Expected compact HUD DOM/CSS wiring and portrait secondary mode chips below PLAY');
 }
 
+// 36. Mobile & First-Run UX Audit Fixes (Install Auto-Hide, Compact Quick Start, Scrollable Pause, Portrait Opt & Sequenced Tips)
+localStorage.removeItem(Storage.INSTALL_SESSION_COUNT_KEY);
+localStorage.removeItem(Storage.INSTALL_DISMISS_UNTIL_KEY);
+Storage.bumpInstallSession();
+if (!Storage.shouldShowInstallChip()) {
+  throw new Error('Expected shouldShowInstallChip() true on session 1');
+}
+Storage.bumpInstallSession();
+if (!Storage.shouldShowInstallChip()) {
+  throw new Error('Expected shouldShowInstallChip() true on session 2');
+}
+Storage.bumpInstallSession();
+if (Storage.shouldShowInstallChip()) {
+  throw new Error('Expected shouldShowInstallChip() to auto-hide after 2 sessions');
+}
+localStorage.removeItem(Storage.INSTALL_SESSION_COUNT_KEY);
+
+if (Storage.getPortraitFitMode() !== 'optimized' || Storage.togglePortraitFitMode() !== 'wide' || Storage.togglePortraitFitMode() !== 'optimized') {
+  throw new Error('Expected Portrait Fit toggle optimized <-> wide');
+}
+
+const mobAuditInput36 = fs.readFileSync(path.resolve('src/engine/InputManager.js'), 'utf8');
+if (
+  !mobAuditMain2.includes('const expandInitially = Boolean(defaultTab);') ||
+  !mobAuditCss2.includes('height: 38px;') ||
+  !mobAuditCss2.includes('.gh-vital-label') ||
+  !mobAuditRend2.includes('ABILITY PREVIEW · TAP FOR INFO') ||
+  !mobAuditRend2.includes('_pauseScrollBounds') ||
+  !mobAuditRend2.includes('ACCESSIBILITY') ||
+  !mobAuditRend2.includes('(TAP BAR)') ||
+  !mobAuditRend2.includes('toggle_portrait_fit') ||
+  !mobAuditGame2.includes('_pendingAtomLimitTip') ||
+  !mobAuditGame2.includes('pauseScrollY') ||
+  !mobAuditInput36.includes('outerTouchPulseTimer')
+) {
+  throw new Error('Expected Mobile & First-Run UX audit fixes across HTML/CSS/Game/Renderer/InputManager');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
