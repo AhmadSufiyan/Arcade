@@ -236,6 +236,27 @@ export class EnvironmentEffects {
       ctx.restore();
     }
 
+    // Subtle Tactical Blueprint Grid so ships & bright projectiles pop cleanly
+    if (!this.performanceMode && typeof ctx.moveTo === 'function') {
+      const gridAlpha = Math.max(0.024, 0.062 * (1 - this.bossFactor * 0.45));
+      const step = this.width < 640 ? 48 : 58;
+      const offY = (this.lightPhase * 32) % step;
+      ctx.save();
+      ctx.strokeStyle = `rgba(34, 211, 238, ${gridAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = step; gx < this.width; gx += step) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, this.height);
+      }
+      for (let gy = offY; gy < this.height; gy += step) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(this.width, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Distant alien fleet silhouettes passing silently in the deep backdrop
     ctx.save();
     for (let i = 0; i < this.invasionShips.length; i++) {
@@ -367,18 +388,19 @@ export class EnvironmentEffects {
       }
       ctx.restore();
     } else if (typeof ctx.createRadialGradient === 'function') {
-      // Subtle sector-tinted outer atmospheric vignette
+      // Dark cinematic vignette + subtle sector edge tint for crisp mid-field projectile contrast
       const v = theme.vignette;
       const vigGrad = ctx.createRadialGradient(
         this.width * 0.5,
-        this.height * 0.5,
-        this.width * 0.25,
+        this.height * 0.48,
+        Math.min(this.width, this.height) * 0.28,
         this.width * 0.5,
         this.height * 0.5,
-        Math.max(this.width, this.height) * 0.75
+        Math.max(this.width, this.height) * 0.80
       );
       vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vigGrad.addColorStop(1, `rgba(${Math.round(v[0])}, ${Math.round(v[1])}, ${Math.round(v[2])}, 0.09)`);
+      vigGrad.addColorStop(0.72, `rgba(${Math.round(v[0])}, ${Math.round(v[1])}, ${Math.round(v[2])}, 0.06)`);
+      vigGrad.addColorStop(1, 'rgba(2, 6, 16, 0.46)');
       ctx.fillStyle = vigGrad;
       ctx.fillRect(0, 0, this.width, this.height);
     }

@@ -640,20 +640,20 @@ export class ParticleSystem {
   }
 
   nearMiss(x, y) {
-    const count = this.performanceMode ? 2 : 4;
+    const count = this.performanceMode ? 3 : 7;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const spd = 70 + Math.random() * 120;
+      const spd = 85 + Math.random() * 145;
       const p = this.particles.acquire();
       p.x = x;
       p.y = y;
       p.vx = Math.cos(angle) * spd;
       p.vy = Math.sin(angle) * spd;
-      p.maxLife = 0.3 + Math.random() * 0.2;
+      p.maxLife = 0.32 + Math.random() * 0.2;
       p.life = p.maxLife;
-      p.size = 2.2;
-      p.color = '#ffe66d';
-      p.drag = 5.4;
+      p.size = 2.5;
+      p.color = i % 2 === 0 ? '#ffe66d' : '#38f2ff';
+      p.drag = 5.2;
       p.gravity = 0;
       p.fade = true;
       p.kind = 'spark';

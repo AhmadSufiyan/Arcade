@@ -392,6 +392,8 @@ export class Game {
     this.hudForceFullTimer = 0;
     this.hudFirstKillSeen = false;
     this.hudLowLifeKeepVisible = false;
+    this.tacticalSpeedBoostTimer = 0;
+    this.tacticalSpeedCooldown = 0;
     this.pauseScrollY = 0;
     this._pendingAtomLimitTip = false;
     this._tipFirstDashShown = false;
@@ -680,6 +682,8 @@ export class Game {
     this.nearMissCount = isValid && typeof saved.nearMissCount === 'number' ? saved.nearMissCount : 0;
     this._nearMissStreak = 0;
     this._nearMissStreakTimer = 0;
+    this.tacticalSpeedBoostTimer = 0;
+    this.tacticalSpeedCooldown = 0;
     this.damageTakenThisRun = isValid && typeof saved.damageTakenThisRun === 'number' ? saved.damageTakenThisRun : 0;
     this.bonusScrapEarned = isValid && typeof saved.bonusScrapEarned === 'number' ? saved.bonusScrapEarned : 0;
     this.envHazards = [];
@@ -797,6 +801,8 @@ export class Game {
     this.hudForceFullTimer = 0;
     this.hudFirstKillSeen = false;
     this.hudLowLifeKeepVisible = false;
+    this.tacticalSpeedBoostTimer = 0;
+    this.tacticalSpeedCooldown = 0;
     this.pauseScrollY = 0;
     this._pendingAtomLimitTip = false;
     this._tipFirstDashShown = false;
@@ -1896,6 +1902,33 @@ export class Game {
       this.input.autoFire ? '#42ff9e' : '#ffb838'
     );
     this.onHudSync?.();
+  }
+
+  triggerSpeedBoost() {
+    if (this.state !== 'PLAYING' || !this.player) return false;
+    if (this.gameMode === 'daily' || this.gameMode === 'boss_rush') {
+      this.showToast?.('SPEED BOOST DISABLED IN COMPETITIVE MODE', '#94a3b8', 1.8);
+      return false;
+    }
+    if ((this.tacticalSpeedBoostTimer || 0) > 0) {
+      this.showToast?.(`OVERDRIVE ACTIVE (${this.tacticalSpeedBoostTimer.toFixed(1)}s)`, '#42ff9e', 1.2);
+      return false;
+    }
+    if ((this.tacticalSpeedCooldown || 0) > 0) {
+      this.showToast?.(`SPEED OVERDRIVE RECHARGING (${Math.ceil(this.tacticalSpeedCooldown)}s)`, '#94a3b8', 1.4);
+      return false;
+    }
+    this.tacticalSpeedBoostTimer = 6.0;
+    this.tacticalSpeedCooldown = 14.0;
+    this.player.speedBoostTimer = Math.max(this.player.speedBoostTimer || 0, 6.0);
+    this.background?.setFlightSpeed?.(1.45);
+    this.background?.triggerWarpSurge?.(1.2);
+    this.particles?.spawnShockwave?.(this.player.x, this.player.y, '#42ff9e', 56, 2.2);
+    this.sound?.playDashRecharge?.();
+    this.triggerHaptic?.(14);
+    this.showToast?.('⚡ THRUSTER OVERDRIVE 1.35X (6s)', '#42ff9e', 1.8);
+    this.onHudSync?.();
+    return true;
   }
 
   syncAfterImport() {
@@ -4606,6 +4639,20 @@ export class Game {
         this._nearMissStreak = 0;
       }
     }
+    if ((this.tacticalSpeedBoostTimer || 0) > 0) {
+      this.tacticalSpeedBoostTimer = Math.max(0, this.tacticalSpeedBoostTimer - worldDt);
+      if (this.tacticalSpeedBoostTimer === 0) {
+        this.background?.setFlightSpeed?.(1.0);
+        this.onHudSync?.();
+      }
+    }
+    if ((this.tacticalSpeedCooldown || 0) > 0) {
+      const prevCdCeil = Math.ceil(this.tacticalSpeedCooldown);
+      this.tacticalSpeedCooldown = Math.max(0, this.tacticalSpeedCooldown - worldDt);
+      if (Math.ceil(this.tacticalSpeedCooldown) !== prevCdCeil) {
+        this.onHudSync?.();
+      }
+    }
     if ((this._multiKillTimer || 0) > 0) {
       this._multiKillTimer = Math.max(0, this._multiKillTimer - worldDt);
       if (this._multiKillTimer <= 0) {
@@ -7164,7 +7211,7 @@ export class Game {
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
             this.particles.nearMiss?.(p.x, p.y);
             this.particles.spawnSparks((p.x + pl.x) * 0.5, (p.y + pl.y) * 0.5, '#ffbe4d', 6, 175, 1.5);
-            this.particles.spawnPopup(pl.x, pl.y - 38, `⚡ NEAR MISS +${grazePts}`, '#ffbe4d', 1.24);
+            this.particles.spawnPopup(pl.x, pl.y - 38, `⚡⚡ NEAR MISS! +${grazePts}`, '#ffbe4d', 1.32);
             this._spawnHudFlyer?.(pl.x, pl.y - 20, 'score', '#ffbe4d');
             this.flashScreen('#ffbe4d', 0.055, 0.16);
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');

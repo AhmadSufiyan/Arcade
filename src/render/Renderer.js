@@ -6981,8 +6981,8 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // Electromagnetic sabot halo
-        ctx.fillStyle = 'rgba(56, 242, 255, 0.3)';
+        // Electromagnetic plasma halo (vivid green/emerald contrast against orange hostile fire)
+        ctx.fillStyle = 'rgba(66, 255, 158, 0.34)';
         ctx.beginPath();
         ctx.moveTo(-6, -4.2);
         ctx.lineTo(5, -4.2);
@@ -6993,14 +6993,14 @@ export class Renderer {
         ctx.fill();
 
         // Mach shock-collar ring
-        ctx.strokeStyle = 'rgba(56, 242, 255, 0.75)';
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.80)';
         ctx.lineWidth = 1.0;
         ctx.beginPath();
         ctx.ellipse(-4, 0, 1.4, 3.8, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Hi-tech tungsten/plasma needle head
-        ctx.fillStyle = p.color || '#ffb703';
+        // Hi-tech emerald/gold plasma needle head
+        ctx.fillStyle = (!p.color || p.color === '#ffb703') ? '#42ff9e' : p.color;
         ctx.beginPath();
         ctx.moveTo(-4, -2.5);
         ctx.lineTo(5, -2.5);

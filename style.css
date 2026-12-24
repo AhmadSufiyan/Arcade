@@ -498,11 +498,11 @@ body.large-text-ui .exit-confirm-card {
   --touch-opacity: 0.94;
   --deck-pad-x: clamp(8px, 2.5vw, 18px);
   --deck-safe-b: env(safe-area-inset-bottom, 0px);
-  --bay-h: clamp(28px, 7.2vw, 34px);
-  --deck-row-b: calc(var(--deck-safe-b) + var(--bay-h) + 12px);
-  --joy-size: clamp(84px, 22vw, 118px);
+  --bay-h: clamp(32px, 8vw, 38px);
+  --deck-row-b: calc(var(--deck-safe-b) + var(--bay-h) + 16px);
+  --joy-size: clamp(86px, 23vw, 118px);
   --knob-size: clamp(40px, 10.5vw, 54px);
-  --act-size: clamp(46px, 12.5vw, 62px);
+  --act-size: clamp(48px, 13vw, 64px);
   --fire-size: clamp(54px, 14.5vw, 72px);
   opacity: var(--touch-opacity);
   transition: opacity 0.2s ease;
@@ -641,6 +641,53 @@ body.large-text-ui .exit-confirm-card {
   align-items: center;
   gap: 6px;
   pointer-events: none;
+}
+
+.mobile-speed-btn {
+  position: relative;
+  width: clamp(42px, 11vw, 50px);
+  height: clamp(42px, 11vw, 50px);
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  border-color: rgba(56, 242, 255, 0.55);
+  background: radial-gradient(circle at 40% 35%, rgba(12, 34, 62, 0.92), rgba(5, 12, 28, 0.95));
+  color: #bae6fd;
+  gap: 1px;
+}
+
+.mobile-speed-btn .mobile-btn-top {
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #e0f2fe;
+}
+
+.mobile-speed-btn .mobile-btn-sub {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #38f2ff;
+}
+
+.mobile-speed-btn.is-active {
+  border-color: #42ff9e;
+  background: radial-gradient(circle at 40% 35%, rgba(10, 62, 34, 0.92), rgba(4, 24, 14, 0.96));
+  box-shadow: 0 0 18px rgba(66, 255, 158, 0.62), inset 0 0 10px rgba(66, 255, 158, 0.25);
+}
+
+.mobile-speed-btn.is-active .mobile-btn-sub {
+  color: #42ff9e;
+}
+
+.mobile-speed-btn.is-recharging {
+  opacity: 0.58;
+  border-style: dashed;
+}
+
+.mobile-speed-btn.is-locked {
+  opacity: 0.36;
+  border-color: #475569;
 }
 
 .mobile-sat-pill {
@@ -832,45 +879,108 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .touch-overlay.customizing-layout .footer-console-dock,
+.touch-overlay.customizing-layout .footer-bottom-rail,
 .touch-overlay.customizing-layout .footer-weapon-btn {
   display: none;
 }
 
-.footer-weapon-btn {
+.footer-bottom-rail {
   position: absolute;
-  left: 50%;
-  bottom: max(5px, calc(var(--deck-safe-b) + 4px));
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: max(4px, var(--deck-safe-b));
+  height: var(--bay-h);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 clamp(8px, 2.5vw, 18px);
+  box-sizing: border-box;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.footer-rail-level,
+.footer-rail-scrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.footer-rail-scrap {
+  justify-content: flex-end;
+}
+
+.ftr-rail-lbl {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(7.5px, 2vw, 9.2px);
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ftr-rail-track {
+  flex: 1 1 auto;
+  min-width: 28px;
+  max-width: 82px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(8, 18, 38, 0.92);
+  border: 1px solid rgba(56, 242, 255, 0.35);
+  overflow: hidden;
+}
+
+.ftr-rail-fill {
+  width: 10%;
+  height: 100%;
+  background: linear-gradient(90deg, #38f2ff, #42ff9e);
+  box-shadow: 0 0 8px rgba(56, 242, 255, 0.55);
+  transition: width 0.16s ease-out;
+}
+
+.ftr-scrap-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(8.5px, 2.3vw, 10.5px);
+  font-weight: 900;
+  color: #fde047;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer-weapon-btn {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
   z-index: 12;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  width: clamp(134px, 34vw, 196px);
-  max-width: calc(100vw - 24px);
+  gap: 6px;
+  width: clamp(142px, 38vw, 210px);
+  max-width: calc(100vw - 96px);
   height: var(--bay-h);
-  padding: 0 12px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgba(16, 36, 62, 0.96) 0%, rgba(7, 15, 30, 0.98) 100%);
-  border: 1.5px solid rgba(56, 242, 255, 0.72);
-  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.22), 0 0 12px rgba(56, 242, 255, 0.25);
+  padding: 0 14px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(16, 40, 70, 0.98) 0%, rgba(6, 14, 30, 0.99) 100%);
+  border: 1.8px solid rgba(56, 242, 255, 0.85);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.28), 0 0 18px rgba(56, 242, 255, 0.36);
   color: #fbbf24;
   font-family: var(--ad-font-display);
-  font-size: clamp(9.5px, 2.7vw, 11.5px);
+  font-size: clamp(10.5px, 3vw, 12.5px);
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 0.1s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.footer-weapon-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .footer-weapon-btn::after {
@@ -880,7 +990,7 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .footer-weapon-btn:active {
-  transform: translateX(-50%) scale(0.95);
+  transform: scale(0.95);
 }
 
 .footer-weapon-btn[data-weapon="laser"] {
@@ -3468,6 +3578,7 @@ body.large-text-ui .gh-sector-num {
 .gameplay-header.is-menu-mode .gh-score-center,
 .gameplay-header.is-menu-mode .gh-sector-box,
 .gameplay-header.is-menu-mode .gh-credits-pill,
+.gameplay-header.is-menu-mode .gh-row2,
 .gameplay-header.is-menu-mode .gh-desktop-abilities,
 .gameplay-header.is-menu-mode .top-pause-btn {
   display: none !important;
@@ -3686,6 +3797,24 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   transition: width 0.14s ease-out;
 }
 
+.gh-bar-track.gh-segmented .gh-bar-fill {
+  -webkit-mask-image: repeating-linear-gradient(-22deg, #000 0 7px, transparent 7px 9.5px);
+  mask-image: repeating-linear-gradient(-22deg, #000 0 7px, transparent 7px 9.5px);
+}
+
+.gh-vital-row.is-low-hp .gh-health-fill {
+  animation: lowHpSegPulse 0.65s infinite alternate ease-in-out;
+}
+
+@keyframes lowHpSegPulse {
+  0% { filter: brightness(0.9); }
+  100% { filter: brightness(1.45) drop-shadow(0 0 6px #ff385c); }
+}
+
+.gh-vital-row.is-recharging .gh-shield-fill {
+  filter: brightness(1.22);
+}
+
 .gh-health-fill {
   background: linear-gradient(90deg, #dc2626 0%, #fb3758 60%, #fb7185 100%);
   box-shadow: 0 0 8px rgba(251, 55, 88, 0.55);
@@ -3696,7 +3825,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   box-shadow: 0 0 8px rgba(56, 242, 255, 0.55);
 }
 
-/* Center Elevated Keystone: SCORE + ★ BEST */
+/* Center Elevated Keystone: HI-SCORE + 1UP Score + Streak Combo */
 .gh-score-center {
   grid-area: score;
   display: flex;
@@ -3704,6 +3833,26 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   align-items: center;
   justify-content: center;
   padding: 5px 10px 8px;
+}
+
+.gh-oneup-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gh-oneup-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(9px, 2.5vw, 13px);
+  font-weight: 900;
+  color: #fde047;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
 }
 
 .gh-label-cyan {
@@ -3721,33 +3870,33 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-score-num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(14px, 4.1vw, 25px);
+  font-size: clamp(13.5px, 3.9vw, 24px);
   font-weight: 900;
-  color: #ffffff;
+  color: #fffbeb;
   letter-spacing: 0.01em;
   line-height: 1.08;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-shadow: 0 2px 10px rgba(56, 242, 255, 0.25);
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.42), 0 2px 10px rgba(56, 242, 255, 0.25);
 }
 
 .gh-best-pill {
-  margin-top: 2px;
+  margin-bottom: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
   max-width: calc(100% - 4px);
-  padding: 1.5px 6px;
+  padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(88, 58, 12, 0.58);
-  border: 1px solid rgba(245, 158, 11, 0.72);
+  background: rgba(8, 28, 56, 0.72);
+  border: 1px solid rgba(56, 242, 255, 0.42);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.8px, 1.9vw, 9.8px);
+  font-size: clamp(6.6px, 1.8vw, 9.2px);
   font-weight: 800;
-  color: #fde68a;
+  color: #bae6fd;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -3771,6 +3920,24 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-combo-delta {
   display: none;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fde047;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-combo-delta.is-active {
+  display: inline-block;
 }
 
 /* Right Wing: Sector + Hex Pause + Coin Credits */
@@ -3929,6 +4096,65 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Right-Aligned Sub-Header Row: Tappable Weapon/Type Pill + Desktop Ability Triggers */
+.gh-row2 {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 4px;
+  pointer-events: none;
+}
+
+.gh-weapon-type-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(8, 22, 46, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.16);
+  color: #fde047;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(8.5px, 2.2vw, 10.5px);
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gh-weapon-type-btn:active {
+  transform: scale(0.95);
+}
+
+.gh-wt-ico {
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+.gh-wt-amt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gh-wt-type {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(14, 116, 144, 0.45);
+  border: 1px solid rgba(56, 242, 255, 0.55);
+  color: #7df9ff;
+  font-size: clamp(7.5px, 1.9vw, 9px);
+  flex-shrink: 0;
+}
+
+.gameplay-header.is-compact-hud .gh-row2 {
+  display: none !important;
 }
 
 /* Desktop-only slim ATOM & TSAR bar below Row 1 */

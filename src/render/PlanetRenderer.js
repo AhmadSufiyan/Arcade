@@ -777,6 +777,17 @@ export class PlanetRenderer {
 
       // Front half of ring system passing in front of sphere
       this._drawPlanetaryRings(ctx, p, spec, scale, true);
+      if (spec.isStar && typeof ctx.setLineDash === 'function') {
+        ctx.save();
+        ctx.strokeStyle = this._rgb(spec.rim, 0.26);
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, drawRx * 1.48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       ctx.restore();
 
       // Earth's orbiting Moon in front of planet

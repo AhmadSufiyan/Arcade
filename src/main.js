@@ -50,8 +50,13 @@ const hdrTsarBtn = document.getElementById('hdrTsarBtn');
 const hdrTsarFill = document.getElementById('hdrTsarFill');
 const hdrTsarCount = document.getElementById('hdrTsarCount');
 const hdrTsarRing = document.getElementById('hdrTsarRing');
+const hdrWeaponTypeBtn = document.getElementById('hdrWeaponTypeBtn');
+const hdrWeaponAmt = document.getElementById('hdrWeaponAmt');
+const hdrWeaponTypeTag = document.getElementById('hdrWeaponTypeTag');
 const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
 const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
+const ftrLevelFill = document.getElementById('ftrLevelFill');
+const ftrScrapVal = document.getElementById('ftrScrapVal');
 const _hdrHudCache = Object.create(null);
 const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
@@ -263,6 +268,8 @@ const btnMobileFire = document.getElementById('btnMobileFire');
 const mobileActionCluster = document.getElementById('mobileActionCluster');
 const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
 const mobileAutoFireText = document.getElementById('mobileAutoFireText');
+const btnMobileSpeedBoost = document.getElementById('btnMobileSpeedBoost');
+const mobileSpeedText = document.getElementById('mobileSpeedText');
 const mobileDoubleFireBadge = document.getElementById('mobileDoubleFireBadge');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
@@ -1013,7 +1020,29 @@ function syncHudUI() {
     btnMobileAutoFire.setAttribute?.('aria-pressed', String(isAutoFireOn));
   }
   if (mobileAutoFireText) {
-    mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
+    mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO [ON]' : 'MAN [OFF]';
+  }
+  if (btnMobileSpeedBoost) {
+    const mode = game.gameMode;
+    const speedLocked = mode === 'daily' || mode === 'boss_rush';
+    const boostRem = Math.max(0, game.tacticalSpeedBoostTimer || 0);
+    const boostCd = Math.max(0, game.tacticalSpeedCooldown || 0);
+    const boostActive = !speedLocked && boostRem > 0;
+    const boostRech = !speedLocked && !boostActive && boostCd > 0;
+    btnMobileSpeedBoost.classList.toggle('is-locked', speedLocked);
+    btnMobileSpeedBoost.classList.toggle('is-active', boostActive);
+    btnMobileSpeedBoost.classList.toggle('is-recharging', boostRech);
+    btnMobileSpeedBoost.setAttribute?.('aria-pressed', String(boostActive));
+    btnMobileSpeedBoost.setAttribute?.('aria-disabled', String(speedLocked || boostRech));
+    if (mobileSpeedText) {
+      mobileSpeedText.textContent = speedLocked
+        ? 'LOCKED'
+        : boostActive
+          ? '1.35X'
+          : boostRech
+            ? `${Math.ceil(boostCd)}s`
+            : '1.0X';
+    }
   }
   if (mobileDoubleFireBadge && game.player) {
     const has2x = (game.player.doubleFireTimer || 0) > 0;
@@ -1238,7 +1267,21 @@ if (btnPause) {
     }
 
     const totalCredits = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));
-    setTxt('credits', hdrCreditsVal, totalCredits.toLocaleString('en-IN'));
+    const creditsFormatted = totalCredits.toLocaleString('en-IN');
+    setTxt('credits', hdrCreditsVal, creditsFormatted);
+    setWidth('ftrLvl', ftrLevelFill, waveProg * 100);
+    setTxt('ftrScrap', ftrScrapVal, creditsFormatted);
+
+    const wKeyHdr = p.laserTimer > 0 ? 'laser' : (p.weaponMode || 'bullet');
+    const wNamesHdr = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
+    const wTypesHdr = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
+    const pwrCode = String(Math.round((p.powerMultiplier || 1) * 100)).padStart(3, '0');
+    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wNamesHdr[wKeyHdr] || 'BULLET'}`);
+    setTxt('wType', hdrWeaponTypeTag, wTypesHdr[wKeyHdr] || 'TYPE A');
+    if (hdrWeaponTypeBtn?.dataset && _hdrHudCache.hdrWKey !== wKeyHdr) {
+      _hdrHudCache.hdrWKey = wKeyHdr;
+      hdrWeaponTypeBtn.dataset.weapon = wKeyHdr;
+    }
 
     const hpPct = Math.max(0, Math.min(100, Math.ceil((p.hp / Math.max(1, p.maxHp || 100)) * 100)));
     const isLowHp = hpPct < 40;
@@ -1251,9 +1294,14 @@ if (btnPause) {
 
     const dMax = Math.max(1, p.dashMaxCharges || 3);
     const dCur = Math.max(0, Math.min(dMax, p.dashCharges ?? dMax));
-    const shieldPct = Math.round(((dCur + (dCur < dMax ? (1 - Math.max(0, Math.min(1, (p.dashCooldown || 0) / Math.max(0.5, p.dashCooldownMax || 1.8)))) : 0)) / dMax) * 100);
+    const shieldRecharging = dCur < dMax;
+    const shieldPct = Math.round(((dCur + (shieldRecharging ? (1 - Math.max(0, Math.min(1, (p.dashCooldown || 0) / Math.max(0.5, p.dashCooldownMax || 1.8)))) : 0)) / dMax) * 100);
     setWidth('shFill', hdrShieldFill, shieldPct);
     setTxt('shPct', hdrShieldPct, `${dCur}/${dMax}`);
+    if (hdrShieldBox?.classList && _hdrHudCache.shRech !== shieldRecharging) {
+      _hdrHudCache.shRech = shieldRecharging;
+      hdrShieldBox.classList.toggle('is-recharging', shieldRecharging);
+    }
 
     const setRing = (key, el, pct) => {
       if (!el?.style) return;
@@ -1648,6 +1696,20 @@ if (btnMobileAutoFire) {
   });
 }
 
+if (btnMobileSpeedBoost) {
+  btnMobileSpeedBoost.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    input.notifyUiTap?.();
+    sound.unlock();
+    if (Storage.getHapticsEnabled?.() !== false) {
+      sound.triggerHaptic?.('medium');
+    }
+    game.triggerSpeedBoost?.();
+    btnMobileSpeedBoost.blur();
+  });
+}
+
 if (btnHudExpand) {
   let lastExpandTapAt = 0;
   const triggerHudExpand = (e) => {
@@ -1730,6 +1792,7 @@ const bindHdrTrigger = (btn, handler) => {
 bindHdrTrigger(hdrDashBtn, () => game.input.triggerDashAction());
 bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
 bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
+bindHdrTrigger(hdrWeaponTypeBtn, () => game.input.triggerWeaponSwitchAction());
 bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());
 
 if (btnMute) {

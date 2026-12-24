@@ -77,15 +77,15 @@
         <rect x="522" y="119" width="46" height="5" rx="2" fill="#fb923c" />
       </svg>
 
-      <!-- Left Wing: LIFE & SHIELD Vitals -->
+      <!-- Left Wing: HP & SHIELD Segmented Bars -->
       <div class="gh-cell gh-vitals-box">
         <div id="hdrHealthBox" class="gh-vital-row gh-health-box">
           <svg class="gh-ico-heart" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
           </svg>
           <div class="gh-vital-meta">
-            <span class="gh-vital-label">LIFE: <span id="hdrHealthPct" class="gh-bar-pct">100%</span></span>
-            <div class="gh-bar-track">
+            <span class="gh-vital-label">HP <span id="hdrHealthPct" class="gh-bar-pct">100%</span></span>
+            <div class="gh-bar-track gh-segmented">
               <div id="hdrHealthFill" class="gh-bar-fill gh-health-fill"></div>
             </div>
           </div>
@@ -96,22 +96,23 @@
             <path d="M12 2.8l7.5 3.2v5.8c0 4.8-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.4-7.5-10.2V6L12 2.8z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.2" />
           </svg>
           <div class="gh-vital-meta">
-            <span class="gh-vital-label">SHIELD: <span id="hdrShieldPct" class="gh-bar-pct">3/3</span></span>
-            <div class="gh-bar-track">
+            <span class="gh-vital-label">SHIELD <span id="hdrShieldPct" class="gh-bar-pct">3/3</span></span>
+            <div class="gh-bar-track gh-segmented">
               <div id="hdrShieldFill" class="gh-bar-fill gh-shield-fill"></div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Center Keystone: SCORE + ★ BEST Plate -->
+      <!-- Center Keystone: HI-SCORE + Hero 1UP Score + Streak Combo -->
       <div class="gh-cell gh-score-box gh-score-center">
-        <span class="gh-label-cyan">SCORE</span>
-        <span id="hdrScoreVal" class="gh-score-num">0</span>
         <div class="gh-best-pill">
-          <span class="gh-best-star" aria-hidden="true">★</span>
-          <span class="gh-best-tag">BEST:</span>
+          <span class="gh-best-tag">HI-SCORE:</span>
           <span id="hdrBestVal" class="gh-best-num">0</span>
+        </div>
+        <div class="gh-oneup-row">
+          <span class="gh-oneup-tag">1UP:</span>
+          <span id="hdrScoreVal" class="gh-score-num">0</span>
         </div>
         <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
       </div>
@@ -173,8 +174,16 @@
       </div>
     </div>
 
-    <!-- Desktop-only sleek DASH, ATOM & TSAR bar with radial cooldown rings (hidden on mobile touch) -->
-    <div class="gh-row2 gh-desktop-abilities">
+    <!-- Right-Aligned Sub-Header Row: Tappable Weapon / Type Telemetry Pill + Desktop Ability Triggers -->
+    <div class="gh-row2">
+      <button id="hdrWeaponTypeBtn" class="gh-weapon-type-btn" type="button" title="Tap to cycle weapon type" aria-label="Weapon and Type">
+        <span class="gh-wt-ico" aria-hidden="true">❖</span>
+        <span id="hdrWeaponAmt" class="gh-wt-amt">100 / BULLET</span>
+        <span id="hdrWeaponTypeTag" class="gh-wt-type">TYPE A</span>
+      </button>
+
+      <!-- Desktop-only sleek DASH, ATOM & TSAR bar with radial cooldown rings (hidden on mobile touch) -->
+      <div class="gh-desktop-abilities">
       <button id="hdrDashBtn" class="gh-cell gh-ability-btn gh-dash-btn" type="button" title="Phase Dash (Shift)" aria-label="Phase Dash">
         <span id="hdrDashFill" class="gh-ability-fill gh-dash-fill" aria-hidden="true"></span>
         <span class="gh-ring-wrap" aria-hidden="true">
@@ -231,6 +240,7 @@
           <span id="hdrTsarCount" class="gh-ab-count">0%</span>
         </span>
       </button>
+      </div>
     </div>
   </header>
 
@@ -268,12 +278,26 @@
       </svg>
     </div>
 
-    <button id="touchWeaponSwitchBtn" class="footer-weapon-btn" type="button" title="Switch Weapon" aria-label="Switch Weapon">
-      <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
-      </svg>
-      <span id="touchWeaponSwitchLabel" class="footer-weapon-label">◀ BULLET ▶</span>
-    </button>
+    <div class="footer-bottom-rail">
+      <div class="footer-rail-level" aria-hidden="true">
+        <span class="ftr-rail-lbl">LEVEL</span>
+        <div class="ftr-rail-track">
+          <div id="ftrLevelFill" class="ftr-rail-fill"></div>
+        </div>
+      </div>
+
+      <button id="touchWeaponSwitchBtn" class="footer-weapon-btn" type="button" title="Switch Weapon" aria-label="Switch Weapon">
+        <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
+        </svg>
+        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">◀ BULLET ▶</span>
+      </button>
+
+      <div class="footer-rail-scrap" aria-hidden="true">
+        <span class="ftr-rail-lbl">SCRAP</span>
+        <span id="ftrScrapVal" class="ftr-scrap-val">0</span>
+      </div>
+    </div>
 
     <!-- Bottom-Left Joystick Cluster + Satellite Triggers -->
     <div id="leftControlDeck" class="left-control-deck">
@@ -285,7 +309,11 @@
             <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             <circle cx="12" cy="12" r="2.3" fill="currentColor" />
           </svg>
-          <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO</span>
+          <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO [ON]</span>
+        </button>
+        <button id="btnMobileSpeedBoost" class="mobile-action-btn mobile-sat-btn mobile-speed-btn" type="button" aria-label="Tactical Speed Boost" title="Activate 6s Speed Overdrive (1.35x)">
+          <span class="mobile-btn-top">SPEED</span>
+          <span id="mobileSpeedText" class="mobile-btn-sub">1.0X</span>
         </button>
         <div id="mobileDoubleFireBadge" class="mobile-sat-pill hidden" aria-hidden="true">2X</div>
       </div>

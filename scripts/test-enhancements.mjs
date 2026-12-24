@@ -1274,6 +1274,57 @@ if (
   throw new Error('Expected Mobile & First-Run UX audit fixes across HTML/CSS/Game/Renderer/InputManager');
 }
 
+// 37. Concept HUD/Footer Upgrade, Balanced Speed Overdrive, Tactical Grid & Contrast Polish
+atomGame.gameMode = 'endless';
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+if (typeof atomGame.triggerSpeedBoost !== 'function') {
+  throw new Error('Expected Game.triggerSpeedBoost method');
+}
+const boostStarted = atomGame.triggerSpeedBoost();
+if (!boostStarted || !(atomGame.tacticalSpeedBoostTimer > 0) || !(atomGame.tacticalSpeedCooldown > 0) || !(atomGame.player.speedBoostTimer > 0)) {
+  throw new Error(`Expected triggerSpeedBoost() to grant temporary speed boost & cooldown in endless mode, got started=${boostStarted}`);
+}
+if (atomGame.triggerSpeedBoost() !== false) {
+  throw new Error('Expected triggerSpeedBoost() to reject re-trigger while active or on cooldown');
+}
+atomGame.gameMode = 'daily';
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+if (atomGame.triggerSpeedBoost() !== false || atomGame.tacticalSpeedBoostTimer !== 0) {
+  throw new Error('Expected triggerSpeedBoost() to remain locked in competitive daily mode');
+}
+atomGame.gameMode = 'boss_rush';
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+if (atomGame.triggerSpeedBoost() !== false) {
+  throw new Error('Expected triggerSpeedBoost() to remain locked in boss_rush mode');
+}
+
+const conceptHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const conceptCss = fs.readFileSync(path.resolve('style.css'), 'utf8');
+const conceptMain = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+const conceptEnv = fs.readFileSync(path.resolve('src/render/EnvironmentEffects.js'), 'utf8');
+const conceptGame = fs.readFileSync(path.resolve('src/engine/Game.js'), 'utf8');
+if (
+  !conceptHtml.includes('HI-SCORE:') ||
+  !conceptHtml.includes('1UP:') ||
+  !conceptHtml.includes('id="hdrWeaponTypeBtn"') ||
+  !conceptHtml.includes('id="btnMobileSpeedBoost"') ||
+  !conceptHtml.includes('footer-bottom-rail') ||
+  !conceptHtml.includes('id="ftrLevelFill"') ||
+  !conceptHtml.includes('id="ftrScrapVal"') ||
+  !conceptCss.includes('.gh-segmented') ||
+  !conceptCss.includes('.mobile-speed-btn') ||
+  !conceptCss.includes('.footer-bottom-rail') ||
+  !conceptMain.includes('btnMobileSpeedBoost') ||
+  !conceptMain.includes('hdrWeaponTypeBtn') ||
+  !conceptEnv.includes('Subtle Tactical Blueprint Grid') ||
+  !conceptGame.includes('NEAR MISS! +')
+) {
+  throw new Error('Expected Concept HUD/Footer overhaul, Speed Overdrive, and Tactical Grid across HTML/CSS/main/Game/EnvironmentEffects');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
