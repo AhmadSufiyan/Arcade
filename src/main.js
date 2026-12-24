@@ -263,6 +263,7 @@ const btnMobileFire = document.getElementById('btnMobileFire');
 const mobileActionCluster = document.getElementById('mobileActionCluster');
 const btnMobileAutoFire = document.getElementById('btnMobileAutoFire');
 const mobileAutoFireText = document.getElementById('mobileAutoFireText');
+const mobileDoubleFireBadge = document.getElementById('mobileDoubleFireBadge');
 const touchTutorialModal = document.getElementById('touchTutorialModal');
 const btnDismissTouchTutorial = document.getElementById('btnDismissTouchTutorial');
 const btnSkipTouchTutorial = document.getElementById('btnSkipTouchTutorial');
@@ -1014,6 +1015,15 @@ function syncHudUI() {
   if (mobileAutoFireText) {
     mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
   }
+  if (mobileDoubleFireBadge && game.player) {
+    const has2x = (game.player.doubleFireTimer || 0) > 0;
+    const pwrMult = game.player.powerMultiplier || 1;
+    const showBadge = has2x || pwrMult >= 1.5;
+    mobileDoubleFireBadge.classList.toggle('hidden', !showBadge);
+    if (showBadge) {
+      mobileDoubleFireBadge.textContent = has2x ? '2X' : `${pwrMult.toFixed(1)}X`;
+    }
+  }
 
   const effectiveTouchVisible = touchVisible && !input.gamepadConnected && input.lastInputType !== 'keyboard';
   if (touchOverlay) {
@@ -1200,13 +1210,10 @@ if (btnPause) {
       hdrComboBadge.classList.toggle('is-active', comboActive);
     }
 
-    const sectorName = game.gameMode === 'campaign'
-      ? (getSectorBriefing?.(curWave)?.sector?.name || '').toUpperCase()
-      : '';
     const modeTag = game.isPracticeMode
-      ? `PRACTICE${sectorName ? ` · ${sectorName}` : ''}`
+      ? 'PRACTICE'
       : game.gameMode === 'campaign'
-        ? (sectorName || 'SECTOR')
+        ? 'SECTOR'
         : String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ');
     const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;

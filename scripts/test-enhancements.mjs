@@ -1139,7 +1139,7 @@ const mobAuditRend2 = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'u
 if (
   !mobAuditHtml2.includes('htpQuickStart') ||
   !mobAuditHtml2.includes('btnHowToExpandGuide') ||
-  !mobAuditCss2.includes('bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 20px))') ||
+  !mobAuditCss2.includes('--deck-safe-b: env(safe-area-inset-bottom, 0px);') ||
   !mobAuditCss2.includes('first-run-ghost') ||
   !mobAuditMain2.includes('hardWatchdog') ||
   !mobAuditGame2.includes('_restartConfirmUntil') ||
@@ -1256,7 +1256,11 @@ if (Storage.getPortraitFitMode() !== 'optimized' || Storage.togglePortraitFitMod
 const mobAuditInput36 = fs.readFileSync(path.resolve('src/engine/InputManager.js'), 'utf8');
 if (
   !mobAuditMain2.includes('const expandInitially = Boolean(defaultTab);') ||
-  !mobAuditCss2.includes('height: 38px;') ||
+  !mobAuditHtml2.includes('gh-row1-frame') ||
+  !mobAuditHtml2.includes('mobileDoubleFireBadge') ||
+  !mobAuditCss2.includes('--bay-h: clamp(') ||
+  !mobAuditCss2.includes('text-overflow: ellipsis;') ||
+  !mobAuditCss2.includes('.gh-row1-frame') ||
   !mobAuditCss2.includes('.gh-vital-label') ||
   !mobAuditRend2.includes('ABILITY PREVIEW · TAP FOR INFO') ||
   !mobAuditRend2.includes('_pauseScrollBounds') ||
