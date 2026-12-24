@@ -438,12 +438,25 @@ function syncHtpA11yChips() {
   }
 }
 
+const btnHowToExpandGuide = document.getElementById('btnHowToExpandGuide');
+const howToManualCard = touchTutorialModal?.querySelector?.('.howto-manual-card') || null;
+const chkBriefingDontShowEl = document.getElementById('chkBriefingDontShow');
+
+function setHowToExpanded(expanded) {
+  if (!howToManualCard) return;
+  howToManualCard.classList.toggle('is-compact-guide', !expanded);
+  if (btnHowToExpandGuide) {
+    btnHowToExpandGuide.textContent = expanded ? 'HIDE FULL GUIDE ▴' : 'SHOW FULL GUIDE ▾';
+    btnHowToExpandGuide.setAttribute?.('aria-expanded', String(Boolean(expanded)));
+  }
+}
+
 // First-time touch tutorial / universal How-To-Play initiation
 function openHowToPlay(defaultTab = null) {
   if (!touchTutorialModal) return;
   tutorialModalOpen = true;
   touchTutorialModal.classList.remove('hidden');
-  const chkDontShow = document.getElementById('chkBriefingDontShow');
+  const chkDontShow = chkBriefingDontShowEl || document.getElementById('chkBriefingDontShow');
   const hasSeen = Boolean(Storage.hasSeenTouchOverlay?.());
   if (chkDontShow && typeof Storage.hasSeenTouchOverlay === 'function') {
     if (localStorage?.getItem?.(Storage.TOUCH_OVERLAY_SEEN_KEY) !== null) {
@@ -451,6 +464,8 @@ function openHowToPlay(defaultTab = null) {
     }
   }
   const startTab = defaultTab || (!hasSeen ? 'controls' : (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls'));
+  const expandInitially = Boolean(defaultTab || hasSeen || (typeof window !== 'undefined' && window.innerHeight >= 780));
+  setHowToExpanded(expandInitially);
   setHowToTab(startTab);
   syncHtpA11yChips();
   if (btnDismissTouchTutorial) {
@@ -764,6 +779,23 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
   };
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
   btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
+  btnHowToExpandGuide?.addEventListener('click', () => {
+    sound.unlock();
+    sound.playUiClick?.();
+    const currentlyCompact = howToManualCard?.classList?.contains?.('is-compact-guide');
+    setHowToExpanded(Boolean(currentlyCompact));
+  });
+  chkBriefingDontShowEl?.addEventListener?.('change', () => {
+    const checked = Boolean(chkBriefingDontShowEl.checked);
+    Storage.setSeenTouchOverlay?.(checked);
+    game?.showToast?.(
+      checked
+        ? "✓ WON'T AUTO-SHOW ON LAUNCH — REOPEN VIA [? HOW TO]"
+        : '✓ BRIEFING WILL SHOW ON NEXT LAUNCH',
+      checked ? '#42ff9e' : '#38f2ff',
+      2.4
+    );
+  });
   howToPanelsEl?.addEventListener?.('scroll', updateHowToScrollCue, { passive: true });
   btnHtpReducedMotion?.addEventListener?.('click', () => {
     const next = Storage.toggleReducedMotion?.() || false;
@@ -1020,6 +1052,12 @@ function syncHudUI() {
     touchOverlay.style?.setProperty?.('--touch-opacity', String(Storage.getTouchOpacity?.() ?? 1.0));
     applyTouchLayoutToOverlay(touchOverlay, Storage.getTouchLayout());
     touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
+    const showGhostGuide =
+      game.state === 'PLAYING' &&
+      !game.waveChoiceOffer &&
+      (Storage.getCareerStats?.()?.totalRuns || 0) < 3 &&
+      (game.elapsedRunTime || 0) < 35;
+    touchOverlay.classList.toggle('first-run-ghost', Boolean(showGhostGuide));
     touchOverlay.classList.toggle('hidden', !effectiveTouchVisible && !touchCustomizerOpen);
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING' && !touchCustomizerOpen);
   }
@@ -1031,6 +1069,7 @@ function syncHudUI() {
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('reduced-motion', Boolean(Storage.getReducedMotion?.()));
     document.body.classList.toggle('large-text-ui', Boolean(Storage.getLargeText?.()));
+    document.body.classList.toggle('compact-hud-ui', Boolean(Storage.getCompactHud?.()));
     document.body.classList.toggle('high-contrast-ui', Boolean(Storage.getHighContrastShots?.()));
     if (document.body.dataset) document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
     document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && effectiveTouchVisible);
@@ -1686,6 +1725,14 @@ window.__AETHER_DRIFT__ = {
 };
 
 game.start();
+if (typeof setTimeout === 'function') {
+  const postMountResize = setTimeout(() => {
+    try {
+      game?.resize?.();
+    } catch (_) { }
+  }, 80);
+  postMountResize?.unref?.();
+}
 
 // Smoothly dismiss animated launch splash screen & play boot/loading sound + menu fanfare
 {
@@ -1703,6 +1750,10 @@ game.start();
   } catch (_) { }
   const navEntryType =
     typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0]?.type : '';
+  const prefersQuickSplash = Boolean(
+    Storage.getReducedMotion?.() ||
+    (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+  );
   const shouldSkipSplash = alreadyShownInSession || isRestoredNative || navEntryType === 'back_forward';
   try {
     sessionStorage?.setItem?.('aether_splash_shown_v1', '1');
@@ -1810,7 +1861,7 @@ game.start();
 
     if (splashCanvas && typeof splashCanvas.getContext === 'function') {
       splashAnim = new SplashAnimator(splashCanvas, {
-        duration: 2.9,
+        duration: prefersQuickSplash ? 0.15 : 1.25,
         onProgress: (p) => {
           const pct = Math.min(100, Math.round(p * 100));
           if (splashProgressFill?.style) {
@@ -1828,10 +1879,12 @@ game.start();
         onComplete: () => dismissSplash(false),
       });
       splashAnim.start();
-      autoTimer = setTimeout(() => dismissSplash(false), 3200);
+      autoTimer = setTimeout(() => dismissSplash(false), prefersQuickSplash ? 160 : 1450);
     } else {
-      autoTimer = setTimeout(() => dismissSplash(false), 1600);
+      autoTimer = setTimeout(() => dismissSplash(false), 600);
     }
+    const hardWatchdog = setTimeout(() => forceHideSplash(), 1950);
+    hardWatchdog?.unref?.();
     autoTimer?.unref?.();
   }
 }

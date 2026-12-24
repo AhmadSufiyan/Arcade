@@ -7,7 +7,7 @@ export class SplashAnimator {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas?.getContext?.('2d', { alpha: false }) || null;
-    this.duration = Math.max(1.8, opts.duration || 3.0);
+    this.duration = Math.max(0.15, opts.duration || 1.25);
     this.onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     this.onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
 

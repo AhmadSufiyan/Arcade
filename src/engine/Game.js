@@ -496,6 +496,9 @@ export class Game {
       this._syncAudioState();
       this.onHudSync?.();
     }
+    try {
+      this.renderer?.render?.(this, 60);
+    } catch (_) { }
 
     if (typeof window !== 'undefined') {
       window.addEventListener('visibilitychange', () => {
@@ -818,6 +821,13 @@ export class Game {
       this.player.powerMultiplier = Math.min(2.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
       this.player.speedMultiplier = Math.round((this.player.speedMultiplier || 1.0) * shipId.speedMult * 100) / 100;
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
+    }
+
+    const isBeginnerRun = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 && !dailyChallengeMode && !isValid;
+    this.cadetShieldGranted = isBeginnerRun;
+    this.cadetShieldCharges = isBeginnerRun ? 1 : 0;
+    if (isBeginnerRun && this.player) {
+      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS AGAINST FATAL WAVE 1 HIT)', '#38f2ff', 2.4);
     }
 
     // Apply earned Campaign milestone reward tokens (bounded, deterministic; excluded from Daily Challenge)
@@ -2661,6 +2671,13 @@ export class Game {
         return;
       }
       if (hitId === 'start' || hitId === 'retry' || hitId === 'restart' || hitId === 'instant_retry') {
+        if (hitId === 'restart' && this.state === 'PAUSED' && (!this._restartConfirmUntil || Date.now() > this._restartConfirmUntil)) {
+          this._restartConfirmUntil = Date.now() + 4500;
+          this.sound.playUiClick?.();
+          this.showToast?.('Restart run? Current progress will reset. Tap CONFIRM RESTART.', '#ffbe4d', 2.6);
+          return;
+        }
+        this._restartConfirmUntil = 0;
         const wasGameOver = this.state === 'GAME_OVER';
         const isInstant = hitId === 'instant_retry';
         const lastWave = this.waveManager?.wave || 1;
@@ -3460,6 +3477,14 @@ export class Game {
 
       if (hitId === 'install_pwa') {
         this.onInstallPwa?.();
+        return;
+      }
+
+      if (hitId === 'dismiss_pwa_banner') {
+        Storage.dismissInstallBannerDays?.(7);
+        this.pwaInstallBannerDismissed = true;
+        this.sound.playUiClick?.();
+        this.showToast?.('INSTALL BANNER HIDDEN FOR 7 DAYS (AVAILABLE IN SETTINGS)', '#94a3b8', 2.2);
         return;
       }
 
@@ -6905,13 +6930,20 @@ export class Game {
             this.score += cancelPts;
             this.addStylePoints?.(4);
             pl.dashSurgeTimer = Math.max(pl.dashSurgeTimer || 0, 2.5);
+            const nowCancelMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (nowCancelMs >= (this._dashCancelFxUntil || 0)) {
+              this._dashCancelFxUntil = nowCancelMs + 140;
+              this.flashScreen('#38f2ff', 0.14, 0.20);
+              this.renderer.addTrauma?.(0.20, 0, -1, 'high');
+              this.sound.playShieldDeflect?.();
+              this.sound.playGraze?.(0);
+            }
             if (!pl._dashSurgeNotified) {
               pl._dashSurgeNotified = true;
               this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ PHASE SURGE (+22% ROF)', '#38f2ff', 1.05);
-              this.flashScreen('#38f2ff', 0.04, 0.14);
             }
-            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 5, 160, 1.5);
-            this.particles.spawnPopup(p.x, p.y - 16, `CANCEL +${cancelPts}`, '#7df9ff', 0.9);
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 7, 180, 1.7);
+            this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts}`, '#7df9ff', 0.95);
             continue;
           }
           const hurtR = this._getPlayerHurtRadius(pl);
@@ -9502,6 +9534,20 @@ export class Game {
     );
     if (isCollision && curW <= 2 && !String(sourceName).includes('TITAN')) {
       stabilizedDamage = Math.min(curW === 1 ? 7 : 9, stabilizedDamage);
+    }
+    if (
+      (this.cadetShieldCharges || 0) > 0 &&
+      curW === 1 &&
+      !this.player.isInvulnerable &&
+      (this.player.hp - stabilizedDamage) <= 25
+    ) {
+      this.cadetShieldCharges -= 1;
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.25);
+      this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 72, 2.4);
+      this.particles.spawnPopup(this.player.x, this.player.y - 34, '🛡 CADET SHIELD SAVED YOU!', '#38f2ff', 1.2);
+      this.sound.playShieldDeflect?.();
+      this.flashScreen('#38f2ff', 0.14, 0.22);
+      return false;
     }
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;
 

@@ -58,6 +58,12 @@ export class GameLoop {
     this._running = true;
     this._lastTime = performance.now();
     this._accumulator = 0;
+    // Render initial frame synchronously so Desktop/WebGL never shows a blank canvas before first rAF
+    try {
+      this.onRender?.(0, this.fps);
+    } catch (err) {
+      console.error('Initial frame render error:', err);
+    }
     this._rafId = requestAnimationFrame(this._tick);
   }
 

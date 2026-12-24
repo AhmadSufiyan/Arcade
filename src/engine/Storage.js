@@ -49,7 +49,7 @@ export class Storage {
    * @param {'normal'|'hard'|'nightmare'} [difficulty]
    */
   static isHighScore(score, difficulty = 'normal') {
-    if (score <= 0) return false;
+    if (score < 750) return false;
     const scores = Storage.getHighScores(difficulty);
     return scores.length < 5 || score > scores[scores.length - 1].score;
   }
@@ -1363,6 +1363,23 @@ export class Storage {
   static COLORBLIND_MODE_KEY = 'sog_colorblind_mode_v1';
   static RUN_STREAK_KEY = 'sog_run_streak_v1';
   static DISMISSED_UPDATE_KEY = 'sog_dismissed_update_ver_v1';
+  static INSTALL_DISMISS_UNTIL_KEY = 'sog_install_dismiss_until_v1';
+
+  static isInstallBannerDismissed() {
+    try {
+      const until = Number(localStorage.getItem(Storage.INSTALL_DISMISS_UNTIL_KEY) || 0);
+      return Number.isFinite(until) && until > Date.now();
+    } catch {
+      return false;
+    }
+  }
+
+  static dismissInstallBannerDays(days = 7) {
+    try {
+      const ms = Math.max(1, Number(days) || 7) * 86400000;
+      localStorage.setItem(Storage.INSTALL_DISMISS_UNTIL_KEY, String(Date.now() + ms));
+    } catch (_) { }
+  }
 
   static getHideMoveGesture() {
     try {

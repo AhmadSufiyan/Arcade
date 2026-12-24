@@ -1116,6 +1116,40 @@ if (
   throw new Error('Expected interactive How-To gesture demo, menu pause hiding, save export instructions, and contextual tips');
 }
 
+// 34. Deep Report QA Fixes: Low-Score HighScore Guard, 7-Day Install Dismiss, Restart Confirm, Quick Start & Locked Ship XP
+if (Storage.isHighScore(120, 'hard') || Storage.isHighScore(749, 'normal')) {
+  throw new Error('Expected low scores (< 750) not to trigger NEW TOP-5 RECORD!');
+}
+if (!Storage.isHighScore(7500, 'normal')) {
+  throw new Error('Expected competitive score (7500) to qualify for Top-5 leaderboard');
+}
+Storage.dismissInstallBannerDays(7);
+if (!Storage.isInstallBannerDismissed()) {
+  throw new Error('Expected 7-day install banner snooze to mark banner dismissed');
+}
+localStorage.removeItem(Storage.INSTALL_DISMISS_UNTIL_KEY);
+if (Storage.isInstallBannerDismissed()) {
+  throw new Error('Expected install banner snooze to clear when key removed');
+}
+const mobAuditHtml2 = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const mobAuditCss2 = fs.readFileSync(path.resolve('style.css'), 'utf8');
+const mobAuditMain2 = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+const mobAuditGame2 = fs.readFileSync(path.resolve('src/engine/Game.js'), 'utf8');
+const mobAuditRend2 = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+if (
+  !mobAuditHtml2.includes('htpQuickStart') ||
+  !mobAuditHtml2.includes('btnHowToExpandGuide') ||
+  !mobAuditCss2.includes('bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 14px))') ||
+  !mobAuditCss2.includes('first-run-ghost') ||
+  !mobAuditMain2.includes('hardWatchdog') ||
+  !mobAuditGame2.includes('_restartConfirmUntil') ||
+  !mobAuditGame2.includes('CADET SHIELD ACTIVE') ||
+  !mobAuditRend2.includes('LOCAL TOP PILOTS · THIS DEVICE') ||
+  !mobAuditRend2.includes('CONFIRM RESTART')
+) {
+  throw new Error('Expected Quick Start card, safe-area weapon bar lift, splash failsafe, restart confirm, Cadet Shield & local leaderboard label');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

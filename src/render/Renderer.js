@@ -64,7 +64,7 @@ export class Renderer {
    */
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.dpr = 1;
@@ -12415,6 +12415,16 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
 
+      if (!this._isTouchPlatform()) {
+        ctx.save();
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 9px ${UI_FONTS.mono}`;
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+        ctx.fillText('MOUSE / WASD STEER  •  SHIFT DASH  •  SPACE ATOM  •  T TSAR', this.width - 22, this.height - 12);
+        ctx.restore();
+      }
+
       const safeBottomD = this._getSafeBottomInset(12);
       // 3. Center-Right Stage: Dynamic 3/4 Interceptor + Bottom-Center Ability Hex Cards (ATOM | TSAR | DASH)
       const stageLeft = leftX + menuW + 24;
@@ -12501,13 +12511,18 @@ export class Renderer {
         this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
       }
 
-      if (game.pwaInstallAvailable) {
+      if (game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && !Storage.isInstallBannerDismissed?.()) {
         const instX = stageW >= 220 ? stageLeft : leftX;
         const instY = stageW >= 220 ? (topSafe + topH + 8) : (bodyTop - 6);
         this._drawButton(ctx, 'install_pwa', instX, instY, 134, 24, '📲 INSTALL APP', UI_PALETTE.cyan, {
           variant: 'active',
           fontSize: 9.0,
           radius: 9,
+        });
+        this._drawButton(ctx, 'dismiss_pwa_banner', instX + 138, instY, 24, 24, '✕', '#94a3b8', {
+          variant: 'secondary',
+          fontSize: 9.0,
+          radius: 8,
         });
       }
     } else if (isLandscapePhone) {
@@ -12631,22 +12646,29 @@ export class Renderer {
       drawTopPill('open_store', coinX, pY, coinW, pH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
       drawTopPill('open_campaign', troX, pY, troW, pH, 'trophy', `${completedCount}/50`, UI_PALETTE.amber, false);
       drawTopPill('open_scores', colX + colW - crownW, pY, crownW, pH, 'crown', '', UI_PALETTE.amber, false);
+      this._setTooltip('open_badges', 'Pilot Rank & Badges: track XP rank, achievements & trails.');
+      this._setTooltip('open_store', 'Scrap Credits: tap to open Hangar Store & unlock weapons.');
+      this._setTooltip('open_campaign', '50-Sector Progress: view galaxy map, stars & practice mode.');
+      this._setTooltip('open_scores', 'Local Top Pilots: view personal best scores saved on this device.');
 
-      // Subtle orbiting 3/4 Hero Ship Showcase behind top logo
-      const bannerH = game.pwaInstallAvailable ? 26 : 0;
+      // Subtle orbiting 3/4 Hero Ship Showcase behind top logo (dismissible 7-day snooze on install banner)
+      const showPortraitInstallBanner = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && !Storage.isInstallBannerDismissed?.());
+      const bannerH = showPortraitInstallBanner ? 28 : 0;
       if (bannerH > 0) {
         const bY = safeTop + topH + 5;
-        this._drawButton(ctx, 'install_pwa', colX, bY, colW, 24, '📲 INSTALL SOLDIER OF GALAXY FOR OFFLINE PLAY', UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 8 });
+        const dismissW = 28;
+        this._drawButton(ctx, 'install_pwa', colX, bY, colW - dismissW - 5, 24, '📲 INSTALL FOR OFFLINE PLAY', UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 8 });
+        this._drawButton(ctx, 'dismiss_pwa_banner', colX + colW - dismissW, bY, dismissW, 24, '✕', '#94a3b8', { variant: 'secondary', fontSize: 9.0, radius: 8 });
       }
       const logoTop = safeTop + topH + (bannerH > 0 ? bannerH + 6 : (compact ? 6 : 10));
-      const logoH = compact ? 50 : 66;
+      const logoH = compact ? 50 : 64;
       this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.54 : 0.68, { alpha: 0.42 });
       this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW, logoH);
 
-      // Mode / Difficulty / Loadout Slot chips (crisp tooltips + generous hitPad)
+      // Mode / Difficulty / Loadout Slot chips (crisp tooltips + generous gap above PLAY)
       const mpGap = 5;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 28 : 32;
+      const mpH = compact ? 30 : 34;
       const mpY = logoTop + logoH + (compact ? 5 : 8);
       this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.0, radius: 8 });
       this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 9.0, radius: 8 });
@@ -12655,8 +12677,8 @@ export class Renderer {
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
 
-      // Primary Hero PLAY CTA (>= 48px height guaranteed)
-      const playY = mpY + mpH + (compact ? 6 : 8);
+      // Primary Hero PLAY CTA (>= 48px height guaranteed, clear gap below mode chips)
+      const playY = mpY + mpH + (compact ? 8 : 12);
       const playH = 48;
       if (hasResume) {
         const rHalf = Math.floor((colW - 6) * 0.52);
@@ -15651,7 +15673,14 @@ export class Renderer {
       fontType: 'display',
     });
 
-    const traitText = isUnlocked ? s.trait : (w >= 135 ? `${s.trait} · ${s.unlockReq}` : `UNLOCK: ${s.unlockReq}`);
+    const curXpVal = typeof Storage.getPilotXp === 'function' ? (Storage.getPilotXp() || 0) : 0;
+    const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
+    const xpGoal = xpGoals[s.key] || 10000;
+    const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n)));
+    const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))}/${fmtK(xpGoal)} XP`;
+    const traitText = isUnlocked
+      ? s.trait
+      : (w >= 135 ? `${lockProgText} · ${s.unlockReq}` : lockProgText);
     ctx.fillStyle = subCol;
     this._drawFittedText(ctx, traitText, bx + w / 2, by + h - (h < 52 ? 8 : 9), w - 8, {
       weight: 700,
@@ -15673,9 +15702,7 @@ export class Renderer {
     }
 
     if (!isUnlocked && typeof Storage.getPilotXp === 'function') {
-      const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
-      const goal = xpGoals[s.key] || 10000;
-      const xpRatio = Math.max(0.06, Math.min(1, (Storage.getPilotXp() || 0) / goal));
+      const xpRatio = Math.max(0.06, Math.min(1, curXpVal / xpGoal));
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.fillRect(bx + 8, by + h - 3, w - 16, 2);
       ctx.fillStyle = '#fbbf24';
@@ -16057,9 +16084,12 @@ export class Renderer {
       const hoveredTip = hoverTips[this.hoveredButtonId];
       const eq = game.player.skin || 'cyan';
       // Framed COMBAT SYSTEMS & TELEMETRY Box
+      const showQuickA11yInLoadout = bodyAvail >= 165;
+      const a11yBarH = showQuickA11yInLoadout ? 22 : 0;
       const teleStartY = curY - 3;
       const safeBtnY = Math.min(bodyMaxY - rowH, Math.max(curY + 42, bodyMaxY - rowH - 2));
-      const teleBoxH = Math.max(24, safeBtnY - teleStartY - 4);
+      const a11yY = safeBtnY - (showQuickA11yInLoadout ? a11yBarH + 4 : 0);
+      const teleBoxH = Math.max(24, a11yY - teleStartY - 4);
       if (teleBoxH >= 28) {
         ctx.save();
         ctx.fillStyle = 'rgba(7, 17, 36, 0.88)';
@@ -16070,7 +16100,7 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       }
-      if (panelH >= 310 && curY + 12 < safeBtnY) {
+      if (panelH >= 310 && curY + 12 < a11yY) {
         ctx.fillStyle = hoveredTip ? UI_PALETTE.amber : UI_PALETTE.cyanBright;
         this._drawFittedText(ctx, hoveredTip || passives[eq] || passives.cyan, rightPaneCx, curY + 5, contentW - 14, {
           weight: 700,
@@ -16091,7 +16121,7 @@ export class Renderer {
       const tsarTarget = game.player.getTsarChargeTarget?.(curW) || 100;
       const tsarKills = Math.max(0, Math.min(tsarTarget, game.tsarChargeKills || 0));
       const tsarMeter = tsarCnt > 0 ? `☢ TSAR: x${tsarCnt}` : `☢ TSAR: ${tsarKills}/${tsarTarget}`;
-      if (curY + 9 < safeBtnY) {
+      if (curY + 9 < a11yY) {
         ctx.fillStyle = UI_PALETTE.textSub;
         this._drawFittedText(
           ctx,
@@ -16104,7 +16134,7 @@ export class Renderer {
         curY += 11;
       }
 
-      if (curY + 9 < safeBtnY) {
+      if (curY + 9 < a11yY) {
         ctx.fillStyle = synNames.length > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
         const secLine = synNames.length > 0
           ? `PWR: ${pwrPct}%${bossTag}  •  SYNERGY: ${synNames.join(' ')}`
@@ -16117,7 +16147,7 @@ export class Renderer {
         curY += 11;
       }
 
-      if (!isTitleSettings && curY + 11 < safeBtnY) {
+      if (!isTitleSettings && curY + 11 < a11yY) {
         const shotsFired = game.shotsFiredThisRun || 0;
         const accPct = shotsFired > 0 ? Math.min(100, Math.round(((game.shotsHitThisRun || 0) / shotsFired) * 100)) : 100;
         const dashCnt = game.dashUsesThisRun || 0;
@@ -16135,7 +16165,7 @@ export class Renderer {
       }
 
       const lastDeath = !isTitleSettings ? Storage.getLastDeathInfo?.() : null;
-      if (lastDeath?.tip && curY + 11 < safeBtnY) {
+      if (lastDeath?.tip && curY + 11 < a11yY) {
         ctx.fillStyle = UI_PALETTE.amber;
         this._drawFittedText(ctx, `TACTICAL INTEL: ${lastDeath.tip}`, rightPaneCx, curY + 4, contentW - 14, {
           weight: 600,
@@ -16143,6 +16173,23 @@ export class Renderer {
           fontType: 'body',
         });
         curY += 12;
+      }
+
+      if (showQuickA11yInLoadout) {
+        const rMotion = Boolean(Storage.getReducedMotion?.());
+        const lText = Boolean(Storage.getLargeText?.());
+        const aGap = 5;
+        const aW = Math.floor((contentW - aGap) / 2);
+        this._drawButton(ctx, 'toggle_reduced_motion', contentX, a11yY, aW, a11yBarH, rMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF', rMotion ? UI_PALETTE.cyan : '#64748b', {
+          variant: rMotion ? 'active' : 'off',
+          fontSize: 8.2,
+          radius: 7,
+        });
+        this._drawButton(ctx, 'toggle_text_scale', contentX + aW + aGap, a11yY, contentW - aW - aGap, a11yBarH, lText ? 'LARGER TEXT: ON' : 'LARGER TEXT: OFF', lText ? UI_PALETTE.emerald : '#64748b', {
+          variant: lText ? 'active' : 'off',
+          fontSize: 8.2,
+          radius: 7,
+        });
       }
 
       // Weapon, Auto-Fire & Quick Touch HUD Customizer Controls strictly clamped above footerY
@@ -16312,6 +16359,9 @@ export class Renderer {
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
         { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
+        ...(game.pwaInstallAvailable
+          ? [{ id: 'install_pwa', label: '📲 INSTALL APP (PWA)', color: UI_PALETTE.cyan, variant: 'active' }]
+          : [{ id: 'open_save_privacy', label: 'PWA: WEB / INSTALLED', color: '#64748b', variant: 'off' }]),
         { id: 'report_feedback', label: 'REPORT BUG / FEEDBACK', color: UI_PALETTE.amber, variant: 'off' },
       ];
 
@@ -16328,14 +16378,20 @@ export class Renderer {
         const gridBot = curY + rows * btnH + Math.max(0, rows - 1) * (usedGap ?? rowGap);
         const teleY = Math.min(bodyMaxY - 5, gridBot + 7);
         if (teleY >= gridBot + 3 && teleY <= bodyMaxY - 4) {
+          const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+          const isStandalonePwa = Boolean(
+            typeof window !== 'undefined' &&
+            ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator?.standalone)
+          );
+          const statusStr = `${isOfflineNow ? 'OFFLINE' : 'ONLINE'} · ${isStandalonePwa ? 'PWA INSTALLED' : 'WEB'}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.font = `600 9.5px ${UI_FONTS.mono}`;
           ctx.fillStyle = UI_PALETTE.textMuted;
           ctx.fillText(
             isTitleSettings
-              ? `TELEMETRY: ${this.lastFps ?? 60} FPS  •  VFX TIER: ${curVfx}`
-              : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED)  •  VFX TIER: ${curVfx}`,
+              ? `TELEMETRY: ${this.lastFps ?? 60} FPS • VFX ${curVfx} • ${statusStr}`
+              : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED) • VFX ${curVfx} • ${statusStr}`,
             rightPaneCx,
             teleY
           );
@@ -16351,13 +16407,18 @@ export class Renderer {
       });
     } else {
       const confirmAbandon = (game._abandonConfirmUntil || 0) > Date.now();
-      if (confirmAbandon) {
+      const confirmRestart = (game._restartConfirmUntil || 0) > Date.now();
+      if (confirmAbandon || confirmRestart) {
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `800 ${panelW < 380 ? 8.5 : 9.5}px ${UI_FONTS.display}`;
         ctx.fillStyle = '#fbbf24';
-        ctx.fillText('Exit run? Progress will be lost.', rightPaneCx, footerY - 8);
+        ctx.fillText(
+          confirmRestart ? 'Restart run? Current progress will be lost.' : 'Exit run? Progress will be lost.',
+          rightPaneCx,
+          footerY - 8
+        );
         ctx.restore();
       } else if (!isTouchEnv || game.input?.keyboardSessionDetected) {
         ctx.save();
@@ -16382,7 +16443,17 @@ export class Renderer {
       const triW = Math.floor((contentW - triGap * 2) / 3);
       const triY = footerY + footerResH + 5;
       this._drawButton(ctx, 'open_howto', contentX, triY, triW, footerTriH, 'HOW TO PLAY', '#94a3b8', { variant: 'secondary', radius: 8 });
-      this._drawButton(ctx, 'restart', contentX + triW + triGap, triY, triW, footerTriH, '⚠ RESTART', UI_PALETTE.amber, { variant: 'gold', radius: 8 });
+      this._drawButton(
+        ctx,
+        'restart',
+        contentX + triW + triGap,
+        triY,
+        triW,
+        footerTriH,
+        confirmRestart ? 'CONFIRM RESTART' : '⚠ RESTART',
+        confirmRestart ? '#ff385c' : UI_PALETTE.amber,
+        { variant: confirmRestart ? 'solid_red' : 'gold', radius: 8 }
+      );
       this._drawButton(
         ctx,
         'title',
@@ -17109,7 +17180,7 @@ export class Renderer {
     }
     if (remainingH >= 56) {
       const maxRows = remainingH >= 134 ? 5 : remainingH >= 92 ? 3 : 2;
-      this._renderLeaderboard(ctx, cx, curY, game.highScores, maxRows, 'TOP PILOTS', {
+      this._renderLeaderboard(ctx, cx, curY, game.highScores, maxRows, 'LOCAL TOP PILOTS · THIS DEVICE', {
         framed: true,
         width: panelW - 28,
       });

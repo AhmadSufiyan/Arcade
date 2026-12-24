@@ -505,6 +505,31 @@ body.large-text-ui .exit-confirm-card {
   transition: opacity 0.2s ease;
 }
 
+.touch-overlay.first-run-ghost .virtual-joystick:not(.is-moving) {
+  opacity: 0.72 !important;
+  filter: drop-shadow(0 0 12px rgba(56, 242, 255, 0.42));
+}
+
+.touch-overlay.first-run-ghost::after {
+  content: 'DRAG TO STEER  •  2× TAP TO PHASE DASH';
+  position: fixed;
+  left: 50%;
+  bottom: max(124px, calc(env(safe-area-inset-bottom, 0px) + 114px));
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(6, 16, 36, 0.78);
+  border: 1px solid rgba(56, 242, 255, 0.42);
+  color: #bae6fd;
+  font-family: var(--ad-font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0.86;
+}
+
 .touch-overlay.cinematic-dim {
   opacity: 0.24 !important;
   transition: opacity 0.28s ease;
@@ -890,7 +915,7 @@ body.large-text-ui .exit-confirm-card {
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(114px + env(safe-area-inset-bottom, 0px));
+  height: calc(126px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   z-index: 0;
 }
@@ -910,7 +935,7 @@ body.large-text-ui .exit-confirm-card {
 .footer-weapon-btn {
   position: absolute;
   left: 50%;
-  bottom: max(3px, calc(env(safe-area-inset-bottom, 0px) + 2px));
+  bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 14px));
   transform: translateX(-50%);
   z-index: 12;
   pointer-events: auto;
@@ -918,9 +943,9 @@ body.large-text-ui .exit-confirm-card {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 120px;
-  height: 23px;
-  padding: 0 10px;
+  min-width: 132px;
+  height: 28px;
+  padding: 0 12px;
   border-radius: 6px;
   background: linear-gradient(180deg, rgba(16, 36, 62, 0.96) 0%, rgba(7, 15, 30, 0.98) 100%);
   border: 1.3px solid rgba(56, 242, 255, 0.62);
@@ -1627,6 +1652,60 @@ body.large-text-ui .exit-confirm-card {
   border-radius: 999px;
   padding: 2px 8px;
   margin-bottom: 6px;
+}
+
+.htp-quickstart-card {
+  background: linear-gradient(155deg, rgba(14, 34, 68, 0.92), rgba(7, 15, 34, 0.96));
+  border: 1px solid rgba(56, 242, 255, 0.36);
+  border-radius: 11px;
+  padding: 9px 12px;
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.htp-quickstart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.htp-qs-tag {
+  font-family: var(--ad-font-display);
+  font-size: 11px;
+  font-weight: 900;
+  color: #38e8ff;
+  letter-spacing: 0.08em;
+}
+
+.htp-guide-expand-btn {
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+  font-family: var(--ad-font-mono);
+  font-size: 9.5px !important;
+  font-weight: 800;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 232, 255, 0.48);
+  background: rgba(8, 22, 48, 0.92);
+  color: #bae6fd;
+  cursor: pointer;
+}
+
+.htp-quickstart-list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #e2e8f0;
+}
+
+.howto-manual-card.is-compact-guide .howto-tabs,
+.howto-manual-card.is-compact-guide .howto-panels,
+.howto-manual-card.is-compact-guide .howto-scroll-cue {
+  display: none !important;
 }
 
 .tutorial-subnote {
@@ -3424,11 +3503,39 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 232, 255, 0.28);
+  background: rgba(8, 20, 44, 0.72);
   margin: 2px auto 2px;
   font-size: 11.5px;
-  color: #cbd5e1;
+  font-weight: 700;
+  color: #e2e8f0;
   cursor: pointer;
+}
+
+body.compact-hud-ui .gh-best-pill,
+body.compact-hud-ui .gh-combo-delta {
+  display: none !important;
+}
+
+body.large-text-ui .gh-vital-label {
+  font-size: clamp(10px, 1.55vw, 12px);
+}
+
+body.large-text-ui .gh-score-num {
+  font-size: clamp(16px, 2.5vw, 22px);
+}
+
+body.large-text-ui .gh-sector-num {
+  font-size: clamp(12px, 1.7vw, 15px);
+}
+
+@media (max-width: 390px) {
+  body.large-text-ui .gh-best-pill {
+    display: none !important;
+  }
 }
 .tutorial-dont-show input[type="checkbox"] {
   width: 18px;
