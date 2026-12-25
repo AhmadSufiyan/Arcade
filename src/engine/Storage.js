@@ -182,6 +182,7 @@ export class Storage {
   static COMPACT_CONTROLS_KEY = 'aether_drift_compact_controls_v1';
   static JOYSTICK_SENS_KEY = 'aether_drift_joy_sens_v1';
   static REDUCED_MOTION_KEY = 'aether_drift_reduced_motion_v1';
+  static CLEAN_UI_KEY = 'sog_clean_ui_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -1383,6 +1384,26 @@ export class Storage {
     return next;
   }
 
+  static getCleanUi() {
+    try {
+      return localStorage.getItem(Storage.CLEAN_UI_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setCleanUi(val) {
+    try {
+      localStorage.setItem(Storage.CLEAN_UI_KEY, val ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleCleanUi() {
+    const next = !Storage.getCleanUi();
+    Storage.setCleanUi(next);
+    return next;
+  }
+
   static ASSIST_PREFS_KEY = 'sog_assist_prefs_v1';
 
   static getAssistPrefs() {
@@ -2373,6 +2394,41 @@ export class Storage {
     return { powerScore, estDps, survivability, recommended };
   }
 
+  static getBuildComparison(loadout = null, shipIdentityId = 'interceptor', cat = 'weapons', modId = '') {
+    const activeL = loadout || Storage.getHangarLoadout();
+    const cur = Storage.getBuildRatings(activeL, shipIdentityId);
+    if (!modId || cat === 'store') {
+      return { cur, cand: cur, dPwr: 0, dDps: 0, dSurv: 0, hasDelta: false };
+    }
+    const nextL = {
+      weapon: activeL.weapon || 'standard',
+      dash: activeL.dash || 'standard_phase',
+      atomCore: activeL.atomCore || 'standard_atom',
+      passives: Array.isArray(activeL.passives) ? [...activeL.passives] : [],
+    };
+    if (cat === 'weapons') nextL.weapon = modId;
+    else if (cat === 'dash') nextL.dash = modId;
+    else if (cat === 'atomCore') nextL.atomCore = modId;
+    else if (cat === 'passives') {
+      if (!nextL.passives.includes(modId)) {
+        if (nextL.passives.length < 2) nextL.passives.push(modId);
+        else nextL.passives[0] = modId;
+      }
+    }
+    const cand = Storage.getBuildRatings(nextL, shipIdentityId);
+    const dPwr = cand.powerScore - cur.powerScore;
+    const dDps = cand.estDps - cur.estDps;
+    const dSurv = cand.survivability - cur.survivability;
+    return {
+      cur,
+      cand,
+      dPwr,
+      dDps,
+      dSurv,
+      hasDelta: dPwr !== 0 || dDps !== 0 || dSurv !== 0,
+    };
+  }
+
   static getHangarUnlocks() {
     const defaults = ['standard', 'standard_phase', 'standard_atom'];
     try {
@@ -2883,6 +2939,7 @@ export class Storage {
       Storage.COMPACT_CONTROLS_KEY,
       Storage.JOYSTICK_SENS_KEY,
       Storage.REDUCED_MOTION_KEY,
+      Storage.CLEAN_UI_KEY,
       Storage.BATTERY_SAVER_KEY,
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,

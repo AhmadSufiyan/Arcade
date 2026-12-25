@@ -154,6 +154,7 @@ export class Game {
     this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
+    this.particles.setCleanUiMode?.(Boolean(Storage.getCleanUi?.()));
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
@@ -379,6 +380,7 @@ export class Game {
     // Ship Hangar & Pause Menu UI state
     this.hangarTab = 'weapons';
     this.pauseTab = 'loadout';
+    this.pauseAdvancedOpen = false;
     this.hangarSelectedId = Storage.getHangarLoadout?.().weapon || 'standard';
     this.hangarConfirmId = null;
     this.hangarReplacePassivePrompt = null;
@@ -638,6 +640,8 @@ export class Game {
     this.doubleBonusTimer = this.doubleBonusInterval;
     this.nukeFlashTimer = 0;
     this.bossArrivalTimer = 0;
+    this._doomsdayBannerTimer = 0;
+    this.defuseProtectedTimer = 0;
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this.tsarBomba = null;
@@ -1366,12 +1370,14 @@ export class Game {
     }
 
     // Non-blocking 3-Card Power Choice Showcase between waves (keys [1][2][3] or tap card)
+    this.particles?.fadeForDraft?.();
     this.waveChoiceOffer = {
       choices,
-      timer: 8.5,
-      maxTimer: 8.5,
+      timer: 9.0,
+      maxTimer: 9.0,
       elapsed: 0,
       rerolled: false,
+      reviewPaused: false,
       selectedIndex: 1,
       wave: this.waveManager?.wave || 1,
     };
@@ -1390,10 +1396,11 @@ export class Game {
     const choices = this.generateWaveChoices(this.waveManager?.wave || 1);
     this.waveChoiceOffer = {
       choices,
-      timer: 8.5,
-      maxTimer: 8.5,
+      timer: 9.0,
+      maxTimer: 9.0,
       elapsed: 0.25,
       rerolled: true,
+      reviewPaused: Boolean(this.waveChoiceOffer?.reviewPaused),
       selectedIndex: 1,
       wave: this.waveManager?.wave || 1,
     };
@@ -2933,10 +2940,22 @@ export class Game {
       if (hitId && hitId.startsWith('pause_tab_')) {
         this.pauseTab = hitId.replace('pause_tab_', '');
         this.pauseScrollY = 0;
+        this.pauseAdvancedOpen = false;
+        return;
+      }
+      if (hitId === 'toggle_pause_advanced') {
+        this.pauseAdvancedOpen = !this.pauseAdvancedOpen;
+        this.pauseScrollY = 0;
+        this.sound?.playUiClick?.();
         return;
       }
       if (this.state === 'PLAYING' && hitId === 'wave_choice_reroll') {
         this.rerollWaveChoices?.();
+        return;
+      }
+      if (this.state === 'PLAYING' && hitId === 'wave_choice_hold' && this.waveChoiceOffer) {
+        this.waveChoiceOffer.reviewPaused = !this.waveChoiceOffer.reviewPaused;
+        this.sound?.playUiClick?.();
         return;
       }
       if (this.state === 'PLAYING' && hitId && hitId.startsWith('wave_choice_')) {
@@ -3198,6 +3217,11 @@ export class Game {
         const lastWave = this.waveManager?.wave || 1;
         this.returnToTitle();
         this.titleSubscreen = 'hangar';
+        const nextGoal = Storage.getNextUnlockGoal?.();
+        if (nextGoal?.kind === 'hangar' && nextGoal.ready && nextGoal.itemId) {
+          this.hangarTab = nextGoal.category || 'weapons';
+          this.hangarSelectedId = nextGoal.itemId;
+        }
         if (wasGameOver) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
@@ -3874,6 +3898,17 @@ export class Game {
         return;
       }
 
+      if (hitId === 'toggle_clean_ui') {
+        const cleanUi = Storage.toggleCleanUi?.() || false;
+        this.particles?.setCleanUiMode?.(cleanUi);
+        this.showToast(
+          cleanUi ? 'CLEAN UI: ON (LOW POPUPS)' : 'CLEAN UI: OFF (FULL CALLOUTS)',
+          cleanUi ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
       if (hitId === 'toggle_crt_mode') {
         const nextCrt = Storage.cycleCrtMode?.() || 'off';
         const crtLabels = { off: 'OFF (CLEAN)', scanlines: 'SCANLINES', cabinet: 'ARCADE CABINET' };
@@ -4079,6 +4114,17 @@ export class Game {
           this.hangarSelectedId = ratings.recommended.id;
           this.hangarConfirmId = null;
           this.hangarReplacePassivePrompt = null;
+        }
+        return;
+      }
+      if (hitId === 'hangar_next_affordable') {
+        const goal = Storage.getNextUnlockGoal?.();
+        if (goal?.kind === 'hangar' && goal.itemId) {
+          this.hangarTab = goal.category || 'weapons';
+          this.hangarSelectedId = goal.itemId;
+          this.hangarConfirmId = null;
+          this.hangarReplacePassivePrompt = null;
+          this.sound?.playUiClick?.();
         }
         return;
       }
@@ -4468,6 +4514,12 @@ export class Game {
     // Full 1.0x real-time simulation during normal play; slow-motion ONLY during Tsar Bomba cinematic scene
     if (this.bossArrivalTimer > 0) {
       this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
+    }
+    if (this._doomsdayBannerTimer > 0) {
+      this._doomsdayBannerTimer = Math.max(0, this._doomsdayBannerTimer - dt);
+    }
+    if (this.defuseProtectedTimer > 0) {
+      this.defuseProtectedTimer = Math.max(0, this.defuseProtectedTimer - dt);
     }
     const nextCinematicDim = Boolean(this.tsarBomba || this.bossArrivalTimer > 1.2 || this.waveChoiceOffer);
     if (nextCinematicDim !== Boolean(this.cinematicDimActive)) {
@@ -6055,10 +6107,12 @@ export class Game {
     // Non-blocking Between-Wave Choice timer countdown
     if (this.waveChoiceOffer) {
       this.waveChoiceOffer.elapsed = (this.waveChoiceOffer.elapsed || 0) + dt;
-      this.waveChoiceOffer.timer -= dt;
-      if (this.waveChoiceOffer.timer <= 0) {
-        // Default to middle card if ignored so player never loses flow
-        this.selectWaveChoice(1);
+      if (!this.waveChoiceOffer.reviewPaused) {
+        this.waveChoiceOffer.timer -= dt;
+        if (this.waveChoiceOffer.timer <= 0) {
+          // Default to middle card if ignored so player never loses flow
+          this.selectWaveChoice(1);
+        }
       }
     }
 
@@ -7831,15 +7885,16 @@ export class Game {
       this.sound.playBossSting?.(false);
     } else if (evt.type === 'boss_bomb_telegraph') {
       this._clearArenaForBossBomb();
+      this._doomsdayBannerTimer = 1.5;
       this.sound.playTelegraphWarning?.('sniper');
+      this.sound.playBombApproachBeep?.(0.85);
       this.particles.spawnShockwave(evt.x, evt.y, '#ff2d4a', 130, 3.6);
-      this.showToast('💣 BOSS ARMING DOOMSDAY BOMB — GET READY TO DODGE OR ATOM!', '#ff385c', 2.8);
       if (!this._bossBombPrimerGranted && this.player && (this.player.nukeCount || 0) <= 0) {
         this._bossBombPrimerGranted = true;
         this.player.nukeCount = 1;
         this.player.atomCooldown = 0;
         this.sound?.playAtomReady?.();
-        this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚛ +1 BOSS BOMB PRIMER [SPACE]!', '#38f2ff', 1.25);
+        this.particles.spawnPopup(this.player.x, this.player.y - 44, '⚛ +1 ATOM PRIMER [SPACE]!', '#38f2ff', 1.25, { priority: 'critical' });
         this.onHudSync?.();
       }
       if (!Storage.isBombTipSeen?.()) {
@@ -8120,9 +8175,17 @@ export class Game {
           }
           if (atomProtected || isDashing) {
             this.bossBombs.splice(i, 1);
-            this.particles.spawnShockwave(bomb.x, bomb.y, '#00ffff', 170, 3.6);
-            this.particles.spawnExplosion(bomb.x, bomb.y, '#ffd700', 2.0);
-            this.particles.spawnPopup(bomb.x, bomb.y - 26, isDashing ? '⚡ DASH DEFUSED! +500' : '⚛ SAVED BY ATOM SHIELD! ⚛', '#00ffff', 1.5);
+            this._doomsdayBannerTimer = 0;
+            this.defuseProtectedTimer = 1.15;
+            this.particles.spawnShockwave(bomb.x, bomb.y, '#42ff9e', 165, 3.2);
+            this.particles.spawnPopup(
+              bomb.x,
+              bomb.y - 26,
+              isDashing ? '⚡ SAFE // DASH DEFUSED!' : '⚛ SAFE // ATOM DEFUSED!',
+              '#42ff9e',
+              1.45,
+              { priority: 'critical' }
+            );
             this.sound.playShieldDeflect?.();
             this.score += 500 * Math.max(1, this.combo || 1);
             this.onHudSync?.();
@@ -9003,7 +9066,6 @@ export class Game {
         this.background?.triggerWarpSurge?.(1.1);
         this.sound.playTsarBomba?.();
         this.camera?.setCinematicFocus?.(w * 0.5, h * 0.5, 0.86);
-        this.particles.spawnPopup(tb.x, tb.y - 42, '☢ TSAR DETONATION ☢', '#ffffff', 1.8);
       }
       return;
     }
@@ -9698,9 +9760,10 @@ export class Game {
     this.onWaveComplete(bossWave, { bossEliminated: true, bossName: b?.name || 'BOSS' });
     this._syncAudioState();
 
-    // Mirror hero-ship multi-stage catastrophic explosion + slow-mo camera zoom onto killed Boss
+    // Mirror hero-ship multi-stage catastrophic explosion + impact slow-mo onto killed Boss
+    this.particles?.fadeForDraft?.();
     this.bossKillSeqTimer = 0.92;
-    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.56);
+    this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.72);
     this.bossDeathQueue = [
       { x: b.x - 24, y: b.y - 16, color: '#fbbf24', scale: 1.8, delay: 0.14 },
       { x: b.x + 26, y: b.y + 12, color: '#ff385c', scale: 1.9, delay: 0.28 },
@@ -9713,9 +9776,9 @@ export class Game {
     this.particles.spawnExplosion(b.x + 16, b.y - 12, '#ff385c', 2.2);
     this.particles.spawnExplosion(b.x - 16, b.y + 10, '#ffd700', 2.0);
     this.particles.spawnShockwave(b.x, b.y, '#ff3df2', 220, 4.0);
-    this.flashScreen('#ffffff', 0.14, 0.42);
+    this.flashScreen('#ffffff', 0.16, 0.36);
     this.renderer.addShake(0, 1, 24);
-    this.loop.triggerHitStop(5);
+    this.loop.triggerHitStop(7);
     this.triggerHaptic([32, 20, 48]);
     this.sound.playExplosion(2.8);
 

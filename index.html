@@ -640,12 +640,14 @@
     <div class="exit-confirm-card save-privacy-card">
       <div id="savePrivacyTitle" class="exit-confirm-title">SAVE BACKUP &amp; PRIVACY</div>
       <div class="exit-confirm-desc">
-        Export your 50-level progress, credits, hangar unlocks, and badges before reinstalling or switching devices.
+        Back up your 50-sector campaign progress, credits, hangar unlocks, and badges before reinstalling or switching devices.
       </div>
-      <textarea id="saveBackupInput" class="save-backup-input" rows="3" placeholder="Tap EXPORT to generate save code, or paste a save code here to restore..." aria-label="Save backup code"></textarea>
+      <div id="saveSummaryBanner" class="save-summary-banner" aria-live="polite"></div>
+      <textarea id="saveBackupInput" class="save-backup-input" rows="3" placeholder="Save code appears automatically — copy to back up, or paste a save code to restore..." aria-label="Save backup code"></textarea>
       <div id="saveBackupStatus" class="save-backup-status"></div>
-      <div class="exit-confirm-actions">
-        <button id="btnExportSave" class="hud-btn exit-btn-cancel" type="button">EXPORT / COPY</button>
+      <div class="exit-confirm-actions save-backup-actions">
+        <button id="btnExportSave" class="hud-btn exit-btn-cancel" type="button">COPY SAVE</button>
+        <button id="btnPasteSave" class="hud-btn exit-btn-cancel" type="button">PASTE</button>
         <button id="btnImportSave" class="hud-btn save-btn-import" type="button">RESTORE SAVE</button>
       </div>
       <div class="privacy-notice-box">

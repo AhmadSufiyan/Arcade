@@ -95,12 +95,15 @@ const getInstalledAppVersion = () => {
   return { versionCode: LOCAL_APP_VERSION_CODE, versionName: LOCAL_APP_VERSION_NAME };
 };
 
+const isNativeAppPlatform = () =>
+  Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__));
+
 const notifyUpdateState = (extra = {}) => {
-  const ready = Boolean(swUpdateReady || nativeUpdateReady || manifestUpdateInfo);
+  const ready = Boolean(nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo));
   if (game && typeof game.setAppUpdateAvailable === 'function') {
     const installed = getInstalledAppVersion();
-    const detail = manifestUpdateInfo?.versionName || nativeUpdateDetail || (swUpdateReady ? installed.versionName : '');
-    const stage = swUpdateReady || nativeUpdateStage === 'downloaded'
+    const detail = manifestUpdateInfo?.versionName || nativeUpdateDetail || '';
+    const stage = nativeUpdateStage === 'downloaded'
       ? 'ready'
       : nativeUpdateStage === 'downloading'
         ? 'downloading'
@@ -109,13 +112,7 @@ const notifyUpdateState = (extra = {}) => {
           : 'idle';
     game.setAppUpdateAvailable(ready, detail, {
       currentVersion: installed.versionName,
-      notes: manifestUpdateInfo?.notes || (swUpdateReady
-        ? [
-          '50 Unique Bosses & enemy attack patterns',
-          'Improved bullet, explosion & ability sounds',
-          'Tap UPDATE NOW to apply instant patch',
-        ]
-        : undefined),
+      notes: manifestUpdateInfo?.notes,
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
       stage,
       apkUrl: manifestUpdateInfo?.apkUrl || '',
@@ -123,21 +120,17 @@ const notifyUpdateState = (extra = {}) => {
       bytesLoaded: extra.bytesLoaded,
       bytesTotal: extra.bytesTotal,
     });
-    if (swUpdateReady && stage === 'ready' && !game.appUpdateModalOpen && (game.state === 'TITLE' || game.state === 'GAME_OVER')) {
-      game.showToast?.('⬆ UPDATE AVAILABLE — TAP UPDATE NOW OR REFRESH', '#00e5ff', 3.0);
-    }
   }
   syncHudUI();
 };
 
 const checkServerVersionManifest = async () => {
   if (typeof fetch !== 'function' || typeof window === 'undefined') return;
-  const isNative = Boolean(window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__);
-  const isHttp = window.location?.protocol?.startsWith?.('http');
-  if (!isNative && !isHttp) return;
+  // App/System update checks apply strictly to the native Android/Capacitor app, never website/browser visitors.
+  if (!isNativeAppPlatform()) return;
 
   const installed = getInstalledAppVersion();
-  const candidates = isNative ? REMOTE_MANIFEST_URLS : ['./version.json'];
+  const candidates = REMOTE_MANIFEST_URLS;
   for (const baseUrl of candidates) {
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
@@ -156,7 +149,6 @@ const checkServerVersionManifest = async () => {
         notifyUpdateState();
         return;
       }
-      if (!isNative) return;
     } catch (_) { }
   }
 };
@@ -164,39 +156,28 @@ const checkServerVersionManifest = async () => {
 const watchServiceWorkerReg = (reg) => {
   if (!reg) return;
   pendingSwRegistration = reg;
+  // Website/browser uses Network-First SW caching; activate updates quietly without showing an App Update modal.
   if (reg.waiting && navigator.serviceWorker?.controller) {
-    swUpdateReady = true;
-    notifyUpdateState();
+    reg.waiting.postMessage?.({ type: 'SKIP_WAITING' });
   }
   reg.addEventListener?.('updatefound', () => {
     const installing = reg.installing;
     if (!installing) return;
     installing.addEventListener?.('statechange', () => {
       if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
-        swUpdateReady = true;
-        notifyUpdateState();
+        installing.postMessage?.({ type: 'SKIP_WAITING' });
       }
     });
   });
 };
 
 // Register PWA Service Worker for offline mobile & web play (skip in native Capacitor apps to avoid WebView intercept conflicts)
-let swControllerKnown = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
-let swReloading = false;
 if (
   typeof navigator !== 'undefined' &&
   'serviceWorker' in navigator &&
   !window.Capacitor?.isNativePlatform?.() &&
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
-  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
-    if (swReloading || !swControllerKnown) {
-      swControllerKnown = true;
-      return;
-    }
-    swReloading = true;
-    window.location?.reload?.();
-  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
@@ -205,18 +186,15 @@ if (
         reg.update?.().catch(() => { });
       })
       .catch(() => { });
-    checkServerVersionManifest();
   });
   const periodicUpdateTimer = setInterval(() => {
     pendingSwRegistration?.update?.().catch?.(() => { });
-    checkServerVersionManifest();
   }, 30 * 60 * 1000);
   periodicUpdateTimer?.unref?.();
   if (typeof document !== 'undefined') {
     document.addEventListener?.('visibilitychange', () => {
       if (!document.hidden) {
         pendingSwRegistration?.update?.().catch?.(() => { });
-        checkServerVersionManifest();
       }
     });
   }
@@ -282,9 +260,11 @@ const exitConfirmDesc = document.getElementById('exitConfirmDesc');
 const btnCancelExit = document.getElementById('btnCancelExit');
 const btnConfirmExit = document.getElementById('btnConfirmExit');
 const savePrivacyModal = document.getElementById('savePrivacyModal');
+const saveSummaryBanner = document.getElementById('saveSummaryBanner');
 const saveBackupInput = document.getElementById('saveBackupInput');
 const saveBackupStatus = document.getElementById('saveBackupStatus');
 const btnExportSave = document.getElementById('btnExportSave');
+const btnPasteSave = document.getElementById('btnPasteSave');
 const btnImportSave = document.getElementById('btnImportSave');
 const btnCloseSavePrivacy = document.getElementById('btnCloseSavePrivacy');
 const touchCustomizerModal = document.getElementById('touchCustomizerModal');
@@ -566,6 +546,14 @@ function confirmExit() {
 function openSavePrivacyModal() {
   if (!savePrivacyModal) return;
   savePrivacyOpen = true;
+  if (saveSummaryBanner) {
+    const camp = Storage.getCampaignProgress?.() || {};
+    const sector = camp.highestUnlockedLevel || 1;
+    const scrap = Storage.getScrap?.() || 0;
+    const unlocks = (Storage.getHangarUnlocks?.() || []).length;
+    const badges = Array.isArray(camp.achievements) ? camp.achievements.length : 0;
+    saveSummaryBanner.textContent = `SECTOR ${sector}/50  •  ⬡ ${scrap.toLocaleString('en-IN')} SCRAP  •  ${unlocks} UNLOCKS  •  ${badges} BADGES`;
+  }
   if (saveBackupStatus) saveBackupStatus.textContent = '';
   if (saveBackupInput) saveBackupInput.value = Storage.exportSaveData?.() || '';
   savePrivacyModal.classList.remove('hidden');
@@ -770,6 +758,30 @@ if (btnExportSave) {
   });
 }
 
+if (btnPasteSave) {
+  btnPasteSave.addEventListener('click', async () => {
+    try {
+      const clip = await navigator.clipboard?.readText?.();
+      if (clip && clip.trim()) {
+        if (saveBackupInput) saveBackupInput.value = clip.trim();
+        if (saveBackupStatus) {
+          saveBackupStatus.style.color = '#7dd3fc';
+          saveBackupStatus.textContent = 'Pasted save code! Tap RESTORE SAVE to load it.';
+        }
+        return;
+      }
+    } catch (_) { }
+    if (saveBackupInput) {
+      saveBackupInput.focus?.();
+      saveBackupInput.select?.();
+    }
+    if (saveBackupStatus) {
+      saveBackupStatus.style.color = '#fbbf24';
+      saveBackupStatus.textContent = 'Long-press the box above and tap Paste, then tap RESTORE SAVE.';
+    }
+  });
+}
+
 if (btnImportSave) {
   btnImportSave.addEventListener('click', () => {
     const res = Storage.importSaveData?.(saveBackupInput?.value || '');
@@ -789,9 +801,8 @@ if (btnImportSave) {
 
 btnCloseSavePrivacy?.addEventListener('click', () => closeSavePrivacyModal());
 
-if (initVp.isTouchCapable && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
-  openHowToPlay();
-}
+// First-launch UX: skip blocking modal popup on boot; Wave 1 uses an inline non-blocking
+// gesture hint and the Field Manual remains one tap away via ? or Pause -> How To Play.
 if (btnDismissTouchTutorial && touchTutorialModal) {
   touchTutorialModal.querySelectorAll?.('[data-howto-tab]')?.forEach?.((tabBtn) => {
     tabBtn.addEventListener('click', () => {
@@ -951,7 +962,10 @@ function syncHudUI() {
   }
 
   const nukeCount = game.player ? (game.player.nukeCount || 0) : 0;
-  const hasActiveBossBomb = Boolean(game?.bossBombs && game.bossBombs.length > 0);
+  const hasActiveBossBomb = Boolean(
+    (game?.bossBombs && game.bossBombs.length > 0) ||
+    (game?.boss?._bossBombTelegraph || 0) > 0
+  );
   if (btnTouchNuke) {
     btnTouchNuke.style.display = nukeCount > 0 ? 'flex' : 'none';
     btnTouchNuke.classList.toggle('boss-bomb-alert', nukeCount > 0 && hasActiveBossBomb);
@@ -983,8 +997,9 @@ function syncHudUI() {
       ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
       : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));
     mobileAtomBadge.textContent = count > 0
-      ? (atomReady ? `x${count}` : `${Math.max(1, Math.ceil(atomCd))}s`)
+      ? (atomReady ? (hasActiveBossBomb ? 'SAFE' : `x${count}`) : `${Math.max(1, Math.ceil(atomCd))}s`)
       : ((game.waveManager?.wave || 1) >= 5 ? `${Math.round(ratio * 100)}%` : '0');
+    const atomSafeCounter = Boolean(atomReady && hasActiveBossBomb);
     const atomRecommended = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (game.player.hp / Math.max(1, game.player.maxHp || 100)) < 0.45));
     btnMobileAtom.style.display = 'flex';
     btnMobileAtom.classList.toggle('empty', count === 0);
@@ -992,7 +1007,8 @@ function syncHudUI() {
     btnMobileAtom.classList.toggle('is-urgent', count === 1 && !hasActiveBossBomb);
     btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended);
     btnMobileAtom.classList.toggle('is-recommended', atomRecommended);
-    btnMobileAtom.classList.toggle('boss-bomb-alert', atomReady && hasActiveBossBomb);
+    btnMobileAtom.classList.toggle('boss-bomb-alert', atomSafeCounter);
+    btnMobileAtom.classList.toggle('atom-safe-counter', atomSafeCounter);
     if (atomCooldownRing) {
       atomCooldownRing.style.strokeDashoffset = String(175.93 * (1 - ratio));
     }
@@ -1430,8 +1446,9 @@ if (btnPause) {
     const atomProg = atomCnt > 0
       ? (atomReady ? 100 : (1 - Math.max(0, Math.min(1, atomCd / cdMax))) * 100)
       : (curWave >= 5 ? Math.max(0, Math.min(100, ((p.atomRegenTimer || 0) / Math.max(1, atomCycle)) * 100)) : 0);
+    const atomSafeHdr = Boolean(atomReady && hasActiveBossBomb);
     const atomLbl = atomCnt > 0
-      ? (atomReady ? `x${atomCnt}` : `${Math.max(1, Math.ceil(atomCd))}s`)
+      ? (atomReady ? (atomSafeHdr ? 'SAFE' : `x${atomCnt}`) : `${Math.max(1, Math.ceil(atomCd))}s`)
       : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0');
     setTxt('atomCnt', hdrAtomCount, atomLbl);
     setWidth('atomFill', hdrAtomFill, atomProg);
@@ -1442,7 +1459,8 @@ if (btnPause) {
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
       hdrAtomBtn.classList.toggle('is-urgent', atomCnt === 1 && !hasActiveBossBomb);
       hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
-      hdrAtomBtn.classList.toggle('is-boss-alert', atomReady && hasActiveBossBomb);
+      hdrAtomBtn.classList.toggle('is-boss-alert', atomSafeHdr);
+      hdrAtomBtn.classList.toggle('atom-safe-counter', atomSafeHdr);
     }
 
     const tsarCnt = p.tsarBombaCount || 0;
@@ -1506,36 +1524,8 @@ const triggerAppUpdate = (fallbackUrl = '') => {
       return;
     }
   }
-  const waitingWorker = pendingSwRegistration?.waiting;
-  if (waitingWorker && typeof navigator !== 'undefined' && navigator.serviceWorker) {
-    if (swProgressTimerId !== null) return;
-    let p = Math.max(0.05, Number(game?.appUpdateProgress) || 0.05);
-    nativeUpdateStage = 'downloading';
-    notifyUpdateState({ progress: p });
-    const step = () => {
-      p = Math.min(0.92, p + 0.07 + Math.random() * 0.04);
-      notifyUpdateState({ progress: p });
-      if (p < 0.92) {
-        swProgressTimerId = setTimeout(step, 120);
-      } else {
-        swProgressTimerId = null;
-        swControllerKnown = true;
-        nativeUpdateStage = 'downloaded';
-        waitingWorker.postMessage?.({ type: 'SKIP_WAITING' });
-        notifyUpdateState({ progress: 1 });
-        game?.showToast?.('⬆ APPLYING SYSTEM UPDATE...', '#00e5ff', 2.0);
-      }
-    };
-    swProgressTimerId = setTimeout(step, 90);
-    return;
-  }
-  pendingSwRegistration?.update?.().catch?.(() => { });
-  if (typeof window !== 'undefined') {
-    if (resolvedUrl && window.open) {
-      window.open(resolvedUrl, '_blank');
-    } else {
-      window.location?.reload?.();
-    }
+  if (typeof window !== 'undefined' && isNativeAppPlatform() && resolvedUrl && window.open) {
+    window.open(resolvedUrl, '_blank');
   }
 };
 
@@ -1592,6 +1582,7 @@ if (typeof window !== 'undefined') {
     }
   };
   window.addEventListener?.('aetherAppForeground', () => {
+    if (!isNativeAppPlatform()) return;
     try {
       window.__AETHER_NATIVE__?.checkForAppUpdate?.();
     } catch (_) { }
@@ -1627,7 +1618,7 @@ game = new Game({
   },
 });
 
-if (swUpdateReady || nativeUpdateReady || manifestUpdateInfo) {
+if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   notifyUpdateState();
 }
 

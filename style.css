@@ -1452,6 +1452,20 @@ body.large-text-ui .exit-confirm-card {
   animation: bossBombCounterPulse 0.42s infinite alternate ease-in-out !important;
 }
 
+.mobile-atom-btn.atom-safe-counter,
+.gh-atom-btn.atom-safe-counter {
+  border-color: #42ff9e !important;
+  box-shadow: 0 0 24px rgba(66, 255, 158, 0.92), 0 0 0 3px rgba(66, 255, 158, 0.42) !important;
+  animation: bossBombCounterPulse 0.42s infinite alternate ease-in-out !important;
+}
+
+.mobile-atom-btn.atom-safe-counter .mobile-atom-badge,
+.gh-atom-btn.atom-safe-counter .gh-ability-cnt {
+  background: #065f46 !important;
+  color: #86efac !important;
+  border-color: #42ff9e !important;
+}
+
 @keyframes bossBombCounterPulse {
   0% {
     transform: scale(1);
@@ -2669,6 +2683,23 @@ body.reduced-motion .anim-btn.atom-preview {
 
 .save-privacy-card {
   max-width: 400px;
+}
+
+.save-summary-banner {
+  font-family: var(--ad-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #7dd3fc;
+  background: rgba(14, 116, 144, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 9px;
+  padding: 7px 10px;
+  text-align: center;
+  letter-spacing: 0.4px;
+}
+
+.save-backup-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .save-backup-input {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v214';
+const CACHE_NAME = 'aether-drift-v217';
 const ASSETS = [
   './',
   './index.html',
@@ -72,13 +72,7 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => {
-      // Auto-activate only on first install; keep upgrades in waiting state so installed apps can show "Update SOG"
-      if (!self.registration?.active) {
-        return self.skipWaiting();
-      }
-      return undefined;
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 

@@ -117,6 +117,18 @@ export class Renderer {
     this._initCombatSprites();
   }
 
+  _loadCombatSpriteKey(key) {
+    const entry = this._combatSprites?.[key];
+    if (!entry || entry.img || typeof Image === 'undefined') return entry;
+    const img = new Image();
+    img.onload = () => {
+      entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
+    };
+    img.src = `assets/sprites/${key}.png?v=20261225-combat-art-01`;
+    entry.img = img;
+    return entry;
+  }
+
   _initCombatSprites() {
     this._combatSprites = {};
     this._scaledSpriteCache = new Map();
@@ -124,22 +136,30 @@ export class Renderer {
     this._titleDioramaKey = '';
     this._hudControlsRect = null;
     this._hudControlsRectAt = 0;
-    if (typeof Image === 'undefined') return;
-    const keys = [
+    const immediateKeys = [
       'hero-cyan', 'hero-crimson', 'hero-gold', 'hero-void',
       'enemy-scout', 'enemy-swarmer', 'enemy-heavy', 'enemy-crystal', 'enemy-bomber',
+    ];
+    const deferredKeys = [
       'elite-shield', 'elite-blade', 'elite-sniper',
       'boss-dreadnought', 'boss-leviathan', 'boss-carrier', 'boss-apex',
     ];
-    for (const key of keys) {
-      const entry = { img: null, loaded: false };
-      const img = new Image();
-      img.onload = () => {
-        entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
-      };
-      img.src = `assets/sprites/${key}.png?v=20261225-combat-art-01`;
-      entry.img = img;
-      this._combatSprites[key] = entry;
+    for (const key of [...immediateKeys, ...deferredKeys]) {
+      this._combatSprites[key] = { img: null, loaded: false };
+    }
+    if (typeof Image === 'undefined') return;
+    for (const key of immediateKeys) {
+      this._loadCombatSpriteKey(key);
+    }
+    const loadDeferred = () => {
+      for (const key of deferredKeys) {
+        this._loadCombatSpriteKey(key);
+      }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(loadDeferred, { timeout: 1200 });
+    } else if (typeof setTimeout === 'function') {
+      setTimeout(loadDeferred, 80);
     }
   }
 
@@ -211,6 +231,7 @@ export class Renderer {
 
   _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false, flashColor = '#ffffff', flashAlphaScale = 1) {
     const entry = this._combatSprites?.[key];
+    if (entry && !entry.img) this._loadCombatSpriteKey(key);
     if (!entry || !entry.loaded || !entry.img || typeof ctx.drawImage !== 'function') {
       return false;
     }
@@ -611,6 +632,52 @@ export class Renderer {
       if (game.state !== 'TITLE') {
         this._renderPlayer(ctx, game.player, false, game.shipTrailId, game.shipIdentityId, game);
         this._renderAtomShield(ctx, game.player, game);
+        // Player-centered radial Doomsday Bomb countdown & "SAFE // DEFUSED" feedback ring
+        if (game.state === 'PLAYING' && game.player) {
+          const armRem = game.boss?._bossBombTelegraph || 0;
+          const armMax = Math.max(0.5, game.boss?._bossBombTelegraphMax || 1.45);
+          const hasLiveBomb = Boolean(game.bossBombs && game.bossBombs.length > 0);
+          if (armRem > 0 || hasLiveBomb) {
+            const frac = armRem > 0 ? Math.max(0.05, Math.min(1, armRem / armMax)) : 1.0;
+            const atomSafeReady = (game.player.nukeCount || 0) > 0 && (game.player.atomCooldown || 0) <= 0;
+            const ringR = 34;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.arc(game.player.x, game.player.y, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = atomSafeReady ? '#42ff9e' : (frac < 0.4 ? '#ff385c' : '#fbbf24');
+            ctx.lineWidth = 3.0;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(game.player.x, game.player.y, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+            ctx.stroke();
+
+            ctx.font = `800 8px ${UI_FONTS.mono}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = atomSafeReady ? '#86efac' : '#fde68a';
+            ctx.fillText(atomSafeReady ? 'ATOM: SAFE' : 'DASH / DODGE', game.player.x, game.player.y + ringR + 11);
+            ctx.restore();
+          }
+          if ((game.defuseProtectedTimer || 0) > 0) {
+            const dFrac = Math.max(0, Math.min(1, game.defuseProtectedTimer / 1.15));
+            const protR = 36 + (1 - dFrac) * 14;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, dFrac * 1.4);
+            ctx.strokeStyle = '#42ff9e';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(game.player.x, game.player.y, protR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.font = `900 9px ${UI_FONTS.display}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#86efac';
+            ctx.fillText('⚛ PROTECTED', game.player.x, game.player.y - protR - 6);
+            ctx.restore();
+          }
+        }
       }
     }
     if (game.phaseBlades && game.phaseBlades.length > 0) {
@@ -783,12 +850,12 @@ export class Renderer {
       ctx.restore();
     }
 
-    // TSAR BOMBA Ignition (0.35 - 0.48s) & Residual Tint (1.00 - 2.10s, Peak 0.65, #FF2A00 -> #8B0000)
+    // TSAR BOMBA Ignition (0.35 - 0.48s) & Edge-Only Shock Tint (keeps center arena & Boss readable)
     if (game.tsarBomba) {
       const tb = game.tsarBomba;
       if (tb.stage === 'blast' && tb.iceFlashAlpha > 0.01 && !rmFlash) {
         ctx.save();
-        ctx.globalAlpha = Math.min(0.88, tb.iceFlashAlpha);
+        ctx.globalAlpha = Math.min(0.32, tb.iceFlashAlpha * 0.42);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, this.width, this.height);
         ctx.restore();
@@ -797,26 +864,33 @@ export class Renderer {
         let tintAlpha = 0;
         if (tb.age < 1.25) {
           const u = (tb.age - 1.00) / 0.25;
-          tintAlpha = 0.65 * (1 - Math.pow(1 - u, 3)); // In: easeOutCubic
+          tintAlpha = 0.26 * (1 - Math.pow(1 - u, 3));
         } else if (tb.age < 1.45) {
-          tintAlpha = 0.65; // Hold: 0.20s
+          tintAlpha = 0.26;
         } else {
           const u = (tb.age - 1.45) / 0.65;
-          tintAlpha = 0.65 * (1 - u * u * u); // Out: easeInCubic
+          tintAlpha = 0.26 * (1 - u * u * u);
         }
         if (rmFlash) tintAlpha *= 0.25;
         if (tintAlpha > 0.005) {
           ctx.save();
           ctx.globalAlpha = tintAlpha;
-          if (typeof ctx.createLinearGradient === 'function') {
-            const tg = ctx.createLinearGradient(0, 0, 0, this.height);
-            tg.addColorStop(0, '#FF2A00');
+          if (typeof ctx.createRadialGradient === 'function') {
+            const radEdge = Math.max(this.width, this.height) * 0.72;
+            const tg = ctx.createRadialGradient(
+              this.width * 0.5, this.height * 0.5, radEdge * 0.52,
+              this.width * 0.5, this.height * 0.5, radEdge
+            );
+            tg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            tg.addColorStop(0.75, 'rgba(255, 56, 92, 0.55)');
             tg.addColorStop(1, '#8B0000');
             ctx.fillStyle = tg;
+            ctx.fillRect(0, 0, this.width, this.height);
           } else {
-            ctx.fillStyle = '#FF2A00';
+            ctx.strokeStyle = '#ff385c';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(5, 5, this.width - 10, this.height - 10);
           }
-          ctx.fillRect(0, 0, this.width, this.height);
           ctx.restore();
         }
       }
@@ -5326,10 +5400,29 @@ export class Renderer {
       ctx.fill();
     } else if (boss.coreExposedTimer > 0) {
       ctx.strokeStyle = '#42ff9e';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(0, 0, boss.radius + 10, 0, Math.PI * 2);
       ctx.stroke();
+
+      // High-contrast top callout above boss when Core is exposed
+      ctx.save();
+      ctx.rotate(0);
+      ctx.fillStyle = 'rgba(4, 14, 18, 0.90)';
+      ctx.strokeStyle = '#42ff9e';
+      ctx.lineWidth = 1.4;
+      const ceW = 148;
+      const ceH = 20;
+      const ceY = -(boss.radius + 32);
+      this._drawRoundedRect(ctx, -ceW / 2, ceY, ceW, ceH, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#86efac';
+      ctx.font = `900 10px ${UI_FONTS.display}`;
+      ctx.fillText('★ BOSS CORE EXPOSED ★', 0, ceY + ceH / 2 + 0.5);
+      ctx.restore();
     }
 
     ctx.rotate(boss.age * 0.8);
@@ -6879,6 +6972,7 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const highContrastShots = Boolean(Storage.getHighContrastShots?.());
+    const playerShotAlpha = projectiles.length > 30 ? 0.48 : projectiles.length > 18 ? 0.70 : 1.0;
 
     // Lazy initialize cached hi-tech ion tracer gradient
     if (!this._tracerGrad) {
@@ -7067,32 +7161,35 @@ export class Renderer {
         ctx.fillRect(1, -1.2, 4.5, 2.4);
         ctx.restore();
       } else if (p.isPlayer) {
-        // Hypersonic Rail-Vulcan Sabot Dart with Ionized Mach Wake
+        // Hypersonic Rail-Vulcan Sabot Dart with Density-Calibrated Ionized Wake
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
 
+        ctx.save();
+        ctx.globalAlpha = playerShotAlpha * 0.72;
         ctx.fillStyle = this._tracerGrad;
         ctx.beginPath();
-        ctx.moveTo(-30, 0);
-        ctx.lineTo(-4, -2.8);
-        ctx.lineTo(-4, 2.8);
+        ctx.moveTo(projectiles.length > 20 ? -20 : -28, 0);
+        ctx.lineTo(-4, -2.4);
+        ctx.lineTo(-4, 2.4);
         ctx.closePath();
         ctx.fill();
 
-        // Electromagnetic plasma halo (vivid green/emerald contrast against orange hostile fire)
-        ctx.fillStyle = 'rgba(66, 255, 158, 0.34)';
+        // Electromagnetic plasma halo (calmed during heavy fire so enemy threats stay crisp)
+        ctx.fillStyle = `rgba(66, 255, 158, ${(0.28 * playerShotAlpha).toFixed(2)})`;
         ctx.beginPath();
-        ctx.moveTo(-6, -4.2);
-        ctx.lineTo(5, -4.2);
-        ctx.quadraticCurveTo(14, -2.4, 16, 0);
-        ctx.quadraticCurveTo(14, 2.4, 5, 4.2);
-        ctx.lineTo(-6, 4.2);
+        ctx.moveTo(-6, -4.0);
+        ctx.lineTo(5, -4.0);
+        ctx.quadraticCurveTo(14, -2.2, 16, 0);
+        ctx.quadraticCurveTo(14, 2.2, 5, 4.0);
+        ctx.lineTo(-6, 4.0);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
         // Mach shock-collar ring
-        ctx.strokeStyle = 'rgba(110, 231, 183, 0.80)';
+        ctx.strokeStyle = `rgba(110, 231, 183, ${(0.75 * playerShotAlpha).toFixed(2)})`;
         ctx.lineWidth = 1.0;
         ctx.beginPath();
         ctx.ellipse(-4, 0, 1.4, 3.8, 0, 0, Math.PI * 2);
@@ -9015,32 +9112,69 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Top Line: "BOSS: NAME [PHASE X/Y · STANCE]" on left, "HP: N + [!]" on right
+      // Top Line: Boss Name + Color-Coded Phase Pill + High-Contrast HP Readout
       const titleRowY = by + 11;
       const shieldTag = shieldActive ? `🛡${game.boss.activeShieldCount} ` : '';
-      const phaseShort = game.boss.getPhaseShortName?.(bPhase) || '';
-      const phaseBracket = phaseShort ? `PHASE ${bPhase}/${bMaxPhases} · ${phaseShort}` : `PHASE ${bPhase}/${bMaxPhases}`;
-      const bossLabelLeft = `BOSS: ${shieldTag}${String(game.boss.name || 'DREADNOUGHT').toUpperCase()} [${phaseBracket}]`;
-      const hpStr = `HP: ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()}${bombsLeft > 0 ? ` · 💣${bombsLeft}` : ''}`;
+      const phaseColor = game.boss.coreExposedTimer > 0
+        ? '#42ff9e'
+        : bPhase >= 3
+          ? '#ff385c'
+          : bPhase === 2
+            ? '#fbbf24'
+            : '#c084fc';
+      const phaseBg = game.boss.coreExposedTimer > 0
+        ? 'rgba(6, 78, 59, 0.92)'
+        : bPhase >= 3
+          ? 'rgba(127, 29, 29, 0.92)'
+          : bPhase === 2
+            ? 'rgba(120, 53, 15, 0.90)'
+            : 'rgba(88, 28, 135, 0.90)';
+      const phaseShort = game.boss.coreExposedTimer > 0
+        ? 'CORE EXPOSED'
+        : (game.boss.getPhaseShortName?.(bPhase) || (bPhase === 1 ? 'SIEGE' : bPhase === 2 ? 'ASSAULT' : 'OVERDRIVE'));
+      const phasePillTxt = `[PHASE ${bPhase}/${bMaxPhases} · ${phaseShort}]`;
+      const bossLabelLeft = `${shieldTag}${String(game.boss.name || 'DREADNOUGHT').toUpperCase()}`;
+      const hpStr = `HP ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()}${bombsLeft > 0 ? ` · 💣${bombsLeft}` : ''}`;
       const triSize = 6.5;
       const triCx = barX + innerW - triSize - 1;
       const triCy = titleRowY;
-      const rightReserve = Math.min(130, hpStr.length * 6.2 + 24);
+      const rightReserve = Math.min(136, hpStr.length * 6.6 + 26);
+      const leftAvailW = Math.max(100, innerW - rightReserve - 8);
+      const nameMaxW = Math.min(leftAvailW * 0.48, 120);
+      const pillMaxW = Math.max(66, leftAvailW - nameMaxW - 6);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = shieldActive ? '#7df9ff' : '#f5d0fe';
-      this._drawFittedText(ctx, bossLabelLeft, barX, titleRowY, Math.max(100, innerW - rightReserve), {
-        weight: 800,
-        maxSize: isMobile ? 9.2 : 10.6,
+      ctx.fillStyle = shieldActive ? '#7df9ff' : '#f8fafc';
+      this._drawFittedText(ctx, bossLabelLeft, barX, titleRowY, nameMaxW, {
+        weight: 900,
+        maxSize: isMobile ? 9.6 : 11.2,
         fontType: 'display',
       });
 
-      ctx.textAlign = 'right';
-      ctx.fillStyle = bPhase >= 3 ? '#fda4af' : '#e2e8f0';
-      this._drawFittedText(ctx, hpStr, triCx - triSize - 6, titleRowY, rightReserve - 16, {
+      const pillX = barX + Math.min(nameMaxW + 4, bossLabelLeft.length * 6.4 + 8);
+      const pillW = Math.min(pillMaxW, Math.max(68, phasePillTxt.length * 5.2 + 12));
+      ctx.save();
+      ctx.fillStyle = phaseBg;
+      ctx.strokeStyle = phaseColor;
+      ctx.lineWidth = 1.1;
+      this._drawRoundedRect(ctx, pillX, titleRowY - 8, pillW, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      this._drawFittedText(ctx, phasePillTxt, pillX + pillW / 2, titleRowY + 0.5, pillW - 8, {
         weight: 800,
-        maxSize: isMobile ? 8.8 : 9.8,
+        maxSize: isMobile ? 7.6 : 8.6,
+        fontType: 'mono',
+      });
+      ctx.restore();
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = bPhase >= 3 ? '#fecdd3' : '#ffffff';
+      this._drawFittedText(ctx, hpStr, triCx - triSize - 6, titleRowY, rightReserve - 16, {
+        weight: 900,
+        maxSize: isMobile ? 9.4 : 10.8,
         fontType: 'mono',
       });
 
@@ -9078,12 +9212,12 @@ export class Renderer {
       }
 
       if (ratio > 0) {
-        const fillCol = bossBarFlashing ? '#fde047' : bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#f43f5e' : '#e879f9';
+        const fillCol = bossBarFlashing ? '#fde047' : bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#fbbf24' : '#a855f7';
         if (typeof ctx.createLinearGradient === 'function' && !bossBarFlashing) {
           const bg = ctx.createLinearGradient(barX, barBossY, barX + innerW, barBossY);
-          bg.addColorStop(0, bPhase >= 3 ? '#fb7185' : '#f0abfc');
+          bg.addColorStop(0, bPhase >= 3 ? '#fb7185' : bPhase === 2 ? '#fde047' : '#d8b4fe');
           bg.addColorStop(0.6, fillCol);
-          bg.addColorStop(1, bPhase >= 3 ? '#be123c' : '#a21caf');
+          bg.addColorStop(1, bPhase >= 3 ? '#be123c' : bPhase === 2 ? '#d97706' : '#7e22ce');
           ctx.fillStyle = bg;
         } else {
           ctx.fillStyle = fillCol;
@@ -9140,12 +9274,12 @@ export class Renderer {
           : (bossArchetypeSubs[game.boss.bossType] || `WAVE ${waveManager.wave} // BREAK SHIELDS & FOCUS FIRE`);
         const bossNameUpper = String(game.boss.name || 'DREADNOUGHT').toUpperCase();
         const warnText = armingBomb
-          ? `⚠ WARNING // DOOMSDAY BOMB CHARGING — USE ATOM OR DODGE!`
+          ? `⚠ DOOMSDAY ARMED • USE ATOM OR DODGE`
           : game.bossArrivalTimer > 3.5
-            ? `⚠ WARNING // CAPITAL VESSEL APPROACHING: ${bossNameUpper} — ${subArch}`
+            ? `⚠ CAPITAL VESSEL APPROACHING: ${bossNameUpper}`
             : game.bossArrivalTimer > 0
-              ? `⚠ WARNING // BOSS ENGAGED: ${bossNameUpper} — ${subArch}`
-              : `⚠ WARNING // PHASE ${bPhase} ESCALATION — ${subArch}`;
+              ? `⚠ BOSS ENGAGED: ${bossNameUpper}`
+              : `⚠ PHASE ${bPhase} • ${phaseShort}`;
 
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, warnAlpha));
@@ -9173,6 +9307,37 @@ export class Renderer {
         ctx.restore();
       }
       game._bossHudClearanceY = by + cardH + (showWarnStrip ? 26 : 6);
+
+      // Centered high-contrast 1.5s Doomsday Bomb telegraph banner (auto-dismisses cleanly)
+      if ((game._doomsdayBannerTimer || 0) > 0) {
+        const dAlpha = Math.min(1, game._doomsdayBannerTimer / 0.25);
+        const dbW = Math.min(this.width - 28, 336);
+        const dbH = 30;
+        const dbX = Math.floor((this.width - dbW) / 2);
+        const dbY = Math.floor(this.height * 0.34);
+        ctx.save();
+        ctx.globalAlpha = dAlpha;
+        ctx.fillStyle = 'rgba(24, 6, 16, 0.94)';
+        ctx.strokeStyle = '#ff385c';
+        ctx.lineWidth = 1.8;
+        this._drawRoundedRect(ctx, dbX, dbY, dbW, dbH, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fecdd3';
+        this._drawFittedText(
+          ctx,
+          (player?.nukeCount || 0) > 0
+            ? (isMobile ? '💣 DOOMSDAY BOMB — TAP ATOM FOR SAFE DEFUSE!' : '💣 DOOMSDAY BOMB — DODGE OR PRESS [SPACE] ATOM!')
+            : '💣 DOOMSDAY BOMB — DASH OR SHOOT TO DEFUSE!',
+          this.width / 2,
+          dbY + dbH / 2 + 0.5,
+          dbW - 18,
+          { weight: 900, maxSize: isMobile ? 9.8 : 11.2, fontType: 'display' }
+        );
+        ctx.restore();
+      }
     }
 
     // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
@@ -9969,46 +10134,75 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 5) Bottom prompt + optional 1x Reroll + countdown bar
+      // 5) Bottom prompt + prominent Reroll, Review Hold & High-Contrast Countdown
+      const barW = Math.min(300, stripW);
+      const barY = Math.min(this.height - 8, cardTopBase + cardH + 4);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, barW, 4.5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = offer.reviewPaused ? '#42ff9e' : (tProg < 0.3 ? '#ff385c' : UI_PALETTE.amber);
+      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, Math.max(4, barW * tProg), 4.5, 2.5);
+      ctx.fill();
+
       const footBaseY = cardTopBase + cardH + (isShortDraft ? 12 : 16);
-      if (!offer.rerolled && footBaseY + 24 <= this.height - 4) {
-        const rrW = 92;
-        const rrH = isShortDraft ? 18 : 22;
-        const rrX = Math.floor(this.width / 2 - rrW / 2);
-        this._drawButton(ctx, 'wave_choice_reroll', rrX, footBaseY - 2, rrW, rrH, '🎲 REROLL', UI_PALETTE.amber, {
+      const btnH = isShortDraft ? 20 : 26;
+      const secsLeft = Math.ceil(Math.max(0, offer.timer || 0));
+      const holdLbl = offer.reviewPaused ? '▶ RESUME' : '⏸ HOLD';
+      if (!offer.rerolled && footBaseY + btnH <= this.height - 2) {
+        const rrW = isShortDraft ? 108 : 124;
+        const hdW = isShortDraft ? 92 : 104;
+        const gap = 8;
+        const totalRowW = rrW + hdW + gap;
+        const rowX0 = Math.floor(this.width / 2 - totalRowW / 2);
+        this._drawButton(ctx, 'wave_choice_reroll', rowX0, footBaseY - 1, rrW, btnH, '🎲 REROLL', UI_PALETTE.amber, {
           variant: 'active',
+          fontSize: isShortDraft ? 8.8 : 9.8,
+          radius: 999,
+        });
+        this._drawButton(ctx, 'wave_choice_hold', rowX0 + rrW + gap, footBaseY - 1, hdW, btnH, holdLbl, offer.reviewPaused ? UI_PALETTE.emerald : UI_PALETTE.cyan, {
+          variant: 'secondary',
+          fontSize: isShortDraft ? 8.6 : 9.4,
+          radius: 999,
+        });
+        if (!isShortDraft && footBaseY + btnH + 14 <= this.height - 2) {
+          ctx.fillStyle = offer.reviewPaused ? '#86efac' : (secsLeft <= 3 ? '#fda4af' : '#e2e8f0');
+          this._drawFittedText(
+            ctx,
+            offer.reviewPaused ? 'TIMER HELD — READ & PICK A CARD' : `TAP A CARD TO SELECT  •  ${secsLeft}s REMAINING`,
+            this.width / 2,
+            footBaseY + btnH + 9,
+            stripW,
+            { weight: 800, maxSize: 9.6, fontType: 'mono' }
+          );
+        }
+      } else if (footBaseY + btnH <= this.height - 2) {
+        const hdW = 104;
+        this._drawButton(ctx, 'wave_choice_hold', Math.floor(this.width / 2 - hdW - 6), footBaseY - 1, hdW, btnH, holdLbl, offer.reviewPaused ? UI_PALETTE.emerald : UI_PALETTE.cyan, {
+          variant: 'secondary',
           fontSize: 8.8,
           radius: 999,
         });
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = offer.reviewPaused ? '#86efac' : (secsLeft <= 3 ? '#fda4af' : '#e2e8f0');
+        ctx.textAlign = 'left';
         this._drawFittedText(
           ctx,
-          `TAP A CARD TO SELECT • ${Math.ceil(Math.max(0, offer.timer || 0))}s`,
-          this.width / 2,
-          footBaseY + rrH + 7,
-          stripW,
-          { weight: 700, maxSize: 8.6, fontType: 'mono' }
+          offer.reviewPaused ? 'PAUSED • PICK CARD' : `SELECT CARD (${secsLeft}s)`,
+          Math.floor(this.width / 2 + 4),
+          footBaseY + btnH / 2,
+          stripW * 0.48,
+          { weight: 800, maxSize: 9.8, fontType: 'display' }
         );
       } else {
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = offer.reviewPaused ? '#86efac' : '#e2e8f0';
         this._drawFittedText(
           ctx,
-          `TAP A CARD TO SELECT (${Math.ceil(Math.max(0, offer.timer || 0))}s)`,
+          offer.reviewPaused ? 'PAUSED — PICK CARD' : `TAP CARD (${secsLeft}s)`,
           this.width / 2,
-          Math.min(this.height - 14, footBaseY + 4),
+          Math.min(this.height - 10, footBaseY + 4),
           stripW,
-          { weight: 800, maxSize: 9.2, fontType: 'display' }
+          { weight: 800, maxSize: 9.4, fontType: 'display' }
         );
       }
-
-      const barW = Math.min(280, stripW);
-      const barY = Math.min(this.height - 6, cardTopBase + cardH + 5);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, barW, 3, 2);
-      ctx.fill();
-      ctx.fillStyle = UI_PALETTE.amber;
-      this._drawRoundedRect(ctx, (this.width - barW) / 2, barY, Math.max(4, barW * tProg), 3, 2);
-      ctx.fill();
       ctx.restore();
     }
 
@@ -14965,6 +15159,14 @@ export class Renderer {
               });
             }
           }
+          const affY = preHdrY + 9 + Math.ceil(archetypes.length / 2) * 26 + 4;
+          if (nextGoal?.kind === 'hangar' && nextGoal.ready && affY + 24 <= bodyTop + bodyH) {
+            this._drawButton(ctx, 'hangar_next_affordable', navX, affY, navW, 22, `★ BUY: ${nextGoal.itemName.split(' ')[0]}`, UI_PALETTE.emerald, {
+              variant: 'active',
+              fontSize: 8.2,
+              radius: 7,
+            });
+          }
         }
       }
 
@@ -15400,6 +15602,9 @@ export class Renderer {
           diffColor: '#38f2ff',
           synergyTip: '',
         };
+        const buildDiff = !isStoreTab && !isEq
+          ? Storage.getBuildComparison?.(loadout, game.shipIdentityId || 'interceptor', activeTab, detailMod.id)
+          : null;
         if (isHoverComparing) {
           ctx.textAlign = 'center';
           ctx.fillStyle = UI_PALETTE.amber;
@@ -15470,6 +15675,19 @@ export class Renderer {
           nextDescY += 4;
         }
 
+        if (buildDiff?.hasDelta) {
+          const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
+          ctx.fillStyle = buildDiff.dPwr >= 0 ? UI_PALETTE.emerald : UI_PALETTE.coral;
+          this._drawFittedText(
+            ctx,
+            `BUILD Δ: ${fmt(buildDiff.dDps)} DPS · ${fmt(buildDiff.dSurv)} SURV · ${fmt(buildDiff.dPwr)} PWR`,
+            detailX + detailW / 2,
+            nextDescY + 2,
+            detailW - 18,
+            { weight: 800, maxSize: 8.0, fontType: 'mono' }
+          );
+          nextDescY += 14;
+        }
         if (comp.synergyTip && !isStoreTab) {
           ctx.fillStyle = UI_PALETTE.amber;
           ctx.textAlign = 'center';
@@ -15716,6 +15934,9 @@ export class Renderer {
           : unlocked.includes(selectedMod.id);
         const isEq = isEquippedMod(activeTab, selectedMod.id);
         const compMob = Storage.getModuleComparison?.(activeTab, selectedMod.id, loadout) || {};
+        const mobDiff = !isStoreTab && !isEq
+          ? Storage.getBuildComparison?.(loadout, game.shipIdentityId || 'interceptor', activeTab, selectedMod.id)
+          : null;
         ctx.textAlign = 'left';
         ctx.fillStyle = tabColor;
         const detTextMaxW = Math.max(90, panelW - 152);
@@ -15730,10 +15951,15 @@ export class Renderer {
           maxSize: 8.6,
           fontType: 'body',
         });
-        if (detailH >= 60 && (compMob.diffText || compMob.synergyTip)) {
-          ctx.fillStyle = compMob.diffText && !compMob.isEquipped ? (compMob.diffColor || UI_PALETTE.cyan) : UI_PALETTE.amber;
-          const thirdLine = compMob.diffText && !compMob.isEquipped ? compMob.diffText : `⚡ ${compMob.synergyTip}`;
-          this._drawFittedText(ctx, thirdLine, leftX + 18, detY + Math.min(50, detailH * 0.78), detTextMaxW, {
+        if (detailH >= 60 && (mobDiff?.hasDelta || compMob.diffText || compMob.synergyTip)) {
+          const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
+          const deltaStr = mobDiff?.hasDelta
+            ? `Δ ${fmt(mobDiff.dDps)} DPS · ${fmt(mobDiff.dSurv)} SURV · ${fmt(mobDiff.dPwr)} PWR`
+            : (compMob.diffText && !compMob.isEquipped ? compMob.diffText : `⚡ ${compMob.synergyTip}`);
+          ctx.fillStyle = mobDiff?.hasDelta
+            ? (mobDiff.dPwr >= 0 ? UI_PALETTE.emerald : UI_PALETTE.coral)
+            : (compMob.diffText && !compMob.isEquipped ? (compMob.diffColor || UI_PALETTE.cyan) : UI_PALETTE.amber);
+          this._drawFittedText(ctx, deltaStr, leftX + 18, detY + Math.min(50, detailH * 0.78), detTextMaxW, {
             weight: 700,
             maxSize: 7.8,
             fontType: 'mono',
@@ -15750,6 +15976,13 @@ export class Renderer {
           const actCol = isEq ? UI_PALETTE.emerald : (selectedMod.accent || UI_PALETTE.amber);
           this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol, { variant: 'active', radius: 8 });
         } else {
+          if (detailH >= 58 && nextGoal?.kind === 'hangar' && nextGoal.ready && selectedMod.id !== nextGoal.itemId) {
+            this._drawButton(ctx, 'hangar_next_affordable', leftX + panelW - 102, detY + 4, 86, 18, '★ NEXT BUY', UI_PALETTE.emerald, {
+              variant: 'active',
+              fontSize: 7.6,
+              radius: 7,
+            });
+          }
           const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : 'EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
           const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : UI_PALETTE.amber;
           this._drawButton(ctx, `hangar_action_${selectedMod.id}`, leftX + panelW - 130, detY + detailH - 30, 112, 24, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 8 });
@@ -16562,32 +16795,18 @@ export class Renderer {
 
       const portraitFitMode = Storage.getPortraitFitMode?.() || 'optimized';
       const portraitFitText = `VIEW: ${portraitFitMode === 'optimized' ? 'PORTRAIT OPT' : 'WIDE ARENA'}`;
-      const ctrlItems = [
+      const advOpen = Boolean(game.pauseAdvancedOpen);
+      const quickCtrlItems = [
         ...(isTouchEnv
           ? [
             { id: 'open_touch_customizer', label: 'CUSTOMIZE LAYOUT', color: UI_PALETTE.amber, variant: 'gold' },
             { id: 'cycle_btn_size', label: btnSizeText, color: UI_PALETTE.cyan, variant: 'active' },
-            { id: 'toggle_one_thumb', label: oneThumbText, color: oneThumbOn ? UI_PALETTE.emerald : '#64748b', variant: oneThumbOn ? 'active' : 'off' },
-            { id: 'toggle_portrait_fit', label: portraitFitText, color: portraitFitMode === 'optimized' ? UI_PALETTE.emerald : '#64748b', variant: portraitFitMode === 'optimized' ? 'active' : 'off' },
           ]
-          : []),
+          : [{ id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' }]),
+        { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? UI_PALETTE.emerald : '#64748b', variant: autoFireOn ? 'active' : 'off' },
+        { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_hand', label: handText, color: curHand === 'mirrored' ? UI_PALETTE.cyan : '#94a3b8', variant: curHand === 'mirrored' ? 'active' : 'off' },
         { id: 'toggle_compact', label: compactText, color: compactOn ? UI_PALETTE.cyan : '#64748b', variant: compactOn ? 'active' : 'off' },
-        { id: 'toggle_compact_hud', label: compactHudText, color: compactHudOn ? UI_PALETTE.cyan : '#64748b', variant: compactHudOn ? 'active' : 'off' },
-        ...(!isTouchEnv
-          ? [{ id: 'toggle_one_thumb', label: oneThumbText, color: oneThumbOn ? UI_PALETTE.emerald : '#64748b', variant: oneThumbOn ? 'active' : 'off' }]
-          : []),
-        { id: 'toggle_expanded_hitbox', label: hitboxText, color: expHitboxOn ? UI_PALETTE.emerald : '#64748b', variant: expHitboxOn ? 'active' : 'off' },
-        { id: 'toggle_dash_mode', label: dashModeText, color: dashMode !== 'tap' ? UI_PALETTE.cyan : '#64748b', variant: dashMode !== 'tap' ? 'active' : 'off' },
-        { id: 'toggle_abs_hp', label: absHpText, color: absHpOn ? UI_PALETTE.emerald : '#64748b', variant: absHpOn ? 'active' : 'off' },
-        { id: 'toggle_tilt', label: tiltText, color: tiltOn ? UI_PALETTE.cyan : '#64748b', variant: tiltOn ? 'active' : 'off' },
-        ...(tiltOn
-          ? [
-            { id: 'cycle_sens', label: sensText, color: UI_PALETTE.cyan, variant: 'active' },
-            { id: 'recalibrate_tilt', label: 'RECALIBRATE TILT', color: UI_PALETTE.cyan, variant: 'active' },
-          ]
-          : []),
-        { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? UI_PALETTE.emerald : '#64748b', variant: autoFireOn ? 'active' : 'off' },
         ...(!isTouchEnv
           ? [{ id: 'cycle_btn_size', label: btnSizeText, color: UI_PALETTE.cyan, variant: 'active' }]
           : []),
@@ -16595,19 +16814,42 @@ export class Renderer {
         { id: 'cycle_deadzone', label: joyDzText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_stick_mode', label: stickText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'cycle_touch_opacity', label: touchOpText, color: UI_PALETTE.cyan, variant: 'active' },
-        { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
-        ...(!isTouchEnv
-          ? [{ id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' }]
-          : []),
-        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
-        { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
-        ...(!isTouchEnv || game.input?.keyboardSessionDetected
-          ? [{ id: 'cycle_key_preset', label: `KEYS: ${(Storage.getKeyBindings?.()?.label || 'WASD + SHIFT')}`, color: UI_PALETTE.cyan, variant: 'active' }]
+        { id: 'toggle_tilt', label: tiltText, color: tiltOn ? UI_PALETTE.cyan : '#64748b', variant: tiltOn ? 'active' : 'off' },
+        ...(tiltOn
+          ? [
+            { id: 'cycle_sens', label: sensText, color: UI_PALETTE.cyan, variant: 'active' },
+            { id: 'recalibrate_tilt', label: 'RECALIBRATE TILT', color: UI_PALETTE.cyan, variant: 'active' },
+          ]
           : []),
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
         { id: 'open_howto', label: isTouchEnv ? 'CONTROLS GUIDE' : 'CONTROLS GUIDE [?]', color: UI_PALETTE.emerald, variant: 'active' },
+      ];
+      const advCtrlItems = [
+        { id: 'toggle_one_thumb', label: oneThumbText, color: oneThumbOn ? UI_PALETTE.emerald : '#64748b', variant: oneThumbOn ? 'active' : 'off' },
+        ...(isTouchEnv
+          ? [{ id: 'toggle_portrait_fit', label: portraitFitText, color: portraitFitMode === 'optimized' ? UI_PALETTE.emerald : '#64748b', variant: portraitFitMode === 'optimized' ? 'active' : 'off' }]
+          : []),
+        { id: 'toggle_compact_hud', label: compactHudText, color: compactHudOn ? UI_PALETTE.cyan : '#64748b', variant: compactHudOn ? 'active' : 'off' },
+        { id: 'toggle_expanded_hitbox', label: hitboxText, color: expHitboxOn ? UI_PALETTE.emerald : '#64748b', variant: expHitboxOn ? 'active' : 'off' },
+        { id: 'toggle_dash_mode', label: dashModeText, color: dashMode !== 'tap' ? UI_PALETTE.cyan : '#64748b', variant: dashMode !== 'tap' ? 'active' : 'off' },
+        { id: 'toggle_abs_hp', label: absHpText, color: absHpOn ? UI_PALETTE.emerald : '#64748b', variant: absHpOn ? 'active' : 'off' },
+        { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
+        ...(!isTouchEnv || game.input?.keyboardSessionDetected
+          ? [{ id: 'cycle_key_preset', label: `KEYS: ${(Storage.getKeyBindings?.()?.label || 'WASD + SHIFT')}`, color: UI_PALETTE.cyan, variant: 'active' }]
+          : []),
         { id: 'replay_tutorial', label: 'REPLAY BRIEFING', color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'reset_hud_controls', label: 'RESET HUD DEFAULTS', color: UI_PALETTE.amber, variant: 'secondary' },
+      ];
+      const ctrlItems = [
+        ...quickCtrlItems,
+        {
+          id: 'toggle_pause_advanced',
+          label: advOpen ? '▲ HIDE ADVANCED TUNING' : `▼ MORE CONTROLS (+${advCtrlItems.length})`,
+          color: advOpen ? UI_PALETTE.amber : UI_PALETTE.cyan,
+          variant: advOpen ? 'gold' : 'secondary',
+        },
+        ...(advOpen ? advCtrlItems : []),
       ];
 
       this._renderPauseButtonGrid(ctx, ctrlItems, contentX, curY, contentW, bodyAvail, {
@@ -16634,6 +16876,8 @@ export class Renderer {
       const shakeText = `SHAKE: ${shakeVal}%`;
       const reducedMotion = Storage.getReducedMotion?.() || false;
       const motionText = reducedMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF';
+      const cleanUiOn = Storage.getCleanUi?.() || false;
+      const cleanUiText = cleanUiOn ? 'CLEAN UI: ON' : 'CLEAN UI: OFF';
       const batterySaver = Storage.getBatterySaver?.() || false;
       const fpsCapText = batterySaver ? 'FPS: 30 (SAVER)' : 'FPS: 60 (STD)';
       const hcShots = Storage.getHighContrastShots?.() || false;
@@ -16663,18 +16907,27 @@ export class Renderer {
       const crtMode = Storage.getCrtMode?.() || 'off';
       const crtLabel = crtMode === 'cabinet' ? 'CRT: CABINET' : crtMode === 'scanlines' ? 'CRT: SCANLINES' : 'CRT: OFF';
 
-      const avItems = [
-        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
-        { id: 'toggle_crt_mode', label: crtLabel, color: crtMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: crtMode !== 'off' ? 'active' : 'off' },
-        { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
-        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
-        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
+      const advOpen = Boolean(game.pauseAdvancedOpen);
+      const quickAvItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
         { id: 'toggle_mono_audio', label: monoText, color: monoOn ? UI_PALETTE.cyan : '#64748b', variant: monoOn ? 'active' : 'off' },
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
-        { id: 'toggle_adaptive_vfx', label: adaptiveText, color: adaptiveOn ? UI_PALETTE.emerald : '#64748b', variant: adaptiveOn ? 'active' : 'off' },
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
+        { id: 'toggle_crt_mode', label: crtLabel, color: crtMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: crtMode !== 'off' ? 'active' : 'off' },
+        { id: 'toggle_clean_ui', label: cleanUiText, color: cleanUiOn ? UI_PALETTE.emerald : '#64748b', variant: cleanUiOn ? 'active' : 'off' },
+        { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+        { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
+        ...(game.pwaInstallAvailable
+          ? [{ id: 'install_pwa', label: '📲 INSTALL APP (PWA)', color: UI_PALETTE.cyan, variant: 'active' }]
+          : []),
+      ];
+      const advAvItems = [
+        { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
+        { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
+        { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
+        { id: 'toggle_adaptive_vfx', label: adaptiveText, color: adaptiveOn ? UI_PALETTE.emerald : '#64748b', variant: adaptiveOn ? 'active' : 'off' },
         { id: 'toggle_hit_flash', label: `HIT FLASH: ${hitFlashMode.toUpperCase()}`, color: hitFlashMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: hitFlashMode !== 'off' ? 'active' : 'off' },
         { id: 'cycle_dmg_numbers', label: `DMG NUM: ${dmgNumMode.toUpperCase()}`, color: dmgNumMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: dmgNumMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_edge_warnings', label: edgeWarnOn ? 'EDGE WARN: ON' : 'EDGE WARN: OFF', color: edgeWarnOn ? UI_PALETTE.emerald : '#64748b', variant: edgeWarnOn ? 'active' : 'off' },
@@ -16688,12 +16941,17 @@ export class Renderer {
         { id: 'cycle_assist_dmg', label: assistDmgText, color: assist.damageTakenMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.damageTakenMult < 0.99 ? 'active' : 'off' },
         { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
-        { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
-        { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
-        ...(game.pwaInstallAvailable
-          ? [{ id: 'install_pwa', label: '📲 INSTALL APP (PWA)', color: UI_PALETTE.cyan, variant: 'active' }]
-          : [{ id: 'open_save_privacy', label: 'PWA: WEB / INSTALLED', color: '#64748b', variant: 'off' }]),
         { id: 'report_feedback', label: 'REPORT BUG / FEEDBACK', color: UI_PALETTE.amber, variant: 'off' },
+      ];
+      const avItems = [
+        ...quickAvItems,
+        {
+          id: 'toggle_pause_advanced',
+          label: advOpen ? '▲ HIDE ADVANCED & ASSIST' : `▼ ACCESSIBILITY & ASSIST (+${advAvItems.length})`,
+          color: advOpen ? UI_PALETTE.amber : UI_PALETTE.cyan,
+          variant: advOpen ? 'gold' : 'secondary',
+        },
+        ...(advOpen ? advAvItems : []),
       ];
 
       const rowGap = panelH < 300 ? 4 : 6;
@@ -17642,12 +17900,14 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.fillStyle = unlockGoal.ready ? '#86efac' : '#f8fafc';
       const goGoalTitle = unlockGoal.ready
-        ? (recUpgrade ? `✓ HANGAR READY: ${recUpgrade.name}` : '✓ UNLOCK READY · OPEN HANGAR!')
+        ? (recUpgrade ? `✓ HANGAR READY: ${recUpgrade.name}` : `✓ UNLOCK READY: ${unlockGoal.itemName}`)
         : (recUpgrade ? `REC: ${recUpgrade.name} (${recUpgrade.cost}⬡)` : unlockGoal.title);
-      this._drawFittedText(ctx, goGoalTitle, barX + 8, curY + 8, barW * 0.64, { weight: 800, maxSize: 8.6, fontType: 'display' });
+      this._drawFittedText(ctx, goGoalTitle, barX + 8, curY + 8, barW * 0.62, { weight: 800, maxSize: 8.6, fontType: 'display' });
       ctx.textAlign = 'right';
-      ctx.fillStyle = unlockGoal.color;
-      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 8, curY + 8, barW * 0.34, { weight: 800, maxSize: 8.4, fontType: 'mono' });
+      ctx.fillStyle = unlockGoal.ready ? '#42ff9e' : unlockGoal.color;
+      const pctInt = Math.round((unlockGoal.pct || 0) * 100);
+      const rightGoalTxt = unlockGoal.ready ? 'BUY IN HANGAR →' : `${pctInt}% · ${unlockGoal.sub}`;
+      this._drawFittedText(ctx, rightGoalTxt, barX + barW - 8, curY + 8, barW * 0.36, { weight: 800, maxSize: 8.2, fontType: 'mono' });
       ctx.restore();
       curY += barH + (isShort ? 5 : 8);
       remainingH = topY + panelH - 18 - curY;

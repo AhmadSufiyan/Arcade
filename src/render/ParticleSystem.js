@@ -92,6 +92,7 @@ export class ParticleSystem {
       24,
       48
     );
+    this.cleanUiMode = false;
 
     this.hitMarkers = new ObjectPool(
       () => ({
@@ -694,25 +695,59 @@ export class ParticleSystem {
     a.color = color;
   }
 
+  setCleanUiMode(on) {
+    this.cleanUiMode = Boolean(on);
+  }
+
+  fadeForDraft() {
+    this.popups.clear();
+    for (const p of this.particles.active) {
+      p.life = Math.min(p.life, 0.16);
+    }
+    for (const sw of this.shockwaves.active) {
+      sw.life = Math.min(sw.life, 0.18);
+    }
+  }
+
   spawnPopup(x, y, text, color = '#ffffff', scale = 1, opts = {}) {
-    if (this.popups.active.length >= 48) {
-      let oldestIdx = 0;
-      for (let i = 1; i < this.popups.active.length; i++) {
-        if (this.popups.active[i].life < this.popups.active[oldestIdx].life) {
+    const label = String(text || '');
+    const isCritical =
+      opts.priority === 'critical' ||
+      /CORE EXPOSED|DEFUSED|SAVED BY|PARRY|SHIELD BROKEN|LAST STAND|EMERGENCY REPAIR|LIFE|EXTRA/i.test(label);
+    const isLowPriority =
+      opts.priority === 'low' ||
+      /MEGA WIPE|RANK |POINT BLANK|FORMATION|COMBO FEVER|TSAR DETONATION|^\+\d/i.test(label);
+
+    // Clean UI mode suppresses decorative score/rank banners & minor callouts during combat
+    if (this.cleanUiMode && !isCritical) {
+      return;
+    }
+
+    // Priority-based clutter cap: keep screen legible when >4 popups are already active
+    const maxAllowed = 14;
+    if (this.popups.active.length >= 4 && !isCritical && (opts.compactVfx || isLowPriority)) {
+      return;
+    }
+    if (this.popups.active.length >= maxAllowed) {
+      let oldestIdx = -1;
+      for (let i = 0; i < this.popups.active.length; i++) {
+        if (!this.popups.active[i].critical && (oldestIdx < 0 || this.popups.active[i].life < this.popups.active[oldestIdx].life)) {
           oldestIdx = i;
         }
       }
+      if (oldestIdx < 0) oldestIdx = 0;
       const recycled = this.popups.active[oldestIdx];
       recycled.x = x;
       recycled.y = y;
       recycled.vx = opts.vx ?? 0;
       recycled.vy = opts.vy ?? -44;
-      recycled.text = text;
+      recycled.text = label;
       recycled.color = color;
       recycled.maxLife = opts.maxLife ?? 0.85;
       recycled.life = recycled.maxLife;
       recycled.scale = scale;
       recycled.popBounce = Boolean(opts.popBounce);
+      recycled.critical = isCritical;
       return;
     }
     const pop = this.popups.acquire();
@@ -720,12 +755,13 @@ export class ParticleSystem {
     pop.y = y;
     pop.vx = opts.vx ?? 0;
     pop.vy = opts.vy ?? -44;
-    pop.text = text;
+    pop.text = label;
     pop.color = color;
     pop.maxLife = opts.maxLife ?? 0.85;
     pop.life = pop.maxLife;
     pop.scale = scale;
     pop.popBounce = Boolean(opts.popBounce);
+    pop.critical = isCritical;
   }
 
   /**
@@ -1025,9 +1061,11 @@ export class ParticleSystem {
     const vh = viewBounds?.height || 0;
     const topSafe = viewBounds?.topSafePad || 78;
     const botSafe = viewBounds?.bottomSafePad || 180;
+    const activePopCount = this.popups.active.length;
+    const densityDim = activePopCount >= 5 ? 0.72 : 1.0;
     for (const pop of this.popups.active) {
       const lifeRatio = Math.max(0, Math.min(1, pop.life / Math.max(0.01, pop.maxLife)));
-      const alpha = Math.min(1, lifeRatio * 1.4);
+      const alpha = Math.min(1, lifeRatio * 1.4) * (pop.critical ? 1.0 : densityDim);
       const age = pop.maxLife - pop.life;
       const popIn = pop.popBounce && age < 0.14 ? 1 + 0.24 * Math.sin((age / 0.14) * Math.PI) : 1;
       ctx.globalAlpha = alpha;

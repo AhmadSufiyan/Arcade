@@ -1479,6 +1479,65 @@ if (
   throw new Error('Expected unified responsive viewport, desktop/tablet footer parity, and breakpoints across main.js & style.css');
 }
 
+// 42. App/System Update Modal Strictly Restricted to Native App (Not Website/Browser)
+if (
+  !mainBaySrc.includes('isNativeAppPlatform') ||
+  !mainBaySrc.includes('if (!isNativeAppPlatform()) return;') ||
+  mainBaySrc.includes('swUpdateReady = true')
+) {
+  throw new Error('Expected main.js to restrict app/system update prompts to native app platform only');
+}
+
+// 43. Comprehensive UX Polish Suite (Frictionless Boot, Quick/Adv Pause, Hangar Diffs, Save UX, Lazy Sprites)
+const htmlSrc43 = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const compDelta43 = Storage.getBuildComparison(
+  { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' },
+  'interceptor',
+  'weapons',
+  'rail_lance'
+);
+if (!compDelta43 || !compDelta43.hasDelta || compDelta43.dDps === 0) {
+  throw new Error('Expected Storage.getBuildComparison to compute non-zero candidate DPS/PWR deltas');
+}
+if (
+  mainBaySrc.includes("if (initVp.isTouchCapable && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal)") ||
+  !qaRendSrc.includes('toggle_pause_advanced') ||
+  !qaRendSrc.includes('hangar_next_affordable') ||
+  !qaRendSrc.includes('BUY IN HANGAR →') ||
+  !qaRendSrc.includes('_loadCombatSpriteKey') ||
+  !htmlSrc43.includes('saveSummaryBanner') ||
+  !htmlSrc43.includes('btnPasteSave') ||
+  !mainBaySrc.includes('saveSummaryBanner')
+) {
+  throw new Error('Expected all 5 comprehensive UX polish improvements across main.js, index.html, Storage.js, and Renderer.js');
+}
+
+// 44. Void Colossus Boss Fight Clarity, TSAR Edge-Only Tint, Clean UI, ATOM SAFE Counter & Draft Review
+const { ParticleManager: PM44 } = (await loadMod('src/render/ParticleSystem.js')).namespace;
+const pm44 = new PM44();
+pm44.setCleanUiMode(true);
+pm44.spawnPopup(100, 100, '+500', '#ffd700', 1.0, { priority: 'low' });
+pm44.spawnPopup(100, 100, '★ MEGA WIPE x5!', '#ffd700', 1.2, { priority: 'low' });
+if (pm44.popups.active.length !== 0) {
+  throw new Error('Expected Clean UI mode to suppress low-priority decorative combat popups');
+}
+pm44.spawnPopup(100, 100, '⚛ SAFE // ATOM DEFUSED!', '#42ff9e', 1.4, { priority: 'critical' });
+if (pm44.popups.active.length !== 1) {
+  throw new Error('Expected Clean UI mode to preserve critical combat popups');
+}
+pm44.fadeForDraft();
+if (pm44.popups.active.length !== 0) {
+  throw new Error('Expected fadeForDraft() to clear lingering combat popups on boss clear / draft');
+}
+if (
+  !qaRendSrc.includes('toggle_clean_ui') ||
+  !qaRendSrc.includes('★ BOSS CORE EXPOSED ★') ||
+  !qaRendSrc.includes('wave_choice_hold') ||
+  !mainBaySrc.includes('atom-safe-counter')
+) {
+  throw new Error('Expected boss clarity, ATOM SAFE counter, Clean UI, and draft hold enhancements');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
