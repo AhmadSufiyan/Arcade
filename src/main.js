@@ -23,6 +23,8 @@ const btnHudExpand = document.getElementById('btnHudExpand');
 const btnMute = document.getElementById('btnMute');
 const btnFullscreen = document.getElementById('btnFullscreen');
 const gameplayHeader = document.getElementById('gameplayHeader');
+const crtOverlay = document.getElementById('crtOverlay');
+const hdrBestPill = gameplayHeader?.querySelector?.('.gh-best-pill') || null;
 const hdrScoreVal = document.getElementById('hdrScoreVal');
 const hdrBestVal = document.getElementById('hdrBestVal');
 const hdrComboBadge = document.getElementById('hdrComboBadge');
@@ -1208,11 +1210,20 @@ if (btnPause) {
     }
   }
 
+  // Sync CRT Cabinet Overlay preset
+  const crtMode = Storage.getCrtMode?.() || 'off';
+  if (crtOverlay && _hdrHudCache.crtMode !== crtMode) {
+    _hdrHudCache.crtMode = crtMode;
+    crtOverlay.classList.toggle('is-scanlines', crtMode === 'scanlines');
+    crtOverlay.classList.toggle('is-cabinet', crtMode === 'cabinet');
+  }
+
   // Sync Futuristic 2-Row CSS Grid Gameplay Header
   const hasRealDomHeader = Boolean(gameplayHeader && gameplayHeader.id === 'gameplayHeader');
   const isGameplayHudVisible = hasRealDomHeader && (game.state === 'PLAYING' || game.state === 'PAUSED');
   const isCompactHudActive = Boolean(isGameplayHudVisible && game.state === 'PLAYING' && game.hudCompactState === 'COMPACT');
   const isLowLifeHud = Boolean(isGameplayHudVisible && game.hudLowLifeKeepVisible);
+  const isShieldBreakHud = Boolean(isGameplayHudVisible && (game.shieldBreakFlashTimer || 0) > 0);
   if (hasRealDomHeader) {
     if (_hdrHudCache.visible !== isGameplayHudVisible) {
       _hdrHudCache.visible = isGameplayHudVisible;
@@ -1226,6 +1237,10 @@ if (btnPause) {
     if (_hdrHudCache.lowLifeHud !== isLowLifeHud) {
       _hdrHudCache.lowLifeHud = isLowLifeHud;
       gameplayHeader.classList.toggle('is-low-life-hud', isLowLifeHud);
+    }
+    if (_hdrHudCache.shieldBreak !== isShieldBreakHud) {
+      _hdrHudCache.shieldBreak = isShieldBreakHud;
+      gameplayHeader.classList.toggle('is-shield-break', isShieldBreakHud);
     }
     if (btnHudExpand) {
       btnHudExpand.setAttribute('aria-expanded', String(!isCompactHudActive));
@@ -1245,8 +1260,13 @@ if (btnPause) {
     const p = game.player;
     const wm = game.waveManager;
     const curWave = wm?.wave || game.campaignLevel || 1;
-    const curScore = Math.max(0, Math.round(game.score || 0));
-    const bestScore = Math.max(curScore, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
+    const curScore = Math.max(0, Math.round(game.displayScore ?? game.score ?? 0));
+    const bestScore = Math.max(Math.round(game.score || 0), curScore, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
+    const isNewRecordPill = Boolean((game.newRecordFlashTimer || 0) > 0 || game._newRecordAnnounced);
+    if (hdrBestPill?.classList && _hdrHudCache.newRecordPill !== isNewRecordPill) {
+      _hdrHudCache.newRecordPill = isNewRecordPill;
+      hdrBestPill.classList.toggle('is-new-record', isNewRecordPill);
+    }
     const setTxt = (key, el, val) => {
       if (el && _hdrHudCache[key] !== val) {
         _hdrHudCache[key] = val;

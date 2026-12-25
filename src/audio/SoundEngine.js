@@ -2849,7 +2849,7 @@ export class SoundEngine {
   }
 
   /**
-   * Classic arcade micro-stingers ('weapon_max' | 'shield_recovered' | 'warning' | 'challenge_perfect').
+   * Classic arcade micro-stingers ('weapon_max' | 'shield_recovered' | 'warning' | 'challenge_perfect' | 'launch' | 'new_record' | 'stage_clear' | 'perfect_wave').
    */
   playArcadeStinger(kind = 'weapon_max') {
     if (this.muted || !this.ctx || !this.masterGain) return;
@@ -2859,6 +2859,10 @@ export class SoundEngine {
         shield_recovered: { type: 'sine', notes: [440, 587.33, 880], step: 0.06, gain: 0.08 },
         warning: { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.07 },
         challenge_perfect: { type: 'triangle', notes: [587.33, 739.99, 880, 1174.66, 1479.98], step: 0.065, gain: 0.09 },
+        launch: { type: 'triangle', notes: [392.0, 523.25, 659.25, 783.99], step: 0.055, gain: 0.085 },
+        new_record: { type: 'triangle', notes: [659.25, 783.99, 987.77, 1318.51, 1567.98], step: 0.058, gain: 0.095 },
+        stage_clear: { type: 'triangle', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.06, gain: 0.085 },
+        perfect_wave: { type: 'sine', notes: [659.25, 880.0, 1046.5, 1318.51, 1567.98], step: 0.055, gain: 0.095 },
       };
       const cfg = presets[kind] || presets.weapon_max;
       const t0 = this.ctx.currentTime;
@@ -2875,6 +2879,99 @@ export class SoundEngine {
         osc.start(st);
         osc.stop(st + cfg.step * 1.5);
       });
+    } catch (_) {}
+  }
+
+  /**
+   * Short crisp arcade tick for rolling score / Game Over bonus tally.
+   */
+  playScoreTick(pitchStep = 0) {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      const freq = 760 + Math.min(12, Math.max(0, pitchStep)) * 45;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.032, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.032);
+    } catch (_) {}
+  }
+
+  /**
+   * Ascending coin-op chime when a Game Over bonus line finishes counting.
+   */
+  playTallyChime(step = 0) {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    try {
+      const scale = [659.25, 783.99, 987.77, 1318.51];
+      const freq = scale[Math.max(0, Math.min(scale.length - 1, Math.floor(step)))];
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    } catch (_) {}
+  }
+
+  /**
+   * Urgent coin-op Continue? countdown pulse (higher pitch in final 3 seconds).
+   */
+  playContinueTick(sec = 9) {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    try {
+      const t = this.ctx.currentTime;
+      const urgent = sec <= 3;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = urgent ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(urgent ? 880 : 523.25, t);
+      osc.frequency.exponentialRampToValueAtTime(urgent ? 660 : 440, t + 0.09);
+      gain.gain.setValueAtTime(urgent ? 0.07 : 0.045, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    } catch (_) {}
+  }
+
+  /**
+   * Crystalline EMP shatter when player shields drop to 0.
+   */
+  playShieldBreak(pan = 0) {
+    if (!this._ready()) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const sub = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      sub.type = 'sine';
+      osc.frequency.setValueAtTime(1180, t);
+      osc.frequency.exponentialRampToValueAtTime(185, t + 0.22);
+      sub.frequency.setValueAtTime(240, t);
+      sub.frequency.exponentialRampToValueAtTime(68, t + 0.26);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      sub.connect(gain);
+      this._connectSfx(gain, pan);
+      osc.start(t);
+      sub.start(t);
+      osc.stop(t + 0.29);
+      sub.stop(t + 0.29);
     } catch (_) {}
   }
 

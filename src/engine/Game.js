@@ -362,6 +362,15 @@ export class Game {
     this.lastScrapEarned = 0;
     this.continueUsedThisRun = false;
     this.continueOfferTimer = 0;
+    this._lastContinueTickSec = 0;
+    this.displayScore = 0;
+    this._initialBestScore = 0;
+    this._newRecordAnnounced = false;
+    this.newRecordFlashTimer = 0;
+    this.arcadeCallout = null;
+    this.goTally = null;
+    this.titleIdleTimer = 0;
+    this.titleAttractFade = 0;
     this.bossDeathQueue = [];
     this._demoActionTimer = 3.5;
     this._demoAtomTimer = 14.0;
@@ -607,6 +616,18 @@ export class Game {
     this.titleModeSelectOpen = false;
     this.pauseTab = 'loadout';
     this.score = isValid ? saved.score : 0;
+    this.displayScore = this.score;
+    this._initialBestScore = Math.max(
+      this.highScores?.[0]?.score || 0,
+      Storage.getBestScore?.() || 0
+    );
+    this._newRecordAnnounced = false;
+    this.newRecordFlashTimer = 0;
+    this.arcadeCallout = null;
+    this.goTally = null;
+    this._lastContinueTickSec = 0;
+    this.titleIdleTimer = 0;
+    this.titleAttractFade = 0;
     this.waveStartScore = isValid && typeof saved.waveStartScore === 'number' ? saved.waveStartScore : this.score;
     this.combo = isValid && typeof saved.combo === 'number' ? Math.max(1, saved.combo) : 1;
     this.waveComboPeak = isValid && typeof saved.waveComboPeak === 'number' ? Math.max(1, saved.waveComboPeak) : 1;
@@ -738,6 +759,15 @@ export class Game {
     this.lastScrapEarned = 0;
     this.continueUsedThisRun = false;
     this.continueOfferTimer = 0;
+    this._lastContinueTickSec = 0;
+    this.displayScore = 0;
+    this._initialBestScore = 0;
+    this._newRecordAnnounced = false;
+    this.newRecordFlashTimer = 0;
+    this.arcadeCallout = null;
+    this.goTally = null;
+    this.titleIdleTimer = 0;
+    this.titleAttractFade = 0;
     this.bossDeathQueue = [];
     this._demoActionTimer = 3.5;
     this._demoAtomTimer = 14.0;
@@ -1088,6 +1118,15 @@ export class Game {
     if (!startPaused) {
       this.sound?.unlock?.();
       this.sound?.playLoadingTransition?.({ resume: isValid, queueIfSuspended: true });
+      if (!isValid && !this.isTestFlight) {
+        this.sound?.playArcadeStinger?.('launch');
+        this.showArcadeCallout(
+          this.gameMode === 'boss_rush' ? 'BOSS RUSH ENGAGED' : 'MISSION START',
+          '#38f2ff',
+          this.isPracticeMode ? `PRACTICE SECTOR ${startWave}` : `SECTOR ${startWave} // ALL SYSTEMS GO`,
+          1.55
+        );
+      }
     }
     this._syncAudioState();
     this.onHudSync?.();
@@ -1095,6 +1134,17 @@ export class Game {
 
   showToast(text, color = '#ffd700', duration = 1.6) {
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
+  }
+
+  showArcadeCallout(title, color = '#38f2ff', sub = '', duration = 1.65) {
+    if (!title) return;
+    this.arcadeCallout = {
+      title: String(title),
+      sub: String(sub || ''),
+      color,
+      timer: duration,
+      maxTimer: duration,
+    };
   }
 
   setAppUpdateAvailable(available, detail = '', opts = {}) {
@@ -2254,6 +2304,7 @@ export class Game {
     const repairAmount = Math.max(12, 22 - wNum);
     const waveClearSec = this.waveManager?.waveTimer || 0;
     const splitInfo = waveClearSec > 0.2 ? Storage.recordWaveSplit?.(wNum, waveClearSec) : null;
+    const perfectWave = !this.damageTakenThisWave;
     this.waveCompleteBanner = {
       wave: wNum,
       repairAmount,
@@ -2263,7 +2314,16 @@ export class Game {
       bossEliminated: Boolean(opts.bossEliminated),
       bossName: opts.bossName || '',
       splitInfo,
+      perfectWave,
     };
+    this.sound?.playArcadeStinger?.(
+      opts.bossEliminated ? 'stage_clear' : perfectWave ? 'perfect_wave' : 'stage_clear'
+    );
+    if (opts.bossEliminated) {
+      this.showArcadeCallout('TARGET DESTROYED', '#ffd700', `${String(opts.bossName || 'SECTOR BOSS').toUpperCase()} ELIMINATED`, 1.85);
+    } else if (perfectWave && !Storage.getReducedMotion?.()) {
+      this.particles.spawnSparks(this.player.x, this.player.y, '#ffd700', 14, 240, 2.2);
+    }
 
     // Vaporize remaining stray normal enemies & portals without re-entering kill triggers
     let strayVfx = 0;
@@ -2570,6 +2630,30 @@ export class Game {
 
       if (this.state === 'TITLE') {
         this._updateTitleDemo(dt);
+        const titleModalBusy = Boolean(
+          this.titleSubscreen ||
+          this.titleModeSelectOpen ||
+          this.titleQuickLoadoutOpen ||
+          this.appUpdateModalOpen ||
+          this.isDomModalOpen?.()
+        );
+        const hasTitleInput = Boolean(
+          this.input?.pointerJustClicked ||
+          this.input?.touchDragging ||
+          (this.input?.keysJustPressed && this.input.keysJustPressed.size > 0) ||
+          Math.abs(this.input?.wheelDeltaY || 0) > 0.1
+        );
+        if (titleModalBusy || hasTitleInput) {
+          this.titleIdleTimer = 0;
+          this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 5.0);
+        } else {
+          this.titleIdleTimer = (this.titleIdleTimer || 0) + dt;
+          if (this.titleIdleTimer >= 12.0) {
+            this.titleAttractFade = Math.min(1, (this.titleAttractFade || 0) + dt * 0.9);
+          } else {
+            this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 3.0);
+          }
+        }
         if ((this.hangarAtomPreviewTimer || 0) > 0) {
           this.hangarAtomPreviewTimer = Math.max(0, this.hangarAtomPreviewTimer - dt);
         }
@@ -2597,14 +2681,41 @@ export class Game {
           }
         } else {
           this.scrapCountAnimTimer = Math.min(2.0, (this.scrapCountAnimTimer || 0) + dt);
+          if (this.goTally && !this.goTally.skipped && this.goTally.timer < this.goTally.duration) {
+            this.goTally.timer = Math.min(this.goTally.duration, this.goTally.timer + dt);
+            const step = Math.floor((this.goTally.timer / this.goTally.duration) * 10);
+            if (step !== this.goTally.lastTickStep) {
+              this.goTally.lastTickStep = step;
+              if (step >= 10) {
+                this.sound?.playTallyChime?.(3);
+              } else if (step % 2 === 0) {
+                this.sound?.playScoreTick?.(step);
+              }
+            }
+          }
           if ((this.continueOfferTimer || 0) > 0) {
             this.continueOfferTimer = Math.max(0, this.continueOfferTimer - dt);
+            const secNow = Math.ceil(this.continueOfferTimer);
+            if (secNow > 0 && secNow !== this._lastContinueTickSec && !this.enteringInitials) {
+              this._lastContinueTickSec = secNow;
+              this.sound?.playContinueTick?.(secNow);
+            }
           }
           this.background.setFlightSpeed?.(0.65);
           this.background.update(dt, 0, -35);
           this.particles.update(dt);
         }
         this.renderer.updateShake(dt);
+      }
+      if (this.state === 'PLAYING' || this.state === 'GAME_OVER') {
+        const targetDisp = Math.max(0, Math.round(this.score || 0));
+        if ((this.displayScore || 0) < targetDisp) {
+          const diff = targetDisp - (this.displayScore || 0);
+          const step = Math.max(diff * Math.min(1, dt * 16), Math.ceil(diff * 0.2));
+          this.displayScore = Math.min(targetDisp, (this.displayScore || 0) + step);
+        } else {
+          this.displayScore = targetDisp;
+        }
       }
       // PAUSED leaves world frozen while still consuming input edge triggers & pause scroll
       if ((this.input?.outerTouchPulseTimer || 0) > 0) {
@@ -2694,6 +2805,18 @@ export class Game {
           return;
         }
       }
+    }
+
+    if (
+      this.state === 'TITLE' &&
+      !this.titleSubscreen &&
+      (this.titleAttractFade || 0) >= 0.35 &&
+      (this.input?.pointerJustClicked || (this.input?.keysJustPressed && this.input.keysJustPressed.size > 0))
+    ) {
+      this.titleIdleTimer = 0;
+      this.titleAttractFade = 0;
+      this.sound?.playUiClick?.();
+      return;
     }
 
     // Update hover feedback for Canvas UI buttons
@@ -3268,6 +3391,22 @@ export class Game {
         this._commitInitials();
         return;
       }
+      if (hitId && (hitId.startsWith('init_up_') || hitId.startsWith('init_dn_') || hitId.startsWith('init_slot_'))) {
+        const idx = parseInt(hitId.slice(-1), 10);
+        if (!Number.isNaN(idx) && idx >= 0 && idx < 3) {
+          const dir = hitId.startsWith('init_dn_') ? -1 : 1;
+          this._cycleInitialChar(idx, dir);
+        }
+        return;
+      }
+      if (hitId === 'skip_go_tally') {
+        if (this.goTally) {
+          this.goTally.skipped = true;
+          this.goTally.timer = this.goTally.duration;
+          this.sound?.playTallyChime?.(3);
+        }
+        return;
+      }
       if (hitId === 'toggle_death_replay') {
         this.deathReplayExpanded = !this.deathReplayExpanded;
         this.sound?.playUiClick?.();
@@ -3678,6 +3817,14 @@ export class Game {
           `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
           reduced ? '#42ff9e' : '#94a3b8'
         );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_crt_mode') {
+        const nextCrt = Storage.cycleCrtMode?.() || 'off';
+        const crtLabels = { off: 'OFF (CLEAN)', scanlines: 'SCANLINES', cabinet: 'ARCADE CABINET' };
+        this.showToast(`CRT DISPLAY: ${crtLabels[nextCrt] || 'OFF'}`, nextCrt === 'off' ? '#94a3b8' : '#38f2ff');
         this.onHudSync?.();
         return;
       }
@@ -4113,6 +4260,16 @@ export class Game {
     }
   }
 
+  _cycleInitialChar(slotIndex, delta = 1) {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const cur = (this.playerInitials || 'ACE').toUpperCase().padEnd(3, 'A').slice(0, 3).split('');
+    const pos = alphabet.indexOf(cur[slotIndex]);
+    const nextIdx = (((pos >= 0 ? pos : 0) + delta) % alphabet.length + alphabet.length) % alphabet.length;
+    cur[slotIndex] = alphabet[nextIdx];
+    this.playerInitials = cur.join('');
+    this.sound?.playScoreTick?.(slotIndex * 3 + 2);
+  }
+
   _commitInitials() {
     const diff = this.difficultyMode || 'normal';
     this.highScores = Storage.saveHighScore(
@@ -4506,6 +4663,26 @@ export class Game {
     }
     if ((this.shieldBreakFlashTimer || 0) > 0) {
       this.shieldBreakFlashTimer = Math.max(0, this.shieldBreakFlashTimer - dt);
+    }
+    if ((this.newRecordFlashTimer || 0) > 0) {
+      this.newRecordFlashTimer = Math.max(0, this.newRecordFlashTimer - dt);
+    }
+    if (this.arcadeCallout && this.arcadeCallout.timer > 0) {
+      this.arcadeCallout.timer = Math.max(0, this.arcadeCallout.timer - dt);
+      if (this.arcadeCallout.timer <= 0) this.arcadeCallout = null;
+    }
+    if (
+      !this._newRecordAnnounced &&
+      !this.isPracticeMode &&
+      !this.isTestFlight &&
+      (this._initialBestScore || 0) > 0 &&
+      (this.score || 0) > this._initialBestScore
+    ) {
+      this._newRecordAnnounced = true;
+      this.newRecordFlashTimer = 2.6;
+      this.sound?.playArcadeStinger?.('new_record');
+      this.showArcadeCallout('★ NEW HI-SCORE! ★', '#ffd700', 'GALACTIC RECORD SHATTERED', 2.1);
+      this.onHudSync?.();
     }
     if ((this.tempAbsHpTimer || 0) > 0) {
       this.tempAbsHpTimer = Math.max(0, this.tempAbsHpTimer - dt);
@@ -6578,6 +6755,12 @@ export class Game {
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
       this.sound.playBossWarningKlaxon?.();
       this.sound.playBossSting?.(this.waveManager.tuning?.isMiniBossWave);
+      this.showArcadeCallout(
+        '⚠ WARNING // CAPITAL CLASS',
+        '#ff385c',
+        String(this.boss.name || 'DREADNOUGHT').toUpperCase(),
+        2.2
+      );
       this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
       // Story/onboarding Atom supply so new pilots who tested Atom on Wave 1 still get the Mini-Boss payoff
       const careerRunsBoss = Storage.getCareerStats?.()?.totalRuns || 0;
@@ -9609,6 +9792,7 @@ export class Game {
       this.player.isHyperOverdrive = true;
       this.sound.playHyperOverdrive?.();
       this.sound.playArcadeStinger?.('weapon_max');
+      this.showArcadeCallout('⚡ HYPER OVERDRIVE', '#ffd700', 'MAX FIREPOWER ENGAGED', 1.55);
       this.pickupEdgeGlow = { timer: 0.65, maxTimer: 0.65, color: '#ffd700' };
       this.particles.spawnPopup(
         this.player.x,
@@ -9766,7 +9950,9 @@ export class Game {
 
     if (hadShield && this.player.hp <= 30 && this.player.hp > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.14);
-      this.shieldBreakFlashTimer = 0.45;
+      this.shieldBreakFlashTimer = 0.85;
+      const sbPan = Math.max(-0.6, Math.min(0.6, ((this.player.x / Math.max(1, this.renderer?.width || 640)) - 0.5) * 1.2));
+      this.sound.playShieldBreak?.(sbPan);
       this.onCombatEvent({
         type: 'player_shield_break',
         position: { x: this.player.x, y: this.player.y },
@@ -10038,6 +10224,19 @@ export class Game {
     this.deathSeqTimer = this.maxCombo >= 5 ? 1.55 : 1.15;
     this.deathSeqMax = this.deathSeqTimer;
     this.scrapCountAnimTimer = 0;
+    const goShots = this.shotsFiredThisRun || 0;
+    const goHits = Math.min(goShots, this.shotsHitThisRun || 0);
+    const goAccPct = goShots > 0 ? Math.round((goHits / goShots) * 100) : 100;
+    this.goTally = {
+      accPct: goAccPct,
+      nearMisses: this.nearMissCount || 0,
+      bossKills: this.bossKillsThisRun || 0,
+      maxCombo: this.maxCombo || 1,
+      timer: 0,
+      duration: 1.4,
+      lastTickStep: -1,
+      skipped: false,
+    };
     this.camera?.setCinematicFocus?.(this.player.x, this.player.y, 1.38);
 
     if (!this.isPracticeMode) {

@@ -8943,6 +8943,16 @@ export class Renderer {
       const prevGhost = this._bossGhostHp[bossKey] ?? ratio;
       const ghostRatio = Math.max(ratio, prevGhost - (prevGhost - ratio) * 0.08);
       this._bossGhostHp[bossKey] = ghostRatio;
+      const prevSnapRatio = this._bossPrevRatio?.[bossKey] ?? ratio;
+      const prevSnapPhase = this._bossPrevPhase?.[bossKey] ?? bPhase;
+      if (!this._bossPrevRatio) this._bossPrevRatio = {};
+      if (!this._bossPrevPhase) this._bossPrevPhase = {};
+      if (bPhase > prevSnapPhase || prevSnapRatio - ratio >= 0.06) {
+        this._bossBarFlashUntil = nowMs + (bPhase > prevSnapPhase ? 360 : 180);
+      }
+      this._bossPrevRatio[bossKey] = ratio;
+      this._bossPrevPhase[bossKey] = bPhase;
+      const bossBarFlashing = nowMs < (this._bossBarFlashUntil || 0);
 
       ctx.fillStyle = 'rgba(20, 8, 22, 0.94)';
       ctx.beginPath();
@@ -8951,7 +8961,7 @@ export class Renderer {
 
       // Ghost trailing damage fill
       if (ghostRatio > ratio + 0.005) {
-        ctx.fillStyle = 'rgba(255, 220, 140, 0.54)';
+        ctx.fillStyle = bossBarFlashing ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 220, 140, 0.54)';
         ctx.beginPath();
         this._drawRoundedRect(ctx, barX + 1, barBossY + 1, Math.max(4, (innerW - 2) * ghostRatio), barBossH - 2, 4.2);
         ctx.fill();
@@ -8959,8 +8969,8 @@ export class Renderer {
 
       // Main rounded boss health gradient fill
       if (ratio > 0) {
-        const fillCol = bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#fb7185' : '#e879f9';
-        if (typeof ctx.createLinearGradient === 'function') {
+        const fillCol = bossBarFlashing ? '#fde047' : bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#fb7185' : '#e879f9';
+        if (typeof ctx.createLinearGradient === 'function' && !bossBarFlashing) {
           const bg = ctx.createLinearGradient(barX, barBossY, barX, barBossY + barBossH);
           bg.addColorStop(0, bPhase >= 3 ? '#fda4af' : '#f5d0fe');
           bg.addColorStop(0.45, fillCol);
@@ -8974,8 +8984,8 @@ export class Renderer {
         ctx.fill();
       }
 
-      ctx.strokeStyle = bPhase >= 3 ? 'rgba(255, 56, 92, 0.82)' : 'rgba(232, 121, 249, 0.72)';
-      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = bossBarFlashing ? '#ffffff' : bPhase >= 3 ? 'rgba(255, 56, 92, 0.82)' : 'rgba(232, 121, 249, 0.72)';
+      ctx.lineWidth = bossBarFlashing ? 1.8 : 1.15;
       ctx.beginPath();
       this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 5.2);
       ctx.stroke();
@@ -9029,6 +9039,10 @@ export class Renderer {
           const cutAlpha = Math.min(1, cutInRem * 1.6) * (0.72 + 0.28 * Math.sin(nowMs * 0.02));
           ctx.save();
           ctx.globalAlpha = cutAlpha;
+          // Pulsing cabinet-edge warning strobe rails during Boss Cut-In
+          ctx.fillStyle = 'rgba(255, 42, 72, 0.28)';
+          ctx.fillRect(0, 0, 5, this.height);
+          ctx.fillRect(this.width - 5, 0, 5, this.height);
           const stripH = isMobile ? 22 : 26;
           const stripY = Math.max(4, by - stripH - 6);
           ctx.fillStyle = 'rgba(127, 13, 35, 0.88)';
@@ -9330,6 +9344,45 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Non-blocking Arcade Micro-Callout Ribbon (Launch, New Hi-Score, Weapon Max, Boss Down)
+    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && !game.waveCompleteBanner) {
+      const ac = game.arcadeCallout;
+      const acMax = Math.max(0.2, ac.maxTimer || 1.6);
+      const acElapsed = acMax - ac.timer;
+      const acAlpha = Math.min(1, acElapsed * 6) * Math.min(1, ac.timer * 3);
+      const acSlide = Math.max(0, 1 - acElapsed * 7) * 10;
+      const acW = Math.min(this.width - 28, isMobile ? 268 : 340);
+      const acH = ac.sub ? (isMobile ? 34 : 38) : 26;
+      const acX = (this.width - acW) / 2;
+      const acY = Math.max(82, Math.floor(this.height * 0.145) - acSlide);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, acAlpha);
+      ctx.fillStyle = 'rgba(6, 14, 30, 0.88)';
+      ctx.strokeStyle = ac.color || '#38f2ff';
+      ctx.lineWidth = 1.5;
+      this._drawChamferRect(ctx, acX, acY, acW, acH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = ac.color || '#38f2ff';
+      this._drawFittedText(ctx, ac.title, this.width / 2, acY + (ac.sub ? 12.5 : acH / 2), acW - 20, {
+        weight: 900,
+        maxSize: isMobile ? 10.5 : 12.5,
+        fontType: 'display',
+        tracking: '1.1px',
+      });
+      if (ac.sub) {
+        ctx.fillStyle = '#e2e8f0';
+        this._drawFittedText(ctx, ac.sub, this.width / 2, acY + 26, acW - 20, {
+          weight: 700,
+          maxSize: isMobile ? 7.8 : 8.6,
+          fontType: 'mono',
+        });
+      }
+      ctx.restore();
+    }
+
     // Full Polished Centered Wave Clear / Boss Eliminated Sequence Banner
     if (game.waveCompleteBanner) {
       const b = game.waveCompleteBanner;
@@ -9341,6 +9394,25 @@ export class Renderer {
       ctx.globalAlpha = bannerAlpha;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      if (b.perfectWave && !b.bossEliminated) {
+        ctx.save();
+        ctx.translate(this.width / 2, this.height * 0.43 - (isMobile ? 28 : 36));
+        ctx.rotate(-0.035);
+        const stW = isMobile ? 168 : 206;
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.92)';
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 1.6;
+        this._drawChamferRect(ctx, -stW / 2, -11, stW, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        this._drawFittedText(ctx, '★ NO MISS · PERFECT WAVE ★', 0, 0.5, stW - 14, {
+          weight: 900,
+          maxSize: isMobile ? 8.8 : 10.2,
+          fontType: 'display',
+        });
+        ctx.restore();
+      }
       const mainSize = isMobile ? 26 : 38;
       const headline = b.bossEliminated ? 'BOSS ENEMY ELIMINATED' : `WAVE ${b.wave} CLEARED`;
       const headlineCol = b.bossEliminated ? UI_PALETTE.amber : '#00f0ff';
@@ -12059,6 +12131,38 @@ export class Renderer {
 
     // Rich Cosmic Space Diorama backdrop behind Title Hub
     this._drawTitleDiorama(ctx, game);
+
+    const attractFade = Math.max(0, Math.min(1, game.titleAttractFade || 0));
+    if (attractFade >= 0.85) {
+      const blink = 0.5 + 0.5 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0055);
+      const marqW = Math.min(this.width - 32, 340);
+      const marqH = 42;
+      const marqX = (this.width - marqW) / 2;
+      const marqY = this.height - marqH - this._getSafeBottomInset(24);
+      ctx.save();
+      ctx.globalAlpha = 0.65 + 0.35 * blink;
+      ctx.fillStyle = 'rgba(5, 12, 28, 0.84)';
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 1.6;
+      this._drawChamferRect(ctx, marqX, marqY, marqW, marqH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047';
+      this._drawFittedText(ctx, 'ATTRACT DEMO · TAP OR PRESS START', this.width / 2, marqY + marqH / 2, marqW - 20, {
+        weight: 900,
+        maxSize: 12.5,
+        fontType: 'display',
+        tracking: '1.2px',
+      });
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+    if (attractFade > 0.02) {
+      ctx.globalAlpha = Math.max(0.14, 1 - attractFade);
+    }
 
     const drawTopPilotBox = (px, py, pw, ph) => {
       this.buttons.push({ id: 'open_badges', x: px, y: py, w: pw, h: ph });
@@ -16482,9 +16586,12 @@ export class Renderer {
       const hudScaleMode = Storage.getHudScale?.() || 'normal';
       const heartbeatOn = Storage.getHeartbeatAudioEnabled?.() !== false;
       const slowMoOn = Storage.getSlowMotionEnabled?.() !== false;
+      const crtMode = Storage.getCrtMode?.() || 'off';
+      const crtLabel = crtMode === 'cabinet' ? 'CRT: CABINET' : crtMode === 'scanlines' ? 'CRT: SCANLINES' : 'CRT: OFF';
 
       const avItems = [
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
+        { id: 'toggle_crt_mode', label: crtLabel, color: crtMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: crtMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_text_scale', label: textScaleText, color: largeTextOn ? UI_PALETTE.emerald : '#64748b', variant: largeTextOn ? 'active' : 'off' },
         { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
@@ -16992,9 +17099,12 @@ export class Renderer {
     curY = scoreBoxY + scoreBoxH + (isShort ? 8 : 11);
 
     // Compact Symmetrical 2-Card Run Telemetry Strip + MVK/Bomb Highlight & Optional 2.5s Mini-Replay
-    const scrapProg = (game.deathSeqMax || 0) > 0
-      ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85)
+    const tallyRatio = game.goTally && !game.goTally.skipped
+      ? Math.min(1, (game.goTally.timer || 0) / Math.max(0.1, game.goTally.duration || 1.4))
       : 1;
+    const scrapProg = game.goTally
+      ? tallyRatio
+      : ((game.deathSeqMax || 0) > 0 ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85) : 1);
     const shownScrap = Math.round((game.lastScrapEarned || 0) * scrapProg);
     const hasReplay = !isShort && Array.isArray(game.deathReplayFrames) && game.deathReplayFrames.length >= 2;
     const replayW = hasReplay ? Math.min(82, Math.floor((panelW - 32) * 0.22)) : 0;
@@ -17014,19 +17124,22 @@ export class Renderer {
     const shotsFired = game.shotsFiredThisRun || 0;
     const shotsHit = Math.min(shotsFired, game.shotsHitThisRun || 0);
     const accPct = shotsFired > 0 ? Math.round((shotsHit / shotsFired) * 100) : 100;
+    const shownKills = Math.round((game.enemiesKilledThisRun || 0) * Math.min(1, tallyRatio * 1.4));
+    const shownAcc = Math.round(accPct * Math.min(1, Math.max(0.2, (tallyRatio - 0.1) * 1.5)));
+    const shownGraze = Math.round((game.nearMissCount || 0) * Math.min(1, Math.max(0.2, (tallyRatio - 0.2) * 1.5)));
     const dashCount = game.dashUsesThisRun || 0;
     const goCards = [
       {
         label: shownScrap > 0
-          ? `KILLS:${game.enemiesKilledThisRun || 0} • +⬡${shownScrap.toLocaleString('en-IN')}`
-          : `KILLS:${game.enemiesKilledThisRun || 0}${bombTag}`,
+          ? `KILLS:${shownKills} • +⬡${shownScrap.toLocaleString('en-IN')}`
+          : `KILLS:${shownKills}${bombTag}`,
         sub: hasReplay
-          ? `ATOM:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) · ACC:${accPct}%`
-          : `ACC:${accPct}% · DASH:${dashCount}`,
+          ? `ATOM:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) · ACC:${shownAcc}%`
+          : `ACC:${shownAcc}% · DASH:${dashCount}`,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },
       {
-        label: `NEAR MISS: ${game.nearMissCount || 0}  •  DMG: ${game.damageTakenThisRun || 0}`,
+        label: `NEAR MISS: ${shownGraze}  •  DMG: ${game.damageTakenThisRun || 0}`,
         sub: hasReplay
           ? `DASH:${dashCount} · BEST COMBO: x${game.maxCombo || 1}`
           : `BEST COMBO: x${game.maxCombo || 1}`,
@@ -17164,23 +17277,52 @@ export class Renderer {
 
     // 4. Interactive Buttons or Record Input ("PLAY AGAIN" always central & dominant)
     if (game.enteringInitials) {
-      ctx.font = `700 ${isShort ? 10.5 : 11.5}px ${UI_FONTS.display}`;
+      ctx.font = `700 ${isShort ? 9.5 : 11}px ${UI_FONTS.display}`;
       ctx.fillStyle = UI_PALETTE.emerald;
-      ctx.fillText('NEW TOP-5 RECORD! TAP SAVE RECORD:', cx, curY);
-      curY += isShort ? 17 : 21;
+      ctx.fillText('NEW TOP-5 RECORD! SET PILOT TAG:', cx, curY - 2);
+      curY += isShort ? 12 : 16;
 
-      ctx.font = `800 ${isShort ? 20 : 23}px ${UI_FONTS.mono}`;
-      ctx.fillStyle = '#ffffff';
-      const display = (game.playerInitials || 'ACE').padEnd(3, '_').split('').join(' ');
-      ctx.fillText(display, cx, curY);
-      curY += isShort ? 20 : 24;
+      // 3-Slot Touch-Friendly Arcade Initials Tumbler (works with tap/click & keyboard)
+      const chars = (game.playerInitials || 'ACE').toUpperCase().padEnd(3, 'A').slice(0, 3).split('');
+      const slotW = isShort ? 34 : 40;
+      const slotGap = isShort ? 8 : 10;
+      const arrowH = isShort ? 15 : 18;
+      const charH = isShort ? 20 : 25;
+      const tumblerW = slotW * 3 + slotGap * 2;
+      const tumblerX0 = cx - tumblerW / 2;
+      for (let idx = 0; idx < 3; idx++) {
+        const sx = tumblerX0 + idx * (slotW + slotGap);
+        this._drawButton(ctx, `init_up_${idx}`, sx, curY, slotW, arrowH, '▲', UI_PALETTE.cyan, {
+          variant: 'secondary',
+          fontSize: isShort ? 8 : 9,
+          radius: 5,
+          hitPad: 4,
+        });
+        const boxY = curY + arrowH + 2;
+        this._drawButton(ctx, `init_slot_${idx}`, sx, boxY, slotW, charH, chars[idx], '#ffffff', {
+          variant: 'active',
+          fontSize: isShort ? 13 : 16,
+          radius: 6,
+          hitPad: 2,
+        });
+        this._drawButton(ctx, `init_dn_${idx}`, sx, boxY + charH + 2, slotW, arrowH, '▼', UI_PALETTE.cyan, {
+          variant: 'secondary',
+          fontSize: isShort ? 8 : 9,
+          radius: 5,
+          hitPad: 4,
+        });
+      }
+      curY += arrowH * 2 + charH + (isShort ? 8 : 12);
 
       const isTouchEnv = this._isTouchPlatform();
       const rowW = Math.min(312, panelW - 28);
-      const retryH = isShort ? 36 : 44;
-      const saveH = isShort ? 26 : 30;
+      const panelBottomLimit = topY + panelH - 8;
       const secGap = 8;
       const secW = Math.floor((rowW - secGap) / 2);
+      const saveH = isShort ? 24 : 28;
+      const retryGap = isShort ? 5 : 7;
+      const availRetryH = Math.max(28, panelBottomLimit - curY - saveH - retryGap);
+      const retryH = Math.min(isShort ? 34 : 42, availRetryH);
       this._drawButton(
         ctx,
         'retry',
@@ -17190,9 +17332,9 @@ export class Renderer {
         retryH,
         isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)',
         UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: isShort ? 13 : 14.5, radius: 10, hitPad: 16 }
+        { variant: 'solid_cyan', fontSize: isShort ? 12.5 : 14, radius: 10, hitPad: 10 }
       );
-      curY += retryH + (isShort ? 6 : 8);
+      curY += retryH + retryGap;
       this._drawButton(
         ctx,
         'saveScore',
@@ -17202,7 +17344,7 @@ export class Renderer {
         saveH,
         'SAVE RECORD',
         UI_PALETTE.emerald,
-        { variant: 'active', fontSize: 9.8, radius: 8, hitPad: 16 }
+        { variant: 'active', fontSize: 9.6, radius: 8, hitPad: 10 }
       );
       this._drawButton(
         ctx,
@@ -17213,9 +17355,9 @@ export class Renderer {
         saveH,
         'SHARE',
         UI_PALETTE.cyan,
-        { variant: 'secondary', fontSize: 9.8, radius: 8, hitPad: 16 }
+        { variant: 'secondary', fontSize: 9.6, radius: 8, hitPad: 10 }
       );
-      curY += saveH + (isShort ? 8 : 12);
+      curY += saveH + (isShort ? 6 : 10);
     } else {
       const isTouchEnv = this._isTouchPlatform();
       const ctaW = Math.min(312, panelW - 28);
@@ -17227,10 +17369,13 @@ export class Renderer {
         const adH = isShort ? 26 : 29;
         const adGap = 8;
         const contSec = Math.max(1, Math.ceil(game.continueOfferTimer || 0));
+        const contProg = Math.max(0, Math.min(1, (game.continueOfferTimer || 0) / 10.0));
         if (canContinueScrap) {
           if (canDoubleAd || canReviveAd) {
             const halfW = Math.floor((ctaW - adGap) / 2);
             this._drawButton(ctx, 'continue_scrap', cx - ctaW / 2, curY, halfW, adH, `CONTINUE? ${contSec}s (150⬡)`, UI_PALETTE.amber, { variant: 'gold', fontSize: 9.2, radius: 9 });
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+            ctx.fillRect(cx - ctaW / 2 + 8, curY + adH - 3.5, Math.max(4, (halfW - 16) * contProg), 2.2);
             if (canReviveAd) {
               this._drawButton(ctx, 'ad_revive', cx - ctaW / 2 + halfW + adGap, curY, halfW, adH, 'REVIVE (AD)', UI_PALETTE.emerald, { variant: 'active', fontSize: 9.6, radius: 9 });
             } else {
@@ -17238,6 +17383,8 @@ export class Renderer {
             }
           } else {
             this._drawButton(ctx, 'continue_scrap', cx - ctaW / 2, curY, ctaW, adH, `⚡ CONTINUE? ${contSec}s (INSERT 150 ⬡)`, UI_PALETTE.amber, { variant: 'gold', fontSize: 10.6, radius: 9 });
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.82)';
+            ctx.fillRect(cx - ctaW / 2 + 10, curY + adH - 3.5, Math.max(4, (ctaW - 20) * contProg), 2.2);
           }
         } else if (canReviveAd && canDoubleAd) {
           const halfW = Math.floor((ctaW - adGap) / 2);

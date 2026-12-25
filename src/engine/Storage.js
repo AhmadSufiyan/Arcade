@@ -3331,4 +3331,32 @@ export class Storage {
     } catch (_) { }
     return { ...next };
   }
+
+  static CRT_MODE_KEY = 'sog_crt_mode_v1';
+
+  /**
+   * Returns active arcade CRT display mode: 'off' | 'scanlines' | 'cabinet'.
+   */
+  static getCrtMode() {
+    try {
+      const raw = localStorage.getItem(Storage.CRT_MODE_KEY);
+      if (raw === 'scanlines' || raw === 'cabinet' || raw === 'off') return raw;
+    } catch (_) { }
+    return 'off';
+  }
+
+  static setCrtMode(mode) {
+    const normalized = mode === 'scanlines' || mode === 'cabinet' ? mode : 'off';
+    try {
+      localStorage.setItem(Storage.CRT_MODE_KEY, normalized);
+    } catch (_) { }
+    return normalized;
+  }
+
+  static cycleCrtMode() {
+    const order = ['off', 'scanlines', 'cabinet'];
+    const cur = Storage.getCrtMode();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    return Storage.setCrtMode(next);
+  }
 }

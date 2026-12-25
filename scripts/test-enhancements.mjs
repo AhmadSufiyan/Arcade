@@ -1371,6 +1371,43 @@ if (
   throw new Error('Expected Mobile Deep QA Report fixes across HTML/CSS/main/Game/Player/InputManager/Renderer');
 }
 
+// 38. Coin-Op Arcade UI/UX Suite: CRT Mode, Initials Tumbler, Callouts, No-Miss Stamp, Live Record
+if (Storage.getCrtMode() !== 'off') {
+  throw new Error(`Expected default CRT mode to be off, got ${Storage.getCrtMode()}`);
+}
+if (
+  Storage.cycleCrtMode() !== 'scanlines' ||
+  Storage.cycleCrtMode() !== 'cabinet' ||
+  Storage.cycleCrtMode() !== 'off'
+) {
+  throw new Error('Expected Storage.cycleCrtMode() to cycle off -> scanlines -> cabinet -> off');
+}
+atomGame.playerInitials = 'ACE';
+atomGame._cycleInitialChar(0, 1);
+atomGame._cycleInitialChar(2, -1);
+if (atomGame.playerInitials !== 'BCD') {
+  throw new Error(`Expected _cycleInitialChar to update initials to BCD, got ${atomGame.playerInitials}`);
+}
+atomGame.showArcadeCallout('★ NEW HI-SCORE! ★', '#ffd700', 'TEST RECORD', 1.5);
+if (!atomGame.arcadeCallout || atomGame.arcadeCallout.title !== '★ NEW HI-SCORE! ★') {
+  throw new Error('Expected showArcadeCallout to populate arcadeCallout');
+}
+atomGame.damageTakenThisWave = false;
+atomGame._waveCompletionTriggeredForWave = 0;
+atomGame.onWaveComplete(7);
+if (!atomGame.waveCompleteBanner?.perfectWave) {
+  throw new Error('Expected onWaveComplete without wave damage to mark perfectWave=true');
+}
+if (
+  !conceptHtml.includes('id="crtOverlay"') ||
+  !conceptCss.includes('.crt-overlay.is-cabinet') ||
+  !conceptMain.includes('is-shield-break') ||
+  !qaRendSrc.includes('init_up_') ||
+  !qaRendSrc.includes('ATTRACT DEMO')
+) {
+  throw new Error('Expected Arcade UI/UX polish tokens across HTML/CSS/main/Renderer');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
