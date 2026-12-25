@@ -4024,7 +4024,14 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-sector-box.is-boss-wave .gh-wave-sub {
-  color: #fb7185;
+  display: inline-block;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.88);
+  border: 1px solid rgba(253, 164, 175, 0.65);
+  color: #ffffff;
+  letter-spacing: 0.08em;
 }
 
 .gh-wave-track {
@@ -4195,6 +4202,12 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gameplay-header.is-compact-hud .gh-row2 {
   display: none !important;
+}
+
+@media (max-width: 768px) {
+  .gameplay-header.is-playing-mode.is-boss-wave .gh-row2 {
+    display: none !important;
+  }
 }
 
 /* Desktop-only slim ATOM & TSAR bar below Row 1 */

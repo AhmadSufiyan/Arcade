@@ -1304,7 +1304,7 @@ if (btnPause) {
       ? Math.max(0, wm.currentWaveQuota - (wm.currentWaveKills || 0))
       : (game.enemies?.length || 0);
     const waveSub = isBoss
-      ? 'BOSS THREAT'
+      ? 'BOSS'
       : remQuota > 0 && remQuota <= 5
         ? `${remQuota} LEFT!`
         : remQuota > 0
@@ -1314,9 +1314,10 @@ if (btnPause) {
     setTxt('sectorVal', hdrSectorVal, sectorStr);
     setTxt('waveVal', hdrWaveVal, waveSub);
     setWidth('waveFill', hdrWaveFill, waveProg * 100);
-    if (hdrSectorBox?.classList && _hdrHudCache.bossWave !== isBoss) {
+    if (_hdrHudCache.bossWave !== isBoss) {
       _hdrHudCache.bossWave = isBoss;
-      hdrSectorBox.classList.toggle('is-boss-wave', isBoss);
+      hdrSectorBox?.classList?.toggle('is-boss-wave', isBoss);
+      gameplayHeader?.classList?.toggle('is-boss-wave', isBoss);
     }
 
     const totalCredits = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));

@@ -6200,6 +6200,11 @@ export class Game {
 
     // Update Boss
     if (this.boss) {
+      const bossHudClear = Math.max(
+        this._bossHudClearanceY || 0,
+        (this._domHeaderHeight || (w < 640 ? 78 : 86)) + 64
+      );
+      this.boss.syncArenaBounds?.(w, h, bossHudClear);
       const bossDt = worldDt * (this.waveDirectorEval?.bossPatternMult || 1.0);
       this.boss.update(
         bossDt,
@@ -6749,19 +6754,18 @@ export class Game {
       });
       Storage.recordBossEncounter?.(bossCfg?.id || this.boss.bossType);
       this._clearNonBossEnemiesForBoss();
+      const bossHudClear = Math.max(
+        this._bossHudClearanceY || 0,
+        (this._domHeaderHeight || (w < 640 ? 78 : 86)) + 64
+      );
+      this.boss.syncArenaBounds?.(w, h, bossHudClear);
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
       this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
       this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.32);
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
       this.sound.playBossWarningKlaxon?.();
       this.sound.playBossSting?.(this.waveManager.tuning?.isMiniBossWave);
-      this.showArcadeCallout(
-        '⚠ WARNING // CAPITAL CLASS',
-        '#ff385c',
-        String(this.boss.name || 'DREADNOUGHT').toUpperCase(),
-        2.2
-      );
-      this.particles.spawnPopup(w * 0.5, 130, '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.6);
+      this.particles.spawnPopup(w * 0.5, Math.max(180, this.boss.targetY || 210), '⚠ BOSS ARRIVAL // FOCUS FIRE ⚠', '#ffd700', 1.5);
       // Story/onboarding Atom supply so new pilots who tested Atom on Wave 1 still get the Mini-Boss payoff
       const careerRunsBoss = Storage.getCareerStats?.()?.totalRuns || 0;
       if (

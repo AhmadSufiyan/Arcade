@@ -432,6 +432,21 @@ export class Boss {
         });
       }
     }
+    this.baseTargetY = this.targetY;
+  }
+
+  /**
+   * Ensures the boss hovers cleanly below the top cockpit HUD and Boss Threat Bar
+   * across desktop, mobile portrait, and compact landscape viewports.
+   */
+  syncArenaBounds(width, height, hudClearanceY = 0) {
+    const baseY = this.baseTargetY ?? this.targetY ?? 135;
+    const h = Math.max(240, Number(height) || 720);
+    const bossScale = Math.max(0.75, Math.min(1.15, (this.radius || 48) / 48));
+    const halfSprite = Math.round(Math.min(104, Math.max(60, 82 * bossScale)));
+    const minSafeY = Math.round((Number(hudClearanceY) || 0) + halfSprite + 12);
+    const maxSafeY = Math.max(baseY, Math.round(h * (h < 520 ? 0.36 : 0.34)));
+    this.targetY = Math.max(baseY, Math.min(maxSafeY, minSafeY));
   }
 
   get activeShieldCount() {

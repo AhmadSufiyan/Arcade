@@ -4387,7 +4387,8 @@ export class Renderer {
       bossSpec = bossSpritePool[bIdx];
     }
     const bossS = (boss.radius || 48) / 48;
-    const bossSpriteSize = Math.max(132, Math.min(220, 178 * bossS));
+    const maxBossByViewport = Math.min(220, Math.round(Math.min(this.width * 0.44, this.height * 0.28)));
+    const bossSpriteSize = Math.max(112, Math.min(maxBossByViewport, Math.round(178 * bossS)));
     const bossSway = Math.sin(boss.age * 2.2) * 0.03;
 
     // Layered reactor halo: gives each sector boss a stronger silhouette and
@@ -8425,18 +8426,21 @@ export class Renderer {
 
     // Top-Center Combo / Multiplier Meter + Right-Aligned Buff Pills
     const hasActiveCombo = game.combo > 1 && (game.comboTimer || 0) > 0;
+    const showCanvasCombo = hasActiveCombo && !(domHud && game.boss);
     const meterW = isMobile ? Math.min(108, Math.max(88, Math.floor(this.width * 0.27))) : 122;
     const meterCx = isMobile
       ? Math.round(Math.min(this.width - 56 - meterW * 0.35, Math.max(tlX + tlW + meterW * 0.5 + 4, pillX + 26)))
       : Math.round(Math.min(pillX - meterW * 0.5 - 12, Math.max(tlRightEdge + meterW * 0.5 + 12, this.width * 0.5 - 24)));
     const meterTopY = tlY + tlH + (compactHud ? 8 : 11);
-    if (hasActiveCombo) {
+    if (showCanvasCombo) {
       this._drawComboMeter(ctx, game, meterCx, meterTopY, meterW, isMobile, nowMs);
     }
 
-    const row2Y = hasActiveCombo && isMobile
-      ? tlY + tlH + (compactHud ? 46 : 50)
-      : tlY + tlH + (compactHud ? 10 : 14);
+    const row2Y = domHud && game.boss
+      ? (game._bossHudClearanceY ? game._bossHudClearanceY + 12 : tlY + tlH + 54)
+      : showCanvasCombo && isMobile
+        ? tlY + tlH + (compactHud ? 46 : 50)
+        : tlY + tlH + (compactHud ? 10 : 14);
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
     const tempAlpha = highIntensity ? 0.8 : 0.9;
     let clusterRightX = pillX + pillW;
@@ -8890,55 +8894,26 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 6. Unified Boss Threat Card (dark-glass frame, ghost HP trail, Phase Pips & Bomb Pips)
+    // 6. Redesigned Compact Boss Life Bar + Sleek Amber Warning Strip (leaves Boss 100% visible below)
+    if (!game.boss) {
+      game._bossHudClearanceY = 0;
+    }
     if (game.boss) {
-      const bw = Math.min(368, this.width - 28);
+      const bw = Math.min(460, this.width - 20);
       const bx = (this.width - bw) / 2;
       const cardPadX = 10;
       const innerW = bw - cardPadX * 2;
       const barX = bx + cardPadX;
-      const by = Math.max(row2Y + row2Height + 4, tlY + tlH + 10 + killBarBottomOffset);
-      const cardH = 44;
+      const by = domHud
+        ? tlY + tlH + 4
+        : Math.max(row2Y + row2Height + 4, tlY + tlH + 8 + killBarBottomOffset);
+      const cardH = 38;
       const ratio = Math.max(0, Math.min(1, game.boss.hp / Math.max(1, game.boss.maxHp)));
       const bPhase = game.boss.phase || 1;
       const bMaxPhases = game.boss.maxPhases || 1;
       const bombsLeft = Math.max(0, game.boss.bossBombCount || 0);
       const armingBomb = !game.boss._bossBombThrown && (game.boss._bossBombTelegraph || 0) > 0;
       const shieldActive = (game.boss.activeShieldCount || 0) > 0;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(14, 6, 20, 0.82)';
-      ctx.strokeStyle = armingBomb
-        ? '#ff385c'
-        : bPhase >= 3
-          ? 'rgba(255, 56, 92, 0.72)'
-          : 'rgba(232, 121, 249, 0.45)';
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, bx, by, bw, cardH, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, barX, by + 4, 34, 11, 4);
-      ctx.fill();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 7.2px ${UI_FONTS.mono}`;
-      ctx.fillText('BOSS', barX + 17, by + 9.8);
-
-      ctx.fillStyle = shieldActive ? '#7df9ff' : '#ff5277';
-      const shieldTag = shieldActive ? `🛡 ${game.boss.activeShieldCount} • ` : '';
-      this._drawFittedText(ctx, `${shieldTag}${game.boss.name || 'DREADNOUGHT'}`, this.width / 2 + 12, by + 9.5, innerW - 44, {
-        weight: 800,
-        maxSize: 10.2,
-        fontType: 'display',
-      });
-
-      const barBossY = by + 17;
-      const barBossH = 10.5;
       const bossKey = game.boss.name || `boss_${waveManager.wave}`;
       const prevGhost = this._bossGhostHp[bossKey] ?? ratio;
       const ghostRatio = Math.max(ratio, prevGhost - (prevGhost - ratio) * 0.08);
@@ -8954,219 +8929,178 @@ export class Renderer {
       this._bossPrevPhase[bossKey] = bPhase;
       const bossBarFlashing = nowMs < (this._bossBarFlashUntil || 0);
 
-      ctx.fillStyle = 'rgba(20, 8, 22, 0.94)';
+      ctx.save();
+      ctx.fillStyle = 'rgba(22, 10, 40, 0.88)';
+      ctx.strokeStyle = bossBarFlashing
+        ? '#ffffff'
+        : armingBomb
+          ? '#ff385c'
+          : bPhase >= 3
+            ? 'rgba(255, 56, 92, 0.78)'
+            : 'rgba(217, 70, 239, 0.65)';
+      ctx.lineWidth = bossBarFlashing ? 1.8 : 1.3;
+      this._drawChamferRect(ctx, bx, by, bw, cardH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top Line: "BOSS: NAME [PHASE X/Y · STANCE]" on left, "HP: N + [!]" on right
+      const titleRowY = by + 11;
+      const shieldTag = shieldActive ? `🛡${game.boss.activeShieldCount} ` : '';
+      const phaseShort = game.boss.getPhaseShortName?.(bPhase) || '';
+      const phaseBracket = phaseShort ? `PHASE ${bPhase}/${bMaxPhases} · ${phaseShort}` : `PHASE ${bPhase}/${bMaxPhases}`;
+      const bossLabelLeft = `BOSS: ${shieldTag}${String(game.boss.name || 'DREADNOUGHT').toUpperCase()} [${phaseBracket}]`;
+      const hpStr = `HP: ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()}${bombsLeft > 0 ? ` · 💣${bombsLeft}` : ''}`;
+      const triSize = 6.5;
+      const triCx = barX + innerW - triSize - 1;
+      const triCy = titleRowY;
+      const rightReserve = Math.min(130, hpStr.length * 6.2 + 24);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = shieldActive ? '#7df9ff' : '#f5d0fe';
+      this._drawFittedText(ctx, bossLabelLeft, barX, titleRowY, Math.max(100, innerW - rightReserve), {
+        weight: 800,
+        maxSize: isMobile ? 9.2 : 10.6,
+        fontType: 'display',
+      });
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = bPhase >= 3 ? '#fda4af' : '#e2e8f0';
+      this._drawFittedText(ctx, hpStr, triCx - triSize - 6, titleRowY, rightReserve - 16, {
+        weight: 800,
+        maxSize: isMobile ? 8.8 : 9.8,
+        fontType: 'mono',
+      });
+
+      // Right-corner red hazard warning triangle icon
+      ctx.save();
+      ctx.fillStyle = armingBomb ? '#ff385c' : 'rgba(239, 68, 68, 0.28)';
+      ctx.strokeStyle = '#ff5277';
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 5.2);
+      ctx.moveTo(triCx, triCy - triSize);
+      ctx.lineTo(triCx + triSize, triCy + triSize * 0.85);
+      ctx.lineTo(triCx - triSize, triCy + triSize * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = `900 7.5px ${UI_FONTS.mono}`;
+      ctx.fillText('!', triCx, triCy + 1.8);
+      ctx.restore();
+
+      // Segmented Neon Magenta/Pink Boss Health Bar
+      const barBossY = by + 21;
+      const barBossH = 9.5;
+      ctx.fillStyle = 'rgba(12, 6, 22, 0.94)';
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 4.5);
       ctx.fill();
 
-      // Ghost trailing damage fill
       if (ghostRatio > ratio + 0.005) {
-        ctx.fillStyle = bossBarFlashing ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 220, 140, 0.54)';
+        ctx.fillStyle = bossBarFlashing ? 'rgba(255, 255, 255, 0.85)' : 'rgba(253, 224, 71, 0.56)';
         ctx.beginPath();
-        this._drawRoundedRect(ctx, barX + 1, barBossY + 1, Math.max(4, (innerW - 2) * ghostRatio), barBossH - 2, 4.2);
+        this._drawRoundedRect(ctx, barX + 1, barBossY + 1, Math.max(4, (innerW - 2) * ghostRatio), barBossH - 2, 3.5);
         ctx.fill();
       }
 
-      // Main rounded boss health gradient fill
       if (ratio > 0) {
-        const fillCol = bossBarFlashing ? '#fde047' : bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#fb7185' : '#e879f9';
+        const fillCol = bossBarFlashing ? '#fde047' : bPhase >= 3 ? '#ff385c' : bPhase === 2 ? '#f43f5e' : '#e879f9';
         if (typeof ctx.createLinearGradient === 'function' && !bossBarFlashing) {
-          const bg = ctx.createLinearGradient(barX, barBossY, barX, barBossY + barBossH);
-          bg.addColorStop(0, bPhase >= 3 ? '#fda4af' : '#f5d0fe');
-          bg.addColorStop(0.45, fillCol);
-          bg.addColorStop(1, bPhase >= 3 ? '#9f1239' : '#86198f');
+          const bg = ctx.createLinearGradient(barX, barBossY, barX + innerW, barBossY);
+          bg.addColorStop(0, bPhase >= 3 ? '#fb7185' : '#f0abfc');
+          bg.addColorStop(0.6, fillCol);
+          bg.addColorStop(1, bPhase >= 3 ? '#be123c' : '#a21caf');
           ctx.fillStyle = bg;
         } else {
           ctx.fillStyle = fillCol;
         }
         ctx.beginPath();
-        this._drawRoundedRect(ctx, barX + 1, barBossY + 1, Math.max(4, (innerW - 2) * ratio), barBossH - 2, 4.2);
+        this._drawRoundedRect(ctx, barX + 1, barBossY + 1, Math.max(4, (innerW - 2) * ratio), barBossH - 2, 3.5);
         ctx.fill();
       }
 
-      ctx.strokeStyle = bossBarFlashing ? '#ffffff' : bPhase >= 3 ? 'rgba(255, 56, 92, 0.82)' : 'rgba(232, 121, 249, 0.72)';
-      ctx.lineWidth = bossBarFlashing ? 1.8 : 1.15;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 5.2);
-      ctx.stroke();
-
-      // Phase threshold notch ticks matching Boss.damageCore phase transitions (15% / 40% / 70%)
+      // Subtle arcade segment dividers (10 segments) + phase threshold notches
+      ctx.fillStyle = 'rgba(14, 6, 26, 0.55)';
+      for (let seg = 1; seg < 10; seg++) {
+        const sx = barX + Math.round((innerW * seg) / 10);
+        ctx.fillRect(sx - 0.6, barBossY + 1, 1.2, barBossH - 2);
+      }
       for (const mark of [0.15, 0.4, 0.7]) {
         const mx = barX + Math.round(innerW * mark);
         ctx.fillStyle = mark <= 0.15
-          ? 'rgba(255, 82, 119, 0.85)'
+          ? 'rgba(255, 82, 119, 0.9)'
           : ratio >= mark
-            ? 'rgba(255, 255, 255, 0.72)'
+            ? 'rgba(255, 255, 255, 0.78)'
             : 'rgba(148, 163, 184, 0.35)';
-        ctx.fillRect(mx - 0.85, barBossY + 1, 1.7, barBossH - 2);
+        ctx.fillRect(mx - 0.9, barBossY + 0.5, 1.8, barBossH - 1);
       }
 
-      // Bottom row inside Threat Card: Phase Pips + HP readout (left) and Bomb Pips (right)
-      const subRowY = by + cardH - 8;
-      let pipX = barX + 3;
-      for (let p = 1; p <= bMaxPhases && p <= 5; p++) {
-        ctx.fillStyle = p <= bPhase ? (bPhase >= 3 ? '#ff385c' : '#f472d0') : 'rgba(148, 163, 184, 0.28)';
-        ctx.beginPath();
-        ctx.arc(pipX, subRowY, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-        pipX += 7.5;
-      }
-
-      ctx.font = `700 8.5px ${UI_FONTS.mono}`;
-      ctx.textAlign = 'left';
-      ctx.fillStyle = bPhase >= 3 ? '#fda4af' : '#e2e8f0';
-      const phaseShort = game.boss.getPhaseShortName?.(bPhase) || '';
-      const phaseStr = phaseShort ? `P${bPhase}/${bMaxPhases} · ${phaseShort}` : `P${bPhase}/${bMaxPhases}`;
-      this._drawFittedText(ctx, `${phaseStr} • ${Math.ceil(Math.max(0, game.boss.hp)).toLocaleString()} HP`, pipX + 3, subRowY + 0.5, Math.max(90, innerW - (pipX - barX) - 66), {
-        weight: 700,
-        maxSize: 8.5,
-        fontType: 'mono',
-      });
-      ctx.textAlign = 'right';
-      ctx.fillStyle = armingBomb ? '#ff385c' : bombsLeft > 0 ? '#ffbe4d' : '#64748b';
-      const bombPips = bombsLeft > 0 && bombsLeft <= 4 ? '💣'.repeat(bombsLeft) : `💣 ${bombsLeft}`;
-      ctx.fillText(armingBomb ? '💣 CHARGING!' : bombPips, barX + innerW, subRowY + 0.5);
+      ctx.strokeStyle = bossBarFlashing ? '#ffffff' : 'rgba(232, 121, 249, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, barX, barBossY, innerW, barBossH, 4.5);
+      ctx.stroke();
       ctx.restore();
 
-      if (game.bossArrivalTimer > 0) {
-        const bAlpha = Math.min(1, game.bossArrivalTimer / 1.1);
-        ctx.save();
-        ctx.globalAlpha = bAlpha;
-
-        // First 2.0s of bossArrivalTimer (5.5 -> 3.5): Iconic Arcade Boss Cut-In Hazard Band
-        const cutInRem = Math.max(0, (game.bossArrivalTimer || 0) - 3.5);
-        if (cutInRem > 0) {
-          const cutAlpha = Math.min(1, cutInRem * 1.6) * (0.72 + 0.28 * Math.sin(nowMs * 0.02));
-          ctx.save();
-          ctx.globalAlpha = cutAlpha;
-          // Pulsing cabinet-edge warning strobe rails during Boss Cut-In
-          ctx.fillStyle = 'rgba(255, 42, 72, 0.28)';
-          ctx.fillRect(0, 0, 5, this.height);
-          ctx.fillRect(this.width - 5, 0, 5, this.height);
-          const stripH = isMobile ? 22 : 26;
-          const stripY = Math.max(4, by - stripH - 6);
-          ctx.fillStyle = 'rgba(127, 13, 35, 0.88)';
-          ctx.fillRect(0, stripY, this.width, stripH);
-          const scrollX = (nowMs * 0.11) % 28;
-          ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
-          for (let sx = -28 + scrollX; sx < this.width + 28; sx += 28) {
-            ctx.beginPath();
-            ctx.moveTo(sx, stripY);
-            ctx.lineTo(sx + 12, stripY);
-            ctx.lineTo(sx + 4, stripY + stripH);
-            ctx.lineTo(sx - 8, stripY + stripH);
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#fef08a';
-          this._drawFittedText(
-            ctx,
-            `⚠ WARNING // CAPITAL VESSEL APPROACHING // ${String(game.boss.name || 'DREADNOUGHT').toUpperCase()} ⚠`,
-            this.width / 2,
-            stripY + stripH / 2,
-            this.width - 24,
-            { weight: 900, maxSize: isMobile ? 9.5 : 11.5, fontType: 'display' }
-          );
-          ctx.restore();
-        }
-
-        const abW = Math.min(this.width - 28, isMobile ? 336 : 430);
-        const abH = 50;
-        const abX = (this.width - abW) / 2;
-        const abY = by + cardH + 8;
-        ctx.fillStyle = 'rgba(28, 8, 20, 0.92)';
-        ctx.strokeStyle = '#ff385c';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, abX, abY, abW, abH, 10);
-        ctx.fill();
-        ctx.stroke();
-
-        // Diagonal animated hazard stripes along top & bottom edges of Boss Arrival Banner
-        ctx.save();
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, abX + 1, abY + 1, abW - 2, abH - 2, 9);
-        ctx.clip();
-        const stripeShift = (nowMs * 0.04) % 16;
-        ctx.fillStyle = 'rgba(255, 56, 92, 0.35)';
-        for (let sx = abX - 24 + stripeShift; sx < abX + abW + 24; sx += 16) {
-          ctx.beginPath();
-          ctx.moveTo(sx, abY);
-          ctx.lineTo(sx + 8, abY);
-          ctx.lineTo(sx + 3, abY + 5);
-          ctx.lineTo(sx - 5, abY + 5);
-          ctx.closePath();
-          ctx.fill();
-          ctx.beginPath();
-          ctx.moveTo(sx, abY + abH - 5);
-          ctx.lineTo(sx + 8, abY + abH - 5);
-          ctx.lineTo(sx + 3, abY + abH);
-          ctx.lineTo(sx - 5, abY + abH);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-
-        // Flanking amber/crimson warning triangles (!) matching Boss Attack banner concept
-        for (const triX of [abX + 18, abX + abW - 18]) {
-          ctx.save();
-          ctx.fillStyle = '#fbbf24';
-          ctx.strokeStyle = '#ff385c';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.moveTo(triX, abY + 14);
-          ctx.lineTo(triX + 10, abY + 33);
-          ctx.lineTo(triX - 10, abY + 33);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#090d1a';
-          ctx.font = `900 11px ${UI_FONTS.mono}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('!', triX, abY + 25.5);
-          ctx.restore();
-        }
-
+      // Sleek Amber Warning Strip directly below the Boss Bar (keeps arena center wide open)
+      const showWarnStrip = Boolean(
+        game.bossArrivalTimer > 0 ||
+        (game.boss.phaseTransitionTimer || 0) > 0 ||
+        armingBomb
+      );
+      if (showWarnStrip) {
+        const warnAlpha = game.bossArrivalTimer > 0
+          ? Math.min(1, game.bossArrivalTimer / 0.85) * (0.82 + 0.18 * Math.sin(nowMs * 0.015))
+          : 0.94;
+        const stripH = 20;
+        const stripY = by + cardH + 4;
         const bossArchetypeSubs = {
-          fractal_warden: 'CRYSTALLINE SENTRY // DESTROY SHARDS FIRST',
-          vesper: 'PHASE WEAVER // TRACK TELEPORT BEAMS',
-          helix: 'SWARM CORE // BREAK ROTATING SHIELDS',
-          oblivion_rail: 'SIEGE DREADNOUGHT // DODGE MORTARS & RAILS',
-          dreadnought: 'AEGIS BEHEMOTH // COUNTER DOOMSDAY BOMBS',
+          fractal_warden: 'CRYSTAL SHARDS • PRISM VOLLEYS • NOVA CORE',
+          vesper: 'PHASE WEAVER • MIRROR CLONES • TELEPORT BEAMS',
+          helix: 'SWARM CORE • ROTATING SHIELDS • SPIRAL BARRAGE',
+          oblivion_rail: 'LANCE VOLLEYS • SWEEPING BEAMS • ENRAGED CHARGE',
+          dreadnought: 'AEGIS SHIELDS • MORTAR VOLLEYS • DOOMSDAY BOMBS',
         };
         const subArch = game.boss.signatureMechanic
           ? String(game.boss.signatureMechanic).toUpperCase()
           : (bossArchetypeSubs[game.boss.bossType] || `WAVE ${waveManager.wave} // BREAK SHIELDS & FOCUS FIRE`);
+        const bossNameUpper = String(game.boss.name || 'DREADNOUGHT').toUpperCase();
+        const warnText = armingBomb
+          ? `⚠ WARNING // DOOMSDAY BOMB CHARGING — USE ATOM OR DODGE!`
+          : game.bossArrivalTimer > 3.5
+            ? `⚠ WARNING // CAPITAL VESSEL APPROACHING: ${bossNameUpper} — ${subArch}`
+            : game.bossArrivalTimer > 0
+              ? `⚠ WARNING // BOSS ENGAGED: ${bossNameUpper} — ${subArch}`
+              : `⚠ WARNING // PHASE ${bPhase} ESCALATION — ${subArch}`;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, warnAlpha));
+        // Subtle cabinet-edge warning rails during early Boss Cut-In
+        if (game.bossArrivalTimer > 3.5) {
+          ctx.fillStyle = 'rgba(255, 42, 72, 0.24)';
+          ctx.fillRect(0, 0, 4, this.height);
+          ctx.fillRect(this.width - 4, 0, 4, this.height);
+        }
+        ctx.fillStyle = 'rgba(54, 34, 8, 0.90)';
+        ctx.strokeStyle = armingBomb ? '#ff5277' : 'rgba(251, 191, 36, 0.72)';
+        ctx.lineWidth = 1.25;
+        this._drawChamferRect(ctx, bx, stripY, bw, stripH, 5);
+        ctx.fill();
+        ctx.stroke();
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffbe4d';
-        const bossTitle = game.gameMode === 'campaign'
-          ? `⚠ BOSS WAVE ${waveManager.wave} — SECTOR BOSS ⚠`
-          : `⚠ BOSS ENGAGED: ${game.boss.name || 'DREADNOUGHT'} ⚠`;
-        this._drawFittedText(
-          ctx,
-          bossTitle,
-          this.width / 2,
-          abY + 18,
-          abW - 20,
-          { weight: 900, maxSize: isMobile ? 11.2 : 13.5, fontType: 'display' }
-        );
-        ctx.fillStyle = '#fda4af';
-        const bossSubLine = game.boss.name ? `${String(game.boss.name).toUpperCase()} // ${subArch}` : subArch;
-        this._drawFittedText(
-          ctx,
-          bossSubLine,
-          this.width / 2,
-          abY + 35,
-          abW - 20,
-          { weight: 700, maxSize: isMobile ? 8.2 : 9.4, fontType: 'display' }
-        );
+        ctx.fillStyle = armingBomb ? '#fecdd3' : '#fde68a';
+        this._drawFittedText(ctx, warnText, this.width / 2, stripY + stripH * 0.5 + 0.5, bw - 18, {
+          weight: 800,
+          maxSize: isMobile ? 8.2 : 9.4,
+          fontType: 'display',
+        });
         ctx.restore();
       }
+      game._bossHudClearanceY = by + cardH + (showWarnStrip ? 26 : 6);
     }
 
     // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
@@ -9345,7 +9279,7 @@ export class Renderer {
     }
 
     // Non-blocking Arcade Micro-Callout Ribbon (Launch, New Hi-Score, Weapon Max, Boss Down)
-    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && !game.waveCompleteBanner) {
+    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0)) {
       const ac = game.arcadeCallout;
       const acMax = Math.max(0.2, ac.maxTimer || 1.6);
       const acElapsed = acMax - ac.timer;
@@ -9354,7 +9288,8 @@ export class Renderer {
       const acW = Math.min(this.width - 28, isMobile ? 268 : 340);
       const acH = ac.sub ? (isMobile ? 34 : 38) : 26;
       const acX = (this.width - acW) / 2;
-      const acY = Math.max(82, Math.floor(this.height * 0.145) - acSlide);
+      const minAcY = game.boss && game._bossHudClearanceY ? game._bossHudClearanceY + 10 : 82;
+      const acY = Math.max(minAcY, Math.floor(this.height * 0.145) - acSlide);
       ctx.save();
       ctx.globalAlpha = Math.max(0, acAlpha);
       ctx.fillStyle = 'rgba(6, 14, 30, 0.88)';

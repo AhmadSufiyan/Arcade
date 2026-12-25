@@ -1408,6 +1408,16 @@ if (
   throw new Error('Expected Arcade UI/UX polish tokens across HTML/CSS/main/Renderer');
 }
 
+// 39. Boss Arena Visibility & Sleek Boss Threat Bar Clearance
+const clearanceBoss = new PacBoss(390, 5, 'oblivion_rail');
+clearanceBoss.syncArenaBounds(390, 844, 150);
+if (clearanceBoss.targetY < 220 || clearanceBoss.targetY > 290) {
+  throw new Error(`Expected mobile portrait boss targetY below header+BossBar (220..290), got ${clearanceBoss.targetY}`);
+}
+if (!qaRendSrc.includes('[PHASE ') || !qaRendSrc.includes('_bossHudClearanceY')) {
+  throw new Error('Expected redesigned Boss Life Bar and dynamic _bossHudClearanceY in Renderer.js');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
