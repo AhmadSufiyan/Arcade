@@ -49,33 +49,36 @@
   <!-- Unified 3-Zone Swept-Wing Cockpit Orbital Header (Decorative SVG Backdrop + Live CSS Grid Telemetry) -->
   <header id="gameplayHeader" class="gameplay-header is-menu-mode" role="region" aria-label="Mission telemetry">
     <div class="gh-row1-frame">
-      <!-- Pure Decorative Cockpit Wing & Double-Rim Center Keystone Frame -->
-      <svg class="gh-cockpit-frame-svg" viewBox="0 0 1000 134" preserveAspectRatio="none" aria-hidden="true">
+      <!-- Winged Starfighter Cockpit Canopy SVG Frame (scales responsively 320px .. desktop) -->
+      <svg class="gh-cockpit-frame-svg" viewBox="0 0 1000 128" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="ghWingGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#0d2346" stop-opacity="0.93" />
-            <stop offset="100%" stop-color="#040d1e" stop-opacity="0.90" />
+            <stop offset="0%" stop-color="#112744" stop-opacity="0.90" />
+            <stop offset="65%" stop-color="#09162a" stop-opacity="0.92" />
+            <stop offset="100%" stop-color="#040c18" stop-opacity="0.95" />
           </linearGradient>
           <linearGradient id="ghCenterGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#102b56" stop-opacity="0.97" />
-            <stop offset="100%" stop-color="#051128" stop-opacity="0.95" />
+            <stop offset="0%" stop-color="#143154" stop-opacity="0.96" />
+            <stop offset="100%" stop-color="#061224" stop-opacity="0.95" />
           </linearGradient>
+          <radialGradient id="ghAmberGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.72" />
+            <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+          </radialGradient>
         </defs>
-        <!-- Left & Right Swept Wing Shells -->
-        <path d="M 4 8 L 310 30 L 330 110 L 58 122 L 4 88 Z" fill="url(#ghWingGrad)" stroke="#22d3ee" stroke-opacity="0.72" stroke-width="2.1" />
-        <path d="M 996 8 L 690 30 L 670 110 L 942 122 L 996 88 Z" fill="url(#ghWingGrad)" stroke="#22d3ee" stroke-opacity="0.72" stroke-width="2.1" />
-        <!-- Upper Shoulder Tabs -->
-        <polygon points="196,17 272,23 266,14 202,9" fill="#164e63" stroke="#38f2ff" stroke-opacity="0.58" stroke-width="1" />
-        <polygon points="804,17 728,23 734,14 798,9" fill="#164e63" stroke="#38f2ff" stroke-opacity="0.58" stroke-width="1" />
-        <!-- Center Elevated Octagonal Keystone -->
-        <polygon points="342,10 658,10 698,38 698,86 654,116 346,116 302,86 302,38" fill="url(#ghCenterGrad)" stroke="#38f2ff" stroke-width="2.5" />
-        <polygon points="348,18 652,18 686,42 686,82 648,108 352,108 314,82 314,42" fill="none" stroke="#67e8f9" stroke-opacity="0.52" stroke-width="1.4" />
-        <!-- Top Cyan Center Cap Bar -->
-        <rect x="440" y="5" width="120" height="6" rx="2.5" fill="#38f2ff" />
-        <!-- Bottom Center Energy Bar Accent (Red / Amber) -->
-        <polygon points="416,116 584,116 574,127 426,127" fill="#061228" stroke="#38f2ff" stroke-opacity="0.72" stroke-width="1.4" />
-        <rect x="432" y="119" width="88" height="5" rx="2" fill="#ef4444" />
-        <rect x="522" y="119" width="46" height="5" rx="2" fill="#fb923c" />
+        <!-- Left & Right Swept Gull-Wing Canopy Shells -->
+        <path d="M 10 26 L 24 12 L 314 30 L 348 106 L 34 114 L 10 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.62" stroke-width="1.9" />
+        <path d="M 990 26 L 976 12 L 686 30 L 652 106 L 966 114 L 990 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.62" stroke-width="1.9" />
+        <!-- Angled Shoulder Armor Tabs Flanking Center Pod -->
+        <polygon points="184,19 294,25 288,13 194,8" fill="#153252" stroke="#38e8ff" stroke-opacity="0.52" stroke-width="1.1" />
+        <polygon points="816,19 706,25 712,13 806,8" fill="#153252" stroke="#38e8ff" stroke-opacity="0.52" stroke-width="1.1" />
+        <!-- Center Elevated Hexagonal Score Keystone -->
+        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterGrad)" stroke="#67e8f9" stroke-opacity="0.82" stroke-width="2.2" />
+        <polygon points="354,18 646,18 684,41 684,81 646,108 354,108 316,81 316,41" fill="none" stroke="#38bdf8" stroke-opacity="0.34" stroke-width="1.2" />
+        <!-- Warm Amber Underglow Strip Beneath Center Pod -->
+        <ellipse cx="500" cy="119" rx="135" ry="7" fill="url(#ghAmberGlow)" />
+        <line x1="408" y1="119" x2="592" y2="119" stroke="#fbbf24" stroke-opacity="0.72" stroke-width="1.6" stroke-linecap="round" />
       </svg>
 
       <!-- Left Wing: HP & SHIELD Segmented Bars -->
@@ -106,14 +109,14 @@
         </div>
       </div>
 
-      <!-- Center Keystone: HI-SCORE + Hero 1UP Score + Streak Combo -->
+      <!-- Center Keystone: HI-SCORE + Hero SCORE + xN COMBO Capsule -->
       <div class="gh-cell gh-score-box gh-score-center">
         <div class="gh-best-pill">
           <span class="gh-best-tag">HI-SCORE:</span>
           <span id="hdrBestVal" class="gh-best-num">0</span>
         </div>
         <div class="gh-oneup-row">
-          <span class="gh-oneup-tag">1UP:</span>
+          <span class="gh-oneup-tag" data-arcade="1UP:">SCORE:</span>
           <span id="hdrScoreVal" class="gh-score-num">0</span>
         </div>
         <span id="hdrComboBadge" class="gh-combo-delta">READY</span>

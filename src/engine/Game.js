@@ -2692,6 +2692,8 @@ export class Game {
               pb.hitDone = true;
               this.hangarPreviewHitFlash = 0.14;
               if (!this.hangarPreviewHits) this.hangarPreviewHits = [];
+              const ratingsHit = Storage.getBuildRatings?.(null, this.shipIdentityId || 'interceptor');
+              const estHitDmg = Math.max(18, Math.round((ratingsHit?.estDps || 140) * 0.22));
               for (let s = 0; s < 4; s++) {
                 const ang = Math.random() * Math.PI * 2;
                 const spd = 45 + Math.random() * 85;
@@ -2701,7 +2703,8 @@ export class Game {
                   vx: Math.cos(ang) * spd,
                   vy: Math.sin(ang) * spd,
                   color: pb.color || '#38f2ff',
-                  life: 0.25,
+                  life: 0.34,
+                  dmgLabel: s === 0 ? `-${estHitDmg} DPS` : '',
                 });
               }
               this.hangarPreviewBolts.splice(i, 1);

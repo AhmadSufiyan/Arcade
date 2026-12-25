@@ -875,7 +875,7 @@ body.large-text-ui .exit-confirm-card {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 -6px 18px rgba(0, 180, 255, 0.18));
+  filter: drop-shadow(0 -6px 20px rgba(56, 232, 255, 0.22));
 }
 
 .touch-overlay.controls-touch-off .left-control-deck,
@@ -992,10 +992,10 @@ body.large-text-ui .exit-confirm-card {
   height: var(--bay-h);
   padding: 0 14px;
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(16, 40, 70, 0.98) 0%, rgba(6, 14, 30, 0.99) 100%);
-  border: 1.8px solid rgba(56, 242, 255, 0.85);
-  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.28), 0 0 18px rgba(56, 242, 255, 0.36);
-  color: #fbbf24;
+  background: linear-gradient(180deg, rgba(14, 28, 48, 0.96) 0%, rgba(5, 11, 22, 0.98) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.22), 0 0 16px rgba(251, 191, 36, 0.22);
+  color: #fde68a;
   font-family: var(--ad-font-display);
   font-size: clamp(10.5px, 3vw, 12.5px);
   font-weight: 900;
@@ -1003,7 +1003,28 @@ body.large-text-ui .exit-confirm-card {
   overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.1s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: transform 0.1s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.footer-weapon-btn[data-weapon="bullet"],
+.gh-weapon-type-btn[data-weapon="bullet"] {
+  border-color: rgba(56, 232, 255, 0.72);
+  box-shadow: 0 2px 12px rgba(56, 232, 255, 0.20);
+}
+.footer-weapon-btn[data-weapon="laser"],
+.gh-weapon-type-btn[data-weapon="laser"] {
+  border-color: rgba(96, 165, 250, 0.78);
+  box-shadow: 0 2px 12px rgba(96, 165, 250, 0.24);
+}
+.footer-weapon-btn[data-weapon="shotgun"],
+.gh-weapon-type-btn[data-weapon="shotgun"] {
+  border-color: rgba(251, 191, 36, 0.78);
+  box-shadow: 0 2px 12px rgba(251, 191, 36, 0.22);
+}
+.footer-weapon-btn[data-weapon="seeker"],
+.gh-weapon-type-btn[data-weapon="seeker"] {
+  border-color: rgba(192, 132, 252, 0.78);
+  box-shadow: 0 2px 12px rgba(192, 132, 252, 0.24);
 }
 
 .footer-weapon-btn::after {
@@ -1419,9 +1440,10 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-atom-btn:not(.empty) {
-  border-color: #fbbf24;
-  color: #fef08a;
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+  border-color: #38e8ff;
+  color: #e0f7ff;
+  background: radial-gradient(circle, rgba(12, 34, 62, 0.94), rgba(5, 12, 26, 0.98));
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.38), 0 0 0 2px rgba(56, 232, 255, 0.16);
 }
 
 .mobile-atom-btn.ready:not(.empty) {
@@ -2021,9 +2043,10 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-tab-btn.is-active {
   border-color: #38f2ff;
+  border-bottom: 2.5px solid #38e8ff;
   background: linear-gradient(180deg, rgba(14, 74, 110, 0.72), rgba(7, 25, 52, 0.94));
   color: #e0f2fe;
-  box-shadow: 0 0 12px rgba(56, 242, 255, 0.25);
+  box-shadow: 0 0 12px rgba(56, 242, 255, 0.28);
 }
 
 .howto-panels {
@@ -3402,15 +3425,16 @@ html, body {
   box-shadow: 0 0 0 2px rgba(67,217,255,.12), 0 0 24px rgba(67,217,255,.25);
 }
 
-/* Unified glass-metal treatment for dialogs and briefing panels. */
+/* Unified brushed steel industrial treatment for dialogs and briefing panels. */
 .touch-tutorial-card,
 .exit-confirm-card,
+.save-privacy-card,
 .touch-customizer-card {
-  background: linear-gradient(150deg, rgba(10, 25, 49, .98), rgba(3, 9, 23, .985));
-  border: 1px solid rgba(125, 211, 252, .32);
-  border-top-color: rgba(182, 243, 255, .62);
-  border-radius: 20px;
-  box-shadow: 0 26px 70px rgba(0,0,0,.72), 0 0 34px rgba(67,217,255,.12), inset 0 1px rgba(255,255,255,.1);
+  background: linear-gradient(155deg, rgba(13, 25, 45, 0.98) 0%, rgba(5, 11, 22, 0.985) 100%);
+  border: 1.3px solid rgba(56, 232, 255, 0.38);
+  border-top-color: rgba(125, 249, 255, 0.68);
+  border-radius: 14px;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.76), 0 0 30px rgba(56, 232, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(18px) saturate(1.15);
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
 }
@@ -3657,11 +3681,11 @@ body.large-text-ui .gh-sector-num {
 .gameplay-header.is-playing-mode {
   left: max(6px, var(--ad-safe-left, 6px));
   right: max(6px, var(--ad-safe-right, 6px));
-  max-width: 980px;
+  max-width: min(880px, calc(100vw - 12px));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   align-items: stretch;
   transform-origin: top center;
   transition: opacity 0.25s ease, transform 0.25s ease, padding 0.25s ease;
@@ -3675,11 +3699,11 @@ body.large-text-ui .gh-sector-num {
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 1.02fr);
   grid-template-areas: "vitals score right";
-  gap: 2px 4px;
+  gap: 2px 6px;
   align-items: center;
-  padding: 6px 8px 8px;
+  padding: clamp(5px, 1.1vh, 9px) clamp(8px, 1.8vw, 14px) clamp(7px, 1.4vh, 11px);
   box-sizing: border-box;
   overflow: hidden;
   contain: layout style;
@@ -3888,8 +3912,13 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-bar-track.gh-segmented .gh-bar-fill {
-  -webkit-mask-image: repeating-linear-gradient(-22deg, #000 0 7px, transparent 7px 9.5px);
-  mask-image: repeating-linear-gradient(-22deg, #000 0 7px, transparent 7px 9.5px);
+  -webkit-mask-image: repeating-linear-gradient(-24deg, #000 0 11px, transparent 11px 14px);
+  mask-image: repeating-linear-gradient(-24deg, #000 0 11px, transparent 11px 14px);
+}
+
+.gh-shield-box .gh-bar-track.gh-segmented .gh-bar-fill {
+  -webkit-mask-image: repeating-linear-gradient(-24deg, #000 0 30%, transparent 30% 34.5%);
+  mask-image: repeating-linear-gradient(-24deg, #000 0 30%, transparent 30% 34.5%);
 }
 
 .gh-vital-row.is-low-hp .gh-health-fill {
@@ -3977,14 +4006,14 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   max-width: calc(100% - 4px);
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: rgba(8, 28, 56, 0.72);
-  border: 1px solid rgba(56, 242, 255, 0.42);
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  background: rgba(6, 20, 42, 0.86);
+  border: 1px solid rgba(56, 232, 255, 0.42);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.6px, 1.8vw, 9.2px);
+  font-size: clamp(6.8px, 1.75vw, 9.5px);
   font-weight: 800;
   color: #bae6fd;
   overflow: hidden;
@@ -4010,16 +4039,17 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-combo-delta {
   display: none;
-  margin-top: 1px;
-  padding: 1px 6px;
+  margin-top: 2px;
+  padding: 1.5px 10px;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.22);
-  border: 1px solid rgba(251, 191, 36, 0.65);
-  color: #fde047;
+  background: rgba(120, 53, 15, 0.48);
+  border: 1px solid rgba(251, 191, 36, 0.78);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
+  color: #fde68a;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 8px;
+  font-size: clamp(7.2px, 1.75vw, 9px);
   font-weight: 900;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4121,7 +4151,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   gap: 2px;
   flex-shrink: 0;
   min-width: 0;
-  max-width: 56px;
+  max-width: 66px;
   overflow: hidden;
 }
 
@@ -4133,13 +4163,17 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   gap: 4px;
 }
 
+.gameplay-header.is-playing-mode .top-util-btn {
+  display: none !important;
+}
+
 .gameplay-header.is-playing-mode .top-pause-btn {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   border-radius: 0 !important;
-  width: 42px;
-  height: 42px;
+  width: clamp(34px, 8.2vw, 44px);
+  height: clamp(34px, 8.2vw, 44px);
 }
 
 .gameplay-header.is-playing-mode .gh-hex-pause-ring {
@@ -4209,13 +4243,13 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 7px;
-  background: rgba(8, 22, 46, 0.88);
-  border: 1px solid rgba(251, 191, 36, 0.65);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.16);
-  color: #fde047;
+  gap: 6px;
+  padding: 3.5px 10px;
+  border-radius: 9px;
+  background: rgba(8, 18, 34, 0.90);
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  box-shadow: 0 2px 12px rgba(251, 191, 36, 0.16);
+  color: #fde68a;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: clamp(8.5px, 2.2vw, 10.5px);
   font-weight: 900;
@@ -4574,10 +4608,36 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
   }
 }
 
+@media (max-width: 359px) {
+  .gameplay-header.is-playing-mode {
+    left: max(3px, var(--ad-safe-left, 3px));
+    right: max(3px, var(--ad-safe-right, 3px));
+  }
+  .gh-row1-frame {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.12fr) minmax(0, 1.08fr);
+    gap: 1px 2px;
+    padding: 4px 3px 5px;
+  }
+  .gameplay-header.is-playing-mode .top-pause-btn {
+    width: 30px;
+    height: 30px;
+    min-width: 30px !important;
+    min-height: 30px !important;
+  }
+  .gh-best-pill,
+  .gh-combo-delta {
+    padding: 1px 4px;
+    font-size: 6.2px;
+  }
+}
+
 @media (max-height: 500px) and (orientation: landscape) {
+  .gameplay-header.is-playing-mode {
+    max-width: min(740px, calc(100vw - 14px));
+  }
   .gh-row1-frame {
     gap: 2px 5px;
-    padding: 3px 6px 4px;
+    padding: 2px 8px 4px;
   }
   .gh-score-center {
     padding: 2px 4px 4px;

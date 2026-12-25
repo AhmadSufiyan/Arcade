@@ -1550,6 +1550,57 @@ if (
   throw new Error('Expected Fleet Dock artwork UI helpers and subscreen unification in Renderer.js');
 }
 
+// 46. Main Menu Artwork Parity (Winged Crest, Twin RESUME + PLAY, 1+3 Portrait Hangar, Unified Modals)
+testRenderer.width = 412;
+testRenderer.height = 915;
+atomGame.state = 'TITLE';
+atomGame.titleSubscreen = null;
+const gradMock46 = () => ({ addColorStop: () => {} });
+const spyMenu46 = new Proxy({
+  measureText: (s) => ({ width: String(s || '').length * 6 }),
+  createRadialGradient: gradMock46,
+  createLinearGradient: gradMock46,
+}, { get: (t, k) => (k in t ? t[k] : () => {}) });
+testRenderer.buttons = [];
+testRenderer._renderTitleOverlay(spyMenu46, atomGame);
+const bHangar412 = testRenderer.buttons.find((b) => b.id === 'open_hangar');
+const bStart412 = testRenderer.buttons.find((b) => b.id === 'start');
+if (!bHangar412 || bHangar412.w < 340 || !bStart412) {
+  throw new Error(`Expected full-width HANGAR + PLAY CTA on 412x915 portrait, got hangarW=${bHangar412?.w}`);
+}
+testRenderer.width = 1280;
+testRenderer.height = 720;
+if (
+  !qaRendSrc.includes('DEPLOYMENT BRIEFING') ||
+  !qaRendSrc.includes('WEAPONS · SKINS · CORES')
+) {
+  throw new Error('Expected Mode Select Deployment Briefing header and unified Title labels in Renderer.js');
+}
+
+// 47. Responsive Winged Canopy Header Artwork & Breakpoints
+const hdrHtml47 = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const hdrCss47 = fs.readFileSync(path.resolve('style.css'), 'utf8');
+if (
+  !hdrHtml47.includes('ghAmberGlow') ||
+  !hdrHtml47.includes('>SCORE:<') ||
+  !hdrCss47.includes('@media (max-width: 359px)') ||
+  !hdrCss47.includes('.gh-shield-box .gh-bar-track.gh-segmented')
+) {
+  throw new Error('Expected winged cockpit header glow, SCORE label, segmented shield blocks, and <=359px breakpoint');
+}
+
+// 48. End-to-End Artwork Cohesion (Color-Coded Weapon Pills, Squadron Horizon, Sector Footer, Live Test DPS)
+const game48Src = fs.readFileSync(path.resolve('src/engine/Game.js'), 'utf8');
+if (
+  !hdrCss47.includes('.footer-weapon-btn[data-weapon="shotgun"]') ||
+  !hdrCss47.includes('.save-privacy-card') ||
+  !qaRendSrc.includes('Flanking escort wingman') ||
+  !qaRendSrc.includes('dmgLabel') ||
+  !game48Src.includes('estHitDmg')
+) {
+  throw new Error('Expected color-coded weapon pills, Title squadron, unified DOM dialogs, and Hangar live DPS feedback');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
