@@ -1538,6 +1538,18 @@ if (
   throw new Error('Expected boss clarity, ATOM SAFE counter, Clean UI, and draft hold enhancements');
 }
 
+// 45. Fleet Dock Hangar Artwork & Unified Associated Subscreen UI System
+if (
+  !qaRendSrc.includes('_drawFleetDockHeader') ||
+  !qaRendSrc.includes('_drawFleetDockBay') ||
+  !qaRendSrc.includes('_drawUnderlineTabs') ||
+  !qaRendSrc.includes('_drawModuleVectorIcon') ||
+  !qaRendSrc.includes('_drawDeltaPillBadge') ||
+  !qaRendSrc.includes('FLEET DOCK 04')
+) {
+  throw new Error('Expected Fleet Dock artwork UI helpers and subscreen unification in Renderer.js');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

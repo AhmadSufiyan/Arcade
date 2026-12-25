@@ -13828,54 +13828,31 @@ export class Renderer {
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, worldMeta.accent || UI_PALETTE.cyan);
     this._drawGalaxyBackdrop(ctx, worldIdx, leftX, topY, panelW, panelH, worldMeta);
 
-    // 1. Header
-    const headerH = isTinyH ? 28 : 40;
+    // 1. Fleet Dock Header + 2. Underline World Tabs
+    const headerH = isTinyH ? 30 : 44;
     const scrapCredits = Storage.getScrap?.() || 0;
     const prestigeNum = prog.prestigeCount || 0;
     const presHeaderTag = prestigeNum > 0 ? `P${prestigeNum}★ ` : '';
-    this._drawMenuHeaderBar(
-      ctx,
-      leftX,
-      topY,
-      panelW,
-      headerH,
-      panelW < 380 ? 'WORLD MAP (PRACTICE)' : '5-WORLD PRACTICE MAP',
-      worldMeta.accent || UI_PALETTE.cyan,
-      `${presHeaderTag}REACHED L${maxReached} (+10: L${maxUnlocked})  •  ★ ${completedSet.size}/50`,
-      isTinyH ? 13 : 17.5
-    );
+    this._drawFleetDockHeader(ctx, leftX, topY, panelW, headerH, {
+      title: panelW < 380 ? 'WORLD MAP' : '5-WORLD PRACTICE MAP',
+      subBadge: `◆ SECTOR ${worldMeta.world} • REACHED L${maxReached}`,
+      rightText: `${presHeaderTag}★ ${completedSet.size}/50  •  ⬡${scrapCredits.toLocaleString('en-IN')}`,
+      rightAccent: UI_PALETTE.amber,
+      accent: worldMeta.accent || UI_PALETTE.cyan,
+    });
 
-    // 2. Five World Selector Pills
-    const tabY = topY + headerH + (isTinyH ? 4 : 7);
-    const tabH = isTinyH ? 24 : 32;
-    const tabGap = 5;
-    const tabW = Math.floor((innerW - tabGap * 4) / 5);
-    if (!isTinyH) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(innerX + tabW * 0.5, tabY + tabH / 2);
-      ctx.lineTo(innerX + innerW - tabW * 0.5, tabY + tabH / 2);
-      ctx.stroke();
-    }
-    for (let i = 0; i < WORLDS.length; i++) {
-      const w = WORLDS[i];
-      const tx = innerX + i * (tabW + tabGap);
-      const tw = i === 4 ? innerW - tabW * 4 - tabGap * 4 : tabW;
-      const isActive = w.world === worldIdx;
-      const lbl = panelW >= 720 ? `W${w.world} ${w.name.replace('THE ', '')}` : (panelW >= 440 ? `W${w.world} L${w.levels[0]}-${w.levels[1]}` : `W${w.world}`);
-      this._drawButton(ctx, `campaign_world_${w.world}`, tx, tabY, tw, tabH, lbl, w.accent, {
-        variant: isActive ? 'active' : 'secondary',
-        fontSize: panelW < 380 ? 9.5 : 9.8,
-        radius: 10,
-      });
-      if (panelW >= 540 && !isTinyH) {
-        ctx.fillStyle = w.accent || UI_PALETTE.cyan;
-        ctx.beginPath();
-        ctx.arc(tx + 10, tabY + tabH / 2, isActive ? 4 : 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    const tabY = topY + headerH + (isTinyH ? 4 : 6);
+    const tabH = isTinyH ? 24 : 30;
+    const worldTabs = WORLDS.map((w) => ({
+      id: String(w.world),
+      label: panelW >= 720 ? `W${w.world} ${w.name.replace('THE ', '')}` : (panelW >= 440 ? `W${w.world} L${w.levels[0]}-${w.levels[1]}` : `W${w.world}`),
+      short: `W${w.world}`,
+      color: w.accent || UI_PALETTE.cyan,
+    }));
+    this._drawUnderlineTabs(ctx, worldTabs, innerX, tabY, innerW, tabH, String(worldIdx), 'campaign_world_', {
+      fontSize: panelW < 380 ? 9.2 : 9.6,
+      compactLabels: panelW < 440,
+    });
 
     // 3. World Subtitle & Ship Selector Strip
     const infoY = tabY + tabH + (isTinyH ? 4 : 7);
@@ -13896,28 +13873,21 @@ export class Renderer {
       radius: 10,
     });
 
-    // 4. Footer Actions (Practice | Badges & Codex | Back)
-    const footBtnH = isTinyH ? 26 : 34;
+    // 4. Fleet Footer Actions (Practice | Badges & Codex | Back)
+    const footBtnH = isTinyH ? 26 : 32;
     const footY = topY + panelH - footBtnH - 8;
-    const footGap = 7;
-    const footBtnW = Math.min(184, Math.floor((innerW - footGap * 2) / 3));
-    const footRowW = footBtnW * 3 + footGap * 2;
-    const footStartX = Math.floor(cx - footRowW / 2);
-    this._drawButton(ctx, 'practice_campaign_level', footStartX, footY, footBtnW, footBtnH, `PRACTICE L${selectedLevel}`, UI_PALETTE.cyan, {
-      variant: 'primary',
-      fontSize: isTinyH || panelW < 380 ? 9.4 : 10.6,
-      radius: 9,
-    });
-    this._drawButton(ctx, 'open_badges', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, panelW < 380 ? 'CODEX' : 'BADGES & CODEX', UI_PALETTE.violet, {
-      variant: 'active',
-      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
-      radius: 9,
-    });
-    this._drawButton(ctx, 'close_settings', footStartX + (footBtnW + footGap) * 2, footY, footBtnW, footBtnH, panelW < 380 ? 'BACK' : 'BACK TO TITLE', UI_PALETTE.textMuted, {
-      variant: 'secondary',
-      fontSize: isTinyH || panelW < 380 ? 9.5 : 10.5,
-      radius: 9,
-    });
+    this._drawFleetFooterBar(
+      ctx,
+      [
+        { id: 'practice_campaign_level', label: `PRACTICE L${selectedLevel}`, icon: 'play', color: UI_PALETTE.cyan, variant: 'solid_cyan' },
+        { id: 'open_badges', label: panelW < 380 ? 'CODEX' : 'BADGES & CODEX', color: UI_PALETTE.violet, variant: 'secondary' },
+        { id: 'close_settings', label: panelW < 380 ? '← BACK' : 'BACK TO TITLE', color: UI_PALETTE.textMuted, variant: 'secondary' },
+      ],
+      cx,
+      footY,
+      innerW,
+      footBtnH
+    );
 
     // 5. 2x5 Level Grid + Selected Level Preview
     const gridTop = infoY + infoH + (isTinyH ? 4 : 8);
@@ -14174,74 +14144,53 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH);
 
-    // 1. Header
-    const headerH = isTinyH ? 28 : 40;
-    this._drawMenuHeaderBar(
-      ctx,
-      leftX,
-      topY,
-      panelW,
-      headerH,
-      panelW < 420 ? 'BADGES & BOUNTIES' : 'BADGES, TRAILS & BOUNTIES',
-      UI_PALETTE.violet,
-      `🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString('en-IN')} CR`,
-      isTinyH ? 13 : 17.5
-    );
+    // 1. Fleet Dock Header + 2. Underline Archive Sub-Tabs
+    const headerH = isTinyH ? 30 : 44;
+    this._drawFleetDockHeader(ctx, leftX, topY, panelW, headerH, {
+      title: panelW < 420 ? 'CODEX & BOUNTIES' : 'BADGES, TRAILS & BOUNTIES',
+      subBadge: '◆ TACTICAL ARCHIVE',
+      rightText: `🏆 ${achUnlocked.size}/${ACHIEVEMENTS.length}  •  ⬡ ${scrap.toLocaleString('en-IN')}`,
+      rightAccent: UI_PALETTE.amber,
+      accent: UI_PALETTE.violet,
+    });
 
-    // 2. Sub-tabs: [ENEMIES & BOSSES] | [BADGES & TRAILS] | [DAILY BOUNTIES]
-    const subTabY = topY + headerH + 7;
-    const subTabH = isTinyH ? 22 : 27;
+    const subTabY = topY + headerH + 6;
+    const subTabH = isTinyH ? 23 : 28;
     const activeBadgesTab = game.badgesTab || 'roster';
     const bountiesState = Storage.getDailyBounties?.() || { items: [] };
     const claimableCount = bountiesState.items.filter((b) => !b.claimed && b.progress >= b.target).length;
-    const tabGap = 5;
-    const fourthTabW = Math.floor((innerW - tabGap * 3) / 4);
-    this._drawButton(ctx, 'badges_tab_roster', innerX, subTabY, fourthTabW, subTabH, panelW < 420 ? 'CODEX' : 'TACTICAL CODEX', UI_PALETTE.cyan, {
-      variant: activeBadgesTab === 'roster' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.2 : 9.4,
-      radius: 10,
-    });
-    this._drawButton(ctx, 'badges_tab_bosses', innerX + fourthTabW + tabGap, subTabY, fourthTabW, subTabH, panelW < 420 ? '50 BOSSES' : 'BOSS ARCHIVE (50)', UI_PALETTE.amber, {
-      variant: activeBadgesTab === 'bosses' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.0 : 9.4,
-      radius: 10,
-    });
-    this._drawButton(ctx, 'badges_tab_ach', innerX + (fourthTabW + tabGap) * 2, subTabY, fourthTabW, subTabH, panelW < 420 ? 'BADGES' : 'BADGES & TRAILS', UI_PALETTE.violet, {
-      variant: activeBadgesTab === 'ach' ? 'active' : 'secondary',
-      fontSize: panelW < 420 ? 8.2 : 9.4,
-      radius: 10,
-    });
-    const bountyLbl = claimableCount > 0 ? `BOUNTY (${claimableCount}★)` : panelW < 420 ? 'BOUNTIES' : 'DAILY BOUNTIES';
-    this._drawButton(
-      ctx,
-      'badges_tab_bounties',
-      innerX + (fourthTabW + tabGap) * 3,
-      subTabY,
-      innerW - (fourthTabW + tabGap) * 3,
-      subTabH,
-      bountyLbl,
-      claimableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
+    const badgeTabs = [
+      { id: 'roster', label: 'TACTICAL CODEX', short: 'CODEX', color: UI_PALETTE.cyan, icon: 'passives' },
+      { id: 'bosses', label: 'BOSS ARCHIVE (50)', short: '50 BOSSES', color: UI_PALETTE.amber, icon: 'weapons' },
+      { id: 'ach', label: 'BADGES & TRAILS', short: 'BADGES', color: UI_PALETTE.violet, icon: 'dash' },
       {
-        variant: activeBadgesTab === 'bounties' ? 'active' : 'secondary',
-        fontSize: panelW < 420 ? 8.2 : 9.4,
-        radius: 10,
-      }
-    );
+        id: 'bounties',
+        label: claimableCount > 0 ? `BOUNTIES (${claimableCount}★)` : 'DAILY BOUNTIES',
+        short: claimableCount > 0 ? `BOUNTY (${claimableCount}★)` : 'BOUNTIES',
+        color: claimableCount > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
+        icon: 'atomCore',
+        badgeDot: claimableCount > 0,
+      },
+    ];
+    this._drawUnderlineTabs(ctx, badgeTabs, innerX, subTabY, innerW, subTabH, activeBadgesTab, 'badges_tab_', {
+      fontSize: panelW < 420 ? 8.2 : 9.4,
+      compactLabels: panelW < 480,
+    });
 
-    // 3. Footer Navigation
-    const footBtnH = isTinyH ? 26 : 34;
+    // 3. Fleet Footer Navigation
+    const footBtnH = isTinyH ? 26 : 32;
     const footY = topY + panelH - footBtnH - 8;
-    const footBtnW = Math.min(194, Math.floor((innerW - 10) / 2));
-    this._drawButton(ctx, 'open_campaign', cx - footBtnW - 5, footY, footBtnW, footBtnH, 'WORLD MAP', UI_PALETTE.cyan, {
-      variant: 'primary',
-      fontSize: isTinyH ? 10 : 11.5,
-      radius: 9,
-    });
-    this._drawButton(ctx, 'close_settings', cx + 5, footY, footBtnW, footBtnH, 'BACK TO TITLE', UI_PALETTE.textMuted, {
-      variant: 'secondary',
-      fontSize: isTinyH ? 10 : 11.5,
-      radius: 9,
-    });
+    this._drawFleetFooterBar(
+      ctx,
+      [
+        { id: 'open_campaign', label: 'WORLD MAP', color: UI_PALETTE.cyan, variant: 'solid_cyan' },
+        { id: 'close_settings', label: panelW < 380 ? '← BACK' : 'BACK TO TITLE', color: UI_PALETTE.textMuted, variant: 'secondary' },
+      ],
+      cx,
+      footY,
+      Math.min(innerW, 420),
+      footBtnH
+    );
 
     const contentTop = subTabY + subTabH + 8;
     const contentH = Math.max(80, footY - contentTop - 8);
@@ -14995,10 +14944,11 @@ export class Renderer {
   _renderHangarSubscreen(ctx, game) {
     const cx = this.width / 2;
     const isDesktop = this.width >= 680 && this.height >= 480;
+    const isPortraitDock = !isDesktop && this.height >= 470;
     const isShort = this.height < 580;
     const safeTop = this._getSafeTopInset(12);
     const panelW = Math.min(900, this.width - 14);
-    const panelH = Math.min(this.height - safeTop - 12, isDesktop ? 560 : 620);
+    const panelH = Math.min(this.height - safeTop - 12, isDesktop ? 560 : 640);
     const leftX = Math.floor(cx - panelW / 2);
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - 12 - panelH) / 2));
 
@@ -15006,14 +14956,13 @@ export class Renderer {
     const unlocked = Storage.getHangarUnlocks?.() || ['standard', 'standard_phase', 'standard_atom'];
     const loadout = Storage.getHangarLoadout?.() || { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
     const scrap = Storage.getScrap?.() ?? 0;
-    const rank = Storage.getPilotRank?.() || { name: 'CADET' };
 
     const tabs = [
-      { id: 'weapons', label: 'WEAPONS', color: UI_PALETTE.cyan, short: 'WPN' },
-      { id: 'dash', label: 'DASH', color: UI_PALETTE.violet, short: 'DSH' },
-      { id: 'passives', label: 'PASSIVES', color: '#60a5fa', short: 'PAS' },
-      { id: 'atomCore', label: 'ATOM CORE', color: UI_PALETTE.magenta, short: 'ATM' },
-      { id: 'store', label: 'STORE', color: UI_PALETTE.emerald, short: 'SHOP' },
+      { id: 'weapons', label: 'WEAPONS', color: UI_PALETTE.cyan, short: 'WPN', icon: 'weapons' },
+      { id: 'dash', label: 'DASH', color: UI_PALETTE.violet, short: 'DSH', icon: 'dash' },
+      { id: 'passives', label: 'PASSIVES', color: '#60a5fa', short: 'PAS', icon: 'passives' },
+      { id: 'atomCore', label: 'ATOM CORE', color: UI_PALETTE.magenta, short: 'ATM', icon: 'atomCore' },
+      { id: 'store', label: 'STORE', color: UI_PALETTE.emerald, short: 'SHOP', icon: 'store' },
     ];
     const activeTab = game.hangarTab || 'weapons';
     const isStoreTab = activeTab === 'store';
@@ -15028,54 +14977,48 @@ export class Renderer {
     const detailMod = hoveredMod || selectedMod;
     const isHoverComparing = Boolean(hoveredMod && hoveredMod.id !== selectedMod?.id);
     const nextGoal = Storage.getNextUnlockGoal?.();
+    const romanTier = (cost) => (!cost || cost <= 0 ? 'I' : cost < 1000 ? 'II' : cost < 2200 ? 'III' : 'IV');
 
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 7, 17, 0.86)';
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.90)';
     ctx.fillRect(0, 0, this.width, this.height);
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, tabColor);
 
-    // 1. TOP BAR (SHIP HANGAR | RANK | SCRAP + EARN HINT)
-    const headerH = 40;
-    this._drawMenuHeaderBar(
+    // 1. FLEET DOCK HEADER (SHIP HANGAR + FLEET DOCK 04 + SCRAP + Audio/Settings icons)
+    const headerH = panelH < 340 ? 34 : 46;
+    this._drawFleetDockHeader(ctx, leftX, topY, panelW, headerH, {
+      title: 'SHIP HANGAR',
+      subBadge: '◆ FLEET DOCK 04',
+      rightText: `⬡ ${scrap.toLocaleString('en-IN')} SCRAP`,
+      rightAccent: UI_PALETTE.amber,
+      accent: tabColor,
+      compactIcons: panelW >= 360
+        ? [
+          { id: 'toggle_sfx', label: game.sound?.muted ? '🔇' : '🔊', color: game.sound?.muted ? '#64748b' : UI_PALETTE.cyan },
+          { id: 'open_settings', label: '⚙', color: '#94a3b8' },
+        ]
+        : null,
+    });
+
+    // Footer Buttons ([✈ TEST FLIGHT] | [▶ LAUNCH RUN] | [← BACK / BACK TO TITLE])
+    const footerH = panelH < 340 ? 34 : 42;
+    const footY = topY + panelH - footerH + 3;
+    const footBtnH = panelH < 340 ? 26 : 32;
+    this._drawFleetFooterBar(
       ctx,
-      leftX,
-      topY,
-      panelW,
-      headerH,
-      'SHIP HANGAR',
-      UI_PALETTE.cyanBright,
-      `⬡ ${scrap.toLocaleString('en-IN')} SCRAP`,
-      19,
-      panelW >= 460 ? 'EARN FASTER: KILLS · CHAINS · BOUNTIES' : rank.name
+      [
+        { id: 'hangar_test_flight', label: '✈ TEST FLIGHT', color: UI_PALETTE.emerald, variant: 'secondary' },
+        { id: 'hangar_launch', label: 'LAUNCH RUN', icon: 'play', color: UI_PALETTE.cyan, variant: 'solid_cyan' },
+        { id: 'close_settings', label: panelW < 380 ? '← BACK' : 'BACK TO TITLE', color: UI_PALETTE.textMuted, variant: 'secondary' },
+      ],
+      cx,
+      footY,
+      panelW - 22,
+      footBtnH
     );
 
-    // Footer Buttons ([TEST FLIGHT] | [LAUNCH RUN] | [BACK])
-    const footerH = panelH < 340 ? 36 : 44;
-    const footY = topY + panelH - footerH + 4;
-    const footGap = panelW < 380 ? 5 : 8;
-    const footBtnW = Math.min(168, Math.floor((panelW - 28 - footGap * 2) / 3));
-    const footRowW = footBtnW * 3 + footGap * 2;
-    const footStartX = Math.floor(cx - footRowW / 2);
-    const footBtnH = panelH < 340 ? 27 : 32;
-    const footFont = panelH < 340 ? 9.5 : panelW < 380 ? 9.5 : 11;
-    this._drawButton(ctx, 'hangar_test_flight', footStartX, footY, footBtnW, footBtnH, 'TEST FLIGHT', UI_PALETTE.emerald, {
-      variant: 'active',
-      fontSize: footFont,
-      radius: 9,
-    });
-    this._drawButton(ctx, 'hangar_launch', footStartX + footBtnW + footGap, footY, footBtnW, footBtnH, 'LAUNCH RUN', UI_PALETTE.cyan, {
-      variant: 'primary',
-      fontSize: footFont,
-      radius: 9,
-    });
-    this._drawButton(ctx, 'close_settings', footStartX + (footBtnW + footGap) * 2, footY, footBtnW, footBtnH, panelW < 380 ? 'BACK' : 'BACK TO TITLE', UI_PALETTE.textMuted, {
-      variant: 'secondary',
-      fontSize: footFont,
-      radius: 9,
-    });
-
     const bodyTop = topY + headerH + 6;
-    const bodyH = footY - bodyTop - 8;
+    const bodyH = footY - bodyTop - 6;
 
     const isEquippedMod = (cat, modId) => {
       if (cat === 'store') return modId === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.());
@@ -15536,7 +15479,7 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
-        // PUBG-style Rarity tier ribbon along left edge of Hangar gear card
+        // Icon socket + Name + Benefit + Inset Action Pill
         const modCost = mod.cost || 0;
         const rarityCol = isStoreTab
           ? (mod.accent || UI_PALETTE.emerald)
@@ -15547,38 +15490,67 @@ export class Renderer {
               : modCost > 0
                 ? UI_PALETTE.violet
                 : UI_PALETTE.cyan;
-        ctx.fillStyle = rarityCol;
-        ctx.fillRect(mx + 4, my + 10, 3, Math.max(8, cardH - 20));
+        if (isSel) {
+          this._drawCornerBrackets(ctx, mx - 1, my - 1, cardW + 2, cardH + 2, 7, tabColor, 1.5);
+        }
+        const iconSz = Math.min(34, Math.max(24, Math.floor(cardH * 0.44)));
+        const iconCx = mx + 10 + iconSz * 0.5;
+        const iconCy = my + Math.max(22, Math.floor(cardH * 0.36));
+        this._drawModuleVectorIcon(ctx, activeTab, mod.id, iconCx, iconCy, iconSz, isEq ? UI_PALETTE.emerald : rarityCol);
 
-        ctx.textAlign = 'center';
+        const txtX = mx + 16 + iconSz;
+        const txtW = Math.max(54, cardW - (txtX - mx) - 8);
+        ctx.textAlign = 'left';
         ctx.fillStyle = isEq ? UI_PALETTE.emerald : (isStoreTab ? (mod.accent || tabColor) : UI_PALETTE.textMain);
-        this._drawFittedText(ctx, mod.name, mx + cardW / 2, my + 16, cardW - 14, {
+        this._drawFittedText(ctx, mod.name, txtX, my + Math.max(15, Math.floor(cardH * 0.25)), txtW, {
           weight: 800,
-          maxSize: 10.8,
+          maxSize: 10.6,
           fontType: 'display',
         });
 
         ctx.fillStyle = UI_PALETTE.textMuted;
-        this._drawFittedText(ctx, mod.benefit, mx + cardW / 2, my + 36, cardW - 14, {
+        this._drawFittedText(ctx, mod.benefit, txtX, my + Math.max(31, Math.floor(cardH * 0.46)), txtW, {
           weight: 600,
-          maxSize: 8.8,
+          maxSize: 8.6,
           fontType: 'body',
         });
 
-        ctx.font = `700 9.5px ${UI_FONTS.mono}`;
+        // Inset Pill Status / Action Box along bottom of card
+        const pillH = Math.min(18, Math.max(14, Math.floor(cardH * 0.22)));
+        const pillY = my + cardH - pillH - 6;
+        const pillX = mx + 8;
+        const pillW = cardW - 16;
+        const pillBg = isEq
+          ? 'rgba(6, 78, 59, 0.72)'
+          : isSel
+            ? 'rgba(14, 116, 144, 0.38)'
+            : 'rgba(15, 23, 42, 0.88)';
+        const pillStroke = isEq ? UI_PALETTE.emerald : isSel ? tabColor : isNextTarget ? UI_PALETTE.amber : 'rgba(148, 163, 184, 0.32)';
+        ctx.fillStyle = pillBg;
+        ctx.strokeStyle = pillStroke;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = `800 8.8px ${UI_FONTS.mono}`;
         if (isStoreTab) {
-          ctx.fillStyle = isEq ? UI_PALETTE.emerald : (mod.accent || UI_PALETTE.amber);
-          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), mx + cardW / 2, my + cardH - 14);
+          ctx.fillStyle = isEq ? '#86efac' : (mod.accent || UI_PALETTE.amber);
+          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), pillX + pillW / 2, pillY + pillH / 2 + 0.5);
         } else {
-          ctx.fillStyle = isEq ? UI_PALETTE.emerald : isUnl ? UI_PALETTE.cyan : UI_PALETTE.amber;
+          ctx.fillStyle = isEq ? '#86efac' : isUnl ? (isSel ? '#ffffff' : UI_PALETTE.cyanBright) : UI_PALETTE.amber;
           const cardBadge = isEq
             ? '✓ EQUIPPED'
-            : isUnl
-              ? 'OWNED • EQUIP'
-              : isNextTarget
-                ? `★ NEXT · ⬡ ${mod.cost.toLocaleString('en-IN')}`
-                : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
-          ctx.fillText(cardBadge, mx + cardW / 2, my + cardH - 14);
+            : isSel && isUnl
+              ? 'SELECTED'
+              : isUnl
+                ? 'EQUIP'
+                : isNextTarget
+                  ? `★ NEXT · ⬡ ${mod.cost.toLocaleString('en-IN')}`
+                  : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
+          ctx.fillText(cardBadge, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
         }
         ctx.restore();
       }
@@ -15611,9 +15583,10 @@ export class Renderer {
           ctx.font = `800 7.2px ${UI_FONTS.mono}`;
           ctx.fillText('QUICK COMPARE (HOVER)', detailX + detailW / 2, bodyTop + 9);
         }
+        const titleTierSuffix = isStoreTab ? '' : ` [${romanTier(detailMod.cost)}]`;
         ctx.textAlign = 'center';
         ctx.fillStyle = tabColor;
-        this._drawFittedText(ctx, detailMod.name, detailX + detailW / 2, bodyTop + 22, detailW - 20, {
+        this._drawFittedText(ctx, `${detailMod.name}${titleTierSuffix}`, detailX + detailW / 2, bodyTop + 22, detailW - 20, {
           weight: 800,
           maxSize: 13.5,
           fontType: 'display',
@@ -15677,16 +15650,12 @@ export class Renderer {
 
         if (buildDiff?.hasDelta) {
           const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
-          ctx.fillStyle = buildDiff.dPwr >= 0 ? UI_PALETTE.emerald : UI_PALETTE.coral;
-          this._drawFittedText(
-            ctx,
-            `BUILD Δ: ${fmt(buildDiff.dDps)} DPS · ${fmt(buildDiff.dSurv)} SURV · ${fmt(buildDiff.dPwr)} PWR`,
-            detailX + detailW / 2,
-            nextDescY + 2,
-            detailW - 18,
-            { weight: 800, maxSize: 8.0, fontType: 'mono' }
-          );
-          nextDescY += 14;
+          const dW = Math.floor((detailW - 24 - 8) / 3);
+          const dY = nextDescY - 6;
+          this._drawDeltaPillBadge(ctx, detailX + 12, dY, dW, 16, `${buildDiff.dDps >= 0 ? '▲' : '▼'} ${fmt(buildDiff.dDps)} DPS`, buildDiff.dDps >= 0 ? UI_PALETTE.emerald : UI_PALETTE.coral);
+          this._drawDeltaPillBadge(ctx, detailX + 12 + dW + 4, dY, dW, 16, `${fmt(buildDiff.dSurv)} SURV`, buildDiff.dSurv > 0 ? UI_PALETTE.emerald : (buildDiff.dSurv < 0 ? UI_PALETTE.coral : '#94a3b8'));
+          this._drawDeltaPillBadge(ctx, detailX + 12 + (dW + 4) * 2, dY, dW, 16, `⚡ ${fmt(buildDiff.dPwr)} PWR`, buildDiff.dPwr >= 0 ? UI_PALETTE.amber : UI_PALETTE.coral);
+          nextDescY += 16;
         }
         if (comp.synergyTip && !isStoreTab) {
           ctx.fillStyle = UI_PALETTE.amber;
@@ -15760,29 +15729,250 @@ export class Renderer {
           this._drawButton(ctx, `hangar_action_${detailMod.id}`, detailX + 12, bodyTop + bodyH - 42, detailW - 24, 32, actLabel, actCol, { variant: isUnl && !isEq ? 'primary' : 'active', radius: 9 });
         }
       }
-    } else {
-      // MOBILE / COMPACT RESPONSIVE HANGAR LAYOUT
-      const tabGap = 4;
-      const tabW = Math.floor((panelW - 20 - tabGap * (tabs.length - 1)) / tabs.length);
-      for (let i = 0; i < tabs.length; i++) {
-        const t = tabs[i];
-        const tx = leftX + 10 + i * (tabW + tabGap);
-        const isAct = t.id === activeTab;
-        this._drawButton(ctx, `hangar_tab_${t.id}`, tx, bodyTop, tabW, 28, panelW < 380 ? t.short : t.label, t.color, {
-          variant: isAct ? 'active' : 'secondary',
-          fontSize: 9.2,
-          radius: 9,
+    } else if (isPortraitDock) {
+      // PORTRAIT MOBILE FLEET DOCK LAYOUT (Matches Orbital Bay Artwork Top-to-Bottom)
+      const mobPal = SKIN_PALETTES[game.player?.skin] || SKIN_PALETTES.cyan;
+      const skCol = mobPal.main;
+      const shipClassCfg = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
+      const activeSlotMob = Storage.getActiveLoadoutSlot?.() ?? 0;
+
+      // 1. Orbital Fleet Dock Viewport
+      const dockH = Math.min(116, Math.max(76, Math.floor(bodyH * 0.22)));
+      const dockX = leftX + 10;
+      const dockW = panelW - 20;
+      this._drawFleetDockBay(ctx, dockX, bodyTop, dockW, dockH, game, mobPal, skCol, shipClassCfg, loadout);
+      if (dockW >= 240) {
+        const arrowY = bodyTop + Math.floor((dockH - 22) / 2);
+        this._drawButton(ctx, 'hangar_prev_skin', dockX + 6, arrowY, 22, 22, '◀', UI_PALETTE.cyan, { variant: 'secondary', fontSize: 9, radius: 6 });
+        this._drawButton(ctx, 'hangar_next_skin', dockX + dockW - 28, arrowY, 22, 22, '▶', UI_PALETTE.cyan, { variant: 'secondary', fontSize: 9, radius: 6 });
+      }
+
+      // 2. Underline Category Tabs ([WPN] | [DSH] | [PAS] | [ATM] | [SHOP])
+      const tabY = bodyTop + dockH + 5;
+      const tabH = 29;
+      this._drawUnderlineTabs(ctx, tabs, dockX, tabY, dockW, tabH, activeTab, 'hangar_tab_', {
+        fontSize: 9.2,
+        compactLabels: panelW < 450,
+      });
+
+      // 3. Framed Ship Class & Loadout Slot Strip
+      const barY = tabY + tabH + 5;
+      const barH = 50;
+      ctx.fillStyle = 'rgba(11, 19, 36, 0.92)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, dockX, barY, dockW, barH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const inX = dockX + 6;
+      const inW = dockW - 12;
+      const row1Y = barY + 4;
+      const r1Gap = 4;
+      const icoW = 22;
+      const skinChipW = Math.min(72, Math.floor(inW * 0.24));
+      const clsW = Math.max(90, inW - icoW * 2 - skinChipW - r1Gap * 3);
+      this._drawButton(ctx, 'hangar_cycle_class', inX, row1Y, clsW, 20, `SHIP: ${shipClassCfg.name.toUpperCase()}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.2, radius: 5 });
+      this._drawButton(ctx, 'hangar_cycle_skin', inX + clsW + r1Gap, row1Y, skinChipW, 20, `${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'secondary', fontSize: 7.8, radius: 5 });
+      this._drawButton(ctx, 'hangar_select_recommended', inX + clsW + skinChipW + r1Gap * 2, row1Y, icoW, 20, '★', UI_PALETTE.amber, { variant: 'secondary', fontSize: 9.5, radius: 5 });
+      this._drawButton(ctx, 'hangar_preview_fire', inX + clsW + skinChipW + icoW + r1Gap * 3, row1Y, icoW, 20, '⚡', UI_PALETTE.amber, { variant: 'gold', fontSize: 9.5, radius: 5 });
+
+      const row2Y = barY + 26;
+      const sGap = 4;
+      const sW = Math.floor((inW - sGap * 3) * 0.24);
+      const pW = inW - sW * 3 - sGap * 3;
+      for (let s = 0; s < 3; s++) {
+        this._drawButton(ctx, `hangar_slot_${s}`, inX + s * (sW + sGap), row2Y, sW, 20, `SLOT ${s + 1}`, s === activeSlotMob ? UI_PALETTE.cyan : '#94a3b8', {
+          variant: s === activeSlotMob ? 'active' : 'secondary',
+          fontSize: 8.0,
+          radius: 5,
+        });
+      }
+      this._drawButton(ctx, 'hangar_preset_cycle', inX + (sW + sGap) * 3, row2Y, pW, 20, '★ PRESET', UI_PALETTE.amber, {
+        variant: 'gold',
+        fontSize: 8.0,
+        radius: 5,
+      });
+
+      // 4. Bottom Inspector Reserve + 2-Column Tactile Module Cards
+      const gridTop = barY + barH + 6;
+      const detH = Math.min(82, Math.max(70, Math.floor(bodyH * 0.165)));
+      const detY = footY - detH - 6;
+      const availGridH = Math.max(72, detY - gridTop - 6);
+      const cols = 2;
+      const rows = Math.ceil(modules.length / cols);
+      const cGap = 6;
+      const cardW = Math.floor((dockW - cGap) / cols);
+      const cardH = Math.max(40, Math.min(72, Math.floor((availGridH - cGap * (rows - 1)) / Math.max(1, rows))));
+
+      for (let i = 0; i < modules.length; i++) {
+        const mod = modules[i];
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const mx = dockX + c * (cardW + cGap);
+        const my = gridTop + r * (cardH + cGap);
+        const isUnl = isStoreTab
+          ? (mod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(mod.id);
+        const isEq = isEquippedMod(activeTab, mod.id);
+        const isSel = selectedMod?.id === mod.id;
+        const isNextMob = !isUnl && !isStoreTab && nextGoal?.kind === 'hangar' && nextGoal.itemId === mod.id;
+        const mCardId = `hangar_card_${mod.id}`;
+        this.buttons.push({ id: mCardId, x: mx, y: my, w: cardW, h: cardH });
+        const isMPr = this.isButtonPressed(mCardId);
+
+        ctx.fillStyle = isEq
+          ? 'rgba(6, 78, 59, 0.24)'
+          : isSel
+            ? _hexToRgba(tabColor, 0.14)
+            : isNextMob
+              ? 'rgba(251, 191, 36, 0.08)'
+              : 'rgba(13, 21, 38, 0.90)';
+        ctx.strokeStyle = isMPr ? '#ffffff' : isEq ? UI_PALETTE.emerald : isSel ? tabColor : isNextMob ? UI_PALETTE.amber : 'rgba(148, 163, 184, 0.24)';
+        ctx.lineWidth = isEq || isSel || isMPr ? 1.5 : 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, mx, my, cardW, cardH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isSel) {
+          this._drawCornerBrackets(ctx, mx - 1, my - 1, cardW + 2, cardH + 2, 6, tabColor, 1.4);
+        }
+
+        const iconSz = Math.min(28, Math.max(20, Math.floor(cardH * 0.42)));
+        const iconCx = mx + 7 + iconSz * 0.5;
+        const iconCy = my + Math.floor(cardH * 0.34);
+        this._drawModuleVectorIcon(ctx, activeTab, mod.id, iconCx, iconCy, iconSz, isEq ? UI_PALETTE.emerald : tabColor);
+
+        const tx = mx + 12 + iconSz;
+        const tw = Math.max(44, cardW - (tx - mx) - 6);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = isEq ? UI_PALETTE.emerald : (isStoreTab ? (mod.accent || tabColor) : UI_PALETTE.textMain);
+        this._drawFittedText(ctx, mod.name, tx, my + Math.floor(cardH * 0.24), tw, {
+          weight: 800,
+          maxSize: cardW < 150 ? 8.8 : 9.8,
+          fontType: 'display',
+        });
+        if (cardH >= 48 && mod.benefit) {
+          ctx.fillStyle = UI_PALETTE.textMuted;
+          this._drawFittedText(ctx, mod.benefit, tx, my + Math.floor(cardH * 0.44), tw, {
+            weight: 600,
+            maxSize: 7.8,
+            fontType: 'body',
+          });
+        }
+
+        const pH = Math.min(16, Math.max(12, Math.floor(cardH * 0.25)));
+        const pY = my + cardH - pH - 5;
+        const pX = mx + 7;
+        const pW = cardW - 14;
+        ctx.fillStyle = isEq ? 'rgba(6, 78, 59, 0.72)' : isSel ? 'rgba(14, 116, 144, 0.38)' : 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = isEq ? UI_PALETTE.emerald : isSel ? tabColor : isNextMob ? UI_PALETTE.amber : 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, pX, pY, pW, pH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isEq ? '#86efac' : isUnl ? (isSel ? '#ffffff' : UI_PALETTE.cyanBright) : UI_PALETTE.amber;
+        const badgeLbl = isStoreTab
+          ? (isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'))
+          : (isEq ? '✓ EQUIPPED' : isSel && isUnl ? 'SELECTED' : isUnl ? 'EQUIP' : `🔒 ⬡${mod.cost}`);
+        this._drawFittedText(ctx, badgeLbl, pX + pW / 2, pY + pH / 2 + 0.5, pW - 8, {
+          weight: 800,
+          maxSize: 8.2,
+          fontType: 'mono',
         });
       }
 
-      // Compact Ship Preview Strip & Bottom Detail Sheet scaled safely to avoid grid overlap
-      const prevY = bodyTop + 32;
-      const twoRowMobPrev = panelW < 440 && panelH >= 360;
-      const prevH = twoRowMobPrev ? 58 : (panelH < 340 ? 32 : (isShort ? 42 : 50));
+      // 5. Bottom Selected Module Inspector Dock (Roman Tier + Colored Delta Pills + Action CTA)
+      ctx.fillStyle = 'rgba(11, 19, 36, 0.96)';
+      ctx.strokeStyle = _hexToRgba(tabColor, 0.5);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, dockX, detY, dockW, detH, 9);
+      ctx.fill();
+      ctx.stroke();
+      if (selectedMod) {
+        const isUnl = isStoreTab
+          ? (selectedMod.sku === 'remove_ads_vip' && Boolean(Storage.isAdsRemoved?.()))
+          : unlocked.includes(selectedMod.id);
+        const isEq = isEquippedMod(activeTab, selectedMod.id);
+        const mobDiff = !isStoreTab && !isEq
+          ? Storage.getBuildComparison?.(loadout, game.shipIdentityId || 'interceptor', activeTab, selectedMod.id)
+          : null;
+
+        const ctaW = Math.min(126, Math.floor(dockW * 0.34));
+        const infoW = dockW - ctaW - 22;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e0f7ff';
+        const modTier = isStoreTab ? '' : ` [${romanTier(selectedMod.cost)}]`;
+        this._drawFittedText(ctx, `${selectedMod.name}${modTier}`, dockX + 10, detY + 15, infoW, {
+          weight: 900,
+          maxSize: 11.2,
+          fontType: 'display',
+        });
+        ctx.fillStyle = '#cbd5e1';
+        this._drawFittedText(ctx, selectedMod.stats, dockX + 10, detY + 34, infoW, {
+          weight: 700,
+          maxSize: 8.8,
+          fontType: 'mono',
+        });
+
+        // Bottom left: 3 Colored Delta Badges (▲ DPS / SURV / PWR)
+        const dY = detY + detH - 22;
+        if (mobDiff) {
+          const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
+          const bGap = 4;
+          const bW = Math.floor((infoW - bGap * 2) / 3);
+          this._drawDeltaPillBadge(ctx, dockX + 10, dY, bW, 16, `${mobDiff.dDps >= 0 ? '▲' : '▼'} ${fmt(mobDiff.dDps)} DPS`, mobDiff.dDps >= 0 ? UI_PALETTE.emerald : UI_PALETTE.coral);
+          this._drawDeltaPillBadge(ctx, dockX + 10 + bW + bGap, dY, bW, 16, `${fmt(mobDiff.dSurv)} SURV`, mobDiff.dSurv > 0 ? UI_PALETTE.emerald : '#94a3b8');
+          this._drawDeltaPillBadge(ctx, dockX + 10 + (bW + bGap) * 2, dY, bW, 16, `⚡ ${fmt(mobDiff.dPwr)} PWR`, mobDiff.dPwr >= 0 ? UI_PALETTE.amber : UI_PALETTE.coral);
+        }
+
+        if (isStoreTab) {
+          this._drawButton(ctx, 'iap_restore', dockX + dockW - 84, detY + 6, 74, 18, 'RESTORE', UI_PALETTE.textMuted, { variant: 'secondary', fontSize: 7.8, radius: 6 });
+          const actLabel = isEq ? '✓ ACTIVE' : (selectedMod.kind === 'ad' ? 'WATCH AD' : `BUY ${selectedMod.priceLabel || ''}`);
+          const actCol = isEq ? UI_PALETTE.emerald : (selectedMod.accent || UI_PALETTE.amber);
+          this._drawButton(ctx, `hangar_action_${selectedMod.id}`, dockX + dockW - ctaW - 10, detY + detH - 36, ctaW, 28, actLabel, actCol, { variant: 'active', fontSize: 9.2, radius: 7 });
+        } else {
+          if (nextGoal?.kind === 'hangar' && nextGoal.ready && selectedMod.id !== nextGoal.itemId) {
+            this._drawButton(ctx, 'hangar_next_affordable', dockX + dockW - 94, detY + 6, 84, 18, '★ NEXT BUY', UI_PALETTE.amber, {
+              variant: 'gold',
+              fontSize: 7.6,
+              radius: 5,
+            });
+          }
+          const actLabel = isEq ? (activeTab === 'passives' ? 'UNEQUIP' : '✓ EQUIPPED') : isUnl ? 'EQUIP' : `UNLOCK ⬡${selectedMod.cost.toLocaleString('en-IN')}`;
+          const actCol = isEq ? UI_PALETTE.emerald : isUnl ? tabColor : UI_PALETTE.amber;
+          this._drawButton(
+            ctx,
+            `hangar_action_${selectedMod.id}`,
+            dockX + dockW - ctaW - 10,
+            detY + detH - 36,
+            ctaW,
+            28,
+            actLabel,
+            actCol,
+            { variant: isUnl && !isEq ? 'solid_cyan' : 'active', fontSize: 9.6, radius: 7 }
+          );
+        }
+      }
+    } else {
+      // SHORT LANDSCAPE / ULTRA-COMPACT HANGAR LAYOUT (e.g. 640x360, 667x375)
+      this._drawUnderlineTabs(ctx, tabs, leftX + 10, bodyTop, panelW - 20, 26, activeTab, 'hangar_tab_', {
+        fontSize: 9.0,
+        compactLabels: panelW < 450,
+      });
+
+      const prevY = bodyTop + 30;
+      const prevH = panelH < 340 ? 32 : 42;
       ctx.fillStyle = UI_PALETTE.cardBg;
       ctx.strokeStyle = UI_PALETTE.hairline;
       ctx.beginPath();
-      this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 9);
+      this._drawRoundedRect(ctx, leftX + 10, prevY, panelW - 20, prevH, 8);
       ctx.fill();
       ctx.stroke();
 
@@ -15808,46 +15998,19 @@ export class Renderer {
       const activeSlotMob = Storage.getActiveLoadoutSlot?.() ?? 0;
       const mobLeftPad = 60;
       const mobRightAvail = Math.max(150, panelW - mobLeftPad - 18);
-      if (twoRowMobPrev) {
-        const clsW = Math.floor((mobRightAvail - mobGap * 2) * 0.42);
-        const tstW = Math.floor((mobRightAvail - mobGap * 2) * 0.20);
-        const sknW = mobRightAvail - clsW - tstW - mobGap * 2;
-        const row1X = leftX + mobLeftPad;
-        const row1Y = prevY + 5;
-        this._drawButton(ctx, 'hangar_cycle_class', row1X, row1Y, clsW, 22, `${shipClassCfg.name.slice(0, 7)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.0, radius: 8 });
-        this._drawButton(ctx, 'hangar_preview_fire', row1X + clsW + mobGap, row1Y, tstW, 22, '⚡', UI_PALETTE.amber, { variant: 'gold', fontSize: 9, radius: 8 });
-        this._drawButton(ctx, 'hangar_cycle_skin', row1X + clsW + tstW + mobGap * 2, row1Y, sknW, 22, `${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.0, radius: 8 });
-
-        const sBtnW = Math.floor((mobRightAvail - mobGap * 3) * 0.19);
-        const preW = mobRightAvail - sBtnW * 3 - mobGap * 3;
-        const row2Y = prevY + 31;
-        for (let s = 0; s < 3; s++) {
-          this._drawButton(ctx, `hangar_slot_${s}`, row1X + s * (sBtnW + mobGap), row2Y, sBtnW, 21, `S${s + 1}`, s === activeSlotMob ? UI_PALETTE.cyan : '#64748b', {
-            variant: s === activeSlotMob ? 'active' : 'secondary',
-            fontSize: 8.0,
-            radius: 7,
-          });
-        }
-        this._drawButton(ctx, 'hangar_preset_cycle', row1X + (sBtnW + mobGap) * 3, row2Y, preW, 21, '★ PRESET', UI_PALETTE.amber, {
-          variant: 'gold',
-          fontSize: 8.0,
-          radius: 7,
-        });
-      } else {
-        const mobBtnW = Math.min(panelW - 72, Math.max(210, mobRightAvail));
-        const clsW = Math.floor((mobBtnW - mobGap * 4) * 0.25);
-        const tstW = Math.floor((mobBtnW - mobGap * 4) * 0.12);
-        const sknW = Math.floor((mobBtnW - mobGap * 4) * 0.22);
-        const slW = Math.floor((mobBtnW - mobGap * 4) * 0.18);
-        const prW = mobBtnW - clsW - tstW - sknW - slW - mobGap * 4;
-        const mobBtnX = leftX + panelW - mobBtnW - 14;
-        const mobBtnY = prevY + (prevH - 22) / 2;
-        this._drawButton(ctx, 'hangar_cycle_class', mobBtnX, mobBtnY, clsW, 22, `${shipClassCfg.name.slice(0, 6)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.0, radius: 9 });
-        this._drawButton(ctx, 'hangar_preview_fire', mobBtnX + clsW + mobGap, mobBtnY, tstW, 22, '⚡', UI_PALETTE.amber, { variant: 'gold', fontSize: 9, radius: 9 });
-        this._drawButton(ctx, 'hangar_cycle_skin', mobBtnX + clsW + tstW + mobGap * 2, mobBtnY, sknW, 22, `${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.0, radius: 9 });
-        this._drawButton(ctx, 'hangar_slot_cycle', mobBtnX + clsW + tstW + sknW + mobGap * 3, mobBtnY, slW, 22, `SLOT ${activeSlotMob + 1}`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.0, radius: 9 });
-        this._drawButton(ctx, 'hangar_preset_cycle', mobBtnX + clsW + tstW + sknW + slW + mobGap * 4, mobBtnY, prW, 22, '★ PRESET', UI_PALETTE.amber, { variant: 'gold', fontSize: 8.0, radius: 9 });
-      }
+      const mobBtnW = Math.min(panelW - 72, Math.max(210, mobRightAvail));
+      const clsW = Math.floor((mobBtnW - mobGap * 4) * 0.25);
+      const tstW = Math.floor((mobBtnW - mobGap * 4) * 0.12);
+      const sknW = Math.floor((mobBtnW - mobGap * 4) * 0.22);
+      const slW = Math.floor((mobBtnW - mobGap * 4) * 0.18);
+      const prW = mobBtnW - clsW - tstW - sknW - slW - mobGap * 4;
+      const mobBtnX = leftX + panelW - mobBtnW - 14;
+      const mobBtnY = prevY + (prevH - 22) / 2;
+      this._drawButton(ctx, 'hangar_cycle_class', mobBtnX, mobBtnY, clsW, 22, `${shipClassCfg.name.slice(0, 6)}`, shipClassCfg.accent || skCol, { variant: 'active', fontSize: 8.0, radius: 9 });
+      this._drawButton(ctx, 'hangar_preview_fire', mobBtnX + clsW + mobGap, mobBtnY, tstW, 22, '⚡', UI_PALETTE.amber, { variant: 'gold', fontSize: 9, radius: 9 });
+      this._drawButton(ctx, 'hangar_cycle_skin', mobBtnX + clsW + tstW + mobGap * 2, mobBtnY, sknW, 22, `${(game.player.skin || 'cyan').toUpperCase()}`, skCol, { variant: 'active', fontSize: 8.0, radius: 9 });
+      this._drawButton(ctx, 'hangar_slot_cycle', mobBtnX + clsW + tstW + sknW + mobGap * 3, mobBtnY, slW, 22, `SLOT ${activeSlotMob + 1}`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.0, radius: 9 });
+      this._drawButton(ctx, 'hangar_preset_cycle', mobBtnX + clsW + tstW + sknW + slW + mobGap * 4, mobBtnY, prW, 22, '★ PRESET', UI_PALETTE.amber, { variant: 'gold', fontSize: 8.0, radius: 9 });
 
       // Responsive 2-Column Module Grid filling vertical space cleanly above Detail Sheet
       const gridTop = prevY + prevH + 6;
@@ -16006,17 +16169,8 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
     this._drawGlassPanel(ctx, cx - panelW / 2, topY, panelW, panelH, UI_PALETTE.violet);
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = UI_PALETTE.cyanBright;
-    this._drawFittedText(ctx, 'PILOT RECORDS & TELEMETRY', cx, topY + (isShort ? 22 : 28), panelW - 24, {
-      weight: 800,
-      maxSize: panelW < 360 ? 18 : 23,
-      fontType: 'display',
-    });
-
-    const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0, nextXp: 3000 };
+    const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1, bossesDefeated: 0 };
     const tele = Storage.getBalanceTelemetry?.() || {};
     const activeDiff = game.scoresDifficultyTab || game.difficultyMode || 'normal';
     const isGlobalTab = activeDiff === 'global';
@@ -16027,47 +16181,39 @@ export class Renderer {
     const avgSurv = tele.runs > 0 ? Math.round(tele.totalSurvivalSeconds / tele.runs) : 0;
     const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
 
-    ctx.fillStyle = UI_PALETTE.emerald;
-    this._drawFittedText(
-      ctx,
-      `${rank.badge} ${rank.name}  •  BEST SURV: ${Math.round(tele.bestSurvivalSeconds || 0)}s  •  AVG: ${avgSurv}s`,
-      cx,
-      topY + (isShort ? 42 : 52),
-      panelW - 24,
-      { weight: 700, maxSize: 10.2, fontType: 'display' }
-    );
+    const scrHdrH = isShort ? 34 : 44;
+    this._drawFleetDockHeader(ctx, cx - panelW / 2, topY, panelW, scrHdrH, {
+      title: 'PILOT RECORDS',
+      subBadge: '◆ COMBAT TELEMETRY',
+      rightText: `${rank.badge} ${rank.name}  •  W${career.highestWave}`,
+      rightAccent: UI_PALETTE.emerald,
+      accent: UI_PALETTE.violet,
+    });
 
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = UI_PALETTE.textSub;
     this._drawFittedText(
       ctx,
-      `BOSS WIN: ${bossWinPct}%  •  DODGES: ${tele.totalPerfectDodges || 0}  •  W${career.highestWave}  •  KILLS: ${career.totalKills}`,
+      `BEST SURV: ${Math.round(tele.bestSurvivalSeconds || 0)}s  •  AVG: ${avgSurv}s  •  BOSS WIN: ${bossWinPct}%  •  DODGES: ${tele.totalPerfectDodges || 0}`,
       cx,
-      topY + (isShort ? 58 : 71),
+      topY + scrHdrH + (isShort ? 10 : 13),
       panelW - 24,
-      { weight: 700, maxSize: panelW < 360 ? 9 : 10, fontType: 'mono' }
+      { weight: 700, maxSize: panelW < 360 ? 8.2 : 9.4, fontType: 'mono' }
     );
 
-    // Difficulty & Global Leaderboard Filter Pills
-    const tabGap = 6;
-    const tabW = Math.floor((panelW - 32 - tabGap * 3) / 4);
-    const tabY = topY + (isShort ? 70 : 85);
-    const tabH = isShort ? 22 : 26;
+    // Difficulty & Global Leaderboard Underline Tabs
+    const tabY = topY + scrHdrH + (isShort ? 22 : 28);
+    const tabH = isShort ? 24 : 28;
     const diffTabs = [
-      { id: 'scores_tab_normal', key: 'normal', label: 'NORMAL', col: UI_PALETTE.cyan },
-      { id: 'scores_tab_hard', key: 'hard', label: 'HARD', col: UI_PALETTE.amber },
-      { id: 'scores_tab_nightmare', key: 'nightmare', label: 'NIGHTMARE', col: UI_PALETTE.coral },
-      { id: 'scores_tab_global', key: 'global', label: 'GLOBAL', col: UI_PALETTE.violet },
+      { id: 'normal', label: 'NORMAL', color: UI_PALETTE.cyan },
+      { id: 'hard', label: 'HARD', color: UI_PALETTE.amber },
+      { id: 'nightmare', label: 'NIGHTMARE', color: UI_PALETTE.coral },
+      { id: 'global', label: 'GLOBAL', color: UI_PALETTE.violet },
     ];
-    for (let i = 0; i < diffTabs.length; i++) {
-      const dt = diffTabs[i];
-      const tx = cx - panelW / 2 + 16 + i * (tabW + tabGap);
-      const isAct = activeDiff === dt.key;
-      this._drawButton(ctx, dt.id, tx, tabY, tabW, tabH, dt.label, isAct ? dt.col : '#64748b', {
-        variant: isAct ? 'tab_active' : 'tab_inactive',
-        fontSize: panelW < 360 ? 8.5 : 9.6,
-        radius: 10,
-      });
-    }
+    this._drawUnderlineTabs(ctx, diffTabs, cx - panelW / 2 + 12, tabY, panelW - 24, tabH, activeDiff, 'scores_tab_', {
+      fontSize: panelW < 360 ? 8.6 : 9.6,
+    });
 
     const maxRows = panelH < 250 ? 2 : panelH < 320 ? 3 : 5;
     const listTitle = isGlobalTab
@@ -16485,19 +16631,15 @@ export class Renderer {
       ctx.restore();
       curY += 24;
     } else {
-      const tabGap = 6;
-      const tabW = Math.floor((contentW - tabGap * 2) / 3);
-      const tabH = isLandscapeShort ? 23 : 27;
-      for (let i = 0; i < tabs.length; i++) {
-        const t = tabs[i];
-        const tx = contentX + i * (tabW + tabGap);
-        const isAct = activeTab === t.key;
-        this._drawButton(ctx, t.id, tx, curY, tabW, tabH, t.label, isAct ? t.col : '#64748b', {
-          variant: isAct ? 'tab_active' : 'tab_inactive',
-          fontSize: isNarrow ? 9.5 : 10.8,
-          radius: 10,
-        });
-      }
+      const tabH = isLandscapeShort ? 24 : 28;
+      const pauseTabs = [
+        { id: 'loadout', label: 'LOADOUT', color: UI_PALETTE.cyan, icon: 'passives' },
+        { id: 'controls', label: 'CONTROLS', color: UI_PALETTE.emerald, icon: 'dash' },
+        { id: 'audiovfx', label: 'AUDIO / VFX', color: UI_PALETTE.violet, icon: 'atomCore' },
+      ];
+      this._drawUnderlineTabs(ctx, pauseTabs, contentX, curY, contentW, tabH, activeTab, 'pause_tab_', {
+        fontSize: isNarrow ? 9.4 : 10.6,
+      });
       curY += tabH + (isLandscapeShort ? 7 : 10);
     }
 
@@ -18147,6 +18289,581 @@ export class Renderer {
     ctx.lineTo(x + w - 12, y + h);
     ctx.stroke();
     ctx.restore();
+  }
+
+  _drawTabGlyphIcon(ctx, kind, cx, cy, s, col) {
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 1.35;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (kind === 'weapons') {
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.65, cy + s * 0.15);
+      ctx.lineTo(cx + s * 0.65, cy + s * 0.15);
+      ctx.moveTo(cx - s * 0.4, cy - s * 0.25);
+      ctx.lineTo(cx + s * 0.35, cy - s * 0.25);
+      ctx.moveTo(cx - s * 0.5, cy + s * 0.15);
+      ctx.lineTo(cx - s * 0.65, cy + s * 0.55);
+      ctx.stroke();
+    } else if (kind === 'dash') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - s * 0.65);
+      ctx.lineTo(cx + s * 0.55, cy - s * 0.28);
+      ctx.lineTo(cx + s * 0.42, cy + s * 0.35);
+      ctx.lineTo(cx, cy + s * 0.68);
+      ctx.lineTo(cx - s * 0.42, cy + s * 0.35);
+      ctx.lineTo(cx - s * 0.55, cy - s * 0.28);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (kind === 'passives') {
+      ctx.beginPath();
+      ctx.rect(cx - s * 0.42, cy - s * 0.42, s * 0.84, s * 0.84);
+      ctx.stroke();
+      ctx.fillRect(cx - s * 0.16, cy - s * 0.16, s * 0.32, s * 0.32);
+    } else if (kind === 'atomCore') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, s * 0.7, s * 0.26, 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, s * 0.7, s * 0.26, -0.55, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (kind === 'store') {
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.65, cy - s * 0.38);
+      ctx.lineTo(cx - s * 0.38, cy - s * 0.38);
+      ctx.lineTo(cx - s * 0.18, cy + s * 0.32);
+      ctx.lineTo(cx + s * 0.56, cy + s * 0.32);
+      ctx.lineTo(cx + s * 0.68, cy - s * 0.15);
+      ctx.lineTo(cx - s * 0.3, cy - s * 0.15);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawFleetDockHeader(
+    ctx,
+    x,
+    y,
+    w,
+    h,
+    {
+      title = 'SHIP HANGAR',
+      subBadge = '◆ FLEET DOCK 04',
+      rightText = '',
+      rightAccent = UI_PALETTE.amber,
+      accent = UI_PALETTE.cyanBright,
+      compactIcons = null,
+    } = {}
+  ) {
+    ctx.save();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const hg = ctx.createLinearGradient(x, y, x, y + h);
+      hg.addColorStop(0, 'rgba(20, 32, 54, 0.96)');
+      hg.addColorStop(1, 'rgba(10, 17, 32, 0.94)');
+      ctx.fillStyle = hg;
+    } else {
+      ctx.fillStyle = 'rgba(13, 22, 40, 0.96)';
+    }
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x + 2, y + 2, w - 4, h - 2, 10);
+    ctx.fill();
+
+    ctx.strokeStyle = _hexToRgba(accent, 0.42);
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y + h);
+    ctx.lineTo(x + w - 10, y + h);
+    ctx.stroke();
+
+    const padX = 12;
+    const iconSlotW = Array.isArray(compactIcons) && compactIcons.length > 0 && w >= 340
+      ? compactIcons.length * 26 + 4
+      : 0;
+    let cursorR = x + w - padX;
+    if (iconSlotW > 0) {
+      for (let i = compactIcons.length - 1; i >= 0; i--) {
+        const ic = compactIcons[i];
+        const bx = cursorR - 22;
+        const by = y + Math.floor((h - 22) / 2);
+        this._drawButton(ctx, ic.id, bx, by, 22, 22, ic.label, ic.color || '#94a3b8', {
+          variant: ic.variant || 'secondary',
+          fontSize: 10.5,
+          radius: 6,
+        });
+        cursorR -= 26;
+      }
+      cursorR -= 2;
+    }
+
+    let badgeMaxW = 0;
+    if (rightText) {
+      const pillW = Math.min(Math.floor(w * 0.46), Math.max(96, rightText.length * 7.2 + 20));
+      const pillH = h >= 42 ? 24 : 20;
+      const pillX = cursorR - pillW;
+      const pillY = y + Math.floor((h - pillH) / 2);
+      ctx.fillStyle = 'rgba(26, 20, 10, 0.92)';
+      ctx.strokeStyle = _hexToRgba(rightAccent, 0.72);
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rightAccent;
+      this._drawFittedText(ctx, rightText, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 10, {
+        weight: 800,
+        maxSize: w < 380 ? 9.6 : 11.2,
+        minSize: 7.4,
+        fontType: 'mono',
+      });
+      badgeMaxW = pillW + 8;
+    }
+
+    const titleAvail = Math.max(88, cursorR - (x + padX) - badgeMaxW);
+    const hasSub = Boolean(subBadge && h >= 40);
+    const titleY = hasSub ? y + Math.round(h * 0.36) : y + h / 2 + 0.5;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0f7ff';
+    this._drawFittedText(ctx, title, x + padX, titleY, titleAvail, {
+      weight: 900,
+      maxSize: w < 380 ? 14.5 : 17.5,
+      minSize: 9.5,
+      fontType: 'display',
+      tracking: '0.8px',
+    });
+
+    if (hasSub) {
+      const subW = Math.min(titleAvail, Math.max(84, subBadge.length * 6.0 + 14));
+      const subY = y + Math.round(h * 0.62);
+      ctx.fillStyle = 'rgba(15, 29, 48, 0.9)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, x + padX, subY, subW, 13, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#93c5fd';
+      this._drawFittedText(ctx, subBadge, x + padX + subW / 2, subY + 6.8, subW - 8, {
+        weight: 800,
+        maxSize: 7.6,
+        fontType: 'mono',
+      });
+    }
+    ctx.restore();
+  }
+
+  _drawUnderlineTabs(ctx, tabs, x, y, w, h, activeId, idPrefix, { fontSize = 9.4, compactLabels = false } = {}) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 17, 32, 0.92)';
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x, y, w, h, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w, y + h);
+    ctx.stroke();
+
+    const count = Math.max(1, tabs.length);
+    const tabW = w / count;
+    for (let i = 0; i < count; i++) {
+      const t = tabs[i];
+      const tx = Math.floor(x + i * tabW);
+      const tw = i === count - 1 ? x + w - tx : Math.floor(tabW);
+      const btnId = `${idPrefix}${t.id}`;
+      const isAct = t.id === activeId;
+      this.buttons.push({ id: btnId, x: tx, y, w: tw, h });
+      const isPr = this.isButtonPressed(btnId);
+      const isHov = this.hoveredButtonId === btnId;
+
+      if (isAct || isPr || isHov) {
+        ctx.fillStyle = _hexToRgba(t.color || UI_PALETTE.cyan, isAct ? 0.14 : 0.08);
+        ctx.fillRect(tx + 1, y + 1, tw - 2, h - 2);
+      }
+      if (i > 0) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.fillRect(tx, y + 5, 1, h - 10);
+      }
+
+      const lbl = compactLabels && t.short ? t.short : (t.label || t.short || '');
+      const col = isAct || isPr ? (t.color || '#38e8ff') : '#94a3b8';
+      const showIcon = tw >= 60 && t.icon;
+      const centerX = tx + tw / 2;
+      if (showIcon) {
+        this._drawTabGlyphIcon(ctx, t.icon, centerX - Math.min(20, tw * 0.24), y + h / 2, Math.min(7, h * 0.26), col);
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = col;
+      this._drawFittedText(
+        ctx,
+        lbl,
+        showIcon ? centerX + 7 : centerX,
+        y + h / 2 + 0.5,
+        tw - (showIcon ? 22 : 8),
+        { weight: isAct ? 900 : 700, maxSize: fontSize, minSize: 7.0, fontType: 'display' }
+      );
+
+      if (isAct) {
+        ctx.fillStyle = t.color || '#38e8ff';
+        ctx.fillRect(tx + 4, y + h - 2.6, tw - 8, 2.6);
+      }
+      if (t.badgeDot) {
+        ctx.fillStyle = UI_PALETTE.emerald;
+        ctx.beginPath();
+        ctx.arc(tx + tw - 8, y + 7, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawDeltaPillBadge(ctx, x, y, w, h, text, col = UI_PALETTE.emerald) {
+    ctx.save();
+    ctx.fillStyle = _hexToRgba(col, 0.16);
+    ctx.strokeStyle = _hexToRgba(col, 0.65);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x, y, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = col;
+    this._drawFittedText(ctx, text, x + w / 2, y + h / 2 + 0.5, w - 6, {
+      weight: 800,
+      maxSize: Math.max(7.2, h * 0.54),
+      minSize: 6.2,
+      fontType: 'mono',
+    });
+    ctx.restore();
+  }
+
+  _drawModuleVectorIcon(ctx, cat, modId, cx, cy, size, accent = UI_PALETTE.cyan) {
+    const s = Math.max(10, size * 0.44);
+    ctx.save();
+    // Dark chamfered steel module socket box
+    const boxR = Math.round(size * 0.48);
+    if (typeof ctx.createLinearGradient === 'function') {
+      const bg = ctx.createLinearGradient(cx - boxR, cy - boxR, cx + boxR, cy + boxR);
+      bg.addColorStop(0, 'rgba(20, 32, 54, 0.96)');
+      bg.addColorStop(1, 'rgba(7, 13, 25, 0.96)');
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = 'rgba(11, 20, 38, 0.96)';
+    }
+    ctx.strokeStyle = _hexToRgba(accent, 0.42);
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, cx - boxR, cy - boxR, boxR * 2, boxR * 2, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#94a3b8';
+    ctx.fillStyle = '#334155';
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (cat === 'weapons') {
+      if (modId === 'heavy_cannon') {
+        // Chunky Plasma Barrel + glowing cyan bore
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(cx - s * 0.8, cy - s * 0.34, s * 1.15, s * 0.68);
+        ctx.strokeRect(cx - s * 0.8, cy - s * 0.34, s * 1.15, s * 0.68);
+        ctx.fillStyle = '#38e8ff';
+        ctx.beginPath();
+        ctx.arc(cx + s * 0.48, cy, s * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e0f7ff';
+        ctx.beginPath();
+        ctx.arc(cx + s * 0.48, cy, s * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (modId === 'twin_linked') {
+        // Twin parallel cyan plasma barrels
+        for (const oy of [-s * 0.3, s * 0.3]) {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(cx - s * 0.78, cy + oy - s * 0.17, s * 1.1, s * 0.34);
+          ctx.fillStyle = '#38f2ff';
+          ctx.fillRect(cx + s * 0.28, cy + oy - s * 0.13, s * 0.5, s * 0.26);
+        }
+      } else if (modId === 'spread_shot') {
+        // Tri-barrel rotary vulcan fan
+        for (const ang of [-0.28, 0, 0.28]) {
+          ctx.save();
+          ctx.translate(cx - s * 0.25, cy);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(0, -s * 0.14, s * 1.05, s * 0.28);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(s * 0.88, -s * 0.14, s * 0.18, s * 0.28);
+          ctx.restore();
+        }
+      } else if (modId === 'rail_lance') {
+        // Charged blue railgun emitter with glowing energy core
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cx - s * 0.85, cy - s * 0.36, s * 0.9, s * 0.72);
+        ctx.strokeStyle = '#60a5fa';
+        ctx.strokeRect(cx - s * 0.85, cy - s * 0.36, s * 0.9, s * 0.72);
+        ctx.fillStyle = '#38e8ff';
+        ctx.fillRect(cx - s * 0.05, cy - s * 0.14, s * 0.92, s * 0.28);
+        ctx.strokeStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 0.05, cy - s * 0.42);
+        ctx.lineTo(cx + s * 0.82, cy - s * 0.42);
+        ctx.moveTo(cx + s * 0.05, cy + s * 0.42);
+        ctx.lineTo(cx + s * 0.82, cy + s * 0.42);
+        ctx.stroke();
+      } else {
+        // Twin Vulcan auto-cannons
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(cx - s * 0.8, cy - s * 0.34, s * 0.75, s * 0.68);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(cx - s * 0.05, cy - s * 0.26, s * 0.85, s * 0.18);
+        ctx.fillRect(cx - s * 0.05, cy + s * 0.08, s * 0.85, s * 0.18);
+      }
+    } else if (cat === 'dash') {
+      // Twin thruster / warp chevrons
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      for (const ox of [-s * 0.28, s * 0.24]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + ox - s * 0.22, cy - s * 0.42);
+        ctx.lineTo(cx + ox + s * 0.22, cy);
+        ctx.lineTo(cx + ox - s * 0.22, cy + s * 0.42);
+        ctx.stroke();
+      }
+    } else if (cat === 'passives') {
+      // Microchip / armor core motif
+      ctx.strokeStyle = accent;
+      ctx.strokeRect(cx - s * 0.5, cy - s * 0.5, s, s);
+      ctx.fillStyle = _hexToRgba(accent, 0.45);
+      ctx.fillRect(cx - s * 0.26, cy - s * 0.26, s * 0.52, s * 0.52);
+    } else if (cat === 'atomCore') {
+      // Glowing orbital atom reactor
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, s * 0.78, s * 0.28, 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, s * 0.78, s * 0.28, -0.55, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Store crate / gem
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = _hexToRgba(accent, 0.28);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - s * 0.7);
+      ctx.lineTo(cx + s * 0.65, cy);
+      ctx.lineTo(cx, cy + s * 0.7);
+      ctx.lineTo(cx - s * 0.65, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawFleetDockBay(ctx, x, y, w, h, game, pal, shipCol, shipClassCfg, loadout) {
+    const nowOrb = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    ctx.save();
+    // Clip strictly to Hangar Dock Viewport
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, x, y, w, h, 8);
+    ctx.clip();
+
+    // 1. Industrial steel bay walls + star-viewport window backdrop
+    if (typeof ctx.createLinearGradient === 'function') {
+      const bg = ctx.createLinearGradient(x, y, x, y + h);
+      bg.addColorStop(0, '#0a1220');
+      bg.addColorStop(0.58, '#101d32');
+      bg.addColorStop(1, '#080e1a');
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = '#0e1829';
+    }
+    ctx.fillRect(x, y, w, h);
+
+    // Open orbital window center-right revealing starfield
+    const winW = w * 0.56;
+    const winH = h * 0.58;
+    const winX = x + (w - winW) * 0.5;
+    const winY = y + 6;
+    ctx.fillStyle = '#030814';
+    ctx.fillRect(winX, winY, winW, winH);
+    ctx.fillStyle = 'rgba(226, 244, 255, 0.75)';
+    for (let sIdx = 0; sIdx < 14; sIdx++) {
+      const sx = winX + ((sIdx * 53 + 17) % Math.max(20, Math.floor(winW)));
+      const sy = winY + ((sIdx * 31 + 9) % Math.max(16, Math.floor(winH * 0.75)));
+      ctx.fillRect(sx, sy, (sIdx % 3 === 0 ? 2 : 1), (sIdx % 3 === 0 ? 2 : 1));
+    }
+
+    // Steel bulkhead girders flanking window + robotic dock gantry arm
+    ctx.fillStyle = '#182438';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w * 0.24, y);
+    ctx.lineTo(x + w * 0.16, y + h * 0.65);
+    ctx.lineTo(x, y + h * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x + w * 0.76, y);
+    ctx.lineTo(x + w * 0.84, y + h * 0.65);
+    ctx.lineTo(x + w, y + h * 0.65);
+    ctx.closePath();
+    ctx.fill();
+
+    // Overhead crane & robotic arm silhouette
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = Math.max(2, h * 0.032);
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.12, y + h * 0.56);
+    ctx.lineTo(x + w * 0.18, y + h * 0.28);
+    ctx.lineTo(x + w * 0.27, y + h * 0.36);
+    ctx.moveTo(x + w * 0.92, y + h * 0.16);
+    ctx.lineTo(x + w * 0.82, y + h * 0.16);
+    ctx.lineTo(x + w * 0.82, y + h * 0.38);
+    ctx.stroke();
+
+    // Holographic blue CAD wireframe screens beside ship
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.32)';
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.14)';
+    ctx.lineWidth = 1;
+    const hW = Math.min(54, w * 0.16);
+    const hH = Math.min(24, h * 0.24);
+    ctx.fillRect(x + w * 0.26, y + h * 0.16, hW, hH);
+    ctx.strokeRect(x + w * 0.26, y + h * 0.16, hW, hH);
+    ctx.fillRect(x + w * 0.68, y + h * 0.2, hW * 0.85, hH * 0.82);
+    ctx.strokeRect(x + w * 0.68, y + h * 0.2, hW * 0.85, hH * 0.82);
+
+    // 2. Perspective steel floorplates & illuminated circular landing dock ring
+    const floorY = y + h * 0.64;
+    ctx.fillStyle = '#0f1726';
+    ctx.fillRect(x, floorY, w, h - (floorY - y));
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+    ctx.lineWidth = 1;
+    for (let g = -2; g <= 2; g++) {
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.5 + g * (w * 0.12), floorY);
+      ctx.lineTo(x + w * 0.5 + g * (w * 0.28), y + h);
+      ctx.stroke();
+    }
+
+    const shipCx = x + w * 0.5;
+    const padY = y + h * 0.77;
+    const ringRx = Math.min(w * 0.32, 116);
+    const ringRy = Math.max(10, h * 0.14);
+    ctx.strokeStyle = _hexToRgba(shipCol || '#38e8ff', 0.45);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(shipCx, padY, ringRx, ringRy, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(shipCx, padY, ringRx * 0.72, ringRy * 0.68, 0, nowOrb * 0.5, nowOrb * 0.5 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Soft exhaust glow behind docked craft
+    if (typeof ctx.createRadialGradient === 'function') {
+      const eg = ctx.createRadialGradient(shipCx + ringRx * 0.38, y + h * 0.48, 2, shipCx + ringRx * 0.38, y + h * 0.48, 36);
+      eg.addColorStop(0, _hexToRgba(shipCol || '#38e8ff', 0.55));
+      eg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(shipCx + ringRx * 0.38, y + h * 0.48, 36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Docked Player Ship in 3/4 Isometric Dock View
+    const shipCy = y + h * 0.48;
+    const spriteSpan = Math.min(w * 0.36, h * 0.76, 116);
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.translate(shipCx, padY - 2);
+    ctx.scale(1.04, -0.28);
+    if (!this._drawCombatSprite(ctx, `hero-${game.player?.skin || 'cyan'}`, 0, 0, spriteSpan, spriteSpan, Math.PI * 0.48, false)) {
+      this._drawArmoredFighter(ctx, shipCol, pal, spriteSpan / 70, true, { roll: 0.22, pitch: 0.2, gearDown: true, shipClass: game.shipIdentityId || 'interceptor' });
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(shipCx, shipCy + Math.sin(nowOrb * 2.1) * 2.2);
+    ctx.transform(1.12, -0.14, 0.2, 0.82, 0, 0);
+    if (!this._drawCombatSprite(ctx, `hero-${game.player?.skin || 'cyan'}`, 0, 0, spriteSpan, spriteSpan, Math.PI * 0.48, false)) {
+      this._drawArmoredFighter(ctx, shipCol, pal, spriteSpan / 66, true, {
+        roll: Math.sin(nowOrb * 1.1) * 0.22,
+        pitch: 0.24,
+        gearDown: true,
+        shipClass: game.shipIdentityId || 'interceptor',
+        bossStacks: game.player?.bossKillPowerStacks || 0,
+        weaponMod: loadout?.weapon || 'standard',
+      });
+    }
+    ctx.restore();
+
+    // Test-fire bolts inside the dock bay when player taps ⚡ TEST
+    if (Array.isArray(game.hangarPreviewBolts) && game.hangarPreviewBolts.length > 0) {
+      ctx.save();
+      for (const pb of game.hangarPreviewBolts) {
+        ctx.fillStyle = pb.color || '#38e8ff';
+        ctx.beginPath();
+        ctx.arc(shipCx + (pb.ox || 0), shipCy + (pb.oy || 0) * 0.5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawFleetFooterBar(ctx, items, cx, y, maxW, h) {
+    const gap = maxW < 380 ? 5 : 8;
+    const count = Math.max(1, items.length);
+    const btnW = Math.min(180, Math.floor((maxW - gap * (count - 1)) / count));
+    const totalW = btnW * count + gap * (count - 1);
+    const x0 = Math.floor(cx - totalW / 2);
+    const fSize = maxW < 360 ? 8.8 : (h <= 28 ? 9.5 : 10.6);
+    for (let i = 0; i < count; i++) {
+      const it = items[i];
+      const bx = x0 + i * (btnW + gap);
+      this._drawButton(ctx, it.id, bx, y, btnW, h, it.label, it.color || UI_PALETTE.cyan, {
+        variant: it.variant || 'secondary',
+        fontSize: fSize,
+        radius: 8,
+      });
+      if (it.icon === 'play' && btnW >= 96) {
+        ctx.save();
+        ctx.fillStyle = it.variant === 'solid_cyan' || it.variant === 'primary' ? '#04101f' : '#ffffff';
+        const px = bx + 11;
+        const py = y + h * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px - 3, py - 4);
+        ctx.lineTo(px + 4, py);
+        ctx.lineTo(px - 3, py + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
   }
 
   _drawFittedText(
