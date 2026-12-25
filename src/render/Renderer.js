@@ -11656,6 +11656,17 @@ export class Renderer {
       this._drawHexagonPath(ctx, hx, hy, hexR * 0.84);
       ctx.stroke();
 
+      if ((Storage.getCareerStats?.()?.totalRuns || 0) < 2) {
+        const pulse = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(t * 3.4 + i * 1.1));
+        ctx.save();
+        ctx.strokeStyle = _hexToRgba(it.color, pulse);
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        this._drawHexagonPath(ctx, hx, hy, hexR + 3.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Custom ability icon artwork inside hex
       ctx.save();
       ctx.translate(hx, hy - 2);
@@ -12714,22 +12725,22 @@ export class Renderer {
       const pCurDesc = pModeDescs[curMode] || pModeDescs.standard;
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 32 : 36;
-      const mpY = playY + playH + (compact ? 7 : 9);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 8, hitPad: 16 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 8, hitPad: 16 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 9.0, radius: 8, hitPad: 16 });
+      const mpH = compact ? 40 : 44;
+      const mpY = playY + playH + (compact ? 6 : 8);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.4, radius: 8, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.2, radius: 8, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 9.2, radius: 8, hitPad: 16 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = UI_PALETTE.textSub;
-      this._drawFittedText(ctx, pCurDesc, cx, mpY + mpH + 9, colW - 8, { weight: 600, maxSize: 8.2, fontType: 'body' });
+      this._drawFittedText(ctx, pCurDesc, cx, mpY + mpH + 8, colW - 8, { weight: 600, maxSize: 8.2, fontType: 'body' });
       ctx.restore();
 
       // Main Navigation Cards (>= 48px touch targets; 1+3 layout on narrow phones, 2x2 on standard portrait)
-      const gTop = mpY + mpH + (compact ? 17 : 20);
+      const gTop = mpY + mpH + (compact ? 15 : 18);
       const gGap = compact ? 6 : 9;
       let cardsBottomY = gTop;
       if (isNarrowPortrait) {
@@ -14469,7 +14480,11 @@ export class Renderer {
       ctx.lineWidth = isPressed ? 2.0 : 1.6;
       this._applyGlow(ctx, _hexToRgba(isResume ? '#34d399' : '#38bdf8', isHovered || isPressed ? 0.6 : 0.35), isHovered || isPressed ? 18 : 12);
     } else {
-      const baseAlpha = isPressed ? 0.28 : isHovered ? 0.22 : isHighlighted ? 0.16 : 0.08;
+      const isBountyBtn = id === 'open_bounties';
+      const bountyPulse = isBountyBtn && isHighlighted
+        ? 0.5 + 0.5 * Math.sin(((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.005))
+        : 0;
+      const baseAlpha = isPressed ? 0.28 : isHovered ? 0.22 : isHighlighted ? (0.18 + bountyPulse * 0.14) : isBountyBtn ? 0.14 : 0.08;
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x + w, y + h);
         g.addColorStop(0, _hexToRgba(color, baseAlpha));
@@ -14483,11 +14498,13 @@ export class Renderer {
         : isHovered
           ? _hexToRgba(color, 0.9)
           : isHighlighted
-            ? _hexToRgba(color, 0.65)
-            : 'rgba(148, 163, 184, 0.24)';
-      ctx.lineWidth = isHovered || isPressed ? 1.6 : 1.1;
-      if (isHovered || isHighlighted || isPressed) {
-        this._applyGlow(ctx, _hexToRgba(color, 0.35), 10);
+            ? _hexToRgba(color, 0.65 + bountyPulse * 0.3)
+            : isBountyBtn
+              ? _hexToRgba(color, 0.48)
+              : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = isHovered || isPressed || (isBountyBtn && isHighlighted) ? 1.65 : 1.1;
+      if (isHovered || isHighlighted || isPressed || isBountyBtn) {
+        this._applyGlow(ctx, _hexToRgba(color, isBountyBtn && isHighlighted ? 0.38 + bountyPulse * 0.28 : 0.35), isBountyBtn && isHighlighted ? 14 : 10);
       }
     }
 
@@ -16300,7 +16317,10 @@ export class Renderer {
       const expHitboxOn = Boolean(Storage.getExpandedHitbox?.());
       const hitboxText = expHitboxOn ? 'HITBOX: WIDE' : 'HITBOX: STD';
       const dashMode = Storage.getDashInputMode?.() || 'tap';
-      const dashModeText = `DASH: ${dashMode.toUpperCase()}`;
+      const dashModeLabel = dashMode === 'button_only' ? 'BTN ONLY' : dashMode.toUpperCase();
+      const dashModeText = `DASH: ${dashModeLabel}`;
+      const absHpOn = Boolean(Storage.getShowAbsoluteHp?.());
+      const absHpText = absHpOn ? 'HP: % + EXACT' : 'HP: % ONLY';
       const oneThumbOn = Boolean(Storage.getOneThumbMode?.());
       const oneThumbText = oneThumbOn ? 'ONE-THUMB: ON' : 'ONE-THUMB: OFF';
       const aimMode = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
@@ -16326,7 +16346,8 @@ export class Renderer {
           ? [{ id: 'toggle_one_thumb', label: oneThumbText, color: oneThumbOn ? UI_PALETTE.emerald : '#64748b', variant: oneThumbOn ? 'active' : 'off' }]
           : []),
         { id: 'toggle_expanded_hitbox', label: hitboxText, color: expHitboxOn ? UI_PALETTE.emerald : '#64748b', variant: expHitboxOn ? 'active' : 'off' },
-        { id: 'toggle_dash_mode', label: dashModeText, color: dashMode === 'hold' ? UI_PALETTE.cyan : '#64748b', variant: dashMode === 'hold' ? 'active' : 'off' },
+        { id: 'toggle_dash_mode', label: dashModeText, color: dashMode !== 'tap' ? UI_PALETTE.cyan : '#64748b', variant: dashMode !== 'tap' ? 'active' : 'off' },
+        { id: 'toggle_abs_hp', label: absHpText, color: absHpOn ? UI_PALETTE.emerald : '#64748b', variant: absHpOn ? 'active' : 'off' },
         { id: 'toggle_tilt', label: tiltText, color: tiltOn ? UI_PALETTE.cyan : '#64748b', variant: tiltOn ? 'active' : 'off' },
         ...(tiltOn
           ? [
@@ -17271,11 +17292,13 @@ export class Renderer {
 
     // 4. Striped Next Unlock / Pilot Goal Progress Bar + Framed TOP PILOTS Leaderboard
     const unlockGoal = Storage.getNextUnlockGoal?.();
+    const recUpgrade = Storage.getBuildRatings?.(Storage.getLoadout?.(), game.shipIdentityId || 'interceptor')?.recommended;
     let remainingH = topY + panelH - 18 - curY;
     if (unlockGoal && remainingH >= 28) {
       const barW = Math.min(368, panelW - 28);
       const barX = cx - barW / 2;
       const barH = 24;
+      this.buttons.push({ id: 'go_hangar', x: barX, y: curY, w: barW, h: barH });
       ctx.save();
       ctx.fillStyle = 'rgba(8, 17, 36, 0.92)';
       ctx.strokeStyle = _hexToRgba(unlockGoal.color, 0.68);
@@ -17309,11 +17332,13 @@ export class Renderer {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = unlockGoal.ready ? '#86efac' : '#f8fafc';
-      const goGoalTitle = unlockGoal.ready ? '✓ UNLOCK READY · OPEN HANGAR!' : unlockGoal.title;
-      this._drawFittedText(ctx, goGoalTitle, barX + 8, curY + 8, barW * 0.62, { weight: 800, maxSize: 8.6, fontType: 'display' });
+      const goGoalTitle = unlockGoal.ready
+        ? (recUpgrade ? `✓ HANGAR READY: ${recUpgrade.name}` : '✓ UNLOCK READY · OPEN HANGAR!')
+        : (recUpgrade ? `REC: ${recUpgrade.name} (${recUpgrade.cost}⬡)` : unlockGoal.title);
+      this._drawFittedText(ctx, goGoalTitle, barX + 8, curY + 8, barW * 0.64, { weight: 800, maxSize: 8.6, fontType: 'display' });
       ctx.textAlign = 'right';
       ctx.fillStyle = unlockGoal.color;
-      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 8, curY + 8, barW * 0.36, { weight: 800, maxSize: 8.4, fontType: 'mono' });
+      this._drawFittedText(ctx, unlockGoal.sub, barX + barW - 8, curY + 8, barW * 0.34, { weight: 800, maxSize: 8.4, fontType: 'mono' });
       ctx.restore();
       curY += barH + (isShort ? 5 : 8);
       remainingH = topY + panelH - 18 - curY;

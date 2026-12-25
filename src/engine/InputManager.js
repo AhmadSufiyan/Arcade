@@ -315,6 +315,7 @@ export class InputManager {
           now - (this._lastMoveInputAt || 0) >= 90 &&
           now - (this._lastUiTapAt || 0) >= 240;
         if (
+          this.dashInputMode !== 'button_only' &&
           e.pointerType !== 'mouse' &&
           !this._lastTapWasDrag &&
           coolAfterDrag &&
@@ -1215,6 +1216,9 @@ export class InputManager {
   }
 
   triggerWeaponSwitchAction() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - (this._lastWeaponSwitchAt || 0) < 180) return;
+    this._lastWeaponSwitchAt = now;
     this.weaponSwitchJustTriggered = true;
   }
 
@@ -1249,7 +1253,7 @@ export class InputManager {
   }
 
   setDashInputMode(mode) {
-    this.dashInputMode = mode === 'hold' ? 'hold' : 'tap';
+    this.dashInputMode = mode === 'hold' || mode === 'button_only' ? mode : 'tap';
   }
 
   setOneThumbMode(enabled) {

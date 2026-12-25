@@ -118,7 +118,7 @@ export class Player {
     this.atomCooldownReduction = 0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.25;
+    this.atomShieldDuration = 1.6;
     this.atomCooldownPenaltyMult = 1.0;
     this.atomDifficultyCooldownMult = 1.0;
     this.atomShieldFlashTimer = 0;
@@ -363,6 +363,7 @@ export class Player {
     this.atomMaxCharges = this.getMaxAtomCharges(wave);
     this.heartCount = prog.hearts;
     this.armorLevel = prog.armorLevel;
+    this.lastHullReinforceGain = 0;
     const prevMult = this._lastHpMult || 1.0;
     if (prog.hpMult > prevMult && this.maxHp > 0) {
       const baseMax = this.maxHp / prevMult;
@@ -371,6 +372,7 @@ export class Player {
       this.maxHp = nextMax;
       this.hp = Math.min(this.maxHp, (this.hp || 0) + gain);
       this._lastHpMult = prog.hpMult;
+      this.lastHullReinforceGain = gain;
     }
     return prog;
   }
@@ -507,7 +509,7 @@ export class Player {
     this.heatBuildupMult = 1.0;
     this.atomRadiusMult = 1.0;
     this.atomDamageMult = 1.0;
-    this.atomShieldDuration = 1.25;
+    this.atomShieldDuration = 1.6;
     this.atomCooldownPenaltyMult = 1.0;
     this.atomChainReaction = false;
     this.atomPullEnemies = false;
@@ -553,7 +555,7 @@ export class Player {
     if (this.hangarAtomCore === 'wide_burst') {
       this.atomRadiusMult = 1.25;
       this.atomDamageMult = 0.92;
-      this.atomShieldDuration = 1.25;
+      this.atomShieldDuration = 1.6;
     } else if (this.hangarAtomCore === 'fortress_core') {
       this.atomRadiusMult = 0.85;
       this.atomDamageMult = 0.90;

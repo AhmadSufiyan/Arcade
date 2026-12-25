@@ -1335,6 +1335,42 @@ if (
   throw new Error('Expected Concept HUD/Footer overhaul, Speed Overdrive, and Tactical Grid across HTML/CSS/main/Game/EnvironmentEffects');
 }
 
+// 38. Mobile Deep QA Report Fixes (Quick Start icons, W36+ doc, Hull Reinforce, Reserve HP, Atom 1.6s, Dash button_only, Abs HP, Recommended Goal)
+Storage.setDashInputMode('tap');
+if (Storage.toggleDashInputMode() !== 'hold' || Storage.toggleDashInputMode() !== 'button_only' || Storage.toggleDashInputMode() !== 'tap') {
+  throw new Error('Expected toggleDashInputMode() to cycle tap -> hold -> button_only -> tap');
+}
+if (Storage.getShowAbsoluteHp() !== false || Storage.toggleShowAbsoluteHp() !== true || Storage.toggleShowAbsoluteHp() !== false) {
+  throw new Error('Expected toggleShowAbsoluteHp() to toggle false <-> true');
+}
+atomGame.gameMode = 'endless';
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+if ((atomGame.player.atomShieldDuration || 0) < 1.6) {
+  throw new Error(`Expected base atomShieldDuration >= 1.6s, got ${atomGame.player.atomShieldDuration}`);
+}
+atomGame.player.syncWaveLifeProgression(9);
+if ((atomGame.player.lastHullReinforceGain || 0) <= 0) {
+  throw new Error(`Expected Wave 9 hpMult bump to report positive lastHullReinforceGain, got ${atomGame.player.lastHullReinforceGain}`);
+}
+const qaRendSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+const qaInputSrc = fs.readFileSync(path.resolve('src/engine/InputManager.js'), 'utf8');
+if (
+  !conceptHtml.includes('id="hdrReserveFill"') ||
+  !conceptHtml.includes('WAVE AEGIS (W36+)') ||
+  conceptHtml.includes('(<span class="manual-kbd-only">') ||
+  !conceptCss.includes('.gh-reserve-fill') ||
+  !conceptCss.includes('.is-shield-broken') ||
+  !conceptCss.includes('.is-weapon-swapped') ||
+  !conceptMain.includes('hdrReserveFill') ||
+  !conceptMain.includes('syncHudUI();') ||
+  !conceptGame.includes('HULL REINFORCED +') ||
+  !qaInputSrc.includes("this.dashInputMode !== 'button_only'") ||
+  !qaRendSrc.includes('REC: ${recUpgrade.name}')
+) {
+  throw new Error('Expected Mobile Deep QA Report fixes across HTML/CSS/main/Game/Player/InputManager/Renderer');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

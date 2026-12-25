@@ -847,7 +847,7 @@ export class Game {
     this.cadetShieldGranted = isBeginnerRun;
     this.cadetShieldCharges = isBeginnerRun ? 1 : 0;
     if (isBeginnerRun && this.player) {
-      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS AGAINST FATAL WAVE 1 HIT)', '#38f2ff', 2.4);
+      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4);
     }
 
     // Apply earned Campaign milestone reward tokens (bounded, deterministic; excluded from Daily Challenge)
@@ -3491,7 +3491,15 @@ export class Game {
       if (hitId === 'toggle_dash_mode') {
         const nextDm = Storage.toggleDashInputMode?.() || 'tap';
         this.input.setDashInputMode?.(nextDm);
-        this.showToast(`DASH INPUT: ${nextDm.toUpperCase()}`, nextDm === 'hold' ? '#38f2ff' : '#94a3b8');
+        const dmLabel = nextDm === 'button_only' ? 'BUTTON ONLY' : nextDm.toUpperCase();
+        this.showToast(`DASH INPUT: ${dmLabel}`, nextDm === 'tap' ? '#94a3b8' : '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_abs_hp') {
+        const nextAbs = Storage.toggleShowAbsoluteHp?.();
+        this.showToast(`HP DISPLAY: ${nextAbs ? '% + EXACT NUMBERS' : 'PERCENTAGE ONLY'}`, nextAbs ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -4492,6 +4500,16 @@ export class Game {
     }
     if ((this.weaponSwitchFlashTimer || 0) > 0) {
       this.weaponSwitchFlashTimer = Math.max(0, this.weaponSwitchFlashTimer - dt);
+    }
+    if ((this.hullReinforceFlashTimer || 0) > 0) {
+      this.hullReinforceFlashTimer = Math.max(0, this.hullReinforceFlashTimer - dt);
+    }
+    if ((this.shieldBreakFlashTimer || 0) > 0) {
+      this.shieldBreakFlashTimer = Math.max(0, this.shieldBreakFlashTimer - dt);
+    }
+    if ((this.tempAbsHpTimer || 0) > 0) {
+      this.tempAbsHpTimer = Math.max(0, this.tempAbsHpTimer - dt);
+      if (this.tempAbsHpTimer <= 0) this.onHudSync?.();
     }
     if (this.achievementBanner && this.achievementBanner.timer > 0) {
       this.achievementBanner.timer = Math.max(0, this.achievementBanner.timer - dt);
@@ -5694,6 +5712,12 @@ export class Game {
             atomCooldownMult: dirEval.atomCooldownMult,
             atomChargeBias: dirEval.atomChargeBias,
           });
+          const hullGain = this.player?.lastHullReinforceGain || 0;
+          if (hullGain > 0) {
+            this.hullReinforceFlashTimer = 1.6;
+            this.showToast?.(`🛡 HULL REINFORCED +${hullGain} MAX HP`, '#42ff9e', 2.4);
+            this.particles?.spawnPopup?.(this.player.x, this.player.y - 48, `🛡 +${hullGain} MAX HP`, '#42ff9e', 1.2);
+          }
           this.waveStartAtomCount = this.player.nukeCount || 1;
           if (atomsUsedThisWave > 0) {
             const eff = bossBombsNeutralized / atomsUsedThisWave;
@@ -8434,9 +8458,11 @@ export class Game {
         }
       }
     }
-    const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.88;
-    const clampedShieldDur = Math.max(1.25, Math.min(1.80, ((this.player.atomShieldDuration || 1.25) + (atomEvo.shieldBonus || 0)) * ctxShieldScale));
+    const ctxShieldScale = this._lastAtomContext?.heavyPressure ? 1.0 : 0.90;
+    const clampedShieldDur = Math.max(1.60, Math.min(1.95, ((this.player.atomShieldDuration || 1.6) + (atomEvo.shieldBonus || 0)) * ctxShieldScale));
     this.player.activateAtomShield(clampedShieldDur);
+    this.flashScreen('#38f2ff', 0.16, 0.24);
+    this.triggerHaptic?.([30, 18, 40]);
     if ((atomEvo.overdriveInvuln || 0) > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, atomEvo.overdriveInvuln);
     }
@@ -8533,8 +8559,10 @@ export class Game {
     const ctxTrig = this._lastAtomContext || { heavyPressure: true };
     const ctxShieldScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.88;
     const ctxRadScaleTrig = ctxTrig.heavyPressure ? 1.0 : 0.88;
-    const trigShieldDur = Math.max(1.25, Math.min(1.80, ((this.player.atomShieldDuration || 1.25) + (atomEvoTrig.shieldBonus || 0)) * ctxShieldScaleTrig));
+    const trigShieldDur = Math.max(1.60, Math.min(1.95, ((this.player.atomShieldDuration || 1.6) + (atomEvoTrig.shieldBonus || 0)) * ctxShieldScaleTrig));
     this.player.activateAtomShield(trigShieldDur);
+    this.flashScreen('#38f2ff', 0.16, 0.24);
+    this.triggerHaptic?.([30, 18, 40]);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
@@ -9722,7 +9750,7 @@ export class Game {
     }
     if (
       (this.cadetShieldCharges || 0) > 0 &&
-      curW === 1 &&
+      curW <= 2 &&
       !this.player.isInvulnerable &&
       (this.player.hp - stabilizedDamage) <= 25
     ) {
@@ -9738,11 +9766,16 @@ export class Game {
 
     if (hadShield && this.player.hp <= 30 && this.player.hp > 0) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.14);
+      this.shieldBreakFlashTimer = 0.45;
       this.onCombatEvent({
         type: 'player_shield_break',
         position: { x: this.player.x, y: this.player.y },
         direction: { x: dirX, y: dirY },
       });
+    }
+    if ((this.player.lastRedeemedHp || 0) > 0) {
+      const recHp = Math.round(this.player.lastRedeemedHp);
+      this.particles.spawnPopup(this.player.x, this.player.y - 20, `✚ +${recHp} RESERVE HP`, '#42ff9e', 1.0);
     }
 
     if (this.player.lastWaveEmergencyShield) {

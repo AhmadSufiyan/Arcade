@@ -909,6 +909,7 @@ export class Storage {
   static TITLE_PILL_TIP_SEEN_KEY = 'sog_title_pill_tip_v1';
   static EXPANDED_HITBOX_KEY = 'sog_expanded_hitbox_v1';
   static DASH_INPUT_MODE_KEY = 'sog_dash_mode_v1';
+  static SHOW_ABS_HP_KEY = 'sog_show_abs_hp_v1';
   static ONE_THUMB_KEY = 'sog_one_thumb_v1';
   static TOUCH_OPACITY_KEY = 'sog_touch_opacity_v1';
   static TOUCH_OFFSET_KEY = 'sog_touch_offset_v1';
@@ -1012,7 +1013,8 @@ export class Storage {
 
   static getDashInputMode() {
     try {
-      return localStorage.getItem(Storage.DASH_INPUT_MODE_KEY) === 'hold' ? 'hold' : 'tap';
+      const m = localStorage.getItem(Storage.DASH_INPUT_MODE_KEY);
+      return m === 'hold' || m === 'button_only' ? m : 'tap';
     } catch {
       return 'tap';
     }
@@ -1020,14 +1022,36 @@ export class Storage {
 
   static setDashInputMode(mode) {
     try {
-      localStorage.setItem(Storage.DASH_INPUT_MODE_KEY, mode === 'hold' ? 'hold' : 'tap');
+      const clean = mode === 'hold' || mode === 'button_only' ? mode : 'tap';
+      localStorage.setItem(Storage.DASH_INPUT_MODE_KEY, clean);
     } catch (_) {}
   }
 
   static toggleDashInputMode() {
-    const next = Storage.getDashInputMode() === 'hold' ? 'tap' : 'hold';
+    const cur = Storage.getDashInputMode();
+    const order = ['tap', 'hold', 'button_only'];
+    const next = order[(order.indexOf(cur) + 1) % order.length];
     Storage.setDashInputMode(next);
     return next;
+  }
+
+  static getShowAbsoluteHp() {
+    try {
+      return localStorage.getItem(Storage.SHOW_ABS_HP_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setShowAbsoluteHp(enabled) {
+    try {
+      localStorage.setItem(Storage.SHOW_ABS_HP_KEY, enabled ? 'true' : 'false');
+    } catch (_) {}
+    return Boolean(enabled);
+  }
+
+  static toggleShowAbsoluteHp() {
+    return Storage.setShowAbsoluteHp(!Storage.getShowAbsoluteHp());
   }
 
   static getOneThumbMode() {

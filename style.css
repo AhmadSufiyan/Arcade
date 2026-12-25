@@ -3782,6 +3782,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-bar-track {
+  position: relative;
   width: 100%;
   height: 7px;
   border-radius: 999px;
@@ -3791,10 +3792,42 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-bar-fill {
+  position: relative;
+  z-index: 2;
   width: 100%;
   height: 100%;
   border-radius: inherit;
   transition: width 0.14s ease-out;
+}
+
+.gh-reserve-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.88), rgba(110, 231, 183, 0.95));
+  box-shadow: 0 0 6px rgba(66, 255, 158, 0.55);
+  opacity: 0.85;
+}
+
+.gh-vital-row.is-hull-reinforced .gh-bar-track {
+  border-color: rgba(66, 255, 158, 0.95);
+  box-shadow: 0 0 12px rgba(66, 255, 158, 0.7);
+}
+
+.gh-vital-row.is-hull-reinforced .gh-health-fill {
+  filter: brightness(1.32) saturate(1.2);
+}
+
+.gh-vital-row.is-shield-broken .gh-bar-track {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.82), inset 0 0 8px rgba(56, 242, 255, 0.65);
+  animation: shieldCrackFlash 0.36s ease-out;
+}
+
+@keyframes shieldCrackFlash {
+  0% { background: rgba(255, 255, 255, 0.78); }
+  100% { background: rgba(10, 18, 36, 0.92); }
 }
 
 .gh-bar-track.gh-segmented .gh-bar-fill {
@@ -4131,6 +4164,13 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-weapon-type-btn:active {
   transform: scale(0.95);
+}
+
+.gh-weapon-type-btn.is-weapon-swapped,
+.touch-weapon-switch-btn.is-weapon-swapped {
+  border-color: #7df9ff !important;
+  box-shadow: 0 0 16px rgba(56, 242, 255, 0.72), inset 0 0 10px rgba(56, 242, 255, 0.28) !important;
+  filter: brightness(1.22);
 }
 
 .gh-wt-ico {

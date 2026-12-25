@@ -33,6 +33,7 @@ const hdrWaveVal = document.getElementById('hdrWaveVal');
 const hdrWaveFill = document.getElementById('hdrWaveFill');
 const hdrCreditsVal = document.getElementById('hdrCreditsVal');
 const hdrHealthBox = document.getElementById('hdrHealthBox');
+const hdrReserveFill = document.getElementById('hdrReserveFill');
 const hdrHealthFill = document.getElementById('hdrHealthFill');
 const hdrHealthPct = document.getElementById('hdrHealthPct');
 const hdrShieldBox = document.getElementById('hdrShieldBox');
@@ -467,9 +468,13 @@ function openHowToPlay(defaultTab = null) {
   touchTutorialModal.classList.remove('hidden');
   const chkDontShow = chkBriefingDontShowEl || document.getElementById('chkBriefingDontShow');
   const hasSeen = Boolean(Storage.hasSeenTouchOverlay?.());
+  const careerStats = Storage.getCareerStats?.() || {};
+  const isFreshAtomPilot = (careerStats.bestWave || 0) < 5 && (careerStats.totalRuns || 0) < 3;
   if (chkDontShow && typeof Storage.hasSeenTouchOverlay === 'function') {
     if (localStorage?.getItem?.(Storage.TOUCH_OVERLAY_SEEN_KEY) !== null) {
       chkDontShow.checked = hasSeen;
+    } else if (isFreshAtomPilot) {
+      chkDontShow.checked = false;
     }
   }
   const startTab = defaultTab || (!hasSeen ? 'controls' : (game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'pickups' : 'controls'));
@@ -1087,6 +1092,12 @@ function syncHudUI() {
         _hdrHudCache.wKey = wKey;
         touchWeaponSwitchBtn.dataset.weapon = wKey;
       }
+      const wSwapped = (game.weaponSwitchFlashTimer || 0) > 0;
+      if (_hdrHudCache.wSwapped !== wSwapped) {
+        _hdrHudCache.wSwapped = wSwapped;
+        touchWeaponSwitchBtn.classList?.toggle('is-weapon-swapped', wSwapped);
+        hdrWeaponTypeBtn?.classList?.toggle('is-weapon-swapped', wSwapped);
+      }
     }
     const stickMode = Storage.getJoystickMode?.() || 'fixed';
     touchOverlay.classList.toggle('stick-floating', stickMode === 'floating');
@@ -1132,6 +1143,28 @@ function syncHudUI() {
     if (e.pointerType !== 'mouse') triggerHudExpand(e);
   });
   btnHudExpand.addEventListener('click', triggerHudExpand);
+}
+
+if (hdrHealthBox) {
+  let hpHoldTimer = null;
+  const clearHpHold = () => {
+    if (hpHoldTimer !== null) {
+      clearTimeout(hpHoldTimer);
+      hpHoldTimer = null;
+    }
+  };
+  hdrHealthBox.addEventListener('pointerdown', () => {
+    if (game?.state !== 'PLAYING') return;
+    clearHpHold();
+    hpHoldTimer = setTimeout(() => {
+      hpHoldTimer = null;
+      game.tempAbsHpTimer = 3.5;
+      syncHudUI();
+    }, 360);
+  });
+  hdrHealthBox.addEventListener('pointerup', clearHpHold);
+  hdrHealthBox.addEventListener('pointercancel', clearHpHold);
+  hdrHealthBox.addEventListener('pointerleave', clearHpHold);
 }
 
 if (gameplayHeader) {
@@ -1284,23 +1317,44 @@ if (btnPause) {
     }
 
     const hpPct = Math.max(0, Math.min(100, Math.ceil((p.hp / Math.max(1, p.maxHp || 100)) * 100)));
+    const storedVal = Math.max(0, Math.ceil(p.storedHp || 0));
+    const reservePct = Math.max(0, Math.min(100, Math.round((storedVal / Math.max(1, p.maxHp || 100)) * 100)));
+    const showAbsHp = Boolean(Storage.getShowAbsoluteHp?.() || (game.tempAbsHpTimer || 0) > 0);
+    const hpText = showAbsHp
+      ? `${Math.ceil(p.hp || 0)}/${Math.round(p.maxHp || 100)}${storedVal > 0 ? ` +${storedVal}` : ''}`
+      : `${hpPct}%${storedVal > 0 ? ` +${storedVal}` : ''}`;
     const isLowHp = hpPct < 40;
+    const isHullReinf = (game.hullReinforceFlashTimer || 0) > 0;
     setWidth('hpFill', hdrHealthFill, hpPct);
-    setTxt('hpPct', hdrHealthPct, `${hpPct}%`);
-    if (hdrHealthBox?.classList && _hdrHudCache.lowHp !== isLowHp) {
-      _hdrHudCache.lowHp = isLowHp;
-      hdrHealthBox.classList.toggle('is-low-hp', isLowHp);
+    setWidth('resFill', hdrReserveFill, reservePct);
+    setTxt('hpPct', hdrHealthPct, hpText);
+    if (hdrHealthBox?.classList) {
+      if (_hdrHudCache.lowHp !== isLowHp) {
+        _hdrHudCache.lowHp = isLowHp;
+        hdrHealthBox.classList.toggle('is-low-hp', isLowHp);
+      }
+      if (_hdrHudCache.hullReinf !== isHullReinf) {
+        _hdrHudCache.hullReinf = isHullReinf;
+        hdrHealthBox.classList.toggle('is-hull-reinforced', isHullReinf);
+      }
     }
 
     const dMax = Math.max(1, p.dashMaxCharges || 3);
     const dCur = Math.max(0, Math.min(dMax, p.dashCharges ?? dMax));
     const shieldRecharging = dCur < dMax;
+    const shieldBroken = (game.shieldBreakFlashTimer || 0) > 0;
     const shieldPct = Math.round(((dCur + (shieldRecharging ? (1 - Math.max(0, Math.min(1, (p.dashCooldown || 0) / Math.max(0.5, p.dashCooldownMax || 1.8)))) : 0)) / dMax) * 100);
     setWidth('shFill', hdrShieldFill, shieldPct);
     setTxt('shPct', hdrShieldPct, `${dCur}/${dMax}`);
-    if (hdrShieldBox?.classList && _hdrHudCache.shRech !== shieldRecharging) {
-      _hdrHudCache.shRech = shieldRecharging;
-      hdrShieldBox.classList.toggle('is-recharging', shieldRecharging);
+    if (hdrShieldBox?.classList) {
+      if (_hdrHudCache.shRech !== shieldRecharging) {
+        _hdrHudCache.shRech = shieldRecharging;
+        hdrShieldBox.classList.toggle('is-recharging', shieldRecharging);
+      }
+      if (_hdrHudCache.shBrk !== shieldBroken) {
+        _hdrHudCache.shBrk = shieldBroken;
+        hdrShieldBox.classList.toggle('is-shield-broken', shieldBroken);
+      }
     }
 
     const setRing = (key, el, pct) => {
@@ -1728,6 +1782,28 @@ if (btnHudExpand) {
   btnHudExpand.addEventListener('click', triggerHudExpand);
 }
 
+if (hdrHealthBox) {
+  let hpHoldTimer = null;
+  const clearHpHold = () => {
+    if (hpHoldTimer !== null) {
+      clearTimeout(hpHoldTimer);
+      hpHoldTimer = null;
+    }
+  };
+  hdrHealthBox.addEventListener('pointerdown', () => {
+    if (game?.state !== 'PLAYING') return;
+    clearHpHold();
+    hpHoldTimer = setTimeout(() => {
+      hpHoldTimer = null;
+      game.tempAbsHpTimer = 3.5;
+      syncHudUI();
+    }, 360);
+  });
+  hdrHealthBox.addEventListener('pointerup', clearHpHold);
+  hdrHealthBox.addEventListener('pointercancel', clearHpHold);
+  hdrHealthBox.addEventListener('pointerleave', clearHpHold);
+}
+
 if (gameplayHeader) {
   let hdrHoldTimer = null;
   const clearHdrHold = () => {
@@ -1855,6 +1931,7 @@ const scheduleViewportResize = () => {
   _resizeRafId = raf(() => {
     _resizeRafId = 0;
     game.resize();
+    syncHudUI();
   });
 };
 window.addEventListener('resize', scheduleViewportResize);
