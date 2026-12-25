@@ -1150,29 +1150,33 @@ if (
   throw new Error('Expected Quick Start card, safe-area weapon bar lift, splash failsafe, restart confirm, Cadet Shield & local leaderboard label');
 }
 
-// 35. Complete Fixes Guide (v2): HUD Compact State Machine + Dynamic Difficulty Scaling + Safe Layout Polish
-if (Storage.getHudMode() !== 'auto') {
-  throw new Error(`Expected default HUD mode to be auto, got ${Storage.getHudMode()}`);
+// 35. Full-Fledged Persistent HUD Mode + Dynamic Difficulty Scaling + Safe Layout Polish
+if (Storage.getHudMode() !== 'full') {
+  throw new Error(`Expected default HUD mode to be full, got ${Storage.getHudMode()}`);
 }
-if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'full' || Storage.cycleHudMode() !== 'auto') {
-  throw new Error('Expected cycleHudMode() to cycle auto -> compact -> full -> auto');
+if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'full') {
+  throw new Error('Expected cycleHudMode() to cycle full -> compact -> full');
+}
+if (Storage.setHudMode('auto') !== 'full') {
+  throw new Error('Expected legacy auto HUD mode to upgrade to full');
 }
 
-// Verify Adaptive HUD state machine transitions on atomGame
+// Verify HUD remains FULL during normal gameplay unless explicitly set to compact
 atomGame.startGame(false);
 atomGame.state = 'PLAYING';
 if (atomGame.hudCompactState !== 'FULL') {
   throw new Error(`Expected HUD to start in FULL state, got ${atomGame.hudCompactState}`);
 }
 atomGame.hudFirstKillSeen = true;
-atomGame._updateHudCompactState(0.05);
-if (atomGame.hudCompactState !== 'FULL') {
-  throw new Error(`Expected active wave banner to hold HUD FULL, got ${atomGame.hudCompactState}`);
-}
 atomGame.waveManager.bannerTimer = 0;
+atomGame._updateHudCompactState(6.0);
+if (atomGame.hudCompactState !== 'FULL') {
+  throw new Error(`Expected HUD to stay FULL during gameplay in default full mode, got ${atomGame.hudCompactState}`);
+}
+Storage.setHudMode('compact');
 atomGame._updateHudCompactState(0.05);
 if (atomGame.hudCompactState !== 'COMPACT') {
-  throw new Error(`Expected HUD to transition to COMPACT after banner clears and first kill, got ${atomGame.hudCompactState}`);
+  throw new Error(`Expected explicit compact mode to enter COMPACT, got ${atomGame.hudCompactState}`);
 }
 atomGame.expandHudTemporarily(3.0);
 if (atomGame.hudCompactState !== 'FORCED_FULL') {
@@ -1187,6 +1191,12 @@ atomGame.state = 'PAUSED';
 atomGame._updateHudCompactState(0.05);
 if (atomGame.hudCompactState !== 'FULL') {
   throw new Error(`Expected PAUSED state to force FULL HUD, got ${atomGame.hudCompactState}`);
+}
+Storage.setHudMode('full');
+atomGame.state = 'PLAYING';
+atomGame._updateHudCompactState(0.05);
+if (atomGame.hudCompactState !== 'FULL') {
+  throw new Error(`Expected restoring full mode to keep HUD FULL, got ${atomGame.hudCompactState}`);
 }
 
 // Verify Performance Score & 15s Rubber-Band + PlayerSkillRating persistence

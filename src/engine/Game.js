@@ -2053,7 +2053,7 @@ export class Game {
     const maxHp = Math.max(1, this.player?.maxHp || 100);
     this.hudLowLifeKeepVisible = (this.player?.hp || 0) / maxHp <= 0.25;
 
-    const hudMode = Storage.getHudMode?.() || 'auto';
+    const hudMode = Storage.getHudMode?.() || 'full';
     const forceFullEvent = Boolean(
       this.state !== 'PLAYING' ||
       this.boss ||
@@ -2063,19 +2063,14 @@ export class Game {
       (this.waveManager?.bannerTimer || 0) > 0
     );
 
-    if (forceFullEvent) {
-      this.hudCompactState = 'FULL';
-    } else if (hudMode === 'full') {
+    if (forceFullEvent || hudMode !== 'compact') {
+      this.hudForceFullTimer = 0;
       this.hudCompactState = 'FULL';
     } else if (this.hudForceFullTimer > 0) {
       this.hudForceFullTimer = Math.max(0, this.hudForceFullTimer - dt);
       this.hudCompactState = this.hudForceFullTimer > 0 ? 'FORCED_FULL' : 'COMPACT';
-    } else if (hudMode === 'compact') {
-      this.hudCompactState = 'COMPACT';
     } else {
-      this.hudCombatTimer = (this.hudCombatTimer || 0) + dt;
-      const delay = Storage.getHudCompactDelay?.() || 5;
-      this.hudCompactState = (this.hudFirstKillSeen || this.hudCombatTimer >= delay) ? 'COMPACT' : 'FULL';
+      this.hudCompactState = 'COMPACT';
     }
 
     if (prevState !== this.hudCompactState || prevLowLife !== this.hudLowLifeKeepVisible) {
@@ -3474,15 +3469,14 @@ export class Game {
       }
 
       if (hitId === 'toggle_compact_hud') {
-        const nextMode = Storage.cycleHudMode?.() || 'auto';
+        const nextMode = Storage.cycleHudMode?.() || 'full';
         this.hudCompactState = nextMode === 'compact' ? 'COMPACT' : 'FULL';
         this.hudForceFullTimer = 0;
         const msgMap = {
-          auto: 'HUD MODE: AUTO (COMPACT DURING COMBAT)',
-          compact: 'HUD MODE: ALWAYS COMPACT',
+          compact: 'HUD MODE: COMPACT',
           full: 'HUD MODE: ALWAYS FULL',
         };
-        this.showToast(msgMap[nextMode] || 'HUD MODE UPDATED', nextMode === 'full' ? '#94a3b8' : '#38f2ff');
+        this.showToast(msgMap[nextMode] || 'HUD MODE: ALWAYS FULL', nextMode === 'full' ? '#38f2ff' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
