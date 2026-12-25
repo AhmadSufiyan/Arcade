@@ -137,7 +137,7 @@ export class Renderer {
       img.onload = () => {
         entry.loaded = Boolean(img.naturalWidth > 0 && img.naturalHeight > 0);
       };
-      img.src = `assets/sprites/${key}.png?v=20261223hd`;
+      img.src = `assets/sprites/${key}.png?v=20261225-combat-art-01`;
       entry.img = img;
       this._combatSprites[key] = entry;
     }
@@ -4389,6 +4389,32 @@ export class Renderer {
     const bossS = (boss.radius || 48) / 48;
     const bossSpriteSize = Math.max(132, Math.min(220, 178 * bossS));
     const bossSway = Math.sin(boss.age * 2.2) * 0.03;
+
+    // Layered reactor halo: gives each sector boss a stronger silhouette and
+    // makes phase escalation readable without changing collision or damage.
+    {
+      const accent = boss.accentColor || '#38f2ff';
+      const pulse = 1 + Math.sin((boss.age || 0) * (boss.phase >= 2 ? 3.2 : 2.0)) * 0.035;
+      const haloR = bossSpriteSize * 0.43 * pulse;
+      ctx.save();
+      ctx.translate(boss.x, boss.y);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = boss.phase >= 2 ? 0.34 : 0.22;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = boss.phase >= 2 ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = boss.phase >= 2 ? 0.24 : 0.14;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([7, 9]);
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR + 8, -(boss.age || 0) * 0.22, Math.PI * 2 - (boss.age || 0) * 0.22);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     const drewBossSprite = this._drawCombatSprite(
       ctx,
       bossSpec.key,
@@ -7221,6 +7247,34 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       }
+
+      // Final readability pass: a compact specular core and velocity-aligned
+      // energy wake make every projectile legible against bright nebulae.
+      // Keep this allocation-light (no per-projectile gradients or filters).
+      const vx = p.vx || 0;
+      const vy = p.vy || 0;
+      const velocityAngle = Math.atan2(vy, vx);
+      const speed = Math.hypot(vx, vy);
+      const accent = p.isPlayer
+        ? (p.color || '#38f2ff')
+        : (p.color || '#ff8a32');
+      const coreR = Math.max(1.15, Math.min(3.2, drawR * 0.42));
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(velocityAngle);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = p.isPlayer ? 0.52 : 0.38;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = Math.max(1, drawR * 0.28);
+      ctx.beginPath();
+      ctx.ellipse(-Math.max(2.5, drawR * 0.72), 0, Math.max(2.5, drawR * 0.72), Math.max(1.5, drawR * 0.34), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(Math.max(0, Math.min(2.2, speed * 0.002)), 0, coreR, Math.max(0.9, coreR * 0.48), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }

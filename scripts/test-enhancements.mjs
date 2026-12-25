@@ -718,8 +718,8 @@ for (const fname of fs.readdirSync(spriteDir)) {
     throw new Error(`Expected HD sprite ${fname} >= ${minRequired}px, got ${sw}x${sh}`);
   }
 }
-if (!rendererSrcForDeepDive.includes('20261223hd') || !rendererSrcForDeepDive.includes('curW * 0.5 > bw * 1.15')) {
-  throw new Error('Expected Renderer.js to use 20261223hd cache-buster and progressive 2x stepped mipmap scaling');
+if (!rendererSrcForDeepDive.includes('20261225-combat-art-01') || !rendererSrcForDeepDive.includes('curW * 0.5 > bw * 1.15')) {
+  throw new Error('Expected Renderer.js to use 20261225-combat-art-01 cache-buster and progressive 2x stepped mipmap scaling');
 }
 
 // 23. Playtest UX: Desktop HUD Dash + Radial Cooldown Rings, First-Atom Guard & Next-Unlock Clarity

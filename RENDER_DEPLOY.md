@@ -1,54 +1,53 @@
-# AETHER DRIFT — Render Hosting, Mobile APK & CI/CD Guide
+# Soldier Of Galaxy — Deployment and Mobile QA Notes
 
-This project follows your **chat-a-chat** deployment architecture with a complete **GitHub Actions CI/CD pipeline**, **free Render Static Site hosting**, **offline mobile PWA**, and **automated Android APK builds**.
+## Current deployment architecture
 
----
+The Render service in [`render.yaml`](./render.yaml) is a **Static Site**. Its build command runs the project's automated test suite and then regenerates `www/` from the root source tree. Render publishes `www/`.
 
-## Deployment Architecture
-
-1. **Infrastructure as Code ([`render.yaml`](./render.yaml)):** Configures Render's free Static Site (`staticPublishPath: .`, `autoDeploy: true`, PWA Service Worker headers, and `.apk` download headers).
-2. **CI/CD Pipeline ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)):**
-   - **`validate`:** Installs dependencies, runs `npm test` (ES module & gameplay verification), and runs `npm run cap:sync`.
-   - **`build-apk`:** Compiles `android/app/build/outputs/apk/debug/app-debug.apk` on GitHub's free Android SDK runner, uploads `aether-drift-apk` as a workflow artifact, and publishes `aether-drift.apk` to the `latest` GitHub Release.
-   - **`deploy`:** Triggers Render deployment automatically via `RENDER_DEPLOY_HOOK_URL`.
-3. **Mobile App (`android/` + PWA):** Fullscreen Capacitor Android project + installable offline PWA (`manifest.json` + `sw.js`).
-
----
-
-## Setup Steps (Free Tier)
-
-### Step 1: Push Project to GitHub
-```powershell
-cd c:\xampp\htdocs\Arcade
-git init
-git add .
-git commit -m "Initial AETHER DRIFT web, APK, and CI/CD setup"
-git branch -M main
-git remote add origin https://github.com/<YOUR_USERNAME>/<YOUR_REPO>.git
-git push -u origin main
+```yaml
+runtime: static
+buildCommand: npm run test:all && node scripts/sync-www.mjs
+staticPublishPath: www
 ```
 
-### Step 2: Create the Free Site on Render
-1. Log in to [dashboard.render.com](https://dashboard.render.com).
-2. Click **New + → Blueprint** (or **Static Site**).
-3. Connect your GitHub repository.
-4. Render reads [`render.yaml`](./render.yaml) automatically:
-   - **Type:** Static Site (Free — never sleeps)
-   - **Build Command:** *(empty)*
-   - **Publish Directory:** `.`
+The `www/` directory is generated output and is intentionally ignored by Git. Do not edit it directly. Make web/PWA changes in the root `index.html`, `style.css`, `src/`, `assets/`, `manifest.json`, or `sw.js`; the build synchronizes those files into `www/`.
 
-### Step 3: Connect GitHub CI/CD to Render (`RENDER_DEPLOY_HOOK_URL`)
-1. In Render, open your **`aether-drift`** service → **Settings → Deploy Hook**.
-2. Copy the Deploy Hook URL (`https://api.render.com/deploy/srv-...?key=...`).
-3. In your GitHub repo, go to **Settings → Secrets and variables → Actions → New repository secret**:
-   - **Name:** `RENDER_DEPLOY_HOOK_URL`
-   - **Secret:** *(paste your Render Deploy Hook URL)*
+## Backend boundary
 
----
+The repository contains PHP files under `api/` and `admin/`, but the configured Render service is static hosting. Those PHP endpoints are **not executed or deployed** by this Render service. The root HTML currently declares an empty `aether-api-url` meta value. Consequently, any feature that depends on a remote PHP telemetry/leaderboard endpoint needs a separately configured PHP-capable host and an explicitly configured API URL. Do not assume that the PHP backend is live merely because its files are present in the repository.
 
-## Testing Website & Android APK
-* **Live Website & Mobile PWA:** Open `https://<your-service>.onrender.com/` on desktop or mobile (tap **Add to Home Screen** on Android/iOS for fullscreen offline play).
-* **Download Android APK:**
-  1. After pushing to GitHub, open **Actions → CI/CD Pipeline → `aether-drift-apk`** (or **Releases → Latest → `aether-drift.apk`**).
-  2. *(Optional)* Copy the downloaded APK to `downloads/aether-drift.apk` and push — the **`APK`** download button in the top-right toolbar on your Render site will appear automatically for testers.
-  3. To build locally instead, install Android Studio/SDK and run `npm run apk:debug`.
+## CI/CD pipeline
+
+The GitHub Actions workflow at [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) defines:
+- **`validate`**: installs dependencies, runs `npm run test:all`, and runs `npm run cap:sync`.
+- **`build-apk`**: compiles the Android debug APK (`aether-drift.apk`) and release AAB, uploads workflow artifacts, and publishes `aether-drift.apk` to the `latest` GitHub Release.
+- **`deploy`**: optionally triggers Render deployment via `RENDER_DEPLOY_HOOK_URL` (and Render's `autoDeploy: true` also deploys connected repository pushes).
+
+## Validation commands
+
+```bash
+npm test
+npm run test:all
+node scripts/sync-www.mjs
+```
+
+`npm run test:all` exercises smoke/gameplay, level configuration, campaign progression, difficulty, rewards, save migration, boss phases, mode management, security, enhancements, and mission-report persistence.
+
+## Mobile QA matrix still required
+
+Automated source tests do not replace browser/device testing. Before release, manually verify:
+
+- Android Chrome: small portrait (360×800), common portrait (390×844), and landscape.
+- iOS Safari: safe-area insets, browser chrome changes, audio unlock, and touch gestures.
+- Tablet: portrait and landscape, including control placement and modal scrolling.
+- Desktop: keyboard/mouse, fullscreen, resize, pause/resume, and high-DPI rendering.
+- PWA: first install, offline launch, update prompt, cache refresh, and save persistence.
+- Long sessions: memory growth, particle/object-pool stability, audio cleanup, and pause/resume after backgrounding.
+
+## Release safety
+
+- Run `npm run test:all` before publishing.
+- Do not commit secrets, database files, or generated local build artifacts.
+- Keep CSP and security headers aligned with any future external image, font, audio, or API host.
+- When adding or renaming precached assets, update `sw.js` and bump `CACHE_NAME`.
+- Preserve gameplay rules unless a change is explicitly approved as a gameplay fix.
