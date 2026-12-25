@@ -1054,10 +1054,11 @@ function syncHudUI() {
   if (mobileDoubleFireBadge && game.player) {
     const has2x = (game.player.doubleFireTimer || 0) > 0;
     const pwrMult = game.player.powerMultiplier || 1;
-    const showBadge = has2x || pwrMult >= 1.5;
+    const liveMult = Math.max(1, 1 + Math.max(0, (game.combo || 1) - 1) * 0.2 + Math.max(0, pwrMult - 1));
+    const showBadge = has2x || pwrMult >= 1.2 || (game.combo || 1) >= 2;
     mobileDoubleFireBadge.classList.toggle('hidden', !showBadge);
     if (showBadge) {
-      mobileDoubleFireBadge.textContent = has2x ? '2X' : `${pwrMult.toFixed(1)}X`;
+      mobileDoubleFireBadge.textContent = has2x ? '2X' : `${liveMult.toFixed(1)}X`;
     }
   }
 
@@ -1085,7 +1086,9 @@ function syncHudUI() {
     if (hasRealTouchFooter && touchWeaponSwitchBtn && game.player) {
       const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
       const wLabels = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
-      const wTxt = `◀ ${wLabels[wKey] || String(wKey).toUpperCase()} ▶`;
+      const wTypeTags = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
+      const wLv = Math.min(5, Math.max(1, 1 + (game.player.spreadTier || 0) + (game.player.overdriveTier || 0)));
+      const wTxt = `◀ ${wLabels[wKey] || String(wKey).toUpperCase()}: ${wTypeTags[wKey] || 'TYPE A'} (LV.${wLv}) ▶`;
       if (touchWeaponSwitchLabel && _hdrHudCache.wTxt !== wTxt) {
         _hdrHudCache.wTxt = wTxt;
         touchWeaponSwitchLabel.textContent = wTxt;

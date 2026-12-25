@@ -1418,6 +1418,40 @@ if (!qaRendSrc.includes('[PHASE ') || !qaRendSrc.includes('_bossHudClearanceY'))
   throw new Error('Expected redesigned Boss Life Bar and dynamic _bossHudClearanceY in Renderer.js');
 }
 
+// 40. Second-Wave Arcade Juice: Weapon Bay Type/Lv, Peripheral Arcs, Draft Arrows, Hangar Drone, Route Dash, Dynamic BPM
+const mainBaySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+const sndSrc40 = fs.readFileSync(path.resolve('src/audio/SoundEngine.js'), 'utf8');
+atomGame.state = 'PLAYING';
+atomGame.openWaveChoices(true);
+if (atomGame.waveChoiceOffer) {
+  atomGame.waveChoiceOffer.selectedIndex = 1;
+  const origWasPressed = atomGame.input.wasPressed;
+  const origWasPausePressed = atomGame.input.wasPausePressed;
+  atomGame.input.wasPressed = (code) => code === 'ArrowLeft';
+  atomGame.input.wasPausePressed = () => false;
+  try {
+    atomGame._handleGlobalInputs();
+  } finally {
+    atomGame.input.wasPressed = origWasPressed;
+    if (origWasPausePressed) atomGame.input.wasPausePressed = origWasPausePressed;
+    else delete atomGame.input.wasPausePressed;
+  }
+  if (atomGame.waveChoiceOffer.selectedIndex !== 0) {
+    throw new Error(`Expected ArrowLeft during waveChoiceOffer to move selectedIndex to 0, got ${atomGame.waveChoiceOffer.selectedIndex}`);
+  }
+  atomGame.waveChoiceOffer = null;
+}
+if (
+  !mainBaySrc.includes('TYPE A') ||
+  !qaRendSrc.includes('hangarPreviewHitFlash') ||
+  !qaRendSrc.includes('1CC') ||
+  !qaRendSrc.includes('Reactive Boss Thruster Plumes') ||
+  !sndSrc40.includes('playRerollSpin') ||
+  !sndSrc40.includes('phaseBpmBoost')
+) {
+  throw new Error('Expected second-wave arcade juice across main.js, Renderer.js, and SoundEngine.js');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

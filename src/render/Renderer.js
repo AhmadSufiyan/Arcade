@@ -1847,6 +1847,48 @@ export class Renderer {
         ctx.stroke();
       }
 
+      // 2a. Diegetic Peripheral Arcs: Right-side Weapon Heat & Left-side Dash Charge Pips
+      const heatVal = Math.max(0, Math.min(100, player.weaponHeat || 0));
+      if (heatVal >= 45 || player.isOverheated) {
+        const heatR = Math.round(heroSpriteSpan * 0.54);
+        const heatFrac = player.isOverheated ? 1 : heatVal / 100;
+        const heatSpan = Math.PI * 0.52;
+        const heatStart = -heatSpan * 0.5;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, heatR, heatStart, heatStart + heatSpan);
+        ctx.stroke();
+        ctx.strokeStyle = player.isOverheated ? '#ff385c' : heatVal >= 78 ? '#fb7185' : '#fbbf24';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, heatR, heatStart, heatStart + heatSpan * heatFrac);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const dMaxP = Math.max(1, player.dashMaxCharges || 3);
+      const dCurP = Math.max(0, Math.min(dMaxP, player.dashCharges ?? dMaxP));
+      if (dCurP < dMaxP && player.dashTimer <= 0) {
+        const pipR = Math.round(heroSpriteSpan * 0.54);
+        const totalSpan = Math.PI * 0.48;
+        const segStep = totalSpan / dMaxP;
+        const segStartBase = Math.PI - totalSpan * 0.5;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 2.2;
+        for (let dp = 0; dp < dMaxP; dp++) {
+          const s0 = segStartBase + dp * segStep + 0.04;
+          const s1 = segStartBase + (dp + 1) * segStep - 0.04;
+          ctx.strokeStyle = dp < dCurP ? 'rgba(56, 242, 255, 0.85)' : 'rgba(148, 163, 184, 0.25)';
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, pipR, s0, s1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // 2b. Dense-Bullet-Cloud Player Silhouette & Exact Hitbox Indicator
       if (game?.projectiles?.active) {
         let nearThreat = 0;
@@ -4416,11 +4458,41 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Reactive Boss Thruster Plumes & Micro-Recoil
+    const bossRecoilY = boss.hitFlash > 0 ? -Math.min(2.2, boss.hitFlash * 22) : 0;
+    {
+      const plumeBoost = (boss.phase >= 2 ? 1.3 : 1.0) * (boss.rageTimer > 0 ? 1.25 : 1.0);
+      const plumeLen = (18 + Math.sin((boss.age || 0) * 28) * 5) * plumeBoost;
+      const plumeCol = boss.accentColor || '#ff385c';
+      ctx.save();
+      ctx.translate(boss.x, boss.y + bossRecoilY);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const side of [-1, 1]) {
+        const tx = side * bossSpriteSize * 0.14;
+        const ty = -bossSpriteSize * 0.30;
+        ctx.fillStyle = _hexToRgba(plumeCol, 0.48);
+        ctx.beginPath();
+        ctx.moveTo(tx - 6, ty);
+        ctx.lineTo(tx, ty - plumeLen);
+        ctx.lineTo(tx + 6, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(tx - 2.5, ty);
+        ctx.lineTo(tx, ty - plumeLen * 0.52);
+        ctx.lineTo(tx + 2.5, ty);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     const drewBossSprite = this._drawCombatSprite(
       ctx,
       bossSpec.key,
       boss.x,
-      boss.y,
+      boss.y + bossRecoilY,
       bossSpriteSize,
       bossSpriteSize,
       bossSpec.rot + bossSway,
@@ -9762,12 +9834,13 @@ export class Renderer {
         const btnId = `wave_choice_${i}`;
         this.buttons.push({ id: btnId, x: cxCard, y: cyCard, w: cardW, h: cardH });
         const isHov = this.hoveredButtonId === btnId;
+        const isKbdSel = (offer.selectedIndex ?? -1) === i;
         const isPr = this.isButtonPressed(btnId);
         const floatY = Math.sin(nowMs * 0.0045 + i * 1.4) * 2.0;
 
         ctx.save();
-        if (isPr || isHov) {
-          const sc = isPr ? 0.96 : 1.04;
+        if (isPr || isHov || isKbdSel) {
+          const sc = isPr ? 0.96 : (isHov ? 1.04 : 1.025);
           ctx.translate(cxCard + cardW / 2, cyCard + cardH / 2);
           ctx.scale(sc, sc);
           ctx.translate(-(cxCard + cardW / 2), -(cyCard + cardH / 2));
@@ -9785,12 +9858,32 @@ export class Renderer {
           ctx.fillStyle = isHov || isPr ? 'rgba(18, 44, 78, 0.96)' : 'rgba(9, 17, 36, 0.95)';
         }
         const legPulse = rarityKey === 'legendary' ? (0.65 + 0.35 * Math.sin(nowMs * 0.014)) : 1;
-        ctx.strokeStyle = isHov || isPr ? '#ffffff' : _hexToRgba(rar.col, (0.78 * legPulse));
-        ctx.lineWidth = isHov || isPr ? 2.2 : rarityKey === 'legendary' ? 2.0 : 1.4;
+        ctx.strokeStyle = isHov || isPr || isKbdSel ? '#ffffff' : _hexToRgba(rar.col, (0.78 * legPulse));
+        ctx.lineWidth = isHov || isPr ? 2.2 : isKbdSel ? 2.0 : rarityKey === 'legendary' ? 2.0 : 1.4;
         ctx.beginPath();
         this._drawRoundedRect(ctx, cxCard, cyCard, cardW, cardH, 12);
         ctx.fill();
         ctx.stroke();
+
+        // Holographic light-sweep shimmer across Rare / Epic / Legendary cards
+        if (rarityKey !== 'common') {
+          const sweepProg = ((nowMs * 0.0008 + i * 0.33) % 1.8) - 0.4;
+          if (sweepProg >= 0 && sweepProg <= 1) {
+            ctx.save();
+            this._drawRoundedRect(ctx, cxCard, cyCard, cardW, cardH, 12);
+            ctx.clip();
+            const sx = cxCard + cardW * sweepProg;
+            ctx.fillStyle = _hexToRgba(rar.col, 0.15);
+            ctx.beginPath();
+            ctx.moveTo(sx - 14, cyCard);
+            ctx.lineTo(sx + 10, cyCard);
+            ctx.lineTo(sx - 18, cyCard + cardH);
+            ctx.lineTo(sx - 42, cyCard + cardH);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
         this._drawCornerBrackets(ctx, cxCard + 4, cyCard + 4, cardW - 8, cardH - 8, 7, isHov || isPr ? '#ffffff' : _hexToRgba(rar.col, 0.72), 1.3);
 
         // Top rarity accent bar
@@ -13642,8 +13735,9 @@ export class Renderer {
     const cellH = Math.max(30, Math.min(92, Math.floor((gridAreaH - cellGap) / 2)));
 
     const startLvlId = worldMeta.levels[0];
-    // Draw constellation route connectors behind 2x5 campaign level cards
+    // Draw animated hyperspace route connectors behind 2x5 campaign level cards
     if (!isTinyH) {
+      const routeDashOff = -((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.032) % 16;
       ctx.save();
       for (let idx = 0; idx < 9; idx++) {
         const c1 = idx % 5;
@@ -13655,13 +13749,20 @@ export class Renderer {
         const x2 = innerX + c2 * (cellW + cellGap) + cellW / 2;
         const y2 = gridTop + r2 * (cellH + cellGap) + cellH / 2;
         const nextUnlocked = startLvlId + idx + 1 <= maxUnlocked;
-        ctx.strokeStyle = nextUnlocked ? _hexToRgba(worldMeta.accent || UI_PALETTE.cyan, 0.55) : 'rgba(100, 116, 139, 0.22)';
-        ctx.lineWidth = nextUnlocked ? 2 : 1.2;
+        ctx.strokeStyle = nextUnlocked ? _hexToRgba(worldMeta.accent || UI_PALETTE.cyan, 0.62) : 'rgba(100, 116, 139, 0.22)';
+        ctx.lineWidth = nextUnlocked ? 2.2 : 1.2;
+        if (nextUnlocked) {
+          ctx.setLineDash([6, 4]);
+          ctx.lineDashOffset = routeDashOff;
+        } else {
+          ctx.setLineDash([]);
+        }
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -13710,6 +13811,14 @@ export class Renderer {
         ctx.lineWidth = 1;
         ctx.beginPath();
         this._drawRoundedRect(ctx, cx0 + 2.5, cy0 + 2.5, cw - 5, cellH - 5, 7);
+        ctx.stroke();
+      }
+      if (lvlNum === maxReached) {
+        const fPulse = 0.45 + 0.55 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.008);
+        ctx.strokeStyle = _hexToRgba('#ffd700', 0.45 + 0.45 * fPulse);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, cx0 - 2, cy0 - 2, cw + 4, cellH + 4, 10);
         ctx.stroke();
       }
 
@@ -14993,7 +15102,37 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Render animated live weapon preview bolts inside CAD Viewport + live test pill
+      // Hovering Live Target Drone + animated weapon preview bolts inside CAD Viewport
+      {
+        const droneT = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+        const droneX = Math.min(centerX + centerW - 28, shipCx + 118);
+        const droneY = shipCy + Math.sin(droneT * 2.6) * 10;
+        const droneFlash = (game.hangarPreviewHitFlash || 0) > 0;
+        ctx.save();
+        ctx.translate(droneX, droneY);
+        ctx.fillStyle = droneFlash ? '#ffffff' : 'rgba(255, 56, 92, 0.25)';
+        ctx.strokeStyle = droneFlash ? '#fde047' : '#ff5277';
+        ctx.lineWidth = 1.5;
+        this._drawHexagonPath(ctx, 0, 0, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = droneFlash ? '#ffffff' : '#ff385c';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (Array.isArray(game.hangarPreviewHits) && game.hangarPreviewHits.length > 0) {
+        ctx.save();
+        for (const ph of game.hangarPreviewHits) {
+          ctx.fillStyle = ph.color || '#fde047';
+          ctx.globalAlpha = Math.max(0, Math.min(1, ph.life * 4));
+          ctx.beginPath();
+          ctx.arc(shipCx + ph.ox, shipCy + ph.oy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       if (Array.isArray(game.hangarPreviewBolts) && game.hangarPreviewBolts.length > 0) {
         ctx.save();
         for (const pb of game.hangarPreviewBolts) {
@@ -17012,6 +17151,40 @@ export class Renderer {
     const rankBx = scoreBoxX + scoreBoxW - rankBoxSize - 14;
     const rankBy = scoreBoxY + (divY - scoreBoxY - rankBoxSize) / 2 + 1;
     this._drawRankShield(ctx, rankBx + rankBoxSize / 2, rankBy + rankBoxSize * 0.48, rankBoxSize * 0.48, perfRank.grade);
+
+    // Compact Coin-Op Arcade Medal Stamps (1CC / GRAZE ACE / NO-HIT BOSS)
+    if (!isShort) {
+      const goMedals = [];
+      if (!game.continueUsedThisRun && !game.revivedThisRun && (game.waveManager?.wave || 1) >= 3) {
+        goMedals.push({ label: '1CC', col: '#38f2ff' });
+      }
+      if ((game.nearMissCount || 0) >= 8) {
+        goMedals.push({ label: 'GRAZE ACE', col: '#fbbf24' });
+      } else if ((game.bossKillsThisRun || 0) >= 1 && (game.damageTakenThisRun || 0) === 0) {
+        goMedals.push({ label: 'NO-HIT', col: '#42ff9e' });
+      }
+      if (goMedals.length > 0) {
+        ctx.save();
+        let mx = scoreBoxX + 12;
+        const my = scoreBoxY + 12;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 7.2px ${UI_FONTS.mono}`;
+        for (const md of goMedals.slice(0, 2)) {
+          const mw = md.label.length * 5.2 + 10;
+          ctx.fillStyle = _hexToRgba(md.col, 0.16);
+          ctx.strokeStyle = _hexToRgba(md.col, 0.72);
+          ctx.lineWidth = 1;
+          this._drawRoundedRect(ctx, mx, my - 7, mw, 14, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = md.col;
+          ctx.fillText(md.label, mx + mw / 2, my + 0.5);
+          mx += mw + 5;
+        }
+        ctx.restore();
+      }
+    }
 
     const survTotal = Math.max(0, Math.floor(game.runSurvivalSeconds || 0));
     const survMm = String(Math.floor(survTotal / 60)).padStart(2, '0');

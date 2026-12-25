@@ -164,8 +164,10 @@ export class SoundEngine {
     this._applyGain();
   }
 
-  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null, bulletTime = false }) {
+  setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null, bulletTime = false, bossPhase = 1, hyperOverdrive = false }) {
     this._bossMode = Boolean(isBoss);
+    this._bossPhaseMode = Math.max(1, Number(bossPhase) || 1);
+    this._hyperMode = Boolean(hyperOverdrive);
     this._pausedMode = Boolean(isPaused);
     this._titleMode = Boolean(isTitle);
     this._comboMode = combo || 1;
@@ -1903,11 +1905,15 @@ export class SoundEngine {
         }
         const waveBpmBoost = Math.min(20, Math.max(0, (this._waveMode || 1) - 1) * 1.1);
         const comboBpmBoost = Math.min(14, Math.max(0, (this._comboMode || 1) - 1) * 1.0);
+        const phaseBpmBoost = this._bossMode && (this._bossPhaseMode || 1) >= 2
+          ? ((this._bossPhaseMode || 1) >= 3 ? 13 : 7)
+          : 0;
+        const hyperBpmBoost = this._hyperMode ? 6 : 0;
         const bpm = this._bossMode
-          ? Math.min(160, 140 + comboBpmBoost * 0.7)
+          ? Math.min(172, 140 + comboBpmBoost * 0.7 + phaseBpmBoost + hyperBpmBoost)
           : this._titleMode
             ? 134
-            : 118 + waveBpmBoost + comboBpmBoost;
+            : 118 + waveBpmBoost + comboBpmBoost + hyperBpmBoost;
         const eighthStep = 60 / bpm / 2;
         this._nextBassTime += eighthStep;
         this._bassStep = (this._bassStep + 1) % pattern.length;
@@ -2598,16 +2604,23 @@ export class SoundEngine {
     try {
       const t = this.ctx.currentTime;
       const sweep = this.ctx.createOscillator();
+      const sub = this.ctx.createOscillator();
       const sGain = this.ctx.createGain();
       sweep.type = 'sawtooth';
+      sub.type = 'sine';
       sweep.frequency.setValueAtTime(1850, t);
       sweep.frequency.exponentialRampToValueAtTime(220, t + 0.17);
+      sub.frequency.setValueAtTime(220, t);
+      sub.frequency.exponentialRampToValueAtTime(64, t + 0.22);
       sGain.gain.setValueAtTime(0.14, t);
-      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       sweep.connect(sGain);
+      sub.connect(sGain);
       this._connectSfx(sGain, pan);
       sweep.start(t);
-      sweep.stop(t + 0.19);
+      sub.start(t);
+      sweep.stop(t + 0.23);
+      sub.stop(t + 0.23);
 
       if (this.noiseBuffer) {
         const nSrc = this.ctx.createBufferSource();
@@ -2948,30 +2961,26 @@ export class SoundEngine {
   }
 
   /**
-   * Crystalline EMP shatter when player shields drop to 0.
+   * Slot-machine ascending tick cascade when rerolling between-wave perk cards.
    */
-  playShieldBreak(pan = 0) {
+  playRerollSpin() {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const sub = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      sub.type = 'sine';
-      osc.frequency.setValueAtTime(1180, t);
-      osc.frequency.exponentialRampToValueAtTime(185, t + 0.22);
-      sub.frequency.setValueAtTime(240, t);
-      sub.frequency.exponentialRampToValueAtTime(68, t + 0.26);
-      gain.gain.setValueAtTime(0.16, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-      osc.connect(gain);
-      sub.connect(gain);
-      this._connectSfx(gain, pan);
-      osc.start(t);
-      sub.start(t);
-      osc.stop(t + 0.29);
-      sub.stop(t + 0.29);
+      const freqs = [520, 660, 780, 940, 1180];
+      for (let i = 0; i < freqs.length; i++) {
+        const st = t + i * 0.032;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freqs[i], st);
+        g.gain.setValueAtTime(0.055, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.055);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.06);
+      }
     } catch (_) {}
   }
 

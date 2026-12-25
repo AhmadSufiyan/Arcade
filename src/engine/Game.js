@@ -383,6 +383,8 @@ export class Game {
     this.hangarConfirmId = null;
     this.hangarReplacePassivePrompt = null;
     this.hangarPreviewBolts = [];
+    this.hangarPreviewHits = [];
+    this.hangarPreviewHitFlash = 0;
     this.sectorClearModal = null;
 
     this.lowHpAlarmTimer = 0;
@@ -1370,6 +1372,7 @@ export class Game {
       maxTimer: 8.5,
       elapsed: 0,
       rerolled: false,
+      selectedIndex: 1,
       wave: this.waveManager?.wave || 1,
     };
     if (this.player) {
@@ -1391,9 +1394,10 @@ export class Game {
       maxTimer: 8.5,
       elapsed: 0.25,
       rerolled: true,
+      selectedIndex: 1,
       wave: this.waveManager?.wave || 1,
     };
-    this.sound?.playUiClick?.();
+    this.sound?.playRerollSpin?.();
     this.triggerHaptic?.(12);
     this.onHudSync?.();
     return this.waveChoiceOffer;
@@ -2597,6 +2601,8 @@ export class Game {
       1 + (Math.floor((activeWave - 1) / 10) % 5);
     this.sound.setMusicState({
       isBoss: this.state === 'PLAYING' && this.waveManager.isBossWave && Boolean(this.boss),
+      bossPhase: this.boss?.phase || 1,
+      hyperOverdrive: Boolean(this.player?.isHyperOverdrive),
       isPaused: this.state === 'PAUSED' || this.state === 'PERK_DRAFT',
       isTitle: this.state === 'TITLE' || this.state === 'GAME_OVER',
       combo: this.combo || 1,
@@ -2657,12 +2663,43 @@ export class Game {
         if ((this.hangarAtomPreviewTimer || 0) > 0) {
           this.hangarAtomPreviewTimer = Math.max(0, this.hangarAtomPreviewTimer - dt);
         }
+        if ((this.hangarPreviewHitFlash || 0) > 0) {
+          this.hangarPreviewHitFlash = Math.max(0, this.hangarPreviewHitFlash - dt);
+        }
+        if (this.hangarPreviewHits && this.hangarPreviewHits.length > 0) {
+          for (let i = this.hangarPreviewHits.length - 1; i >= 0; i--) {
+            const ph = this.hangarPreviewHits[i];
+            ph.ox += ph.vx * dt;
+            ph.oy += ph.vy * dt;
+            ph.life -= dt;
+            if (ph.life <= 0) this.hangarPreviewHits.splice(i, 1);
+          }
+        }
         if (this.hangarPreviewBolts && this.hangarPreviewBolts.length > 0) {
           for (let i = this.hangarPreviewBolts.length - 1; i >= 0; i--) {
             const pb = this.hangarPreviewBolts[i];
             pb.ox += pb.vx * dt;
             pb.oy += pb.vy * dt;
             pb.life -= dt;
+            if (pb.ox >= 112 && !pb.hitDone) {
+              pb.hitDone = true;
+              this.hangarPreviewHitFlash = 0.14;
+              if (!this.hangarPreviewHits) this.hangarPreviewHits = [];
+              for (let s = 0; s < 4; s++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 45 + Math.random() * 85;
+                this.hangarPreviewHits.push({
+                  ox: 118,
+                  oy: pb.oy * 0.45,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * spd,
+                  color: pb.color || '#38f2ff',
+                  life: 0.25,
+                });
+              }
+              this.hangarPreviewBolts.splice(i, 1);
+              continue;
+            }
             if (pb.life <= 0) this.hangarPreviewBolts.splice(i, 1);
           }
         }
@@ -2802,6 +2839,22 @@ export class Game {
         }
         if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) {
           this.selectWaveChoice(2);
+          return;
+        }
+        if (this.input.wasPressed('ArrowLeft') || this.input.wasPressed('KeyA')) {
+          const curIdx = this.waveChoiceOffer.selectedIndex ?? 1;
+          this.waveChoiceOffer.selectedIndex = (curIdx + 2) % 3;
+          this.sound?.playMenuHover?.();
+          return;
+        }
+        if (this.input.wasPressed('ArrowRight') || this.input.wasPressed('KeyD')) {
+          const curIdx = this.waveChoiceOffer.selectedIndex ?? 1;
+          this.waveChoiceOffer.selectedIndex = (curIdx + 1) % 3;
+          this.sound?.playMenuHover?.();
+          return;
+        }
+        if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+          this.selectWaveChoice(this.waveChoiceOffer.selectedIndex ?? 1);
           return;
         }
       }
