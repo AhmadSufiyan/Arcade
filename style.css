@@ -878,6 +878,29 @@ body.large-text-ui .exit-confirm-card {
   filter: drop-shadow(0 -6px 18px rgba(0, 180, 255, 0.18));
 }
 
+.touch-overlay.controls-touch-off .left-control-deck,
+.touch-overlay.controls-touch-off .mobile-action-cluster,
+.touch-overlay.controls-touch-off.first-run-ghost::after {
+  display: none !important;
+}
+
+.touch-overlay.controls-touch-off .footer-console-dock {
+  height: calc(var(--deck-safe-b) + var(--bay-h) + 18px);
+  max-width: 980px;
+  left: 50%;
+  right: auto;
+  width: 100%;
+  transform: translateX(-50%);
+}
+
+.touch-overlay.controls-touch-off .footer-bottom-rail {
+  max-width: 980px;
+  left: 50%;
+  right: auto;
+  width: 100%;
+  transform: translateX(-50%);
+}
+
 .touch-overlay.customizing-layout .footer-console-dock,
 .touch-overlay.customizing-layout .footer-bottom-rail,
 .touch-overlay.customizing-layout .footer-weapon-btn {
@@ -2310,16 +2333,19 @@ body.large-text-ui .exit-confirm-card {
    RESPONSIVE & SAFE AREA OVERRIDES
    ========================================================================== */
 
-@media (hover: none), (pointer: coarse), (max-width: 920px) {
+@media (max-width: 640px) {
   #btnFullscreen {
     display: none !important;
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 440px) {
   body.mobile-in-flight #btnMute {
     display: none !important;
   }
+}
+
+@media (max-width: 768px) {
 
   .hud-controls {
     top: max(6px, env(safe-area-inset-top, 6px));
@@ -4217,9 +4243,40 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   gap: 6px;
 }
 
-@media (hover: hover) and (pointer: fine) and (min-width: 769px) {
+@media (min-width: 769px) {
   body:not(.mobile-in-flight) .gameplay-header.is-playing-mode .gh-desktop-abilities {
     display: flex;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .gameplay-header.is-playing-mode {
+    max-width: 820px;
+  }
+  .touch-overlay {
+    --touch-scale: 0.98;
+    --joy-size: 110px;
+    --act-size: 58px;
+    --fire-size: 66px;
+  }
+  .footer-console-dock,
+  .footer-bottom-rail {
+    max-width: 820px;
+    left: 50%;
+    right: auto;
+    width: 100%;
+    transform: translateX(-50%);
+  }
+}
+
+@media (min-width: 1025px) {
+  .touch-overlay .footer-console-dock,
+  .touch-overlay .footer-bottom-rail {
+    max-width: 980px;
+    left: 50%;
+    right: auto;
+    width: 100%;
+    transform: translateX(-50%);
   }
 }
 

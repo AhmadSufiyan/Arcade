@@ -2291,7 +2291,7 @@ export class Renderer {
     ctx.save();
     // Broaden swept wings (+14% lateral span) without altering nose sharpness or collision area
     ctx.scale(1.0, wingWidthScale);
-    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && !this._isTouchPlatform() && 'shadowBlur' in ctx) {
+    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && this.width > 768 && 'shadowBlur' in ctx) {
       ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : '#00bfff';
       ctx.shadowBlur = 16;
     }
@@ -12009,7 +12009,7 @@ export class Renderer {
     }
 
     const isLandscapePhone = this.width > this.height && this.height < 520;
-    const isDesktopDeck = this.width >= 760 && this.height >= 520;
+    const isDesktopDeck = this.width >= 760 && this.height >= 520 && !(this.width < 820 && this.height > this.width);
     const rank = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', currentXp: 0 };
     const scrap = Storage.getScrap?.() ?? 0;
     const loadout = Storage.getHangarLoadout?.() || { weapon: 'standard', dash: 'standard_phase', passives: [], atomCore: 'standard_atom' };
@@ -18178,6 +18178,15 @@ export class Renderer {
     ctx.lineTo(x + w - 1.5, y + h - 14 - bl);
     ctx.stroke();
     ctx.restore();
+  }
+
+  getResponsiveTier() {
+    const w = Math.max(320, this.width || 1280);
+    const h = Math.max(240, this.height || 720);
+    if (w <= 410) return 'phone-sm';
+    if (w <= 768) return 'phone';
+    if (w <= 1024) return 'tablet';
+    return 'desktop';
   }
 
   _isTouchPlatform() {

@@ -1452,6 +1452,33 @@ if (
   throw new Error('Expected second-wave arcade juice across main.js, Renderer.js, and SoundEngine.js');
 }
 
+// 41. Unified Responsive UI/UX Parity Across Web, PWA & Android App Screen Sizes
+const respCss = fs.readFileSync(path.resolve('style.css'), 'utf8');
+testRenderer.width = 390; testRenderer.height = 844;
+if (testRenderer.getResponsiveTier() !== 'phone-sm') {
+  throw new Error(`Expected 390px tier phone-sm, got ${testRenderer.getResponsiveTier()}`);
+}
+testRenderer.width = 768; testRenderer.height = 1024;
+if (testRenderer.getResponsiveTier() !== 'phone' || testRenderer.width >= 769) {
+  throw new Error(`Expected 768px tier phone, got ${testRenderer.getResponsiveTier()}`);
+}
+testRenderer.width = 960; testRenderer.height = 720;
+if (testRenderer.getResponsiveTier() !== 'tablet') {
+  throw new Error(`Expected 960px tier tablet, got ${testRenderer.getResponsiveTier()}`);
+}
+testRenderer.width = 1280; testRenderer.height = 720;
+if (testRenderer.getResponsiveTier() !== 'desktop') {
+  throw new Error(`Expected 1280px tier desktop, got ${testRenderer.getResponsiveTier()}`);
+}
+if (
+  !mainBaySrc.includes('getResponsiveViewport') ||
+  !mainBaySrc.includes('controls-touch-off') ||
+  !respCss.includes('.touch-overlay.controls-touch-off .footer-console-dock') ||
+  !respCss.includes('@media (min-width: 769px) and (max-width: 1024px)')
+) {
+  throw new Error('Expected unified responsive viewport, desktop/tablet footer parity, and breakpoints across main.js & style.css');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

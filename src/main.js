@@ -354,42 +354,52 @@ input.bindTouchControls({
   },
 });
 
-// Robust detection for touch devices, mobile viewports, or coarse pointers
-const isTouchOrMobile =
-  (typeof window !== 'undefined' && (
-    (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 920px)').matches)) ||
-    ('ontouchstart' in window) ||
-    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
-    window.innerWidth <= 920
-  )) || false;
+// Responsive screen-size & input-capability detector (unified across Web, PWA, and Android App)
+const getResponsiveViewport = () => {
+  if (typeof window === 'undefined') {
+    return { w: 1280, h: 720, tier: 'desktop', isLandscapeShort: false, isTouchCapable: false };
+  }
+  const w = Math.max(320, window.innerWidth || 1280);
+  const h = Math.max(240, window.innerHeight || 720);
+  const tier = w <= 410 ? 'phone-sm' : w <= 768 ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
+  const isLandscapeShort = w > h && h <= 500;
+  const isCoarse = Boolean(
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    (('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) && w <= 1024)
+  );
+  return { w, h, tier, isLandscapeShort, isTouchCapable: isCoarse || w <= 920 };
+};
 
-let touchVisible = isTouchOrMobile;
+const initVp = getResponsiveViewport();
+let touchVisible = initVp.isTouchCapable;
 if (touchOverlay) {
+  touchOverlay.classList.toggle('controls-touch-off', !touchVisible);
   touchOverlay.classList.toggle('hidden', !touchVisible);
 }
 
-// Auto-show touch controls on real touch input, auto-hide on desktop keyboard/mouse
+// Auto-switch touch deck on real input or responsive viewport resize
 if (typeof window !== 'undefined') {
   window.addEventListener('touchstart', () => {
     touchVisible = true;
     if (touchOverlay) {
+      touchOverlay.classList.remove('controls-touch-off');
       touchOverlay.classList.remove('hidden');
     }
   }, { passive: true });
-  if (!isTouchOrMobile) {
-    window.addEventListener('keydown', () => {
-      if (touchVisible) {
-        touchVisible = false;
-        touchOverlay?.classList.add('hidden');
-      }
-    }, { passive: true });
-    window.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse' && touchVisible) {
-        touchVisible = false;
-        touchOverlay?.classList.add('hidden');
-      }
-    }, { passive: true });
-  }
+  window.addEventListener('keydown', () => {
+    const vp = getResponsiveViewport();
+    if (vp.w > 768 && touchVisible) {
+      touchVisible = false;
+      touchOverlay?.classList.add('controls-touch-off');
+    }
+  }, { passive: true });
+  window.addEventListener('pointermove', (e) => {
+    const vp = getResponsiveViewport();
+    if (e.pointerType === 'mouse' && vp.w > 920 && touchVisible) {
+      touchVisible = false;
+      touchOverlay?.classList.add('controls-touch-off');
+    }
+  }, { passive: true });
 }
 
 let game = null;
@@ -779,7 +789,7 @@ if (btnImportSave) {
 
 btnCloseSavePrivacy?.addEventListener('click', () => closeSavePrivacyModal());
 
-if (isTouchOrMobile && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
+if (initVp.isTouchCapable && !Storage.hasSeenTouchOverlay?.() && touchTutorialModal) {
   openHowToPlay();
 }
 if (btnDismissTouchTutorial && touchTutorialModal) {
@@ -1062,7 +1072,8 @@ function syncHudUI() {
     }
   }
 
-  const effectiveTouchVisible = touchVisible && !input.gamepadConnected && input.lastInputType !== 'keyboard';
+  const vp = getResponsiveViewport();
+  const effectiveTouchVisible = touchVisible && !input.gamepadConnected && input.lastInputType !== 'keyboard' && !(input.lastInputType === 'mouse' && vp.w > 920);
   if (touchOverlay) {
     const btnSize = Storage.getTouchButtonSize?.() || 'M';
     if (touchOverlay.dataset) touchOverlay.dataset.btnSize = btnSize;
@@ -1081,8 +1092,9 @@ function syncHudUI() {
       btnMobileDash.classList.add('hidden');
     }
     const hasRealTouchFooter = Boolean(touchOverlay && touchOverlay.id === 'touchOverlay');
-    const showFooterDock = hasRealTouchFooter && effectiveTouchVisible && game.state === 'PLAYING' && !game.waveChoiceOffer;
-    game._touchFooterActive = showFooterDock;
+    const showUnifiedFooter = hasRealTouchFooter && game.state === 'PLAYING' && !game.waveChoiceOffer;
+    const showTouchPad = effectiveTouchVisible || touchCustomizerOpen;
+    game._touchFooterActive = showUnifiedFooter;
     if (hasRealTouchFooter && touchWeaponSwitchBtn && game.player) {
       const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
       const wLabels = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
@@ -1110,12 +1122,14 @@ function syncHudUI() {
     applyTouchLayoutToOverlay(touchOverlay, Storage.getTouchLayout());
     touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
     const showGhostGuide =
+      showTouchPad &&
       game.state === 'PLAYING' &&
       !game.waveChoiceOffer &&
       (Storage.getCareerStats?.()?.totalRuns || 0) < 3 &&
       (game.elapsedRunTime || 0) < 35;
     touchOverlay.classList.toggle('first-run-ghost', Boolean(showGhostGuide));
-    touchOverlay.classList.toggle('hidden', !effectiveTouchVisible && !touchCustomizerOpen);
+    touchOverlay.classList.toggle('controls-touch-off', !showTouchPad);
+    touchOverlay.classList.toggle('hidden', !showUnifiedFooter && !touchCustomizerOpen);
     touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING' && !touchCustomizerOpen);
   }
   if (virtualJoystick) {
@@ -1128,7 +1142,11 @@ function syncHudUI() {
     document.body.classList.toggle('large-text-ui', Boolean(Storage.getLargeText?.()));
     document.body.classList.toggle('compact-hud-ui', Boolean(Storage.getCompactHud?.()));
     document.body.classList.toggle('high-contrast-ui', Boolean(Storage.getHighContrastShots?.()));
-    if (document.body.dataset) document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
+    if (document.body.dataset) {
+      document.body.dataset.colorblind = Storage.getColorblindMode?.() || 'off';
+      document.body.dataset.viewportTier = vp.tier;
+    }
+    document.body.classList.toggle('is-landscape-short', vp.isLandscapeShort);
     document.body.classList.toggle('mobile-in-flight', game.state === 'PLAYING' && effectiveTouchVisible);
   }
 
@@ -1909,13 +1927,13 @@ if (btnFullscreen) {
     typeof document !== 'undefined' &&
     (document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen)
   );
-  const isCapacitorApp = Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.Capacitor));
-  const isMobileUa =
-    typeof navigator !== 'undefined' &&
-    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
-  const hideFullscreenOnMobile = Boolean(isTouchOrMobile || isCapacitorApp || isMobileUa);
+  const isNativeCap = Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__));
+  const isStandalonePwa = Boolean(
+    typeof window !== 'undefined' &&
+    ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator?.standalone)
+  );
 
-  if (!canFullscreen || hideFullscreenOnMobile) {
+  if (!canFullscreen || isNativeCap || isStandalonePwa) {
     btnFullscreen.classList.add('hidden');
     btnFullscreen.style.display = 'none';
   } else {
@@ -1954,6 +1972,12 @@ const scheduleViewportResize = () => {
   const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
   _resizeRafId = raf(() => {
     _resizeRafId = 0;
+    const vp = getResponsiveViewport();
+    if (input.lastInputType !== 'keyboard' && !(input.lastInputType === 'mouse' && vp.w > 920)) {
+      touchVisible = vp.isTouchCapable;
+    } else if (vp.w <= 768) {
+      touchVisible = true;
+    }
     game.resize();
     syncHudUI();
   });
