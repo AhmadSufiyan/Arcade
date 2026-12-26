@@ -1,11 +1,11 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
+  "versionCode": 5,
+  "versionName": "1.2.2",
   "minSupportedVersionCode": 1,
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "50 Unique Bosses + Pattern Engine",
-    "5-Layer Weapon SFX & Danmaku Counterplay",
-    "Cyberpunk Update Modal & Pause Recovery"
+    "Fleet Dock Hangar, Winged Crest Title & Canopy HUD",
+    "Transition Recovery, 2-Step Onboarding & Ability Ready Cues",
+    "Boss Telegraphing, Bullet Clarity & Performance Fixes"
   ]
 }
