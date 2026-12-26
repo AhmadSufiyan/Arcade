@@ -112,6 +112,8 @@ export class Game {
     onInstallPwa,
     onFirstSectorCleared,
     onTriggerAppUpdate,
+    onCheckAppUpdate,
+    isNativeApp = false,
     isDomModalOpen,
     onCloseDomModals,
     onScreenReaderAnnounce,
@@ -127,6 +129,8 @@ export class Game {
     this.onInstallPwa = onInstallPwa;
     this.onFirstSectorCleared = onFirstSectorCleared;
     this.onTriggerAppUpdate = onTriggerAppUpdate;
+    this.onCheckAppUpdate = onCheckAppUpdate;
+    this.isNativeApp = Boolean(isNativeApp);
     this.onScreenReaderAnnounce = onScreenReaderAnnounce;
     this._lastSrAnnouncement = '';
     this.pwaInstallAvailable = false;
@@ -3886,6 +3890,17 @@ export class Game {
 
       if (hitId === 'update_sog') {
         this.appUpdateModalOpen = true;
+        return;
+      }
+      if (hitId === 'check_app_update') {
+        if (!this.isNativeApp) return;
+        this.sound.playUiClick?.();
+        if (this.appUpdateAvailable) {
+          this.appUpdateModalOpen = true;
+          return;
+        }
+        this.showToast?.('CHECKING FOR APP UPDATES...', '#38f2ff', 2.0);
+        this.onCheckAppUpdate?.();
         return;
       }
 

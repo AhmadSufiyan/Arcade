@@ -12857,6 +12857,17 @@ export class Renderer {
       this._setTooltip('open_howto', 'Flight Manual: controls, weapons, Atom/Tsar abilities & boss guide.');
       this._setTooltip('open_scores', 'Hall of Fame: local & global leaderboard top scores.');
 
+      if (game.isNativeApp && game.appUpdateAvailable) {
+        const updX = placePillRight(92);
+        this._drawButton(ctx, 'update_sog', updX, pillY, 92, pillH, '⬆ UPDATE', UI_PALETTE.emerald, {
+          variant: 'active',
+          fontSize: 9.8,
+          radius: 9,
+          hitPad: 12,
+        });
+        this._setTooltip('update_sog', `Update Ready (v${game.appUpdateVersion || 'NEW'}): tap to install latest Android build.`);
+      }
+
       if (showTopInstallChip) {
         const instIconX = placePillRight(34);
         this._drawButton(ctx, 'install_pwa', instIconX, pillY, 34, pillH, '📲', UI_PALETTE.cyan, {
@@ -13182,6 +13193,10 @@ export class Renderer {
       const scoW = compactLand ? 28 : 30;
       const bouW = compactLand ? 60 : 74;
       const camW = compactLand ? 58 : 72;
+      if (game.isNativeApp && game.appUpdateAvailable) {
+        const updW = compactLand ? 62 : 76;
+        this._drawButton(ctx, 'update_sog', pushPill(updW), pY, updW, pH, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.6, radius: 7, hitPad: 12 });
+      }
       this._drawButton(ctx, 'open_howto', pushPill(howW), pY, howW, pH, compactLand ? '? HELP' : '? HOW TO', UI_PALETTE.emerald, { variant: 'active', fontSize: compactLand ? 8.6 : 9.4, radius: 7 });
       drawTopPill('open_scores', pushPill(scoW), pY, scoW, pH, 'crown', '', UI_PALETTE.amber, false);
       const bX = pushPill(bouW);
@@ -13269,8 +13284,13 @@ export class Renderer {
       // Upper-Right Sky Quick Audio & Settings Icons on tall portrait
       if (tallPortrait) {
         const qY = safeTopBase;
+        if (game.isNativeApp && game.appUpdateAvailable) {
+          this._drawButton(ctx, 'update_sog', colX + colW - 128, qY, 72, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+        }
         this._drawButton(ctx, 'toggle_sfx', colX + colW - 50, qY, 22, 20, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6 });
         this._drawButton(ctx, 'open_settings', colX + colW - 24, qY, 22, 20, '⚙', '#94a3b8', { variant: 'secondary', fontSize: 10.5, radius: 6 });
+      } else if (game.isNativeApp && game.appUpdateAvailable) {
+        this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
       }
 
       // Top Slim Bar: Pilot Box + Gold Coin + Trophy + Crown
@@ -17401,6 +17421,13 @@ export class Renderer {
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
+        ...(game.isNativeApp
+          ? [
+            game.appUpdateAvailable
+              ? { id: 'update_sog', label: `⬆ INSTALL UPDATE (v${game.appUpdateVersion || 'NEW'})`, color: UI_PALETTE.emerald, variant: 'active' }
+              : { id: 'check_app_update', label: '⬆ CHECK APP UPDATES', color: UI_PALETTE.cyan, variant: 'active' },
+          ]
+          : []),
         ...(game.pwaInstallAvailable
           ? [{ id: 'install_pwa', label: '📲 INSTALL APP (PWA)', color: UI_PALETTE.cyan, variant: 'active' }]
           : []),

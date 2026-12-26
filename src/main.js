@@ -124,18 +124,26 @@ const notifyUpdateState = (extra = {}) => {
   syncHudUI();
 };
 
-const checkServerVersionManifest = async () => {
-  if (typeof fetch !== 'function' || typeof window === 'undefined') return;
+const checkServerVersionManifest = async (manual = false) => {
+  if (typeof fetch !== 'function' || typeof window === 'undefined') return { status: 'unsupported' };
   // App/System update checks apply strictly to the native Android/Capacitor app, never website/browser visitors.
-  if (!isNativeAppPlatform()) return;
+  if (!isNativeAppPlatform()) return { status: 'web' };
+
+  if (manual) {
+    try {
+      window.__AETHER_NATIVE__?.checkForAppUpdate?.();
+    } catch (_) { }
+  }
 
   const installed = getInstalledAppVersion();
   const candidates = REMOTE_MANIFEST_URLS;
+  let reachedAny = false;
   for (const baseUrl of candidates) {
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
       const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
       if (!res?.ok) continue;
+      reachedAny = true;
       const data = await res.json();
       const remoteCode = Number(data?.versionCode) || 0;
       if (remoteCode > installed.versionCode) {
@@ -147,10 +155,31 @@ const checkServerVersionManifest = async () => {
           notes: Array.isArray(data?.notes) ? data.notes : [],
         };
         notifyUpdateState();
-        return;
+        if (manual && game) {
+          game.appUpdateModalOpen = true;
+        }
+        return { status: 'available', versionCode: remoteCode, versionName: manifestUpdateInfo.versionName };
       }
+      if (manual) {
+        game?.showToast?.(`✓ APP UP TO DATE (v${installed.versionName} • BUILD ${installed.versionCode})`, '#42ff9e', 2.6);
+      }
+      return { status: 'current', versionCode: installed.versionCode, versionName: installed.versionName };
     } catch (_) { }
   }
+  if (manual) {
+    if (nativeUpdateReady && game) {
+      game.appUpdateModalOpen = true;
+      return { status: 'available' };
+    }
+    game?.showToast?.(
+      reachedAny
+        ? `✓ APP UP TO DATE (v${installed.versionName} • BUILD ${installed.versionCode})`
+        : '⚠ CANNOT REACH UPDATE SERVER — CHECK CONNECTION',
+      reachedAny ? '#42ff9e' : '#ffbe4d',
+      2.6
+    );
+  }
+  return { status: reachedAny ? 'current' : 'error' };
 };
 
 const watchServiceWorkerReg = (reg) => {
@@ -199,9 +228,13 @@ if (
     });
   }
 } else if (typeof window !== 'undefined') {
-  window.addEventListener?.('load', () => {
-    checkServerVersionManifest();
-  });
+  if (typeof document !== 'undefined' && document.readyState === 'complete') {
+    checkServerVersionManifest(false);
+  } else {
+    window.addEventListener?.('load', () => {
+      checkServerVersionManifest(false);
+    });
+  }
 }
 
 // Show APK download button on web hosting if downloads/aether-drift.apk is present
@@ -1616,6 +1649,8 @@ game = new Game({
     }
   },
   onTriggerAppUpdate: triggerAppUpdate,
+  onCheckAppUpdate: () => checkServerVersionManifest(true),
+  isNativeApp: isNativeAppPlatform(),
   isDomModalOpen,
   onCloseDomModals: closeDomModals,
   onScreenReaderAnnounce: (msg) => {
@@ -1627,6 +1662,10 @@ game = new Game({
 
 if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   notifyUpdateState();
+} else if (isNativeAppPlatform()) {
+  const installed = getInstalledAppVersion();
+  game.appUpdateCurrentVersion = installed.versionName;
+  checkServerVersionManifest(false);
 }
 
 input.onGamepadConnectionChange = (connected) => {

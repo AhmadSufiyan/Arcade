@@ -1607,6 +1607,8 @@ const main49Src = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
 if (
   !loop49Src.includes('onRenderWatchdogStall') ||
   !main49Src.includes('webglcontextlost') ||
+  !main49Src.includes('onCheckAppUpdate') ||
+  !game48Src.includes('check_app_update') ||
   !game48Src.includes('recoverFromRenderFailure') ||
   !game48Src.includes('this.titleIdleTimer >= 48.0') ||
   !game48Src.includes('awardPilotXp') ||
@@ -1616,10 +1618,27 @@ if (
   !qaRendSrc.includes('1. LOADOUT') ||
   !qaRendSrc.includes('2. CONTROLS') ||
   !qaRendSrc.includes('3. AUDIO / VFX') ||
-  !qaRendSrc.includes('close_ability_info')
+  !qaRendSrc.includes('close_ability_info') ||
+  !qaRendSrc.includes('CHECK APP UPDATES')
 ) {
-  throw new Error('Expected Audit Report P0/P1/P2 fixes across GameLoop, main, Game, and Renderer');
+  throw new Error('Expected Audit Report P0/P1/P2 fixes and native-only App Update UI across GameLoop, main, Game, and Renderer');
 }
+// Verify App Update option renders strictly for native app, never web
+atomGame.isNativeApp = false;
+atomGame.state = 'PAUSED';
+atomGame.pauseTab = 'audiovfx';
+testRenderer.buttons = [];
+testRenderer._renderPausedOverlay(spyMenu46, atomGame);
+if (testRenderer.buttons.some((b) => b.id === 'check_app_update' || b.id === 'update_sog')) {
+  throw new Error('Expected check_app_update/update_sog to stay hidden on website/browser');
+}
+atomGame.isNativeApp = true;
+testRenderer.buttons = [];
+testRenderer._renderPausedOverlay(spyMenu46, atomGame);
+if (!testRenderer.buttons.some((b) => b.id === 'check_app_update')) {
+  throw new Error('Expected CHECK APP UPDATES option to appear in Settings for native app');
+}
+atomGame.isNativeApp = false;
 // Verify Attract timeout does not fire at 15s and Rank-Up awardPilotXp promotes cleanly
 atomGame.returnToTitle();
 atomGame.titleIdleTimer = 15.0;
