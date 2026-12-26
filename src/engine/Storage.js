@@ -89,14 +89,14 @@ export class Storage {
   static getAudioPrefs() {
     try {
       const raw = localStorage.getItem(AUDIO_KEY);
-      if (!raw) return { muted: false, volume: 0.65, sfxVolume: 1.0, musicVolume: 1.0 };
+      if (!raw) return { muted: false, volume: 0.75, sfxVolume: 1.0, musicVolume: 1.0 };
       const parsed = JSON.parse(raw);
       return {
         muted: Boolean(parsed.muted),
         volume:
           typeof parsed.volume === 'number'
             ? Math.max(0, Math.min(1, parsed.volume))
-            : 0.65,
+            : 0.75,
         sfxVolume:
           typeof parsed.sfxVolume === 'number'
             ? Math.max(0, Math.min(1, parsed.sfxVolume))
@@ -232,6 +232,7 @@ export class Storage {
     }
     const range = current.nextXp - current.minXp;
     const progress = Math.max(0, Math.min(1, (curXp - current.minXp) / range));
+    const remainingXp = Math.max(0, current.nextXp - curXp);
     return {
       rank: current.rank,
       name: current.name,
@@ -239,6 +240,7 @@ export class Storage {
       currentXp: curXp,
       minXp: current.minXp,
       nextXp: current.nextXp,
+      xpToNext: remainingXp,
       progress,
     };
   }
@@ -455,7 +457,7 @@ export class Storage {
           (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
           window.innerWidth < 640
         );
-        if (mem <= 2 || cores <= 2) return 'LOW';
+        if (mem <= 1 || cores <= 1) return 'LOW';
         if (isMobile || mem <= 4 || cores <= 4) return 'MED';
         return 'ULTRA';
       }
@@ -481,6 +483,25 @@ export class Storage {
   }
 
   static ADAPTIVE_VFX_KEY = 'sog_adaptive_vfx_v1';
+  static LAST_MODE_KEY = 'sog_last_played_mode_v1';
+
+  static getLastPlayedMode() {
+    try {
+      const m = localStorage.getItem(Storage.LAST_MODE_KEY);
+      if (m === 'standard' || m === 'campaign' || m === 'survival' || m === 'endless' || m === 'boss_rush' || m === 'daily') {
+        return m;
+      }
+      return 'standard';
+    } catch {
+      return 'standard';
+    }
+  }
+
+  static setLastPlayedMode(mode) {
+    try {
+      if (mode) localStorage.setItem(Storage.LAST_MODE_KEY, String(mode));
+    } catch (_) { }
+  }
 
   static getAdaptiveVfx() {
     try {

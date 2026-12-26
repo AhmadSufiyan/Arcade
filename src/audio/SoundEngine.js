@@ -8,7 +8,7 @@
  * - Dynamic Pulse Bassline (synthwave pulse that accelerates on boss waves)
  */
 export class SoundEngine {
-  constructor(initialMuted = false, initialVolume = 0.65, initialSfxVolume = 1.0, initialMusicVolume = 1.0) {
+  constructor(initialMuted = false, initialVolume = 0.75, initialSfxVolume = 1.0, initialMusicVolume = 1.0) {
     this.ctx = null;
     this.masterGain = null;
     this.musicGain = null;

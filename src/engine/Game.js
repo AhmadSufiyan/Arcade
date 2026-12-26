@@ -456,6 +456,15 @@ export class Game {
       (dt) => this._fixedUpdate(dt),
       (alpha, fps) => this._render(alpha, fps)
     );
+    this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this._renderRecoveryCount = 0;
+    this.loop.onRenderHealthy = () => {
+      this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this._renderRecoveryCount = 0;
+    };
+    this.loop.onRenderWatchdogStall = (reason, err) => {
+      this.recoverFromRenderFailure?.(reason, err);
+    };
     this.loop.setTargetFps?.(Storage.getBatterySaver?.() ? 30 : 60);
     this.loop.reducedMotion = Boolean(Storage.getReducedMotion?.());
     const cpuCores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 8) : 8;
@@ -493,6 +502,7 @@ export class Game {
   start() {
     if (this._started) return;
     this._started = true;
+    this.gameMode = Storage.getLastPlayedMode?.() || this.gameMode || 'standard';
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
     this.particles?.setViewportBounds?.(this.renderer.width, this.renderer.height);
@@ -500,6 +510,18 @@ export class Game {
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
       this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+    } else if (
+      typeof localStorage !== 'undefined' &&
+      !localStorage.getItem?.(Storage.VFX_TIER_KEY) &&
+      (Storage.getVfxTier?.() || 'MED') === 'LOW'
+    ) {
+      this.showToast?.('⚙ VFX AUTO-SET TO LOW FOR 60 FPS — CHANGE IN SETTINGS', '#fbbf24', 3.4);
+    } else if (
+      this.renderer?._isTouchPlatform?.() &&
+      this.renderer.height > this.renderer.width &&
+      !(Storage.getCareerStats?.()?.totalRuns > 1)
+    ) {
+      this.showToast?.('📱 TIP: TAP ⛶ FOR FULLSCREEN OR ROTATE FOR WIDE VIEW', '#38f2ff', 3.0);
     }
 
     const saved = Storage.getActiveSession?.();
@@ -613,6 +635,7 @@ export class Game {
     if (isValid && saved.difficultyMode) this.difficultyMode = saved.difficultyMode;
     if (isValid && saved.gameMode) this.gameMode = saved.gameMode;
     if (isValid && typeof saved.campaignLevel === 'number') this.campaignLevel = saved.campaignLevel;
+    Storage.setLastPlayedMode?.(dailyChallengeMode ? 'daily' : (this.gameMode || 'standard'));
 
     this.state = isValid && startPaused ? 'PAUSED' : 'PLAYING';
     this.titleSubscreen = null;
@@ -2652,6 +2675,7 @@ export class Game {
         );
         const hasTitleInput = Boolean(
           this.input?.pointerJustClicked ||
+          this.input?.pointerDown ||
           this.input?.touchDragging ||
           (this.input?.keysJustPressed && this.input.keysJustPressed.size > 0) ||
           Math.abs(this.input?.wheelDeltaY || 0) > 0.1
@@ -2661,7 +2685,7 @@ export class Game {
           this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 5.0);
         } else {
           this.titleIdleTimer = (this.titleIdleTimer || 0) + dt;
-          if (this.titleIdleTimer >= 12.0) {
+          if (this.titleIdleTimer >= 48.0) {
             this.titleAttractFade = Math.min(1, (this.titleAttractFade || 0) + dt * 0.9);
           } else {
             this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 3.0);
@@ -2776,7 +2800,7 @@ export class Game {
         }
       }
     } finally {
-      this.input.endTick();
+      this.input?.endTick?.();
     }
   }
 
@@ -2873,13 +2897,21 @@ export class Game {
     if (
       this.state === 'TITLE' &&
       !this.titleSubscreen &&
-      (this.titleAttractFade || 0) >= 0.35 &&
-      (this.input?.pointerJustClicked || (this.input?.keysJustPressed && this.input.keysJustPressed.size > 0))
+      (this.titleAttractFade || 0) > 0.04 &&
+      (
+        this.input?.pointerJustClicked ||
+        this.input?.pointerDown ||
+        this.input?.touchDragging ||
+        (this.input?.keysJustPressed && this.input.keysJustPressed.size > 0)
+      )
     ) {
+      const wasObscured = (this.titleAttractFade || 0) >= 0.35;
       this.titleIdleTimer = 0;
       this.titleAttractFade = 0;
-      this.sound?.playUiClick?.();
-      return;
+      if (wasObscured) {
+        this.sound?.playUiClick?.();
+        return;
+      }
     }
 
     // Update hover feedback for Canvas UI buttons
@@ -2887,6 +2919,7 @@ export class Game {
     const hoverHit = this.renderer.hitTestButton(this.input.mouseX, this.input.mouseY);
     this.renderer.hoveredButtonId = hoverHit;
     if (hoverHit && hoverHit !== prevHoverHit && this.state !== 'PLAYING' && !this.input.touchDragging) {
+      this.titleKeyboardFocusActive = false;
       this.sound?.playMenuHover?.();
     }
     if (this.renderer.canvas?.style) {
@@ -3115,38 +3148,28 @@ export class Game {
       }
       if (hitId === 'open_atom_showcase') {
         this.sound.playUiClick?.();
-        const isTouch = this.renderer?._isTouchPlatform?.();
-        this.showToast(
-          isTouch
-            ? '⚛ ATOM: Survival Dome + sweeps bullets + Boss Bomb counter (1 charge W1–4)'
-            : '⚛ ATOM [SPACE]: Survival Dome + sweeps bullets + Boss Bomb counter',
-          '#a855f7',
-          2.8
-        );
+        this.titleAbilityInfo = 'atom';
         return;
       }
       if (hitId === 'open_tsar_showcase') {
         this.sound.playUiClick?.();
-        const isTouch = this.renderer?._isTouchPlatform?.();
-        this.showToast(
-          isTouch
-            ? '☢ TSAR: Charged by kills — massive blast breaks Boss shields & clears screen'
-            : '☢ TSAR [T]: Kill-charged superweapon — breaks Boss shields & clears screen',
-          '#ff5c38',
-          2.8
-        );
+        this.titleAbilityInfo = 'tsar';
         return;
       }
       if (hitId === 'open_dash_showcase') {
         this.sound.playUiClick?.();
-        const isTouch = this.renderer?._isTouchPlatform?.();
-        this.showToast(
-          isTouch
-            ? '💨 PHASE DASH (2× TAP): Invulnerable warp + cancels nearby enemy bullets'
-            : '💨 PHASE DASH [SHIFT]: Invulnerable warp + cancels nearby enemy bullets',
-          '#38e8ff',
-          2.8
-        );
+        this.titleAbilityInfo = 'dash';
+        return;
+      }
+      if (hitId === 'close_ability_info') {
+        this.sound.playUiClick?.();
+        this.titleAbilityInfo = null;
+        return;
+      }
+      if (hitId === 'dismiss_title_onboarding') {
+        this._titleOnboardingDismissed = true;
+        Storage.setSeenTouchOverlay?.(true);
+        this.sound.playUiClick?.();
         return;
       }
       if (hitId === 'open_suggestion') {
@@ -3176,7 +3199,12 @@ export class Game {
         return;
       }
       if (hitId === 'title_daily_quick') {
-        this.startGame(false, true);
+        this.titleQuickLoadoutOpen = false;
+        this.titleAbilityInfo = null;
+        this.gameMode = 'daily';
+        this.titleModeSelectOpen = true;
+        this.sound.playUiClick?.();
+        this.showToast?.('⚡ DAILY OP SELECTED — TAP CONFIRM THEN PLAY TO LAUNCH', '#c084fc', 2.4);
         return;
       }
       if (hitId === 'close_mode_select') {
@@ -3405,13 +3433,14 @@ export class Game {
       }
       if (hitId === 'cycle_ship' || hitId === 'hangar_cycle_class') {
         const ships = ['interceptor', 'striker', 'phantom', 'tank'];
+        const prevCfg = SHIP_IDENTITIES[this.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
         this.shipIdentityId = ships[(ships.indexOf(this.shipIdentityId || 'interceptor') + 1) % ships.length];
         Storage.setShipIdentity?.(this.shipIdentityId);
         const cfg = SHIP_IDENTITIES[this.shipIdentityId];
         this.player?.setSkin?.(cfg.skinId);
         Storage.setShipSkin?.(cfg.skinId);
         Storage.saveCurrentToSlot?.(null, { shipId: this.shipIdentityId, skin: cfg.skinId });
-        this.showToast(`SHIP: ${cfg.name} (${cfg.tradeoff})`, cfg.accent, 1.8);
+        this.showToast(`SHIP: ${prevCfg.name} ➔ ${cfg.name} (${cfg.tradeoff})`, cfg.accent, 2.4);
         return;
       }
       if (hitId === 'hangar_preview_fire') {
@@ -3882,7 +3911,18 @@ export class Game {
         const next = cur >= 0.99 ? 0.65 : cur >= 0.6 ? 0.3 : cur >= 0.25 ? 0 : 1.0;
         this.sound.setMusicVolume?.(next);
         Storage.saveAudioPrefs(this.sound.muted, this.sound.volume, this.sound.sfxVolume, next);
+        this.sound.playUiClick?.();
         this.showToast(`MUSIC VOLUME: ${Math.round(next * 100)}%`, next > 0 ? '#38f2ff' : '#94a3b8');
+        this.onHudSync?.();
+        return;
+      }
+      if (hitId === 'cycle_sfx_vol') {
+        const cur = this.sound.sfxVolume ?? 1.0;
+        const next = cur >= 0.99 ? 0.75 : cur >= 0.7 ? 0.5 : cur >= 0.45 ? 0.25 : 1.0;
+        this.sound.setSfxVolume?.(next);
+        Storage.saveAudioPrefs(this.sound.muted, this.sound.volume, next, this.sound.musicVolume);
+        this.sound.playComboChime?.(3);
+        this.showToast(`SFX VOLUME: ${Math.round(next * 100)}%`, '#42ff9e');
         this.onHudSync?.();
         return;
       }
@@ -4281,10 +4321,14 @@ export class Game {
       const menuActions = [this.suspendedRun ? 'resume_suspended' : (Storage.getCampaignProgress().highestUnlockedLevel > 1 ? 'start_campaign_level' : 'start'), 'open_hangar', 'open_scores', 'open_howto', 'open_settings'];
       if (this.input.wasPressed('ArrowUp') || this.input.wasPressed('KeyW')) {
         this.menuSelectedIndex = (this.menuSelectedIndex - 1 + menuActions.length) % menuActions.length;
+        this.titleKeyboardFocusActive = true;
+        this.sound?.playMenuHover?.();
         return;
       }
       if (this.input.wasPressed('ArrowDown') || this.input.wasPressed('KeyS')) {
         this.menuSelectedIndex = (this.menuSelectedIndex + 1) % menuActions.length;
+        this.titleKeyboardFocusActive = true;
+        this.sound?.playMenuHover?.();
         return;
       }
       if (
@@ -6035,7 +6079,7 @@ export class Game {
             this.bossKillsThisRun || 0
           );
           const xpEarned = 250 + (nextWave - 1) * 100;
-          Storage.addPilotXp?.(xpEarned);
+          this.awardPilotXp?.(xpEarned);
           if (nextWave > 1 && !this.tutorialCompleted) {
             Storage.setTutorialCompleted?.(true);
             this.tutorialCompleted = true;
@@ -10377,7 +10421,7 @@ export class Game {
       });
       const finalRunXp = Math.floor(this.score * 0.1);
       if (finalRunXp > 0) {
-        Storage.addPilotXp?.(finalRunXp);
+        this.awardPilotXp?.(finalRunXp);
       }
     }
 
@@ -10651,6 +10695,63 @@ export class Game {
     if ((this.enemiesKilledThisRun || 0) >= 75) return `💥 SWARM CRUSHER (${this.enemiesKilledThisRun} KILLS)`;
     if ((this.waveManager?.wave || 1) >= 5 && !this.damageTakenThisWave) return '🛡 UNTOUCHABLE WAVE';
     return `🚀 SECTOR WAVE ${this.waveManager?.wave || 1} SURVIVOR`;
+  }
+
+  notifyRenderIssue(err) {
+    this._renderErrorStreak = (this._renderErrorStreak || 0) + 1;
+    if (this._renderErrorStreak >= 3) {
+      this._renderErrorStreak = 0;
+      this.recoverFromRenderFailure('render_error', err);
+    }
+  }
+
+  onRenderHealthy() {
+    this._renderErrorStreak = 0;
+    this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  /**
+   * Recover gracefully from canvas/WebGL context loss, overlay errors, or frame stalls
+   * so players never remain trapped on a black/frozen frame (C1).
+   */
+  recoverFromRenderFailure(reason = 'watchdog', err = null) {
+    this._renderRecoveryCount = (this._renderRecoveryCount || 0) + 1;
+    console.warn(`[RenderRecovery] Restoring display state (${reason} #${this._renderRecoveryCount})`, err || '');
+    try {
+      this.renderer?.resize?.();
+      this.renderer?.syncRenderDpr?.(this.state === 'PLAYING', true);
+      if (this.renderer) {
+        this.renderer._overlayFade = 1;
+      }
+      this.background?.resize?.(this.renderer?.width || 640, this.renderer?.height || 480);
+      this.camera?.resize?.(this.renderer?.width || 640, this.renderer?.height || 480);
+      this.titleQuickLoadoutOpen = false;
+      this.titleModeSelectOpen = false;
+      if (this._renderRecoveryCount >= 2 && this.state !== 'TITLE') {
+        this.returnToTitle();
+      }
+      this.loop?.resetTiming?.();
+      this.loop?.ensureRunning?.();
+      this.showToast?.('⚠ DISPLAY RECOVERED — FLIGHT SYSTEMS STABILIZED', '#ffbe4d', 2.8);
+    } catch (_) { }
+  }
+
+  awardPilotXp(xpEarned) {
+    const amt = Math.max(0, Math.floor(xpEarned || 0));
+    if (amt <= 0) return;
+    const beforeRank = Storage.getPilotRank?.();
+    Storage.addPilotXp?.(amt);
+    const afterRank = Storage.getPilotRank?.();
+    if (beforeRank && afterRank && afterRank.rank > beforeRank.rank) {
+      this.sound?.playLevelUp?.();
+      this.showArcadeCallout?.(
+        `★ RANK UP: ${afterRank.name} ★`,
+        '#ffd700',
+        `RANK ${afterRank.rank} UNLOCKED • NEXT AT ${afterRank.nextXp.toLocaleString('en-IN')} XP`,
+        3.4
+      );
+      this.showToast?.(`🎖 PROMOTED TO ${afterRank.badge} ${afterRank.name}!`, '#ffd700', 3.0);
+    }
   }
 
   _render(_alpha, fps) {

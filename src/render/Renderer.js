@@ -467,12 +467,16 @@ export class Renderer {
   render(game, fps) {
     this.syncRenderDpr(game.state === 'PLAYING');
     const ctx = this.ctx;
+    if (!ctx || this.width <= 0 || this.height <= 0) return;
     this.buttons.length = 0;
     if (!this._tooltips) this._tooltips = new Map();
     else this._tooltips.clear();
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
 
+    try {
     // 1. Background parallax starfield & nebula (fades planet nameplates during combat)
     game.background.render(ctx, game.state === 'PLAYING' ? 0.56 : 1.0);
 
@@ -1172,6 +1176,14 @@ export class Renderer {
       }
       ctx.restore();
     }
+    } catch (worldErr) {
+      console.error('World render error:', worldErr);
+      game?.notifyRenderIssue?.(worldErr);
+    } finally {
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
 
     try {
       if (game.state === 'PLAYING' || game.state === 'PAUSED') {
@@ -1218,6 +1230,20 @@ export class Renderer {
         } else if (game.state === 'GAME_OVER') {
           this._renderGameOverOverlay(ctx, game);
         }
+      } catch (overlayErr) {
+        console.error('Overlay render error:', overlayErr);
+        game?.notifyRenderIssue?.(overlayErr);
+        this._overlayFade = 1;
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(7, 14, 32, 0.92)';
+        ctx.fillRect(0, 0, this.width, this.height);
+        this._drawButton(ctx, 'start', Math.max(16, this.width * 0.5 - 95), this.height * 0.5 - 24, 190, 48, 'PLAY', UI_PALETTE.cyan, {
+          variant: 'solid_cyan',
+          fontSize: 14,
+          radius: 10,
+          hitPad: 16,
+        });
       } finally {
         ctx.restore();
       }
@@ -1229,6 +1255,7 @@ export class Renderer {
     }
     this._renderTooltipOverlay(ctx);
     this._renderTapRipples(ctx);
+    game?.onRenderHealthy?.();
   }
 
   _setTooltip(id, text) {
@@ -12135,6 +12162,22 @@ export class Renderer {
       ctx.font = `900 ${Math.max(9.2, Math.round(hexR * 0.30))}px ${UI_FONTS.display}`;
       ctx.fillText(it.label, hx, py + ph * 0.52);
 
+      // Clear READY badge pill on top rim of hex medallion (M2)
+      const bW = Math.max(38, hexR * 1.15);
+      const bH = 12;
+      const bx = hx - bW * 0.5;
+      const by = hy - hexR - 5;
+      ctx.fillStyle = '#041224';
+      ctx.strokeStyle = _hexToRgba(it.color, 0.85);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, bx, by, bW, bH, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = `800 6.8px ${UI_FONTS.mono}`;
+      ctx.fillText('READY', hx, by + bH * 0.52);
+
       ctx.restore();
     }
   }
@@ -12167,6 +12210,20 @@ export class Renderer {
     this._drawChamferRect(ctx, x, y, w, h, cut);
     ctx.fill();
     ctx.stroke();
+
+    // Crisp left accent bar for clear hover / focus / section hierarchy (M4, L4)
+    if (isHov || isPr || isHighlighted) {
+      ctx.fillStyle = isPr ? '#ffffff' : color;
+      ctx.fillRect(x + 2, y + 6, 3.5, Math.max(8, h - 12));
+    }
+    if (isHighlighted && this._kbFocusActive) {
+      ctx.save();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.0;
+      this._drawChamferRect(ctx, x - 3, y - 3, w + 6, h + 6, cut + 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Left neon vector icon
     const ix = x + Math.min(26, h * 0.62);
@@ -12435,26 +12492,51 @@ export class Renderer {
     const attractFade = Math.max(0, Math.min(1, game.titleAttractFade || 0));
     if (attractFade >= 0.85) {
       const blink = 0.5 + 0.5 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0055);
-      const marqW = Math.min(this.width - 32, 340);
-      const marqH = 42;
-      const marqX = (this.width - marqW) / 2;
-      const marqY = this.height - marqH - this._getSafeBottomInset(24);
+      // Scripted action caption pill at top (M6)
+      const capW = Math.min(this.width - 28, 420);
+      const capH = 30;
+      const capX = (this.width - capW) / 2;
+      const capY = this._getSafeTopInset(18);
       ctx.save();
-      ctx.globalAlpha = 0.65 + 0.35 * blink;
-      ctx.fillStyle = 'rgba(5, 12, 28, 0.84)';
-      ctx.strokeStyle = '#38f2ff';
-      ctx.lineWidth = 1.6;
-      this._drawChamferRect(ctx, marqX, marqY, marqW, marqH, 10);
+      ctx.fillStyle = 'rgba(5, 12, 28, 0.82)';
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+      ctx.lineWidth = 1.2;
+      this._drawChamferRect(ctx, capX, capY, capW, capH, 8);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#a5f3fc';
+      this._drawFittedText(ctx, 'LIVE FLIGHT SHOWCASE · STEER [WASD/DRAG] • DASH [SHIFT] • ATOM [SPACE]', this.width / 2, capY + capH / 2, capW - 18, {
+        weight: 800,
+        maxSize: 9.2,
+        fontType: 'mono',
+      });
+
+      // High-contrast unmistakable exit prompt banner (C2)
+      const marqW = Math.min(this.width - 28, 390);
+      const marqH = 56;
+      const marqX = (this.width - marqW) / 2;
+      const marqY = this.height - marqH - this._getSafeBottomInset(28);
+      ctx.globalAlpha = 0.78 + 0.22 * blink;
+      ctx.fillStyle = 'rgba(4, 10, 24, 0.92)';
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 2.0;
+      this._drawChamferRect(ctx, marqX, marqY, marqW, marqH, 12);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#fde047';
-      this._drawFittedText(ctx, 'ATTRACT DEMO · TAP OR PRESS START', this.width / 2, marqY + marqH / 2, marqW - 20, {
+      this._drawFittedText(ctx, 'ATTRACT DEMO', this.width / 2, marqY + 18, marqW - 24, {
         weight: 900,
-        maxSize: 12.5,
+        maxSize: 13.5,
         fontType: 'display',
-        tracking: '1.2px',
+        tracking: '1.6px',
+      });
+      ctx.fillStyle = '#ffffff';
+      this._drawFittedText(ctx, 'PRESS ANY KEY OR TAP TO RETURN', this.width / 2, marqY + 39, marqW - 24, {
+        weight: 800,
+        maxSize: 11.2,
+        fontType: 'mono',
       });
       ctx.restore();
       ctx.restore();
@@ -12464,8 +12546,10 @@ export class Renderer {
       ctx.globalAlpha = Math.max(0.14, 1 - attractFade);
     }
 
+    this._kbFocusActive = Boolean(game.titleKeyboardFocusActive);
     const drawTopPilotBox = (px, py, pw, ph) => {
       this.buttons.push({ id: 'open_badges', x: px, y: py, w: pw, h: ph });
+      this._setTooltip('open_badges', `Pilot Rank ${rank.name} (Lv.${rank.rank || 1}) — Next rank at ${(rank.nextXp || 3000).toLocaleString('en-IN')} XP (${Math.max(0, (rank.nextXp || 3000) - (rank.currentXp || 0)).toLocaleString('en-IN')} XP left).`);
       const isHov = this.hoveredButtonId === 'open_badges';
       const isPr = this.isButtonPressed('open_badges');
       ctx.save();
@@ -12754,11 +12838,24 @@ export class Renderer {
 
       const showTopInstallChip = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && (Storage.shouldShowInstallChip?.() ?? !Storage.isInstallBannerDismissed?.()));
       const howX = placePillRight(howW);
+      const isFreshUserH1 = !Storage.hasSeenTouchOverlay?.() && (career.totalRuns || 0) === 0;
       this._drawButton(ctx, 'open_howto', howX, pillY, howW, pillH, '? HOW TO', UI_PALETTE.emerald, {
         variant: 'active',
         fontSize: 10.5,
         radius: 9,
       });
+      if (isFreshUserH1) {
+        const pulseH1 = 0.45 + 0.55 * Math.abs(Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.004));
+        ctx.save();
+        ctx.strokeStyle = _hexToRgba('#42ff9e', pulseH1);
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, howX - 3, pillY - 3, howW + 6, pillH + 6, 11);
+        ctx.stroke();
+        ctx.restore();
+      }
+      this._setTooltip('open_howto', 'Flight Manual: controls, weapons, Atom/Tsar abilities & boss guide.');
+      this._setTooltip('open_scores', 'Hall of Fame: local & global leaderboard top scores.');
 
       if (showTopInstallChip) {
         const instIconX = placePillRight(34);
@@ -12799,17 +12896,20 @@ export class Renderer {
       }
 
       const coinX = placePillRight(coinW);
+      const coinLbl = (career.totalRuns || 0) < 3 && scrap < 10000
+        ? `${scrap.toLocaleString('en-IN')} CR`
+        : scrap.toLocaleString('en-IN');
       if (coinX > 22 + pilotW + 12) {
-        drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', scrap.toLocaleString('en-IN'), '#fbbf24', true);
+        drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', coinLbl, '#fbbf24', true);
       }
-      this._setTooltip('open_store', 'Scrap Currency: earn from kills & bounties to unlock Hangar upgrades.');
-      this._setTooltip('open_hangar', 'Ship Hangar: equip Astra-X7 skins, weapons, dashes & Atom cores.');
+      this._setTooltip('open_store', 'Scrap Credits: earn from kills & bounties to unlock Hangar upgrades.');
+      this._setTooltip('open_hangar', 'Core Fragments / Modules: unlocked weapons, dashes & Atom cores.');
       this._setTooltip('open_bounties', 'Daily Bounties: complete rotating objectives for bonus Scrap.');
-      this._setTooltip('open_campaign', 'Sector Map (Levels 1–50): unlock new sectors & defeat bosses.');
-      this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) → Easy → Normal → Hard → Nightmare.');
+      this._setTooltip('open_campaign', 'Season Trophies (0-50 Sectors): clear sectors & defeat bosses.');
+      this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('open_mode_select', 'Game Mode: Arcade, Campaign, Endless Survival, Boss Rush, or Daily Seed.');
 
-      // Compact Daily Challenge + Pilot Progress pill on desktop header
+      // Informational Daily Challenge badge (distinct violet styling so it never competes with primary PLAY CTA — H5)
       const dailyToday = Storage.getDailyChallenge?.();
       const totalKillsCareer = career.totalKills || 0;
       const totalRunsCareer = career.totalRuns || 0;
@@ -12818,13 +12918,13 @@ export class Renderer {
         const bannerW = Math.min(340, coinX - (22 + pilotW + 24));
         const bannerX = 22 + pilotW + 12;
         const dailyText = totalRunsCareer > 0
-          ? `⚡ DAILY READY: ${dailyToday.name} · PLAY  •  BEST W${career.highestWave || 1}`
-          : `⚡ DAILY READY: ${dailyToday.name} — ${dailyToday.desc} · PLAY`;
+          ? `⚡ DAILY OP: ${dailyToday.name}  •  VIEW / SELECT  •  BEST W${career.highestWave || 1}`
+          : `⚡ DAILY OP: ${dailyToday.name} — ${dailyToday.desc}  •  VIEW`;
         this.buttons.push({ id: 'title_daily_quick', x: bannerX, y: pillY, w: bannerW, h: pillH });
         const dHov = this.hoveredButtonId === 'title_daily_quick';
         ctx.save();
-        ctx.fillStyle = dHov ? 'rgba(16, 40, 74, 0.90)' : 'rgba(8, 17, 38, 0.78)';
-        ctx.strokeStyle = dHov ? '#38f2ff' : 'rgba(56, 242, 255, 0.42)';
+        ctx.fillStyle = dHov ? 'rgba(56, 28, 92, 0.88)' : 'rgba(28, 16, 54, 0.78)';
+        ctx.strokeStyle = dHov ? '#e879f9' : 'rgba(192, 132, 252, 0.48)';
         ctx.lineWidth = dHov ? 1.4 : 1;
         ctx.beginPath();
         this._drawRoundedRect(ctx, bannerX, pillY, bannerW, pillH, 9);
@@ -12832,13 +12932,14 @@ export class Renderer {
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#7df9ff';
+        ctx.fillStyle = '#e9d5ff';
         this._drawFittedText(ctx, dailyText, bannerX + bannerW / 2, pillY + pillH / 2 + 0.5, bannerW - 14, {
           weight: 700,
           maxSize: 8.6,
           fontType: 'mono',
         });
         ctx.restore();
+        this._setTooltip('title_daily_quick', `Daily Mutator (${dailyToday.name}): tap to select Daily Op mode.`);
       }
 
       // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
@@ -12861,16 +12962,17 @@ export class Renderer {
       };
       const curModeDesc = modeDescs[curMode] || modeDescs.standard;
 
-      // Compact Mode / Difficulty / Slot strip cleanly bridging Wordmark and PLAY
+      // Compact Mode / Difficulty / Loadout Profile strip cleanly bridging Wordmark and PLAY
       const chipY = bodyTop + logoH + 6;
       const chipGap = 6;
-      const mChipW = Math.floor((menuW - chipGap * 2) * 0.44);
-      const dChipW = Math.floor((menuW - chipGap * 2) * 0.30);
+      const mChipW = Math.floor((menuW - chipGap * 2) * 0.41);
+      const dChipW = Math.floor((menuW - chipGap * 2) * 0.28);
       const sChipW = menuW - mChipW - dChipW - chipGap * 2;
-      const qSlotLabel = `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`;
+      const qSlotLabel = `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`;
       this._drawButton(ctx, 'open_mode_select', leftX, chipY, mChipW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 7, hitPad: 16 });
       this._drawButton(ctx, 'cycle_difficulty', leftX + mChipW + chipGap, chipY, dChipW, 24, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 8.4, radius: 7, hitPad: 16 });
-      this._drawButton(ctx, 'toggle_quick_loadout', leftX + mChipW + dChipW + chipGap * 2, chipY, sChipW, 24, qSlotLabel, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.4, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', leftX + mChipW + dChipW + chipGap * 2, chipY, sChipW, 24, qSlotLabel, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.0, radius: 7, hitPad: 16 });
+      this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch between 3 saved ship & weapon presets.');
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = UI_PALETTE.textSub;
@@ -12893,7 +12995,7 @@ export class Renderer {
         drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
       }
 
-      // Stacked 4 Dark-Glass Command Items: HANGAR | MISSIONS | UPGRADES | SETTINGS
+      // Stacked 4 Dark-Glass Command Items: Progression (HANGAR | MISSIONS | UPGRADES) + System (SETTINGS)
       const stackTop = playY + playH + 14;
       const stackAvail = Math.max(140, this.height - stackTop - 44);
       const itemGap = Math.min(11, Math.max(6, Math.floor(stackAvail * 0.04)));
@@ -12901,13 +13003,22 @@ export class Renderer {
       const itemW = Math.floor(menuW * 0.92);
       const itemX = leftX + Math.floor((menuW - itemW) * 0.5);
 
+      if (stackAvail >= 195) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+        ctx.font = `800 7.4px ${UI_FONTS.mono}`;
+        ctx.fillText('PROGRESSION', itemX + 4, stackTop - 5);
+        ctx.restore();
+      }
+
       this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#42ff9e', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar', 'WEAPONS · SKINS · CORES');
       if (affordableCount > 0) {
         drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
       }
       this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', '50 SECTORS');
       this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
-      this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
+      this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#94a3b8', this.hoveredButtonId === 'open_settings', 'SYSTEM · CONTROLS & VFX');
 
       // Bottom-left tagline: --- DEFEND THE GALAXY ---
       const tagY = Math.min(this.height - 16, stackTop + (itemH + itemGap) * 4 + 10);
@@ -12927,13 +13038,35 @@ export class Renderer {
       ctx.restore();
 
       if (!this._isTouchPlatform()) {
+        // High-contrast Controls Legend pill + [? GUIDE] shortcut chip (H4)
+        const legText = 'WASD / MOUSE: STEER  •  SHIFT: DASH  •  SPACE: ATOM  •  T: TSAR';
+        const legW = Math.min(450, Math.max(320, Math.floor(this.width * 0.40)));
+        const legH = 24;
+        const legX = this.width - legW - 96;
+        const legY = this.height - legH - 7;
         ctx.save();
-        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(6, 15, 34, 0.88)';
+        ctx.strokeStyle = 'rgba(56, 242, 255, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        this._drawRoundedRect(ctx, legX, legY, legW, legH, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `700 9px ${UI_FONTS.mono}`;
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
-        ctx.fillText('MOUSE / WASD STEER  •  SHIFT DASH  •  SPACE ATOM  •  T TSAR', this.width - 22, this.height - 12);
+        ctx.fillStyle = '#e2e8f0';
+        this._drawFittedText(ctx, legText, legX + legW * 0.5, legY + legH * 0.5, legW - 14, {
+          weight: 800,
+          maxSize: 9.8,
+          fontType: 'mono',
+        });
         ctx.restore();
+        this._drawButton(ctx, 'open_howto', this.width - 90, legY, 76, legH, '? GUIDE', UI_PALETTE.emerald, {
+          variant: 'active',
+          fontSize: 8.8,
+          radius: 7,
+          hitPad: 12,
+        });
       }
 
       const safeBottomD = this._getSafeBottomInset(12);
@@ -13073,15 +13206,20 @@ export class Renderer {
 
       const chipY = bodyTop + logoH + 3;
       const chipGap = 4;
-      const mW = Math.floor((colW - chipGap * 2) * 0.44);
-      const dW = Math.floor((colW - chipGap * 2) * 0.30);
+      const mW = Math.floor((colW - chipGap * 2) * 0.41);
+      const dW = Math.floor((colW - chipGap * 2) * 0.28);
       const sW = colW - mW - dW - chipGap * 2;
       this._drawButton(ctx, 'open_mode_select', colX, chipY, mW, 24, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 16 });
       this._drawButton(ctx, 'cycle_difficulty', colX + mW + chipGap, chipY, dW, 24, diffLabel.replace('DIFF: ', ''), diffCol, { variant: 'active', fontSize: 8.0, radius: 6, hitPad: 16 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 24, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.0, radius: 6, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + mW + dW + chipGap * 2, chipY, sW, 24, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 7.4, radius: 6, hitPad: 16 });
+      this._setTooltip('open_howto', 'Flight Manual: controls, weapons & ability guide.');
+      this._setTooltip('open_scores', 'Hall of Fame: local & global leaderboard top scores.');
+      this._setTooltip('open_bounties', 'Daily Bounties: complete objectives for bonus Scrap.');
+      this._setTooltip('open_campaign', 'Season Trophies: 50-sector galaxy progression.');
+      this._setTooltip('open_store', 'Scrap Credits: open Hangar Store to buy upgrades.');
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
-      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
-      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
+      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
+      this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
 
       const playY = chipY + 28;
       const playH = Math.min(48, Math.max(38, Math.floor(availH * 0.17)));
@@ -13208,10 +13346,10 @@ export class Renderer {
       const mpY = playY + playH + (compact ? 6 : 8);
       this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 14 });
       this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 14 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `SLOT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 9.0, radius: 7, hitPad: 14 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 14 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
-      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet → Easy → Normal → Hard → Nightmare.');
-      this._setTooltip('toggle_quick_loadout', 'Quick Loadout: switch ship class, weapon preset & slot.');
+      this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
+      this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
@@ -13271,6 +13409,55 @@ export class Renderer {
       ctx.lineTo(colX + colW, footY);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Subtle Main Menu Version Corner String for support & bug reports (L1)
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 8.5px ${UI_FONTS.mono}`;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.56)';
+    ctx.fillText(`v${String(game.appUpdateCurrentVersion || '1.2.1').replace(/^v/i, '')}`, 10, this.height - 10);
+    ctx.restore();
+
+    // Non-blocking First-Launch Quick-Start Strip (H1)
+    if (
+      !game.titleSubscreen &&
+      !game.titleQuickLoadoutOpen &&
+      !game.titleModeSelectOpen &&
+      !game.titleAbilityInfo &&
+      !game._titleOnboardingDismissed &&
+      !Storage.hasSeenTouchOverlay?.() &&
+      (career.totalRuns || 0) === 0 &&
+      this.height >= 420
+    ) {
+      const obW = Math.min(this.width - 24, 520);
+      const obH = 30;
+      const obX = Math.floor((this.width - obW) * 0.5);
+      const obY = this._isTouchPlatform() ? this.height - obH - this._getSafeBottomInset(24) : this.height - 46;
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 16, 38, 0.94)';
+      ctx.strokeStyle = UI_PALETTE.emerald;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, obX, obY, obW, obH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#d1fae5';
+      this._drawFittedText(ctx, '★ 1. STEER  •  2. AUTO-FIRE ON  •  3. DASH & ATOM  •  4. SURVIVE WAVES', obX + 10, obY + obH * 0.5, obW - 64, {
+        weight: 800,
+        maxSize: 9.0,
+        fontType: 'mono',
+      });
+      ctx.restore();
+      this._drawButton(ctx, 'dismiss_title_onboarding', obX + obW - 48, obY + 3, 44, obH - 6, 'SKIP', '#94a3b8', {
+        variant: 'secondary',
+        fontSize: 8.2,
+        radius: 6,
+        hitPad: 12,
+      });
     }
 
     // Collapsible Pre-Launch Quick-Loadout Drawer
@@ -13446,6 +13633,67 @@ export class Renderer {
         variant: 'solid_cyan',
         fontSize: 11.5,
         radius: 9,
+      });
+    }
+
+    if (game.titleAbilityInfo && !game.titleModeSelectOpen && !game.titleQuickLoadoutOpen) {
+      this.buttons = [];
+      ctx.fillStyle = 'rgba(4, 7, 16, 0.78)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      const abDefs = {
+        atom: {
+          title: '⚛ ATOM WARHEAD',
+          sub: 'SURVIVAL DOME & BULLET SWEEPER',
+          col: '#a855f7',
+          key: this._isTouchPlatform() ? 'BOTTOM-RIGHT ATOM BUTTON' : 'SPACE / E KEY',
+          stats: '1 CHARGE W1-4  •  1.8s INVULN DOME  •  COUNTERS DOOMSDAY BOMB',
+          tip: 'Detonates an electromagnetic pulse that erases nearby enemy bullets and protects your hull during boss super-attacks.',
+        },
+        tsar: {
+          title: '☢ TSAR BOMBA',
+          sub: 'KILL-CHARGED SUPERWEAPON',
+          col: '#ff5c38',
+          key: this._isTouchPlatform() ? 'TSAR BUTTON (WHEN CHARGED)' : 'T KEY',
+          stats: 'CHARGED BY ENEMY KILLS  •  BREAKS BOSS ARMOR & SHIELDS',
+          tip: 'Launches an orbital thermonuclear strike across the sector, shattering heavy elites and exposing boss cores.',
+        },
+        dash: {
+          title: '💨 PHASE DASH',
+          sub: 'EVASIVE WARP & BULLET CANCEL',
+          col: '#38f2ff',
+          key: this._isTouchPlatform() ? 'DOUBLE-TAP OR DASH BUTTON' : 'SHIFT / RIGHT-CLICK',
+          stats: '2 CHARGES  •  BRIEF INVULNERABILITY  •  GRAZE BULLETS FOR SCORE',
+          tip: 'Phase through dense bullet curtains without taking hull damage. Leaving wake upgrades boosts shockwave damage.',
+        },
+      };
+      const info = abDefs[game.titleAbilityInfo] || abDefs.atom;
+      const aW = Math.min(390, this.width - 24);
+      const aH = Math.min(220, this.height - 28);
+      const aX = Math.floor((this.width - aW) * 0.5);
+      const aY = Math.floor((this.height - aH) * 0.5);
+      this._drawGlassPanel(ctx, aX, aY, aW, aH, info.col);
+      this._drawFleetDockHeader(ctx, aX, aY, aW, 42, {
+        title: info.title,
+        subBadge: `◆ ${info.sub}`,
+        rightText: 'ABILITY INFO',
+        rightAccent: info.col,
+        accent: info.col,
+      });
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde68a';
+      this._drawFittedText(ctx, `TRIGGER: ${info.key}`, aX + aW * 0.5, aY + 64, aW - 28, { weight: 800, maxSize: 10.2, fontType: 'mono' });
+      ctx.fillStyle = '#67e8f9';
+      this._drawFittedText(ctx, info.stats, aX + aW * 0.5, aY + 88, aW - 28, { weight: 700, maxSize: 8.6, fontType: 'mono' });
+      ctx.fillStyle = '#cbd5e1';
+      this._drawFittedText(ctx, info.tip, aX + aW * 0.5, aY + 124, aW - 32, { weight: 600, maxSize: 9.2, fontType: 'body' });
+      ctx.restore();
+      this._drawButton(ctx, 'close_ability_info', aX + 18, aY + aH - 44, aW - 36, 32, '✓ GOT IT', info.col, {
+        variant: 'solid_cyan',
+        fontSize: 11,
+        radius: 9,
+        hitPad: 14,
       });
     }
 
@@ -16621,9 +16869,9 @@ export class Renderer {
     // Navigation Tabs: PUBG Vertical Left Sidebar on wide desktop, compact horizontal strip on mobile
     curY += isLandscapeShort ? 11 : 14;
     const tabs = [
-      { id: 'pause_tab_loadout', key: 'loadout', label: 'LOADOUT', col: UI_PALETTE.cyan },
-      { id: 'pause_tab_controls', key: 'controls', label: 'CONTROLS', col: UI_PALETTE.emerald },
-      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: 'AUDIO / VFX', col: UI_PALETTE.violet },
+      { id: 'pause_tab_loadout', key: 'loadout', label: '1. LOADOUT', col: UI_PALETTE.cyan },
+      { id: 'pause_tab_controls', key: 'controls', label: '2. CONTROLS', col: UI_PALETTE.emerald },
+      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: '3. AUDIO / VFX', col: UI_PALETTE.violet },
     ];
     let contentX = cx - (panelW - 32) / 2;
     let contentW = panelW - 32;
@@ -16722,9 +16970,9 @@ export class Renderer {
     } else {
       const tabH = isLandscapeShort ? 24 : 28;
       const pauseTabs = [
-        { id: 'loadout', label: 'LOADOUT', color: UI_PALETTE.cyan, icon: 'passives' },
-        { id: 'controls', label: 'CONTROLS', color: UI_PALETTE.emerald, icon: 'dash' },
-        { id: 'audiovfx', label: 'AUDIO / VFX', color: UI_PALETTE.violet, icon: 'atomCore' },
+        { id: 'loadout', label: '1. LOADOUT', color: UI_PALETTE.cyan, icon: 'passives' },
+        { id: 'controls', label: '2. CONTROLS', color: UI_PALETTE.emerald, icon: 'dash' },
+        { id: 'audiovfx', label: '3. AUDIO / VFX', color: UI_PALETTE.violet, icon: 'atomCore' },
       ];
       this._drawUnderlineTabs(ctx, pauseTabs, contentX, curY, contentW, tabH, activeTab, 'pause_tab_', {
         fontSize: isNarrow ? 9.4 : 10.6,
@@ -17101,6 +17349,8 @@ export class Renderer {
       const adaptiveText = adaptiveOn ? 'ADAPTIVE VFX: ON' : 'ADAPTIVE VFX: OFF';
       const sfxOn = !game.sound.muted;
       const sfxText = sfxOn ? 'SFX: ON' : 'SFX: MUTED';
+      const sfxPct = Math.round((game.sound.sfxVolume ?? 1.0) * 100);
+      const sfxVolText = `SFX VOL: ${sfxPct}%`;
       const musicPct = Math.round((game.sound.musicVolume ?? 1.0) * 100);
       const musicText = `MUSIC: ${musicPct}%`;
       const shakeVal = Math.round((Storage.getScreenShake?.() ?? 1.0) * 100);
@@ -17141,6 +17391,7 @@ export class Renderer {
       const advOpen = Boolean(game.pauseAdvancedOpen);
       const quickAvItems = [
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
+        { id: 'cycle_sfx_vol', label: sfxVolText, color: sfxPct > 0 ? UI_PALETTE.emerald : '#64748b', variant: 'active' },
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
         { id: 'toggle_mono_audio', label: monoText, color: monoOn ? UI_PALETTE.cyan : '#64748b', variant: monoOn ? 'active' : 'off' },
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
@@ -17299,6 +17550,67 @@ export class Renderer {
         confirmAbandon ? '#ff385c' : '#94a3b8',
         { variant: confirmAbandon ? 'active' : 'secondary', radius: 8, hitPad: 16 }
       );
+    }
+
+    if (game.titleAbilityInfo && !game.titleModeSelectOpen && !game.titleQuickLoadoutOpen) {
+      this.buttons = [];
+      ctx.fillStyle = 'rgba(4, 7, 16, 0.78)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      const abDefs = {
+        atom: {
+          title: '⚛ ATOM WARHEAD',
+          sub: 'SURVIVAL DOME & BULLET SWEEPER',
+          col: '#a855f7',
+          key: this._isTouchPlatform() ? 'BOTTOM-RIGHT ATOM BUTTON' : 'SPACE / E KEY',
+          stats: '1 CHARGE W1-4  •  1.8s INVULN DOME  •  COUNTERS DOOMSDAY BOMB',
+          tip: 'Detonates an electromagnetic pulse that erases nearby enemy bullets and protects your hull during boss super-attacks.',
+        },
+        tsar: {
+          title: '☢ TSAR BOMBA',
+          sub: 'KILL-CHARGED SUPERWEAPON',
+          col: '#ff5c38',
+          key: this._isTouchPlatform() ? 'TSAR BUTTON (WHEN CHARGED)' : 'T KEY',
+          stats: 'CHARGED BY ENEMY KILLS  •  BREAKS BOSS ARMOR & SHIELDS',
+          tip: 'Launches an orbital thermonuclear strike across the sector, shattering heavy elites and exposing boss cores.',
+        },
+        dash: {
+          title: '💨 PHASE DASH',
+          sub: 'EVASIVE WARP & BULLET CANCEL',
+          col: '#38f2ff',
+          key: this._isTouchPlatform() ? 'DOUBLE-TAP OR DASH BUTTON' : 'SHIFT / RIGHT-CLICK',
+          stats: '2 CHARGES  •  BRIEF INVULNERABILITY  •  GRAZE BULLETS FOR SCORE',
+          tip: 'Phase through dense bullet curtains without taking hull damage. Leaving wake upgrades boosts shockwave damage.',
+        },
+      };
+      const info = abDefs[game.titleAbilityInfo] || abDefs.atom;
+      const aW = Math.min(390, this.width - 24);
+      const aH = Math.min(220, this.height - 28);
+      const aX = Math.floor((this.width - aW) * 0.5);
+      const aY = Math.floor((this.height - aH) * 0.5);
+      this._drawGlassPanel(ctx, aX, aY, aW, aH, info.col);
+      this._drawFleetDockHeader(ctx, aX, aY, aW, 42, {
+        title: info.title,
+        subBadge: `◆ ${info.sub}`,
+        rightText: 'ABILITY INFO',
+        rightAccent: info.col,
+        accent: info.col,
+      });
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde68a';
+      this._drawFittedText(ctx, `TRIGGER: ${info.key}`, aX + aW * 0.5, aY + 64, aW - 28, { weight: 800, maxSize: 10.2, fontType: 'mono' });
+      ctx.fillStyle = '#67e8f9';
+      this._drawFittedText(ctx, info.stats, aX + aW * 0.5, aY + 88, aW - 28, { weight: 700, maxSize: 8.6, fontType: 'mono' });
+      ctx.fillStyle = '#cbd5e1';
+      this._drawFittedText(ctx, info.tip, aX + aW * 0.5, aY + 124, aW - 32, { weight: 600, maxSize: 9.2, fontType: 'body' });
+      ctx.restore();
+      this._drawButton(ctx, 'close_ability_info', aX + 18, aY + aH - 44, aW - 36, 32, '✓ GOT IT', info.col, {
+        variant: 'solid_cyan',
+        fontSize: 11,
+        radius: 9,
+        hitPad: 14,
+      });
     }
 
     if (game.appUpdateModalOpen && game.appUpdateAvailable) {
@@ -18254,6 +18566,67 @@ export class Renderer {
         variant: 'active',
         fontSize: 10,
         radius: 8,
+      });
+    }
+
+    if (game.titleAbilityInfo && !game.titleModeSelectOpen && !game.titleQuickLoadoutOpen) {
+      this.buttons = [];
+      ctx.fillStyle = 'rgba(4, 7, 16, 0.78)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      const abDefs = {
+        atom: {
+          title: '⚛ ATOM WARHEAD',
+          sub: 'SURVIVAL DOME & BULLET SWEEPER',
+          col: '#a855f7',
+          key: this._isTouchPlatform() ? 'BOTTOM-RIGHT ATOM BUTTON' : 'SPACE / E KEY',
+          stats: '1 CHARGE W1-4  •  1.8s INVULN DOME  •  COUNTERS DOOMSDAY BOMB',
+          tip: 'Detonates an electromagnetic pulse that erases nearby enemy bullets and protects your hull during boss super-attacks.',
+        },
+        tsar: {
+          title: '☢ TSAR BOMBA',
+          sub: 'KILL-CHARGED SUPERWEAPON',
+          col: '#ff5c38',
+          key: this._isTouchPlatform() ? 'TSAR BUTTON (WHEN CHARGED)' : 'T KEY',
+          stats: 'CHARGED BY ENEMY KILLS  •  BREAKS BOSS ARMOR & SHIELDS',
+          tip: 'Launches an orbital thermonuclear strike across the sector, shattering heavy elites and exposing boss cores.',
+        },
+        dash: {
+          title: '💨 PHASE DASH',
+          sub: 'EVASIVE WARP & BULLET CANCEL',
+          col: '#38f2ff',
+          key: this._isTouchPlatform() ? 'DOUBLE-TAP OR DASH BUTTON' : 'SHIFT / RIGHT-CLICK',
+          stats: '2 CHARGES  •  BRIEF INVULNERABILITY  •  GRAZE BULLETS FOR SCORE',
+          tip: 'Phase through dense bullet curtains without taking hull damage. Leaving wake upgrades boosts shockwave damage.',
+        },
+      };
+      const info = abDefs[game.titleAbilityInfo] || abDefs.atom;
+      const aW = Math.min(390, this.width - 24);
+      const aH = Math.min(220, this.height - 28);
+      const aX = Math.floor((this.width - aW) * 0.5);
+      const aY = Math.floor((this.height - aH) * 0.5);
+      this._drawGlassPanel(ctx, aX, aY, aW, aH, info.col);
+      this._drawFleetDockHeader(ctx, aX, aY, aW, 42, {
+        title: info.title,
+        subBadge: `◆ ${info.sub}`,
+        rightText: 'ABILITY INFO',
+        rightAccent: info.col,
+        accent: info.col,
+      });
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde68a';
+      this._drawFittedText(ctx, `TRIGGER: ${info.key}`, aX + aW * 0.5, aY + 64, aW - 28, { weight: 800, maxSize: 10.2, fontType: 'mono' });
+      ctx.fillStyle = '#67e8f9';
+      this._drawFittedText(ctx, info.stats, aX + aW * 0.5, aY + 88, aW - 28, { weight: 700, maxSize: 8.6, fontType: 'mono' });
+      ctx.fillStyle = '#cbd5e1';
+      this._drawFittedText(ctx, info.tip, aX + aW * 0.5, aY + 124, aW - 32, { weight: 600, maxSize: 9.2, fontType: 'body' });
+      ctx.restore();
+      this._drawButton(ctx, 'close_ability_info', aX + 18, aY + aH - 44, aW - 36, 32, '✓ GOT IT', info.col, {
+        variant: 'solid_cyan',
+        fontSize: 11,
+        radius: 9,
+        hitPad: 14,
       });
     }
 

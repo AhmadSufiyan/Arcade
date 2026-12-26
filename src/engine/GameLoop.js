@@ -31,6 +31,10 @@ export class GameLoop {
     this.vfxBudgetScale = 1.0;
     this.onVfxBudgetChange = null;
     this.reducedMotion = false;
+    this.lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.consecutiveRenderErrors = 0;
+    this.onRenderHealthy = null;
+    this.onRenderWatchdogStall = null;
 
     this._tick = this._tick.bind(this);
   }
@@ -61,7 +65,11 @@ export class GameLoop {
     // Render initial frame synchronously so Desktop/WebGL never shows a blank canvas before first rAF
     try {
       this.onRender?.(0, this.fps);
+      this.lastHealthyRenderAt = performance.now();
+      this.consecutiveRenderErrors = 0;
+      this.onRenderHealthy?.();
     } catch (err) {
+      this.consecutiveRenderErrors += 1;
       console.error('Initial frame render error:', err);
     }
     this._rafId = requestAnimationFrame(this._tick);
@@ -179,8 +187,18 @@ export class GameLoop {
     try {
       const alpha = Math.max(0, Math.min(1, this._accumulator / fixedDt));
       this.onRender(alpha, this.fps);
+      this.lastHealthyRenderAt = performance.now();
+      this.consecutiveRenderErrors = 0;
+      this.onRenderHealthy?.();
     } catch (err) {
+      this.consecutiveRenderErrors += 1;
       console.error('Runtime error in game render:', err);
+      if (this.consecutiveRenderErrors >= 3) {
+        this.consecutiveRenderErrors = 0;
+        try {
+          this.onRenderWatchdogStall?.('render_error', err);
+        } catch (_) { }
+      }
     }
 
     if (this._running) {

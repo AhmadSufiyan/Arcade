@@ -493,6 +493,13 @@ function closeHowToPlay() {
   } else {
     Storage.setSeenTouchOverlay?.(false);
   }
+  if (game?.renderer) {
+    game.renderer._overlayFade = 1;
+  }
+  game?.loop?.ensureRunning?.();
+  try {
+    canvas?.focus?.({ preventScroll: true });
+  } catch (_) { }
   if (deferredPwaPrompt && !pwaPostTutorialNotified && game && Storage.shouldShowInstallChip?.()) {
     pwaPostTutorialNotified = true;
     game.showToast?.('📲 TIP: Tap the top-bar 📲 icon anytime to install for offline play!', '#38f2ff', 2.8);
@@ -2009,6 +2016,35 @@ window.__AETHER_DRIFT__ = {
 };
 
 game.start();
+// C1: Canvas / WebGL context-loss handling + render-health watchdog to prevent black-screen traps
+if (canvas?.addEventListener) {
+  const onCanvasContextLost = (ev) => {
+    try { ev?.preventDefault?.(); } catch (_) { }
+    console.warn('[Render] Canvas context lost; awaiting restoration.');
+  };
+  const onCanvasContextRestored = () => {
+    console.warn('[Render] Canvas context restored; re-initializing display.');
+    game?.recoverFromRenderFailure?.('context_restored');
+  };
+  canvas.addEventListener('contextlost', onCanvasContextLost, false);
+  canvas.addEventListener('webglcontextlost', onCanvasContextLost, false);
+  canvas.addEventListener('contextrestored', onCanvasContextRestored, false);
+  canvas.addEventListener('webglcontextrestored', onCanvasContextRestored, false);
+}
+if (typeof setInterval === 'function' && typeof performance !== 'undefined') {
+  const renderWatchdogId = setInterval(() => {
+    try {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!game || !game.loop?._running) return;
+      const elapsed = performance.now() - (game._lastHealthyRenderAt || performance.now());
+      if (elapsed > 4500) {
+        game._lastHealthyRenderAt = performance.now();
+        game.recoverFromRenderFailure?.('watchdog_stall');
+      }
+    } catch (_) { }
+  }, 2000);
+  renderWatchdogId?.unref?.();
+}
 if (typeof setTimeout === 'function') {
   const postMountResize = setTimeout(() => {
     try {

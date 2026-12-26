@@ -38,8 +38,8 @@ export function getSpawnSettings(wave) {
   const w = Math.max(1, Math.floor(Number(wave) || 1));
   return {
     groupSize: Math.min(4 + Math.floor(w * 0.6), 9),
-    groupDelay: Math.max(1.8 - w * 0.06, 0.9),
-    initialDelay: 1.2,
+    groupDelay: w <= 2 ? 1.85 : Math.max(1.8 - w * 0.06, 0.9),
+    initialDelay: w <= 2 ? 1.45 : 1.2,
     maxSimultaneous: 8 + Math.floor(w * 0.9),
   };
 }
@@ -66,7 +66,7 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const enemyHP = 18 * Math.pow(D, 1.1);
   const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
   const tableSpec = getWaveSpawnSpec(w);
-  const speedMult = w === 1 ? 1.07 : Math.min(1.45, tableSpec.speed || 1.07);
+  const speedMult = w === 1 ? 1.07 : w === 2 ? 1.06 : Math.min(1.45, tableSpec.speed || 1.07);
   const projSpeed = Math.min(5.6, 2.8 + 0.13 * effW);
   const projSpeedScale = projSpeed / 2.8;
 

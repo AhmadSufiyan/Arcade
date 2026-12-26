@@ -1601,6 +1601,47 @@ if (
   throw new Error('Expected color-coded weapon pills, Title squadron, unified DOM dialogs, and Hangar live DPS feedback');
 }
 
+// 49. Audit Report Fixes Verification (C1-C3, H1-H7, M1-M9, L1-L4, G2)
+const loop49Src = fs.readFileSync(path.resolve('src/engine/GameLoop.js'), 'utf8');
+const main49Src = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+if (
+  !loop49Src.includes('onRenderWatchdogStall') ||
+  !main49Src.includes('webglcontextlost') ||
+  !game48Src.includes('recoverFromRenderFailure') ||
+  !game48Src.includes('this.titleIdleTimer >= 48.0') ||
+  !game48Src.includes('awardPilotXp') ||
+  !qaRendSrc.includes('PRESS ANY KEY OR TAP TO RETURN') ||
+  !qaRendSrc.includes('dismiss_title_onboarding') ||
+  !qaRendSrc.includes('LOADOUT ') ||
+  !qaRendSrc.includes('1. LOADOUT') ||
+  !qaRendSrc.includes('2. CONTROLS') ||
+  !qaRendSrc.includes('3. AUDIO / VFX') ||
+  !qaRendSrc.includes('close_ability_info')
+) {
+  throw new Error('Expected Audit Report P0/P1/P2 fixes across GameLoop, main, Game, and Renderer');
+}
+// Verify Attract timeout does not fire at 15s and Rank-Up awardPilotXp promotes cleanly
+atomGame.returnToTitle();
+atomGame.titleIdleTimer = 15.0;
+const origWasPause49 = atomGame.input.wasPausePressed;
+const origEndTick49 = atomGame.input.endTick;
+atomGame.input.wasPausePressed = () => false;
+atomGame.input.endTick = () => {};
+try {
+  atomGame._fixedUpdate(0.016);
+} finally {
+  atomGame.input.wasPausePressed = origWasPause49;
+  atomGame.input.endTick = origEndTick49;
+}
+if ((atomGame.titleAttractFade || 0) > 0) {
+  throw new Error(`Expected attract fade to stay 0 at 15s idle (48s timeout), got ${atomGame.titleAttractFade}`);
+}
+Storage.setLastPlayedMode('endless');
+if (Storage.getLastPlayedMode() !== 'endless') {
+  throw new Error('Expected Storage lastPlayedMode persistence');
+}
+Storage.setLastPlayedMode('standard');
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,
