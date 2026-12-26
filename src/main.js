@@ -1476,6 +1476,7 @@ if (btnPause) {
     if (hdrDashBtn?.classList) {
       hdrDashBtn.classList.toggle('is-ready', dCur > 0);
       hdrDashBtn.classList.toggle('is-empty', dCur === 0);
+      hdrDashBtn.classList.toggle('is-empty-locked', (game.dashEmptyFlashTimer || 0) > 0);
     }
 
     const atomCnt = p.nukeCount || 0;
@@ -1497,6 +1498,7 @@ if (btnPause) {
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
+      hdrAtomBtn.classList.toggle('is-empty-locked', (game.atomEmptyFlashTimer || 0) > 0);
       hdrAtomBtn.classList.toggle('is-urgent', atomCnt === 1 && !hasActiveBossBomb);
       hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
       hdrAtomBtn.classList.toggle('is-boss-alert', atomSafeHdr);
@@ -1513,6 +1515,7 @@ if (btnPause) {
     if (hdrTsarBtn?.classList) {
       hdrTsarBtn.classList.toggle('is-ready', tsarCnt > 0);
       hdrTsarBtn.classList.toggle('is-empty', tsarCnt === 0);
+      hdrTsarBtn.classList.toggle('is-empty-locked', (game.tsarEmptyFlashTimer || 0) > 0);
       hdrTsarBtn.classList.toggle('is-boss-alert', tsarCnt > 0 && hasActiveBossBomb);
     }
   }

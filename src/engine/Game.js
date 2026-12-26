@@ -404,6 +404,18 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this.atomTutorialActive = false;
+    this.atomTutorialTimer = 0;
+    this.sectorTransitionTimer = 0;
+    this.cadetDepletedFlashTimer = 0;
+    this._cadetDepletedShown = false;
+    this.atomEmptyFlashTimer = 0;
+    this.dashEmptyFlashTimer = 0;
+    this.tsarEmptyFlashTimer = 0;
+    this._atomReadyCalloutCount = 0;
+    this._tsarReadyCalloutCount = 0;
+    this._toastQueue = [];
+    this._hasPickedPauseTabThisRun = false;
     this.hudCompactState = 'FULL';
     this.hudCombatTimer = 0;
     this.hudForceFullTimer = 0;
@@ -859,6 +871,18 @@ export class Game {
     this.dashTutorialActive = false;
     this.dashTutorialSpawned = false;
     this.dashTutorialDone = Boolean(this.tutorialCompleted);
+    this.atomTutorialActive = false;
+    this.atomTutorialTimer = 0;
+    this.sectorTransitionTimer = 0;
+    this.cadetDepletedFlashTimer = 0;
+    this._cadetDepletedShown = false;
+    this.atomEmptyFlashTimer = 0;
+    this.dashEmptyFlashTimer = 0;
+    this.tsarEmptyFlashTimer = 0;
+    this._atomReadyCalloutCount = 0;
+    this._tsarReadyCalloutCount = 0;
+    this._toastQueue = [];
+    this._hasPickedPauseTabThisRun = false;
     this.hudCompactState = 'FULL';
     this.hudCombatTimer = 0;
     this.hudForceFullTimer = 0;
@@ -879,8 +903,23 @@ export class Game {
     this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
 
+    if (typeof document !== 'undefined' && document.activeElement && document.activeElement !== this.input?.canvas) {
+      try { document.activeElement.blur?.(); } catch (_) { }
+    }
     this.input?.resetRunStartInput?.();
     this.input?.canvas?.focus?.({ preventScroll: true });
+    this.sectorTransitionTimer = isValid ? 0.45 : 0.68;
+    this._cadetDepletedShown = false;
+    this.cadetDepletedFlashTimer = 0;
+    this.atomEmptyFlashTimer = 0;
+    this.dashEmptyFlashTimer = 0;
+    this.tsarEmptyFlashTimer = 0;
+    this._atomReadyCalloutCount = 0;
+    this._tsarReadyCalloutCount = 0;
+    this.atomTutorialActive = false;
+    this.atomTutorialTimer = 0;
+    this._hasPickedPauseTabThisRun = false;
+    this._toastQueue = [];
     this.player.reset(this.renderer.width / 2, this.renderer.height * 0.72);
     if (
       !isValid &&
@@ -910,7 +949,7 @@ export class Game {
     this.cadetShieldGranted = isBeginnerRun;
     this.cadetShieldCharges = isBeginnerRun ? 1 : 0;
     if (isBeginnerRun && this.player) {
-      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4);
+      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
     }
 
     // Apply earned Campaign milestone reward tokens (bounded, deterministic; excluded from Daily Challenge)
@@ -1163,9 +1202,23 @@ export class Game {
     }
     this._syncAudioState();
     this.onHudSync?.();
+    if (!startPaused) {
+      try {
+        this.renderer?.render?.(this, 60);
+      } catch (_) { }
+    }
   }
 
-  showToast(text, color = '#ffd700', duration = 1.6) {
+  showToast(text, color = '#ffd700', duration = 1.6, { urgent = false, queueIfBusy = false } = {}) {
+    if (!text) return;
+    if (!this._toastQueue) this._toastQueue = [];
+    if (queueIfBusy && !urgent && this.activeToast && this.activeToast.timer > 0.25) {
+      this._toastQueue = [{ text, color, timer: duration, maxTimer: duration }];
+      return;
+    }
+    if (!queueIfBusy) {
+      this._toastQueue.length = 0;
+    }
     this.activeToast = { text, color, timer: duration, maxTimer: duration };
   }
 
@@ -1912,6 +1965,9 @@ export class Game {
     this.state = 'PAUSED';
     this.pauseScrollY = 0;
     this._abandonConfirmUntil = 0;
+    if (!this._hasPickedPauseTabThisRun && (Storage.getCareerStats?.()?.totalRuns || 0) < 2) {
+      this.pauseTab = 'controls';
+    }
     this.shotsFiredThisRun = 0;
     this.shotsHitThisRun = 0;
     this.dashUsesThisRun = 0;
@@ -1935,8 +1991,12 @@ export class Game {
     this.dashUsesThisRun = 0;
     this.totalDashesAttempted = 0;
     this.titleSubscreen = null;
+    if (typeof document !== 'undefined' && document.activeElement && document.activeElement !== this.input?.canvas) {
+      try { document.activeElement.blur?.(); } catch (_) { }
+    }
     this.input?.resetRunStartInput?.();
     this.input?.canvas?.focus?.({ preventScroll: true });
+    this.sectorTransitionTimer = Math.max(this.sectorTransitionTimer || 0, 0.40);
     this.loop?.resetTiming?.();
     this.loop?.ensureRunning?.();
     try {
@@ -1950,6 +2010,9 @@ export class Game {
     this.announceA11y('Game resumed');
     this._syncAudioState();
     this.onHudSync?.();
+    try {
+      this.renderer?.render?.(this, 60);
+    } catch (_) { }
     return true;
   }
 
@@ -2665,6 +2728,9 @@ export class Game {
       }
       if (this.activeToast && this.activeToast.timer > 0) {
         this.activeToast.timer = Math.max(0, this.activeToast.timer - dt);
+        if (this.activeToast.timer <= 0 && this._toastQueue && this._toastQueue.length > 0) {
+          this.activeToast = this._toastQueue.shift();
+        }
       }
       this._handleGlobalInputs();
 
@@ -2979,6 +3045,7 @@ export class Game {
       }
       if (hitId && hitId.startsWith('pause_tab_')) {
         this.pauseTab = hitId.replace('pause_tab_', '');
+        this._hasPickedPauseTabThisRun = true;
         this.pauseScrollY = 0;
         this.pauseAdvancedOpen = false;
         return;
@@ -4831,6 +4898,21 @@ export class Game {
     if ((this.shieldBreakFlashTimer || 0) > 0) {
       this.shieldBreakFlashTimer = Math.max(0, this.shieldBreakFlashTimer - dt);
     }
+    if ((this.sectorTransitionTimer || 0) > 0) {
+      this.sectorTransitionTimer = Math.max(0, this.sectorTransitionTimer - dt);
+    }
+    if ((this.cadetDepletedFlashTimer || 0) > 0) {
+      this.cadetDepletedFlashTimer = Math.max(0, this.cadetDepletedFlashTimer - dt);
+    }
+    if ((this.atomEmptyFlashTimer || 0) > 0) {
+      this.atomEmptyFlashTimer = Math.max(0, this.atomEmptyFlashTimer - dt);
+    }
+    if ((this.dashEmptyFlashTimer || 0) > 0) {
+      this.dashEmptyFlashTimer = Math.max(0, this.dashEmptyFlashTimer - dt);
+    }
+    if ((this.tsarEmptyFlashTimer || 0) > 0) {
+      this.tsarEmptyFlashTimer = Math.max(0, this.tsarEmptyFlashTimer - dt);
+    }
     if ((this.newRecordFlashTimer || 0) > 0) {
       this.newRecordFlashTimer = Math.max(0, this.newRecordFlashTimer - dt);
     }
@@ -5175,9 +5257,32 @@ export class Game {
       if (this.dashTutorialActive) {
         const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.activeTutorialHint = isTouchDevice
-          ? 'DOUBLE-TAP ANYWHERE TO PHASE-DASH THROUGH BULLETS (INVULNERABLE)!'
-          : 'PRESS [SHIFT] TO PHASE-DASH THROUGH BULLETS (INVULNERABLE)!';
+          ? 'STEP 1/2: DOUBLE-TAP ANYWHERE TO PHASE-DASH!'
+          : 'STEP 1/2: PRESS [SHIFT] TO PHASE-DASH THROUGH BULLETS!';
+      } else if (this.atomTutorialActive) {
+        this.atomTutorialTimer = Math.max(0, (this.atomTutorialTimer || 0) - playerDt);
+        const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
+        this.activeTutorialHint = isTouchDevice
+          ? 'STEP 2/2: TAP ATOM BUTTON TO CLEAR SALVOS!'
+          : 'STEP 2/2: PRESS [SPACE] FOR ATOM BLAST!';
+        if (this.atomTutorialTimer <= 0 || (this.atomUsesThisRun || 0) > 0) {
+          this.atomTutorialActive = false;
+          this.tutorialCompleted = true;
+          Storage.setTutorialCompleted?.(true);
+        }
       } else {
+        this.activeTutorialHint = null;
+      }
+    } else if (this.atomTutorialActive) {
+      this.atomTutorialTimer = Math.max(0, (this.atomTutorialTimer || 0) - playerDt);
+      const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
+      this.activeTutorialHint = isTouchDevice
+        ? 'STEP 2/2: TAP ATOM BUTTON TO CLEAR SALVOS!'
+        : 'STEP 2/2: PRESS [SPACE] FOR ATOM BLAST!';
+      if (this.atomTutorialTimer <= 0 || (this.atomUsesThisRun || 0) > 0 || this.waveManager.wave > 1) {
+        this.atomTutorialActive = false;
+        this.tutorialCompleted = true;
+        Storage.setTutorialCompleted?.(true);
         this.activeTutorialHint = null;
       }
     } else {
@@ -5357,6 +5462,9 @@ export class Game {
           );
           this.dashUsesThisRun = (this.dashUsesThisRun || 0) + 1;
           this.totalDashesAttempted = (this.totalDashesAttempted || 0) + 1;
+          if ((this.player.dashCharges || 0) <= 0) {
+            this.dashEmptyFlashTimer = 0.5;
+          }
 
           // Thermal Vent Nova: Dashing at >=70% weapon heat vents all heat into a scorching blast!
           if ((this.player.weaponHeat || 0) >= 70) {
@@ -5424,11 +5532,15 @@ export class Game {
           if (this.dashTutorialActive && !this.dashTutorialDone) {
             this.dashTutorialDone = true;
             this.dashTutorialActive = false;
-            this.activeTutorialHint = null;
             this.tutorialCompleted = true;
             Storage.setTutorialCompleted?.(true);
+            this.activeTutorialHint = null;
             this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚡ PHASE DASH MASTERED!', '#38f2ff', 1.25);
             this.sound.playComboChime?.(4);
+            if ((this.player?.nukeCount || 0) > 0 && (this.atomUsesThisRun || 0) === 0 && (Storage.getCareerStats?.()?.totalRuns || 0) === 0) {
+              this.atomTutorialActive = true;
+              this.atomTutorialTimer = 8.0;
+            }
           }
         },
         onDashRecharged: () => {
@@ -5444,7 +5556,8 @@ export class Game {
                 ? '⚡ DASH CHARGED — Double-tap anywhere to blink through enemy fire!'
                 : '⚡ DASH CHARGED — Double-tap or [Shift] to blink through enemy fire!',
               '#38f2ff',
-              2.3
+              2.3,
+              { queueIfBusy: true }
             );
           }
           this.onHudSync?.();
@@ -5458,7 +5571,8 @@ export class Game {
                 ? '⚛ ATOM READY — Hold for Boss Bombs or tap ATOM button to clear salvos!'
                 : '⚛ ATOM READY — Hold for Boss Bombs or press [Space]/ATOM to clear salvos!',
               '#a855f7',
-              2.4
+              2.4,
+              { queueIfBusy: true }
             );
           }
           this.onHudSync?.();
@@ -5467,6 +5581,10 @@ export class Game {
           if ((this.player.nukeCount || 0) > 0) {
             this.sound.playAtomReady?.();
             this.atomReadyFlashTimer = 0.55;
+            if ((this._atomReadyCalloutCount || 0) < 2 && !this.isTestFlight) {
+              this._atomReadyCalloutCount = (this._atomReadyCalloutCount || 0) + 1;
+              this.showArcadeCallout?.('⚛ ATOM READY', '#a855f7', 'PRESS [SPACE] OR TAP ATOM BUTTON', 1.45);
+            }
           }
           this.onHudSync?.();
         },
@@ -6095,10 +6213,17 @@ export class Game {
           );
           const xpEarned = 250 + (nextWave - 1) * 100;
           this.awardPilotXp?.(xpEarned);
-          if (nextWave > 1 && !this.tutorialCompleted) {
+          if (nextWave > 1 && !this.tutorialCompleted && !this.atomTutorialActive) {
             Storage.setTutorialCompleted?.(true);
             this.tutorialCompleted = true;
             this.activeTutorialHint = null;
+          }
+          if (nextWave >= 3 && this.cadetShieldGranted && !this._cadetDepletedShown) {
+            this._cadetDepletedShown = true;
+            this.cadetShieldCharges = 0;
+            this.cadetDepletedFlashTimer = 2.0;
+            this.sound?.playShieldBreak?.(0);
+            this.showArcadeCallout?.('🛡 CADET SHIELD DEPLETED', '#ff385c', 'FULL DAMAGE ACTIVE FROM WAVE 3+', 2.2);
           }
         }
         );
@@ -8680,6 +8805,7 @@ export class Game {
     }
     if (this.player.nukeCount <= 0) {
       this.onCombatEvent({ type: 'ability_empty' });
+      this.atomEmptyFlashTimer = 0.5;
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
       const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum <= 5 ? 1 : waveNum <= 10 ? 2 : waveNum <= 18 ? 3 : 4);
       const waveLimitReached = ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= budgetCap;
@@ -8694,6 +8820,7 @@ export class Game {
     }
     if ((this.player.atomCooldown || 0) > 0) {
       this.onCombatEvent({ type: 'ability_empty' });
+      this.atomEmptyFlashTimer = 0.5;
       const rem = Math.max(1, Math.ceil(this.player.atomCooldown));
       this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ READY IN ${rem}s`, '#fbbf24', 0.95);
       return false;
@@ -8710,7 +8837,7 @@ export class Game {
         const warnMsg = isScreenClear
           ? 'NO HOSTILES — PRESS AGAIN TO FIRE'
           : '⚛ SAVE FOR BOSSES / SWARMS — PRESS AGAIN TO FIRE';
-        this.particles.spawnPopup(this.player.x, this.player.y - 36, warnMsg, isScreenClear ? '#94a3b8' : '#fbbf24', 1.0);
+        this.particles.spawnPopup(this.player.x, this.player.y - 42, warnMsg, '#fde047', 1.12, { priority: 'critical' });
         return false;
       }
       this._lastEmptyBombTapAt = 0;
@@ -8811,6 +8938,12 @@ export class Game {
     this.atomChargeTimer = flightDuration;
     this.atomChargeColor = wCol;
     this.atomFiredFlashTimer = 0.45;
+    if (this.atomTutorialActive) {
+      this.atomTutorialActive = false;
+      this.tutorialCompleted = true;
+      Storage.setTutorialCompleted?.(true);
+      this.activeTutorialHint = null;
+    }
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
     let atomShatterLeft = 18;
@@ -9002,6 +9135,7 @@ export class Game {
       return false;
     }
     if ((this.player.tsarBombaCount || 0) <= 0) {
+      this.tsarEmptyFlashTimer = 0.5;
       const target = this.player.getTsarChargeTarget?.(this.waveManager?.wave || 1) || 100;
       const remKills = Math.max(1, target - (this.tsarChargeKills || 0));
       this.particles.spawnPopup(this.player.x, this.player.y - 34, `☢ ${remKills} KILLS TO TSAR`, '#fca5a5', 1.0);
@@ -9012,7 +9146,7 @@ export class Game {
       if (!this._lastEmptyBombTapAt || now - this._lastEmptyBombTapAt > 1600) {
         this._lastEmptyBombTapAt = now;
         this.sound.playUiClick?.();
-        this.particles.spawnPopup(this.player.x, this.player.y - 36, 'NO HOSTILES — TAP AGAIN FOR TSAR', '#fca5a5', 1.0);
+        this.particles.spawnPopup(this.player.x, this.player.y - 42, 'NO HOSTILES — TAP AGAIN FOR TSAR', '#fde047', 1.12, { priority: 'critical' });
         return false;
       }
       this._lastEmptyBombTapAt = 0;
@@ -9876,7 +10010,12 @@ export class Game {
     this.tsarChargeKills = res.progress;
     if (res.granted > 0) {
       this.particles.spawnShockwave(this.player.x, this.player.y, '#dc2626', 150, 3.2);
-      this.showToast(`☢ TSAR READY — MAKE IT COUNT [T]! (${res.target} KILLS)`, '#ff385c', 2.6);
+      if ((this._tsarReadyCalloutCount || 0) < 2 && !this.isTestFlight) {
+        this._tsarReadyCalloutCount = (this._tsarReadyCalloutCount || 0) + 1;
+        this.showArcadeCallout?.('☢ TSAR READY', '#ff5c38', 'PRESS [T] OR TAP TSAR BUTTON', 1.65);
+      } else {
+        this.showToast(`☢ TSAR READY — MAKE IT COUNT [T]! (${res.target} KILLS)`, '#ff385c', 2.6);
+      }
       this.sound?.playAtomReady?.();
     }
     this.onHudSync?.();
@@ -10126,6 +10265,11 @@ export class Game {
       this.particles.spawnPopup(this.player.x, this.player.y - 34, '🛡 CADET SHIELD SAVED YOU!', '#38f2ff', 1.2);
       this.sound.playShieldDeflect?.();
       this.flashScreen('#38f2ff', 0.14, 0.22);
+      if (this.cadetShieldCharges <= 0 && !this._cadetDepletedShown) {
+        this._cadetDepletedShown = true;
+        this.cadetDepletedFlashTimer = 2.0;
+        this.showToast?.('⚠ CADET SHIELD DEPLETED — FULL DAMAGE', '#ff385c', 2.6, { urgent: true });
+      }
       return false;
     }
     if (!this.player.takeDamage(stabilizedDamage, isCollision)) return false;

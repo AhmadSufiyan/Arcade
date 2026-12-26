@@ -336,7 +336,7 @@ export class WaveManager {
           ? waveNumber % 5 === 0
           : isMiniBoss || waveNumber % 5 === 0;
     }
-    this.bannerTimer = this.isBossWave ? 2.6 : 1.8;
+    this.bannerTimer = this.isBossWave ? 2.8 : 2.5;
     this.bannerMaxTimer = this.bannerTimer;
     this.intermissionTimer = 0;
     this.waveClearedData = null;

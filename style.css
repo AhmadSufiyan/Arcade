@@ -4476,6 +4476,15 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   opacity: 0.62;
 }
 
+.gh-dash-btn.is-empty-locked,
+.gh-atom-btn.is-empty-locked,
+.gh-tsar-btn.is-empty-locked {
+  opacity: 0.42;
+  filter: grayscale(0.7);
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.55) !important;
+}
+
 .gh-dash-btn.is-empty .gh-ab-count,
 .gh-atom-btn.is-empty .gh-ab-count,
 .gh-tsar-btn.is-empty .gh-ab-count {

@@ -1059,11 +1059,18 @@ export class ParticleSystem {
     ctx.textBaseline = 'middle';
     const vw = viewBounds?.width || 0;
     const vh = viewBounds?.height || 0;
-    const topSafe = viewBounds?.topSafePad || 78;
+    const topSafe = viewBounds?.topSafePad || 88;
     const botSafe = viewBounds?.bottomSafePad || 180;
     const activePopCount = this.popups.active.length;
-    const densityDim = activePopCount >= 5 ? 0.72 : 1.0;
-    for (const pop of this.popups.active) {
+    const densityDim = activePopCount >= 4 ? 0.72 : 1.0;
+    // Cap concurrent non-critical floating texts to 4 on screen for maximum HUD/HP legibility (M2)
+    let nonCriticalDrawn = 0;
+    for (let pi = this.popups.active.length - 1; pi >= 0; pi--) {
+      const pop = this.popups.active[pi];
+      if (!pop.critical) {
+        if (nonCriticalDrawn >= 4) continue;
+        nonCriticalDrawn += 1;
+      }
       const lifeRatio = Math.max(0, Math.min(1, pop.life / Math.max(0.01, pop.maxLife)));
       const alpha = Math.min(1, lifeRatio * 1.4) * (pop.critical ? 1.0 : densityDim);
       const age = pop.maxLife - pop.life;

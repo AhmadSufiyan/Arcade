@@ -477,8 +477,8 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
 
     try {
-    // 1. Background parallax starfield & nebula (fades planet nameplates during combat)
-    game.background.render(ctx, game.state === 'PLAYING' ? 0.56 : 1.0);
+    // 1. Background parallax starfield & nebula (fades planet nameplates smoothly during combat - M6)
+    game.background.render(ctx, game.state === 'PLAYING' ? 0.32 : 1.0);
 
     // 2. Apply Camera look-ahead, boost zoom-out & directional screen shake for world entities
     if (game.camera) {
@@ -971,6 +971,16 @@ export class Renderer {
       ctx.strokeStyle = `rgba(239, 68, 68, ${(0.12 + 0.16 * tPulse).toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.strokeRect(1.5, 1.5, this.width - 3, this.height - 3);
+      ctx.restore();
+    }
+    // 2s Red-Edge Flash on Cadet Shield Expiry (M3)
+    if (game.state === 'PLAYING' && (game.cadetDepletedFlashTimer || 0) > 0 && !rmFlash) {
+      const cdFrac = Math.min(1, game.cadetDepletedFlashTimer / 0.45);
+      const pulse = 0.55 + 0.45 * Math.sin((game.cadetDepletedFlashTimer || 0) * 14);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 56, 92, ${(0.52 * cdFrac * pulse).toFixed(2)})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, this.width - 6, this.height - 6);
       ctx.restore();
     }
     this._renderLowHealthVignette(ctx, game);
@@ -9648,9 +9658,19 @@ export class Renderer {
           fontType: 'display',
         });
         const roadmap = waveManager?.getUpcomingRoadmap?.((b.wave || 1) + 1, 3);
+        const scrapEarned = Math.max(0, Math.round(game.coinsEarnedThisRun || 0));
+        const totalScrapNow = Math.max(0, Math.round((Storage.getScrap?.() || 0) + scrapEarned));
+        const sugGoal = Storage.getNextUnlockGoal?.();
+        const scrapLine = `⬡ +${scrapEarned.toLocaleString('en-IN')} SCRAP RUN  •  TOTAL ${totalScrapNow.toLocaleString('en-IN')} CR${sugGoal?.ready ? `  •  UNLOCK READY: ${sugGoal.title}` : ''}`;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fbbf24';
+        this._drawFittedText(ctx, scrapLine, this.width / 2, this.height * 0.43 + 64 + slideUp, Math.min(this.width - 28, 420), {
+          weight: 800,
+          maxSize: isMobile ? 8.8 : 9.8,
+          fontType: 'mono',
+        });
         if (roadmap && roadmap.length > 0) {
-          ctx.shadowBlur = 0;
-          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, this.height * 0.43 + 74 + slideUp, Math.min(this.width - 28, 390));
+          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, this.height * 0.43 + 88 + slideUp, Math.min(this.width - 28, 390));
         }
       }
       ctx.restore();
@@ -9681,6 +9701,31 @@ export class Renderer {
         cw - 16,
         { weight: 900, maxSize: isMobile ? 9.5 : 11, fontType: 'display' }
       );
+      ctx.restore();
+    }
+
+    // Non-empty warp transition indicator so state switches never look dead/black (C1)
+    if (game.state === 'PLAYING' && (game.sectorTransitionTimer || 0) > 0 && !game.waveCompleteBanner) {
+      const tf = Math.min(1, (game.sectorTransitionTimer || 0) / 0.25);
+      const tW = Math.min(260, this.width - 40);
+      const tX = (this.width - tW) * 0.5;
+      const tY = this.height * 0.5 - 16;
+      ctx.save();
+      ctx.globalAlpha = tf * 0.92;
+      ctx.fillStyle = 'rgba(6, 15, 34, 0.86)';
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.72)';
+      ctx.lineWidth = 1.4;
+      this._drawChamferRect(ctx, tX, tY, tW, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#7df9ff';
+      this._drawFittedText(ctx, `⚡ ENGAGING SECTOR ${waveManager?.wave || 1}...`, this.width * 0.5, tY + 16, tW - 20, {
+        weight: 800,
+        maxSize: 10.5,
+        fontType: 'mono',
+      });
       ctx.restore();
     }
 
@@ -9734,7 +9779,7 @@ export class Renderer {
     }
 
     // Contextual Interactive Tutorial / First-Time Bomb Callout Pill (positioned safely above mobile touch decks)
-    const hudTipText = game.activeCombatTip || (!game.tutorialCompleted ? game.activeTutorialHint : null);
+    const hudTipText = game.activeCombatTip || ((!game.tutorialCompleted || game.atomTutorialActive) ? game.activeTutorialHint : null);
     if (hudTipText) {
       const isBombTip = Boolean(game.activeCombatTip);
       ctx.save();
@@ -10882,7 +10927,7 @@ export class Renderer {
       const mirrored = Storage.getHandedness?.() === 'mirrored';
       let joyCornerX = mirrored ? this.width - 75 : 75;
       let joyTopY = this.height - 144;
-      if (typeof document !== 'undefined') {
+      if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
         const joyEl = document.getElementById('virtualJoystick');
         const cvEl = this.canvas;
         if (joyEl && cvEl && typeof joyEl.getBoundingClientRect === 'function' && typeof cvEl.getBoundingClientRect === 'function') {
@@ -12913,10 +12958,20 @@ export class Renderer {
       if (coinX > 22 + pilotW + 12) {
         drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', coinLbl, '#fbbf24', true);
       }
-      this._setTooltip('open_store', 'Scrap Credits: earn from kills & bounties to unlock Hangar upgrades.');
-      this._setTooltip('open_hangar', 'Core Fragments / Modules: unlocked weapons, dashes & Atom cores.');
+      // Show clear sub-labels under top currency/gem/trophy icons during first 3 sessions (H5)
+      if ((career.totalRuns || 0) < 3 && pillH >= 30) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+        ctx.font = `800 6.8px ${UI_FONTS.mono}`;
+        if (cryX > 22 + pilotW + 12) ctx.fillText('CORES', cryX + cryW * 0.5, pillY + pillH + 7);
+        ctx.fillText('TROPHIES', troX + troW * 0.5, pillY + pillH + 7);
+        ctx.restore();
+      }
+      this._setTooltip('open_store', 'Credits (CR): earn from kills & bounties to unlock Hangar upgrades.');
+      this._setTooltip('open_hangar', 'Core Fragments — used for permanent Hangar upgrades.');
       this._setTooltip('open_bounties', 'Daily Bounties: complete rotating objectives for bonus Scrap.');
-      this._setTooltip('open_campaign', 'Season Trophies (0-50 Sectors): clear sectors & defeat bosses.');
+      this._setTooltip('open_campaign', 'Season Trophies — 50-sector rank progress.');
       this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('open_mode_select', 'Game Mode: Arcade, Campaign, Endless Survival, Boss Rush, or Daily Seed.');
 
@@ -12994,16 +13049,17 @@ export class Renderer {
       const playY = chipY + 42;
       const playH = Math.min(58, Math.max(44, Math.floor(availColH * 0.12)));
       const campHighest = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
+      const primaryPlayLabel = (career.totalRuns || 0) >= 1 ? 'CONTINUE' : 'PLAY';
       if (hasResume) {
         const resW = Math.floor((menuW - 8) * 0.50);
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan);
       } else if (campHighest > 1) {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('start_campaign_level', leftX, playY, resW, playH, `RESUME L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan);
       } else {
-        drawPlayCta('start', leftX, playY, menuW, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
 
       // Stacked 4 Dark-Glass Command Items: Progression (HANGAR | MISSIONS | UPGRADES) + System (SETTINGS)

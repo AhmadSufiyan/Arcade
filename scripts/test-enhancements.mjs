@@ -1639,6 +1639,44 @@ if (!testRenderer.buttons.some((b) => b.id === 'check_app_update')) {
   throw new Error('Expected CHECK APP UPDATES option to appear in Settings for native app');
 }
 atomGame.isNativeApp = false;
+
+// 50. Round 2 Audit Fixes Verification (C1-C2, H1-H6, M1-M8)
+const planet50Src = fs.readFileSync(path.resolve('src/render/PlanetRenderer.js'), 'utf8');
+const particle50Src = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+const waveMgr50Src = fs.readFileSync(path.resolve('src/engine/WaveManager.js'), 'utf8');
+if (
+  !game48Src.includes('sectorTransitionTimer') ||
+  !game48Src.includes('atomTutorialActive') ||
+  !game48Src.includes('cadetDepletedFlashTimer') ||
+  !game48Src.includes('atomEmptyFlashTimer') ||
+  !qaRendSrc.includes('ENGAGING SECTOR') ||
+  !qaRendSrc.includes('primaryPlayLabel') ||
+  !particle50Src.includes('nonCriticalDrawn >= 4') ||
+  !planet50Src.includes('Math.max(0.14') ||
+  !waveMgr50Src.includes('2.8 : 2.5')
+) {
+  throw new Error('Expected Round 2 Audit fixes across Game, Renderer, ParticleSystem, PlanetRenderer, and WaveManager');
+}
+// Verify empty ability flash and Cadet Shield expiry warning
+atomGame.startGame(false);
+atomGame.state = 'PLAYING';
+atomGame.player.nukeCount = 0;
+atomGame.detonateAtomicBomb();
+if ((atomGame.atomEmptyFlashTimer || 0) < 0.45) {
+  throw new Error(`Expected atomEmptyFlashTimer >= 0.45 on empty trigger, got ${atomGame.atomEmptyFlashTimer}`);
+}
+atomGame.cadetShieldGranted = true;
+atomGame._cadetDepletedShown = false;
+atomGame.cadetShieldCharges = 1;
+atomGame.player.invulnTimer = 0;
+atomGame.player.atomShieldTimer = 0;
+atomGame.player.atomShieldActive = false;
+atomGame.player.hp = 28;
+atomGame.waveManager.wave = 1;
+atomGame._damagePlayer(15, 0, 1, 'TEST');
+if ((atomGame.cadetDepletedFlashTimer || 0) < 1.5) {
+  throw new Error(`Expected Cadet Shield expiry to trigger 2s red edge flash, got ${atomGame.cadetDepletedFlashTimer}`);
+}
 // Verify Attract timeout does not fire at 15s and Rank-Up awardPilotXp promotes cleanly
 atomGame.returnToTitle();
 atomGame.titleIdleTimer = 15.0;
