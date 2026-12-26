@@ -183,6 +183,8 @@ export class Storage {
   static JOYSTICK_SENS_KEY = 'aether_drift_joy_sens_v1';
   static REDUCED_MOTION_KEY = 'aether_drift_reduced_motion_v1';
   static CLEAN_UI_KEY = 'sog_clean_ui_v1';
+  static JUICE_LEVEL_KEY = 'sog_juice_level_v1';
+  static MAP_LABELS_KEY = 'sog_show_map_labels_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -1422,6 +1424,51 @@ export class Storage {
   static toggleCleanUi() {
     const next = !Storage.getCleanUi();
     Storage.setCleanUi(next);
+    return next;
+  }
+
+  static getJuiceLevel() {
+    try {
+      const v = localStorage.getItem(Storage.JUICE_LEVEL_KEY);
+      if (v === 'full' || v === 'balanced' || v === 'minimal' || v === 'off') return v;
+      return 'balanced';
+    } catch {
+      return 'balanced';
+    }
+  }
+
+  static setJuiceLevel(level) {
+    try {
+      const clean = (level === 'full' || level === 'balanced' || level === 'minimal' || level === 'off') ? level : 'balanced';
+      localStorage.setItem(Storage.JUICE_LEVEL_KEY, clean);
+    } catch (_) { }
+  }
+
+  static cycleJuiceLevel() {
+    const order = ['balanced', 'minimal', 'off', 'full'];
+    const cur = Storage.getJuiceLevel();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    Storage.setJuiceLevel(next);
+    return next;
+  }
+
+  static getShowMapLabels() {
+    try {
+      return localStorage.getItem(Storage.MAP_LABELS_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setShowMapLabels(val) {
+    try {
+      localStorage.setItem(Storage.MAP_LABELS_KEY, val ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleShowMapLabels() {
+    const next = !Storage.getShowMapLabels();
+    Storage.setShowMapLabels(next);
     return next;
   }
 
@@ -2961,6 +3008,8 @@ export class Storage {
       Storage.JOYSTICK_SENS_KEY,
       Storage.REDUCED_MOTION_KEY,
       Storage.CLEAN_UI_KEY,
+      Storage.JUICE_LEVEL_KEY,
+      Storage.MAP_LABELS_KEY,
       Storage.BATTERY_SAVER_KEY,
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,

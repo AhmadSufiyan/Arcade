@@ -88,11 +88,17 @@ export class ParticleSystem {
         maxLife: 0.85,
         scale: 1,
         popBounce: false,
+        critical: false,
+        priority: 'low',
+        isCombatText: false,
+        isCreditTick: false,
+        creditTotal: 0,
       }),
       24,
       48
     );
     this.cleanUiMode = false;
+    this.juiceLevel = 'balanced';
 
     this.hitMarkers = new ObjectPool(
       () => ({
@@ -699,6 +705,14 @@ export class ParticleSystem {
     this.cleanUiMode = Boolean(on);
   }
 
+  setJuiceLevel(level) {
+    if (level === 'full' || level === 'balanced' || level === 'minimal' || level === 'off') {
+      this.juiceLevel = level;
+    } else {
+      this.juiceLevel = 'balanced';
+    }
+  }
+
   fadeForDraft() {
     this.popups.clear();
     for (const p of this.particles.active) {
@@ -711,23 +725,122 @@ export class ParticleSystem {
 
   spawnPopup(x, y, text, color = '#ffffff', scale = 1, opts = {}) {
     const label = String(text || '');
+    const isCombatText = Boolean(opts.isCombatText);
     const isCritical =
       opts.priority === 'critical' ||
-      /CORE EXPOSED|DEFUSED|SAVED BY|PARRY|SHIELD BROKEN|LAST STAND|EMERGENCY REPAIR|LIFE|EXTRA/i.test(label);
+      opts.priority === 'high' ||
+      /CORE EXPOSED|DEFUSED|SAVED BY|PARRY|SHIELD BROKEN|LAST STAND|EMERGENCY REPAIR|LIFE|EXTRA|CADET SHIELD|MAX 1\/WAVE/i.test(label);
+    const isMedium =
+      !isCritical &&
+      (opts.priority === 'medium' ||
+        /NEAR MISS|PERFECT DODGE|CANCEL|GRAZE|OVERDRIVE|LASER|MISSILE|HULL|DISCIPLINE|POWER UP|SHIELD UP/i.test(label));
     const isLowPriority =
-      opts.priority === 'low' ||
-      /MEGA WIPE|RANK |POINT BLANK|FORMATION|COMBO FEVER|TSAR DETONATION|^\+\d/i.test(label);
+      !isCritical &&
+      !isMedium &&
+      (opts.priority === 'low' ||
+        !opts.priority ||
+        /MEGA WIPE|RANK |POINT BLANK|FORMATION|COMBO FEVER|TSAR DETONATION|^\+\d/i.test(label));
+    const priority = isCritical ? 'high' : isMedium ? 'medium' : 'low';
 
     // Clean UI mode suppresses decorative score/rank banners & minor callouts during combat
     if (this.cleanUiMode && !isCritical) {
       return;
     }
 
-    // Priority-based clutter cap: keep screen legible when >4 popups are already active
-    const maxAllowed = 14;
-    if (this.popups.active.length >= 4 && !isCritical && (opts.compactVfx || isLowPriority)) {
-      return;
+    // 4-Level Juice Intensity filter (full | balanced | minimal | off)
+    if (!isCritical && !isCombatText) {
+      if (this.juiceLevel === 'off') return;
+      if (this.juiceLevel === 'minimal' && isLowPriority) return;
     }
+
+    // Consolidate consecutive non-combat credit/score ticks into one cleanly updating label
+    const creditMatch = !isCombatText && !isCritical
+      ? label.trim().match(/^\+(\d+)\s*(CR|CREDITS|PTS)?$/i)
+      : null;
+    if (creditMatch) {
+      const addVal = parseInt(creditMatch[1], 10) || 0;
+      const unitRaw = (creditMatch[2] || '').toUpperCase();
+      const unitLabel = unitRaw === 'PTS' ? 'PTS' : 'CREDITS';
+      for (let i = this.popups.active.length - 1; i >= 0; i--) {
+        const existing = this.popups.active[i];
+        if (existing.isCreditTick && existing.life > 0.18 && existing.creditUnit === unitLabel) {
+          existing.creditTotal = (existing.creditTotal || 0) + addVal;
+          existing.text = `+${existing.creditTotal} ${unitLabel}`;
+          existing.maxLife = Math.max(existing.maxLife, 0.9);
+          existing.life = existing.maxLife;
+          existing.scale = Math.min(1.22, Math.max(existing.scale, scale) + 0.04);
+          return;
+        }
+      }
+    }
+
+    // When high-priority event arrives, accelerate fade-out on low-priority banners
+    if (isCritical) {
+      for (let i = 0; i < this.popups.active.length; i++) {
+        const p = this.popups.active[i];
+        if (!p.critical && !p.isCombatText) {
+          p.life = Math.min(p.life, 0.22);
+        }
+      }
+    }
+
+    // Duration tuned per priority tier (when not explicitly overridden)
+    const defaultDur = isCritical ? 1.95 : isMedium ? 1.2 : 0.78;
+    const tunedMaxLife = opts.maxLife ?? defaultDur;
+
+    // Spatial feedback strip zoning: keep low-priority banner text in dedicated upper strip
+    // away from center ship hitbox & enemy approach lanes (leave combat numbers in-world)
+    let spawnX = x;
+    let spawnY = y;
+    let spawnVy = opts.vy ?? (isLowPriority && !isCombatText ? -14 : -44);
+    if (!isCombatText && isLowPriority && !opts.keepY) {
+      const vw = this.viewportW || 640;
+      spawnX = Math.max(96, Math.min(vw - 96, vw * 0.5 + (Math.random() - 0.5) * 90));
+      spawnY = Math.max(76, Math.min(116, 86 + (this.popups.active.length % 2) * 18));
+    }
+
+    // Enforce bounded non-combat concurrency cap (Balanced: 3, Minimal: 2, Full: 6)
+    const maxNonCombat = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
+    if (!isCombatText) {
+      let liveNonCombat = 0;
+      let oldestLowIdx = -1;
+      for (let i = 0; i < this.popups.active.length; i++) {
+        const p = this.popups.active[i];
+        if (!p.isCombatText) {
+          liveNonCombat += 1;
+          if (!p.critical && (oldestLowIdx < 0 || p.life < this.popups.active[oldestLowIdx].life)) {
+            oldestLowIdx = i;
+          }
+        }
+      }
+      if (liveNonCombat >= maxNonCombat) {
+        if (!isCritical && (opts.compactVfx || oldestLowIdx < 0)) {
+          return;
+        }
+        if (oldestLowIdx >= 0) {
+          const recycled = this.popups.active[oldestLowIdx];
+          recycled.x = spawnX;
+          recycled.y = spawnY;
+          recycled.vx = opts.vx ?? 0;
+          recycled.vy = spawnVy;
+          recycled.text = creditMatch ? `+${parseInt(creditMatch[1], 10) || 0} ${creditMatch[2]?.toUpperCase() === 'PTS' ? 'PTS' : 'CREDITS'}` : label;
+          recycled.color = color;
+          recycled.maxLife = tunedMaxLife;
+          recycled.life = tunedMaxLife;
+          recycled.scale = scale;
+          recycled.popBounce = Boolean(opts.popBounce);
+          recycled.critical = isCritical;
+          recycled.priority = priority;
+          recycled.isCombatText = false;
+          recycled.isCreditTick = Boolean(creditMatch);
+          recycled.creditUnit = creditMatch ? (creditMatch[2]?.toUpperCase() === 'PTS' ? 'PTS' : 'CREDITS') : '';
+          recycled.creditTotal = creditMatch ? (parseInt(creditMatch[1], 10) || 0) : 0;
+          return;
+        }
+      }
+    }
+
+    const maxAllowed = 14;
     if (this.popups.active.length >= maxAllowed) {
       let oldestIdx = -1;
       for (let i = 0; i < this.popups.active.length; i++) {
@@ -737,31 +850,40 @@ export class ParticleSystem {
       }
       if (oldestIdx < 0) oldestIdx = 0;
       const recycled = this.popups.active[oldestIdx];
-      recycled.x = x;
-      recycled.y = y;
+      recycled.x = spawnX;
+      recycled.y = spawnY;
       recycled.vx = opts.vx ?? 0;
-      recycled.vy = opts.vy ?? -44;
+      recycled.vy = spawnVy;
       recycled.text = label;
       recycled.color = color;
-      recycled.maxLife = opts.maxLife ?? 0.85;
-      recycled.life = recycled.maxLife;
+      recycled.maxLife = tunedMaxLife;
+      recycled.life = tunedMaxLife;
       recycled.scale = scale;
       recycled.popBounce = Boolean(opts.popBounce);
       recycled.critical = isCritical;
+      recycled.priority = priority;
+      recycled.isCombatText = isCombatText;
+      recycled.isCreditTick = false;
+      recycled.creditTotal = 0;
       return;
     }
     const pop = this.popups.acquire();
-    pop.x = x;
-    pop.y = y;
+    pop.x = spawnX;
+    pop.y = spawnY;
     pop.vx = opts.vx ?? 0;
-    pop.vy = opts.vy ?? -44;
-    pop.text = label;
+    pop.vy = spawnVy;
+    pop.text = creditMatch ? `+${parseInt(creditMatch[1], 10) || 0} ${creditMatch[2]?.toUpperCase() === 'PTS' ? 'PTS' : 'CREDITS'}` : label;
     pop.color = color;
-    pop.maxLife = opts.maxLife ?? 0.85;
-    pop.life = pop.maxLife;
+    pop.maxLife = tunedMaxLife;
+    pop.life = tunedMaxLife;
     pop.scale = scale;
     pop.popBounce = Boolean(opts.popBounce);
     pop.critical = isCritical;
+    pop.priority = priority;
+    pop.isCombatText = isCombatText;
+    pop.isCreditTick = Boolean(creditMatch);
+    pop.creditUnit = creditMatch ? (creditMatch[2]?.toUpperCase() === 'PTS' ? 'PTS' : 'CREDITS') : '';
+    pop.creditTotal = creditMatch ? (parseInt(creditMatch[1], 10) || 0) : 0;
   }
 
   /**
@@ -782,7 +904,7 @@ export class ParticleSystem {
     drawY -= stackOffset;
 
     if (mode === 'simple') {
-      this.spawnPopup(x, drawY, String(text), '#ffffff', 0.92, { maxLife: 0.68, vy: -38 });
+      this.spawnPopup(x, drawY, String(text), '#ffffff', 0.92, { maxLife: 0.68, vy: -38, isCombatText: true });
       return;
     }
     // Damage-band scaling (<10 small, 10-49 normal, >=50 large) + 1.4x crit multiplier (Spec A3)
@@ -796,6 +918,7 @@ export class ParticleSystem {
         vy: -56,
         maxLife: 0.95,
         popBounce: true,
+        isCombatText: true,
       });
     } else if (kind === 'overkill') {
       this.spawnPopup(x, drawY, String(text), '#fb923c', Math.max(effScale * 1.25, 1.52), {
@@ -803,11 +926,13 @@ export class ParticleSystem {
         vy: -60,
         maxLife: 1.0,
         popBounce: true,
+        isCombatText: true,
       });
     } else if (kind === 'shield') {
       this.spawnPopup(x, drawY, String(text), '#00d4ff', Math.min(1.12, effScale * 0.95), {
         vx: (Math.random() - 0.5) * 24,
         vy: -36,
+        isCombatText: true,
         maxLife: 0.58,
       });
     } else if (kind === 'glance') {
@@ -815,14 +940,16 @@ export class ParticleSystem {
         vx: 0,
         vy: -10,
         maxLife: 0.42,
+        isCombatText: true,
       });
     } else if (kind === 'heal') {
-      this.spawnPopup(x, drawY, String(text), '#42ff9e', effScale, { vy: -34, maxLife: 0.88 });
+      this.spawnPopup(x, drawY, String(text), '#42ff9e', effScale, { vy: -34, maxLife: 0.88, isCombatText: true });
     } else {
       this.spawnPopup(x, drawY, String(text), '#f8fafc', effScale, {
         vx: (Math.random() - 0.5) * 28,
         vy: -42,
         maxLife: 0.74,
+        isCombatText: true,
       });
     }
   }
@@ -1063,12 +1190,13 @@ export class ParticleSystem {
     const botSafe = viewBounds?.bottomSafePad || 180;
     const activePopCount = this.popups.active.length;
     const densityDim = activePopCount >= 4 ? 0.72 : 1.0;
-    // Cap concurrent non-critical floating texts to 4 on screen for maximum HUD/HP legibility (M2)
+    // Cap concurrent non-critical banner popups cleanly (Balanced: 3, Minimal: 2, Full: 6)
+    const drawCap = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
     let nonCriticalDrawn = 0;
     for (let pi = this.popups.active.length - 1; pi >= 0; pi--) {
       const pop = this.popups.active[pi];
-      if (!pop.critical) {
-        if (nonCriticalDrawn >= 4) continue;
+      if (!pop.critical && !pop.isCombatText) {
+        if (nonCriticalDrawn >= drawCap) continue;
         nonCriticalDrawn += 1;
       }
       const lifeRatio = Math.max(0, Math.min(1, pop.life / Math.max(0.01, pop.maxLife)));

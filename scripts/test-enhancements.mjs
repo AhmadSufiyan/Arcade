@@ -1651,8 +1651,8 @@ if (
   !game48Src.includes('atomEmptyFlashTimer') ||
   !qaRendSrc.includes('ENGAGING SECTOR') ||
   !qaRendSrc.includes('primaryPlayLabel') ||
-  !particle50Src.includes('nonCriticalDrawn >= 4') ||
-  !planet50Src.includes('Math.max(0.14') ||
+  !particle50Src.includes('nonCriticalDrawn >= drawCap') ||
+  !planet50Src.includes('Number(nameplateAlpha) || 0) <= 0.04') ||
   !waveMgr50Src.includes('2.8 : 2.5')
 ) {
   throw new Error('Expected Round 2 Audit fixes across Game, Renderer, ParticleSystem, PlanetRenderer, and WaveManager');
@@ -1698,6 +1698,126 @@ if (Storage.getLastPlayedMode() !== 'endless') {
   throw new Error('Expected Storage lastPlayedMode persistence');
 }
 Storage.setLastPlayedMode('standard');
+
+// 51. QA Report v1.2.3 Sprints 1-3: Juice Priority/Consolidation, Map Labels, Tutorial Dismiss, Cadet Pre-Warn, Controls Reset & Patch Notes
+Storage.setJuiceLevel('balanced');
+if (Storage.getJuiceLevel() !== 'balanced') {
+  throw new Error(`Expected default juice level balanced, got ${Storage.getJuiceLevel()}`);
+}
+if (Storage.cycleJuiceLevel() !== 'minimal' || Storage.cycleJuiceLevel() !== 'off' || Storage.cycleJuiceLevel() !== 'full' || Storage.cycleJuiceLevel() !== 'balanced') {
+  throw new Error('Expected juice level cycle balanced -> minimal -> off -> full -> balanced');
+}
+const ps50 = new ParticleSystem();
+ps50.setViewportBounds(800, 600);
+ps50.setJuiceLevel('balanced');
+ps50.spawnPopup(400, 320, '+25', '#fbbf24', 1.0);
+ps50.spawnPopup(400, 320, '+15 CR', '#fbbf24', 1.0);
+if (ps50.popups.active.length !== 1 || !ps50.popups.active[0].text.includes('40')) {
+  throw new Error(`Expected consecutive credit ticks to consolidate to +40 CREDITS, got ${JSON.stringify(ps50.popups.active.map((p) => p.text))}`);
+}
+if (ps50.popups.active[0].y > 125) {
+  throw new Error(`Expected low-priority popup to zone cleanly into top feedback strip, got y=${ps50.popups.active[0].y}`);
+}
+ps50.spawnPopup(400, 320, 'TRIPLE KILL', '#38f2ff', 1.0, { priority: 'low' });
+ps50.spawnPopup(400, 320, 'COMBO x5', '#38f2ff', 1.0, { priority: 'low' });
+ps50.spawnPopup(400, 320, 'OVERDRIVE BARRAGE', '#f59e0b', 1.0, { priority: 'medium' });
+if (ps50.popups.active.length > 3) {
+  throw new Error(`Expected balanced mode to cap concurrent non-combat popups at 3, got ${ps50.popups.active.length}`);
+}
+ps50.popups.clear();
+ps50.setJuiceLevel('off');
+ps50.spawnPopup(400, 300, 'DECORATIVE BANNER', '#ffffff', 1.0, { priority: 'low' });
+if (ps50.popups.active.length !== 0) {
+  throw new Error('Expected juice level off to suppress low-priority decorative popups');
+}
+ps50.spawnPopup(400, 300, '⚛ CORE EXPOSED', '#42ff9e', 1.2, { priority: 'critical' });
+if (ps50.popups.active.length !== 1) {
+  throw new Error('Expected juice level off to preserve critical high-priority popups');
+}
+
+// Verify Map Labels default off + toggle
+Storage.setShowMapLabels(false);
+if (Storage.getShowMapLabels() !== false || Storage.toggleShowMapLabels() !== true) {
+  throw new Error('Expected Storage map labels toggle to default false and toggle cleanly');
+}
+Storage.setShowMapLabels(false);
+
+// Verify Tutorial dismiss & Patch Notes toggles via real button hitTest dispatch
+const clickRenderedBtn51 = (btnId, renderFn) => {
+  testRenderer.buttons = [];
+  renderFn();
+  const btn = testRenderer.buttons.find((b) => b.id === btnId);
+  if (!btn) {
+    throw new Error(`Expected button "${btnId}" to be rendered, got ${JSON.stringify(testRenderer.buttons.map((b) => b.id))}`);
+  }
+  const origIn51 = atomGame.input;
+  const origAuto51 = atomGame.player?.autoFire;
+  const origMg51 = atomGame.sound?.playMachineGun;
+  if (atomGame.player) atomGame.player.autoFire = false;
+  if (atomGame.sound && typeof atomGame.sound.playMachineGun !== 'function') {
+    atomGame.sound.playMachineGun = () => {};
+  }
+  atomGame.input = kbInput;
+  kbInput.autoFire = false;
+  kbInput.pointerJustClicked = true;
+  kbInput.mouseX = btn.x + btn.w * 0.5;
+  kbInput.mouseY = btn.y + btn.h * 0.5;
+  try {
+    atomGame._fixedUpdate(0.016);
+  } finally {
+    kbInput.pointerJustClicked = false;
+    atomGame.input = origIn51;
+    if (atomGame.player && origAuto51 !== undefined) atomGame.player.autoFire = origAuto51;
+    if (atomGame.sound && origMg51 === undefined) delete atomGame.sound.playMachineGun;
+  }
+};
+
+atomGame.startGame(false, false, false);
+Storage.setTutorialCompleted(false);
+atomGame.tutorialCompleted = false;
+atomGame.activeTutorialHint = 'DRAG TO STEER';
+atomGame.activeCombatTip = null;
+clickRenderedBtn51('dismiss_tutorial_tips', () => testRenderer._renderHUD(spyHudCtx, atomGame, 60));
+if (!Storage.isTutorialCompleted() || atomGame.activeTutorialHint !== null) {
+  throw new Error('Expected dismiss_tutorial_tips button to permanently dismiss tutorial hints');
+}
+atomGame.returnToTitle();
+atomGame.titlePatchNotesOpen = false;
+clickRenderedBtn51('open_patch_notes', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+if (!atomGame.titlePatchNotesOpen) {
+  throw new Error('Expected open_patch_notes to open changelog modal');
+}
+clickRenderedBtn51('close_patch_notes', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+if (atomGame.titlePatchNotesOpen) {
+  throw new Error('Expected close_patch_notes to dismiss changelog modal');
+}
+
+// Verify Wave 2 Cadet Shield pre-expiry warning before Wave 3
+atomGame.startGame(false, false, false);
+atomGame.cadetShieldGranted = true;
+atomGame.cadetShieldCharges = 1;
+atomGame._cadetPrewarnShown = false;
+atomGame.waveManager.wave = 2;
+atomGame.waveManager.currentWaveQuota = 12;
+atomGame.waveManager.currentWaveKills = 7;
+atomGame.arcadeCallout = null;
+atomGame.enemies = [{ x: 200, y: 150, type: 'grunt', score: 50, color: '#38f2ff', opts: {} }];
+atomGame._handleEnemyKilled(0, true);
+if (!atomGame._cadetPrewarnShown || !atomGame.arcadeCallout?.title?.includes('ENDING SOON')) {
+  throw new Error(`Expected Wave 2 Cadet Shield pre-expiry callout, got ${JSON.stringify(atomGame.arcadeCallout)}`);
+}
+
+const qaV123RendSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+const qaV123HtmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+if (
+  !qaV123RendSrc.includes('dismiss_tutorial_tips') ||
+  !qaV123RendSrc.includes('↺ RESET CONTROLS') ||
+  !qaV123RendSrc.includes('_renderPatchNotesModal') ||
+  !qaV123RendSrc.includes('+25% SCRAP') ||
+  !qaV123HtmlSrc.includes('SESSION AUTO-RESTORE')
+) {
+  throw new Error('Expected Renderer.js & index.html QA v1.2.3 clarity enhancements to be wired');
+}
 
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,

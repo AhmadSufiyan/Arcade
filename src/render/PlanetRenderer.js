@@ -652,6 +652,7 @@ export class PlanetRenderer {
 
   _drawNameplate(ctx, p, spec, drawRadiusX, drawRadiusY, bossDarken, nameplateAlpha = 1.0) {
     if (typeof ctx.fillText !== 'function') return;
+    if ((Number(nameplateAlpha) || 0) <= 0.04) return;
     if (p.y + drawRadiusY < 12 || p.y - drawRadiusY > this.height - 8) return;
     const isNarrow = this.width < 540;
     const titleFontSize = isNarrow ? 10 : 11;
@@ -670,9 +671,9 @@ export class PlanetRenderer {
     const pillX = Math.max(8, Math.min(this.width - pillW - 8, p.x - pillW * 0.5));
     const pillCx = pillX + pillW * 0.5;
 
-    const combFade = Math.max(0.24, Math.min(1.0, Number(nameplateAlpha) || 1.0));
+    const combFade = Math.max(0.06, Math.min(1.0, Number(nameplateAlpha) || 1.0));
     const hudProxFade = anchorY < 155 ? 0.58 : 1.0;
-    ctx.globalAlpha = Math.max(0.14, (1 - bossDarken * 0.6) * 0.85 * combFade * hudProxFade);
+    ctx.globalAlpha = Math.max(0.04, (1 - bossDarken * 0.6) * 0.85 * combFade * hudProxFade);
 
     // Subtle HUD pointer line tying the telemetry badge directly to the planet sphere
     const rimY = p.y + drawRadiusY * 0.45;

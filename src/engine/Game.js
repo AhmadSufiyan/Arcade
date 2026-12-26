@@ -153,12 +153,14 @@ export class Game {
     this.titleSubscreen = null;
     this.titleQuickLoadoutOpen = false;
     this.titleModeSelectOpen = false;
+    this.titlePatchNotesOpen = false;
     this.menuSelectedIndex = 0;
     this.background = new SpaceBackground(renderer.width, renderer.height);
     this.camera = new GameCamera(renderer.width, renderer.height, { maxLookDist: 38, boostZoom: 0.92 });
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
     this.particles.setCleanUiMode?.(Boolean(Storage.getCleanUi?.()));
+    this.particles.setJuiceLevel?.(Storage.getJuiceLevel?.() || 'balanced');
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
@@ -948,6 +950,7 @@ export class Game {
     const isBeginnerRun = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 && !dailyChallengeMode && !isValid;
     this.cadetShieldGranted = isBeginnerRun;
     this.cadetShieldCharges = isBeginnerRun ? 1 : 0;
+    this._cadetPrewarnShown = false;
     if (isBeginnerRun && this.player) {
       this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
     }
@@ -2422,8 +2425,20 @@ export class Game {
     );
     if (opts.bossEliminated) {
       this.showArcadeCallout('TARGET DESTROYED', '#ffd700', `${String(opts.bossName || 'SECTOR BOSS').toUpperCase()} ELIMINATED`, 1.85);
-    } else if (perfectWave && !Storage.getReducedMotion?.()) {
-      this.particles.spawnSparks(this.player.x, this.player.y, '#ffd700', 14, 240, 2.2);
+    } else if (perfectWave || wNum === 3 || wNum % 5 === 0) {
+      if (perfectWave && !Storage.getReducedMotion?.()) {
+        this.particles.spawnSparks(this.player.x, this.player.y, '#ffd700', 14, 240, 2.2);
+      }
+      const nextGoal = Storage.getNextUnlockGoal?.();
+      const subCallout = nextGoal
+        ? `NEXT GOAL: ${String(nextGoal.title || '').toUpperCase()}`
+        : `SECTOR BONUS +${repairAmount} HULL`;
+      this.showArcadeCallout?.(
+        perfectWave ? '★ PERFECT WAVE CLEAR' : `SECTOR MILESTONE • W${wNum}`,
+        perfectWave ? '#ffd700' : '#42ff9e',
+        subCallout,
+        1.7
+      );
     }
 
     // Vaporize remaining stray normal enemies & portals without re-entering kill triggers
@@ -2995,7 +3010,7 @@ export class Game {
     if (this.renderer.canvas?.style) {
       this.renderer.canvas.style.cursor =
         (this.state !== 'PLAYING' && hoverHit)
-          || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar' || hoverHit === 'dismiss_move_gesture'))
+          || (hoverHit && (hoverHit.startsWith('wave_choice_') || hoverHit === 'bottom_weapon_switch' || hoverHit === 'tsar_bomba_btn' || hoverHit === 'sector_next' || hoverHit === 'sector_hangar' || hoverHit === 'dismiss_move_gesture' || hoverHit === 'dismiss_tutorial_tips'))
           ? 'pointer'
           : 'crosshair';
     }
@@ -3272,10 +3287,44 @@ export class Game {
       if (hitId === 'title_daily_quick') {
         this.titleQuickLoadoutOpen = false;
         this.titleAbilityInfo = null;
+        this.titlePatchNotesOpen = false;
         this.gameMode = 'daily';
         this.titleModeSelectOpen = true;
+        const dailyObj = Storage.getDailyChallenge?.();
         this.sound.playUiClick?.();
-        this.showToast?.('⚡ DAILY OP SELECTED — TAP CONFIRM THEN PLAY TO LAUNCH', '#c084fc', 2.4);
+        this.showToast?.(
+          dailyObj
+            ? `⚡ DAILY OP (${dailyObj.name}): ${dailyObj.desc} (+25% BONUS SCRAP)`
+            : '⚡ DAILY OP SELECTED (+25% BONUS SCRAP) — TAP CONFIRM THEN PLAY',
+          '#c084fc',
+          2.6
+        );
+        return;
+      }
+      if (hitId === 'dismiss_tutorial_tips') {
+        Storage.setTutorialCompleted?.(true);
+        Storage.setHideMoveGesture?.(true);
+        this.tutorialCompleted = true;
+        this.dashTutorialDone = true;
+        this.dashTutorialActive = false;
+        this.atomTutorialActive = false;
+        this.activeTutorialHint = null;
+        this.activeCombatTip = null;
+        this.sound.playUiClick?.();
+        this.showToast?.('TUTORIAL TIPS DISMISSED (REOPEN ANYTIME IN ? GUIDE)', '#42ff9e', 2.0);
+        return;
+      }
+      if (hitId === 'open_patch_notes') {
+        this.titleQuickLoadoutOpen = false;
+        this.titleModeSelectOpen = false;
+        this.titleAbilityInfo = null;
+        this.titlePatchNotesOpen = true;
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'close_patch_notes') {
+        this.titlePatchNotesOpen = false;
+        this.sound.playUiClick?.();
         return;
       }
       if (hitId === 'close_mode_select') {
@@ -4029,6 +4078,31 @@ export class Game {
         this.showToast(
           cleanUi ? 'CLEAN UI: ON (LOW POPUPS)' : 'CLEAN UI: OFF (FULL CALLOUTS)',
           cleanUi ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_juice_level') {
+        const lvl = Storage.cycleJuiceLevel?.() || 'balanced';
+        this.particles?.setJuiceLevel?.(lvl);
+        const descMap = {
+          full: 'FULL (ALL POPUPS & EFFECTS)',
+          balanced: 'BALANCED (MAX 3 POPUPS)',
+          minimal: 'MINIMAL (CRITICALS ONLY)',
+          off: 'OFF (CLEANEST ARENA)',
+        };
+        this.showToast?.(`JUICE INTENSITY: ${descMap[lvl] || lvl.toUpperCase()}`, lvl === 'off' ? '#94a3b8' : '#38f2ff', 2.2);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_map_labels') {
+        const on = Storage.toggleShowMapLabels?.() || false;
+        this.showToast?.(
+          on ? 'COMBAT MAP LABELS: ON (FAINT DURING ACTION)' : 'COMBAT MAP LABELS: OFF (HIDDEN IN WAVES)',
+          on ? '#42ff9e' : '#94a3b8',
+          2.1
         );
         this.onHudSync?.();
         return;
@@ -9827,6 +9901,22 @@ export class Game {
     Storage.recordCodexKill?.(e.type, false, { deferWrite: true });
     const heavySpecialCredit = e.isElite || ['heavy', 'artillery', 'commander', 'shielded', 'carrier'].includes(e.type) ? 2 : 1;
     const quotaRes = this.waveManager.registerKill?.(heavySpecialCredit);
+    if (
+      this.waveManager.wave === 2 &&
+      this.cadetShieldGranted &&
+      (this.cadetShieldCharges || 0) > 0 &&
+      !this._cadetPrewarnShown &&
+      !quotaRes?.reachedQuota &&
+      ((this.waveManager.currentWaveQuota || 0) - (this.waveManager.currentWaveKills || 0)) <= 6
+    ) {
+      this._cadetPrewarnShown = true;
+      this.showArcadeCallout?.(
+        '🛡 CADET SHIELD ENDING SOON',
+        '#ffbe4d',
+        'PROTECTION ENDS AFTER WAVE 2 — STAY SHARP',
+        2.4
+      );
+    }
     if (
       quotaRes?.reachedQuota &&
       !this.waveManager.isBossWave &&
