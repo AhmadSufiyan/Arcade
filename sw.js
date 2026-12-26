@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v225';
+const CACHE_NAME = 'aether-drift-v227';
 const ASSETS = [
   './',
   './index.html',
@@ -58,7 +58,6 @@ const ASSETS = [
   './src/entities/Boss.js',
   './src/entities/Projectile.js',
   './src/entities/PowerUp.js',
-  './src/render/Background.js',
   './src/render/StarField.js',
   './src/render/NebulaRenderer.js',
   './src/render/PlanetRenderer.js',

@@ -1846,7 +1846,7 @@ export class Renderer {
    */
   _getHeroVisualSpan(shipIdentityId = 'interceptor') {
     const baseSpan = shipIdentityId === 'tank' ? 68 : shipIdentityId === 'phantom' ? 58 : 62;
-    const visualScale = 1.30;
+    const visualScale = 1.38;
     const w = Math.max(320, this.width || 1280);
     const h = Math.max(240, this.height || 720);
     const isPortraitMobile = w < 560 && h > w;
@@ -2402,9 +2402,10 @@ export class Renderer {
     ctx.save();
     // Broaden swept wings (+14% lateral span) without altering nose sharpness or collision area
     ctx.scale(1.0, wingWidthScale);
-    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && this.width > 768 && 'shadowBlur' in ctx) {
-      ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : '#00bfff';
-      ctx.shadowBlur = 16;
+    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && 'shadowBlur' in ctx) {
+      // Keep the interceptor readable on phones as well as desktop without a heavy bloom halo.
+      ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : (currentSkin.main || '#00bfff');
+      ctx.shadowBlur = this.width <= 768 ? 9 : 16;
     }
     const heroFlashMode = Storage.getHitFlashMode?.() || 'full';
     const drewHeroSprite = this._drawCombatSprite(

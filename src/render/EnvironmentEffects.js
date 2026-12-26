@@ -19,6 +19,8 @@ export class EnvironmentEffects {
     this.dust = [];
     this.speedLines = [];
     this.invasionShips = [];
+    // Reusable low-resolution volumetric dust textures avoid rebuilding radial gradients every frame.
+    this._dustStampCache = new Map();
     this.warpRings = [
       { progress: 0.12, offsetX: 0 },
       { progress: 0.48, offsetX: -0.06 },
@@ -238,7 +240,7 @@ export class EnvironmentEffects {
 
     // Subtle Tactical Blueprint Grid so ships & bright projectiles pop cleanly
     if (!this.performanceMode && typeof ctx.moveTo === 'function') {
-      const gridAlpha = Math.max(0.024, 0.062 * (1 - this.bossFactor * 0.45));
+      const gridAlpha = Math.max(0.012, 0.026 * (1 - this.bossFactor * 0.55));
       const step = this.width < 640 ? 48 : 58;
       const offY = (this.lightPhase * 32) % step;
       ctx.save();
@@ -264,7 +266,7 @@ export class EnvironmentEffects {
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.scale(s.scale, s.scale);
-      ctx.globalAlpha = 0.24 * (1 - this.bossFactor * 0.35);
+      ctx.globalAlpha = 0.14 * (1 - this.bossFactor * 0.45);
       ctx.fillStyle = '#090e1c';
       ctx.strokeStyle = 'rgba(139, 92, 246, 0.22)';
       ctx.lineWidth = 1.2;
@@ -318,20 +320,53 @@ export class EnvironmentEffects {
       ctx.restore();
     }
 
-    // Soft dust clouds
-    if (typeof ctx.createRadialGradient === 'function' && this.dustClouds.length > 0) {
+    // Soft volumetric dust clouds. Cache a small radial stamp per quantized sector tint;
+    // drawImage is substantially cheaper than allocating 4-6 gradients on every frame.
+    if (this.dustClouds.length > 0) {
+      const c = theme.nebulaPrimary || [67, 211, 238];
+      const rgb = c.map((v) => Math.max(0, Math.min(255, Math.round(v / 24) * 24)));
+      const stampKey = rgb.join(',');
+      let stamp = this._dustStampCache.get(stampKey);
+      if (!stamp && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 128;
+          canvas.height = 128;
+          const stampCtx = canvas.getContext?.('2d');
+          if (stampCtx && typeof stampCtx.createRadialGradient === 'function') {
+            const gradient = stampCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            gradient.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.08)`);
+            gradient.addColorStop(0.58, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.03)`);
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            stampCtx.fillStyle = gradient;
+            stampCtx.fillRect(0, 0, 128, 128);
+            stamp = canvas;
+            if (this._dustStampCache.size >= 8) this._dustStampCache.clear();
+            this._dustStampCache.set(stampKey, stamp);
+          }
+        } catch (_) {
+          stamp = null;
+        }
+      }
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const c = theme.nebulaPrimary;
       for (let i = 0; i < this.dustClouds.length; i++) {
         const dc = this.dustClouds[i];
-        const dGrad = ctx.createRadialGradient(dc.x, dc.y, 0, dc.x, dc.y, dc.radius);
-        dGrad.addColorStop(0, `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${dc.alpha})`);
-        dGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = dGrad;
-        ctx.beginPath();
-        ctx.arc(dc.x, dc.y, dc.radius, 0, Math.PI * 2);
-        ctx.fill();
+        const diameter = dc.radius * 2;
+        ctx.globalAlpha = Math.min(1, dc.alpha / 0.08);
+        if (stamp && typeof ctx.drawImage === 'function') {
+          ctx.drawImage(stamp, dc.x - dc.radius, dc.y - dc.radius, diameter, diameter);
+        } else if (typeof ctx.createRadialGradient === 'function') {
+          const dGrad = ctx.createRadialGradient(dc.x, dc.y, 0, dc.x, dc.y, dc.radius);
+          dGrad.addColorStop(0, `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${dc.alpha})`);
+          dGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = dGrad;
+          ctx.beginPath();
+          ctx.arc(dc.x, dc.y, dc.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }

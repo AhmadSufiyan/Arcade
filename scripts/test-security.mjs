@@ -80,6 +80,7 @@ async function run() {
   // 4. Web hosting headers & static bundle isolation
   const htaccess = readText('.htaccess');
   assert(htaccess.includes('Cross-Origin-Opener-Policy'), 'Expected COOP header in .htaccess');
+  assert(htaccess.includes('connect-src \'self\' https://raw.githubusercontent.com https://soldier-of-galaxy.onrender.com'), 'Expected restricted outbound CSP origins');
   assert(htaccess.includes('Strict-Transport-Security'), 'Expected HSTS header in .htaccess');
 
   const apiHtaccess = readText('api/.htaccess');
@@ -109,6 +110,22 @@ async function run() {
 
   const proguard = readText('android/app/proguard-rules.pro');
   assert(proguard.includes('@android.webkit.JavascriptInterface'), 'Expected JavascriptInterface keep rule in proguard-rules.pro');
+
+  // 5a. Native app-update trust boundary: browser builds never offer native updates,
+  // remote manifest fields are validated, and APK fallbacks are repository-scoped.
+  const gameEntry = readText('src/main.js');
+  assert(gameEntry.includes("if (!isNativeAppPlatform()) return { status: 'web' };"), 'Expected app update checks to be Android/native-only');
+  assert(gameEntry.includes("candidate.hostname === 'github.com'") && gameEntry.includes("candidate.pathname.startsWith('/AhmadSufiyan/Arcade/releases/download/')"), 'Expected strict trusted GitHub release URL validation');
+  assert(gameEntry.includes('Number.isSafeInteger(remoteCode)') && gameEntry.includes('Number.isSafeInteger(minSupportedCode)'), 'Expected update manifest version fields to be validated');
+  assert(gameEntry.includes('Boolean(manifestUpdateInfo?.mandatory)'), 'Expected mandatory-update state to reach native updater');
+  assert(mainActivity.includes('trustedReleaseUrl') && mainActivity.includes('github.com'), 'Expected native bridge to independently restrict APK fallback URLs');
+  assert(mainActivity.includes('requestCode != REQ_APP_UPDATE') && mainActivity.includes('emitUpdateEvent("canceled", "user")'), 'Expected Play update flow result and cancellation handling');
+  assert(/int type = mandatory\s*\? AppUpdateType\.IMMEDIATE/.test(mainActivity), 'Expected mandatory Play updates to use immediate flow');
+
+  const versionManifest = JSON.parse(readText('version.json'));
+  const gradle = readText('android/app/build.gradle');
+  assert(versionManifest.versionCode === 6 && versionManifest.versionName === '1.2.3', 'Expected release manifest version 6 / 1.2.3');
+  assert(gradle.includes('versionCode 6') && gradle.includes('versionName "1.2.3"'), 'Expected Android Gradle version to match release manifest');
 
   // 6. Storage.importSaveData hardening runtime checks
   const map = new Map();

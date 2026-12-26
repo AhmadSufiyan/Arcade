@@ -1,115 +1,64 @@
-# Soldier Of Galaxy — Source Audit
+# Soldier Of Galaxy — Project Audit & Fix Record
 
-**Audit basis:** supplied `Arcade (4).zip` and a read-only fetch of the public game page at https://soldier-of-galaxy.onrender.com/  
-**Design target:** AAA sci-fi visual direction; responsive web/PWA/Android; preserve gameplay mechanics.  
-**Audit date:** 2026-12-25
+**Audit source:** `Arcade (5).zip` uploaded 2026-12-26  
+**Scope:** Web/PWA frontend, Capacitor Android bundle, Android native update bridge, PHP API/admin source, build/deployment configuration.  
+**Boundary:** Static/source audit and automated tests. No live-device or Play Console rollout test was possible in this environment.
 
-## Executive summary
+## Summary
 
-The supplied project is a substantial browser-based 2D space shooter, not a small prototype. It contains a custom fixed-timestep game loop, canvas renderer, player/enemy/boss entities, campaign and wave configuration, audio engine, touch/keyboard input, save migration, PWA support, and a Capacitor Android wrapper.
+The project is a Canvas-based arcade game with a shared JavaScript engine, responsive HTML/CSS overlays, a PWA service worker, and a Capacitor Android wrapper. The root repository source is the canonical frontend.
 
-The source is in better automated shape than a casual review might suggest: JavaScript syntax checks and the complete included test suite passed; all PHP files passed `php -l`. This does not prove that all browser/device interactions work, nor does it establish that the live hosted build matches the supplied archive.
+The main confirmed parity defect was that the Android-embedded web bundle was stale. Its `index.html`, `style.css`, and `src/main.js` differed from the current root/web source, so Android could display older UI and behavior even though the website was updated.
 
-The most important confirmed project-level concern is deployment/documentation drift: the previous `RENDER_DEPLOY.md` described a different Render publish directory and an Actions workflow that was not present in the archive. The Render blueprint actually builds `www/` from the root source. The blueprint was updated to run the automated test suite before generating that bundle, and the deployment guide was corrected.
+## Fixes applied
 
-## Confirmed inventory and checks
+1. **Unified web and Android frontend**
+   - Regenerated `www/` from root source using `scripts/sync-www.mjs`.
+   - Mirrored the generated bundle into `android/app/src/main/assets/public/` (the output location normally refreshed by `npx cap sync android`).
+   - Verified byte-for-byte equality for the primary HTML, CSS, manifest, service worker, version manifest, game entry point, and engine files.
+   - Kept the Canvas engine and gameplay architecture intact.
+
+2. **Android-only app update flow**
+   - Preserved native Google Play In-App Updates and web/PWA service-worker updates as separate mechanisms.
+   - Added explicit handling for Play update activity results, including cancellation and failure.
+   - Mandatory updates now request the Play immediate-update flow; optional updates prefer flexible updates when available.
+   - Added validation for remote version codes, semantic version names, and minimum supported version.
+   - Restricted APK fallback links to HTTPS GitHub Releases URLs under `AhmadSufiyan/Arcade/releases/download/`, with the same restriction enforced independently in native Java.
+   - Continued checking the second manifest mirror when the first mirror responds with a stale version.
+
+3. **Release metadata**
+   - Bumped Android release metadata to `versionCode 6` / `versionName 1.2.3`.
+   - Synchronized `version.json`, Gradle, and the frontend fallback version constants.
+   - Incremented the service-worker cache key.
+
+4. **Content Security Policy**
+   - Restricted frontend outbound `connect-src` from all HTTPS hosts to the two currently used update-manifest hosts.
+   - Updated the static hosting and Apache header policies to match.
+
+5. **Regression coverage**
+   - Extended `scripts/test-security.mjs` to cover the native-only update boundary, version-manifest validation, approved APK URL scope, mandatory Play update behavior, and update-result handling.
+
+## Validation performed
 
 | Check | Result |
-|---|---:|
-| JavaScript / MJS files syntax-checked | 143 |
-| JavaScript syntax failures | 0 |
-| `npm test` | Passed |
-| `npm run test:all` | Passed (11 suites) |
-| PHP files linted | 7 |
-| PHP syntax failures | 0 |
-| Service-worker precache entries | 67 |
-| Missing precache assets | 0 |
-| Raster asset footprint under `assets/` | ~12.46 MB |
-| HTML IDs | 105; no duplicate IDs found |
-| Inline event-handler attributes | 0 |
-| Direct `innerHTML =` assignments in main HTML/JS/CSS scan | 0 |
+|---|---|
+| `npm run test:all` | Passed — all 11 included suites |
+| JavaScript syntax checks | Passed |
+| PHP syntax checks | Passed |
+| Service-worker precache entries | 67 entries; all referenced assets exist after stripping cache-busting query strings |
+| Root / generated web / Android bundle | Primary source files match byte-for-byte |
+| Android Gradle build | Not completed; Gradle 8.7 distribution could not be downloaded because network access was unavailable |
 
-The smoke suite prints a simulated fixed-update exception while testing the loop's crash-recovery path; the suite then reports `ALL SMOKE TESTS PASSED`. This is test-generated diagnostic output, not evidence of an unhandled production crash.
+The smoke test intentionally logs a simulated fixed-update exception while verifying game-loop recovery. The suite still reports `ALL SMOKE TESTS PASSED`; this is expected test output.
 
-## Confirmed findings and recommended resolutions
+## Security observations and remaining work
 
-### 1. Deployment guide was inconsistent with the actual blueprint — fixed
+- **Public score submissions are not authoritative.** The API bounds values and applies rate limits/sanity checks, but a determined client can still fabricate plausible score telemetry. Reliable competitive leaderboards or valuable online rewards need server-authoritative run validation (or a signed, replay-verifiable run protocol); CORS alone is not authentication.
+- **PHP API deployment is separate from the current Render static site.** `render.yaml` publishes the generated `www/` frontend. The PHP `api/` and `admin/` directories require a PHP-capable backend host and correctly configured environment variables before remote telemetry/admin functionality is available.
+- **Release signing and Play Console configuration remain external.** A release must be signed with the existing application signing key and uploaded to the same Play application. The version manifest does not publish an APK or Play release by itself.
+- **Real-device validation remains required.** Test Android portrait/landscape, WebView safe areas, touch/multitouch, background/foreground recovery, optional and mandatory Play update flows, interrupted downloads, and fresh-install/update-over-existing-install behavior.
+- **Responsive layout source is shared.** CSS already contains viewport, orientation, coarse-pointer, reduced-motion, and safe-area handling; physical-device testing is still required to certify every device class.
 
-The previous guide claimed that Render publishes the repository root and described a GitHub Actions workflow that was not present in the supplied archive. Actual `render.yaml` uses a static service, builds `www/`, and publishes that directory.
+## Release workflow
 
-**Resolution applied:** `RENDER_DEPLOY.md` now documents the real static-site build/publish path, clarifies that `www/` is generated, and removes the unsupported workflow claims.
-
-### 2. Deployment did not run the complete automated suite — fixed
-
-The original Render build command only ran `scripts/sync-www.mjs`.
-
-**Resolution applied:** the Render build command now runs `npm run test:all` before synchronizing `www/`. A failed test therefore stops the build before publication.
-
-### 3. PHP backend is not part of the configured Render static deployment — configuration limitation
-
-The repository contains `api/` and `admin/` PHP code, but the Render blueprint defines `runtime: static`. The root page's `aether-api-url` meta value is empty. Static hosting does not execute PHP.
-
-**Resolution required if remote features are desired:** deploy the PHP API/admin to a PHP-capable host, configure the API URL, and verify CORS, credentials, database provisioning, and rate limiting there. Do not expose database or secret files in the static bundle.
-
-### 4. Visual direction needs a cohesive art pass — not yet redesigned
-
-The current art includes a logo with a retro/cartoon character treatment and polished transparent ship/enemy/boss sprites. The CSS uses dark navy panels, cyan/purple/magenta accents, and condensed display typography. This is a coherent neon arcade identity, but it is not yet a fully unified cinematic AAA sci-fi art direction.
-
-**Recommended resolution:**
-- Rework the title/logo and main-menu backdrop toward a cinematic military-space aesthetic.
-- Standardize ship, enemy, boss, projectile, pickup, and environment lighting so they appear to belong to the same world.
-- Define a restrained palette: deep-space navy/black, cool steel, controlled cyan for player systems, amber for warnings, and red for hostile danger.
-- Use layered parallax nebulae, distant planetary silhouettes, volumetric-looking light, restrained bloom, and clear foreground/background separation.
-- Keep combat silhouettes and telegraphs readable; visual spectacle must not obscure projectiles or hitboxes.
-- Provide lower-effects and reduced-motion modes to protect performance and accessibility.
-
-No replacement art has been inserted in this source pass; asset redesign should be a deliberate, coherent asset-production step rather than arbitrary image substitutions.
-
-### 5. Raster asset budget — optimization recommended
-
-The raster files under `assets/` total approximately 12.46 MB. The feature graphic is approximately 1.52 MB, and multiple transparent ship/enemy/boss sprites are each several hundred KB.
-
-**Recommended resolution:**
-- Convert suitable large photographic/illustrative backgrounds and marketing graphics to WebP/AVIF with PNG fallbacks where transparency or compatibility requires it.
-- Keep high-quality transparent sprites where edge fidelity matters; test WebP alpha quality before replacing PNGs.
-- Generate responsive image variants for menu/marketing use rather than loading oversized art into small layouts.
-- Lazy-load non-gameplay gallery/help imagery; do not delay gameplay-critical sprites.
-- Preload only the title/first-play assets, and measure cold-start performance on a mid-range Android device.
-
-### 6. CSS design tokens have repeated declarations — refactor recommended
-
-The main stylesheet contains repeated custom-property declarations, including repeated palette tokens and many `--touch-scale` overrides. Some may be intentional cascade overrides for device classes, but the design system is difficult to reason about as one canonical token set.
-
-**Recommended resolution:** consolidate base tokens into one root block, move device-specific changes into clearly named media-query overrides, and group HUD, modal, menu, and touch-control styles by component. Do not remove overrides until their selectors and device effects have been compared.
-
-### 7. Responsive and touch implementation is extensive, but still needs real-device validation
-
-The stylesheet contains multiple breakpoints, portrait/landscape handling, coarse-pointer rules, reduced-motion handling, and safe-area inset variables. The source also includes touch HUD customization and portrait layout test coverage.
-
-**Remaining validation:** actual Android/iOS touch testing is still needed for safe-area overlap, browser chrome resizing, orientation transitions, multi-touch conflicts, drag-to-steer behavior, virtual joystick reach, modal scroll trapping, and control reachability with one hand.
-
-### 8. Live-site interaction is not certified by this audit
-
-The public page was fetched and its visible text/controls were inspected. That confirmed the live page exposes the game HUD, combat guide, settings-related controls, and touch-HUD customization content. It did not constitute a full interactive play session. A headless browser launch in this environment failed before a usable viewport session could be established.
-
-**Remaining validation:** manually play through title/menu, tutorial, each settings panel, pause/resume, level selection, campaign, boss encounters, game over, victory, save export/import, and touch-control customization on real browser viewports.
-
-## Gameplay preservation boundary
-
-The game engine, entities, wave/boss systems, progression, save logic, input handling, and reward systems should be treated as protected behavior during the visual redesign. Refactor presentation and asset-loading paths separately from combat rules. Any gameplay change should have a regression test and be documented as a bug fix rather than bundled silently into a visual update.
-
-## Next implementation sequence
-
-1. Capture reference screenshots at mobile portrait, mobile landscape, tablet, and desktop sizes.
-2. Redesign title/menu, HUD, pause/settings, level-select, victory, and game-over as one design system.
-3. Produce a matched art pack for the player ships, enemy factions, bosses, backgrounds, and UI iconography.
-4. Optimize asset formats and loading priorities.
-5. Run automated tests plus interactive browser/device regression.
-6. Validate Android Capacitor build and PWA install/update/offline flows.
-7. Deploy only after visual QA and gameplay regression both pass.
-
-## Files changed in this audit pass
-
-- `render.yaml` — run the full included automated suite before generating the Render publish bundle.
-- `RENDER_DEPLOY.md` — corrected deployment, backend, CI/CD, and mobile QA documentation.
-- `PROJECT_AUDIT.md` — this audit record.
+See `APP_UPDATE_RELEASE.md` for the version-bump, sync, signing, Play upload, and manifest-publishing sequence. Do not hand-edit `www/` or the Android embedded public assets; regenerate them from the repository root.

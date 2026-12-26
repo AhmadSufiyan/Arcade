@@ -65,8 +65,8 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 5;
-const LOCAL_APP_VERSION_NAME = '1.2.2';
+const LOCAL_APP_VERSION_CODE = 6;
+const LOCAL_APP_VERSION_NAME = '1.2.3';
 const REMOTE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
   'https://soldier-of-galaxy.onrender.com/version.json',
@@ -145,14 +145,48 @@ const checkServerVersionManifest = async (manual = false) => {
       if (!res?.ok) continue;
       reachedAny = true;
       const data = await res.json();
-      const remoteCode = Number(data?.versionCode) || 0;
+      const remoteCode = Number(data?.versionCode);
+      const remoteName = String(data?.versionName || '');
+      const minSupportedCode = Number(data?.minSupportedVersionCode || 1);
+      const rawApkUrl = String(data?.apkUrl || '');
+      let safeApkUrl = '';
+      try {
+        const candidate = new URL(rawApkUrl);
+        if (
+          candidate.protocol === 'https:' &&
+          candidate.hostname === 'github.com' &&
+          candidate.port === '' &&
+          candidate.username === '' &&
+          candidate.password === '' &&
+          candidate.pathname.startsWith('/AhmadSufiyan/Arcade/releases/download/') &&
+          candidate.pathname.toLowerCase().endsWith('.apk') &&
+          !candidate.search &&
+          !candidate.hash
+        ) {
+          safeApkUrl = candidate.href;
+        }
+      } catch (_) { }
+      // Treat the update manifest as untrusted input even though it is hosted on known endpoints.
+      if (
+        !Number.isSafeInteger(remoteCode) ||
+        remoteCode < 1 ||
+        remoteCode > 2147483647 ||
+        !/^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteName) ||
+        !Number.isSafeInteger(minSupportedCode) ||
+        minSupportedCode < 1 ||
+        minSupportedCode > remoteCode
+      ) {
+        continue;
+      }
       if (remoteCode > installed.versionCode) {
         manifestUpdateInfo = {
           versionCode: remoteCode,
-          versionName: String(data?.versionName || `${remoteCode}.0`),
-          mandatory: installed.versionCode < (Number(data?.minSupportedVersionCode) || 1),
-          apkUrl: String(data?.apkUrl || ''),
-          notes: Array.isArray(data?.notes) ? data.notes : [],
+          versionName: remoteName,
+          mandatory: installed.versionCode < minSupportedCode,
+          apkUrl: safeApkUrl,
+          notes: Array.isArray(data?.notes)
+            ? data.notes.filter((note) => typeof note === 'string').slice(0, 3).map((note) => note.slice(0, 180))
+            : [],
         };
         notifyUpdateState();
         if (manual && game) {
@@ -160,10 +194,8 @@ const checkServerVersionManifest = async (manual = false) => {
         }
         return { status: 'available', versionCode: remoteCode, versionName: manifestUpdateInfo.versionName };
       }
-      if (manual) {
-        game?.showToast?.(`✓ APP UP TO DATE (v${installed.versionName} • BUILD ${installed.versionCode})`, '#42ff9e', 2.6);
-      }
-      return { status: 'current', versionCode: installed.versionCode, versionName: installed.versionName };
+      // Keep checking the fallback manifest endpoint; the first reachable mirror may be stale.
+      continue;
     } catch (_) { }
   }
   if (manual) {
@@ -1558,7 +1590,7 @@ const triggerAppUpdate = (fallbackUrl = '') => {
   const resolvedUrl = String(fallbackUrl || manifestUpdateInfo?.apkUrl || '');
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerAppUpdate) {
     try {
-      window.__AETHER_NATIVE__.triggerAppUpdate(resolvedUrl);
+      window.__AETHER_NATIVE__.triggerAppUpdate(resolvedUrl, Boolean(manifestUpdateInfo?.mandatory));
       return;
     } catch (_) {
       nativeUpdateStage = 'available';

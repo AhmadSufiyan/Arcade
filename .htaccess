@@ -27,7 +27,7 @@ Options -Indexes
 
     # Strict CSP for static frontend HTML/JS/CSS (admin PHP pages set their own nonce CSP)
     <FilesMatch "\.(html|htm)$">
-        Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://soldier-of-galaxy.onrender.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         Header set Cache-Control "no-cache, must-revalidate"
     </FilesMatch>
 

@@ -185,6 +185,19 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_APP_UPDATE) return;
+
+        if (resultCode == RESULT_CANCELED) {
+            emitUpdateEvent("canceled", "user");
+        } else if (resultCode != RESULT_OK) {
+            emitUpdateEvent("failed", String.valueOf(resultCode));
+        }
+        checkForPlayUpdate();
+    }
+
+    @Override
     public void onPause() {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.triggerWindowJSEvent("aetherAppBackground");
@@ -253,12 +266,17 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void triggerAppUpdate() {
-            runOnUiThread(() -> launchPlayUpdateFlow(null));
+            runOnUiThread(() -> launchPlayUpdateFlow(null, false));
         }
 
         @JavascriptInterface
         public void triggerAppUpdate(String fallbackUrl) {
-            runOnUiThread(() -> launchPlayUpdateFlow(fallbackUrl));
+            runOnUiThread(() -> launchPlayUpdateFlow(fallbackUrl, false));
+        }
+
+        @JavascriptInterface
+        public void triggerAppUpdate(String fallbackUrl, boolean mandatory) {
+            runOnUiThread(() -> launchPlayUpdateFlow(fallbackUrl, mandatory));
         }
     }
 
@@ -296,7 +314,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    private void launchPlayUpdateFlow(String fallbackUrl) {
+    private void launchPlayUpdateFlow(String fallbackUrl, boolean mandatory) {
         if (appUpdateManager != null && pendingAppUpdateInfo != null) {
             try {
                 if (pendingAppUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
@@ -304,9 +322,11 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 if (pendingAppUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
-                    int type = pendingAppUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-                        ? AppUpdateType.FLEXIBLE
-                        : AppUpdateType.IMMEDIATE;
+                    int type = mandatory
+                        ? AppUpdateType.IMMEDIATE
+                        : (pendingAppUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
+                            ? AppUpdateType.FLEXIBLE
+                            : AppUpdateType.IMMEDIATE);
                     appUpdateManager.startUpdateFlowForResult(
                         pendingAppUpdateInfo,
                         MainActivity.this,
@@ -317,10 +337,25 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) {}
         }
-        if (fallbackUrl != null && fallbackUrl.startsWith("https://")) {
+        if (fallbackUrl != null) {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
-                return;
+                Uri fallbackUri = Uri.parse(fallbackUrl);
+                String host = fallbackUri.getHost();
+                String path = fallbackUri.getEncodedPath();
+                boolean trustedReleaseUrl =
+                    "https".equalsIgnoreCase(fallbackUri.getScheme())
+                    && "github.com".equalsIgnoreCase(host)
+                    && (fallbackUri.getPort() == -1 || fallbackUri.getPort() == 443)
+                    && fallbackUri.getUserInfo() == null
+                    && path != null
+                    && path.startsWith("/AhmadSufiyan/Arcade/releases/download/")
+                    && path.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")
+                    && fallbackUri.getQuery() == null
+                    && fallbackUri.getFragment() == null;
+                if (trustedReleaseUrl) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, fallbackUri));
+                    return;
+                }
             } catch (Exception ignored) {}
         }
         try {
