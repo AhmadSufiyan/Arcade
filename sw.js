@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v228';
+const CACHE_NAME = 'aether-drift-v230';
 const ASSETS = [
   './',
   './index.html',

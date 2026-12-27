@@ -1819,6 +1819,84 @@ if (
   throw new Error('Expected Renderer.js & index.html QA v1.2.3 clarity enhancements to be wired');
 }
 
+// 52. Mobile Call-Resume & Normal-Play Performance Hardening Checks
+const { GameLoop: GL52 } = (await loadMod('src/engine/GameLoop.js')).namespace;
+let loop52BudgetDrops = 0;
+const gl52 = new GL52(() => {}, () => {});
+gl52.onVfxBudgetChange = () => { loop52BudgetDrops += 1; };
+const origRaf52 = globalThis.requestAnimationFrame;
+const origCaf52 = globalThis.cancelAnimationFrame;
+globalThis.requestAnimationFrame = () => 1;
+globalThis.cancelAnimationFrame = () => {};
+try {
+  gl52._running = true;
+  gl52._lastTime = 1000;
+  gl52._tick(31000); // Simulate 30s incoming phone call stall
+  if (gl52.fps !== 60 || gl52.vfxBudgetScale < 1.0 || loop52BudgetDrops !== 0) {
+    throw new Error(`Expected 30s background/call delta not to poison FPS or VFX budget, got fps=${gl52.fps}, vfx=${gl52.vfxBudgetScale}`);
+  }
+  gl52.setBackgrounded(true);
+  if (!gl52._backgrounded) {
+    throw new Error('Expected GameLoop.setBackgrounded(true) to suspend rAF cleanly');
+  }
+  gl52.stop();
+} finally {
+  if (origRaf52 === undefined) delete globalThis.requestAnimationFrame;
+  else globalThis.requestAnimationFrame = origRaf52;
+  if (origCaf52 === undefined) delete globalThis.cancelAnimationFrame;
+  else globalThis.cancelAnimationFrame = origCaf52;
+}
+
+const mainPerfSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+const syncIdx = mainPerfSrc.indexOf('function syncHudUI()');
+const syncEndMarker = mainPerfSrc.indexOf('// Register HUD expand & hold-inspect listeners ONCE', syncIdx);
+const syncBody = syncIdx >= 0 && syncEndMarker > syncIdx ? mainPerfSrc.slice(syncIdx, syncEndMarker) : '';
+if (!syncBody || syncBody.includes('.addEventListener(')) {
+  throw new Error('Expected syncHudUI() not to leak DOM addEventListener calls on every HUD update');
+}
+const javaPerfSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
+if (!javaPerfSrc.includes('LAYER_TYPE_HARDWARE') || !javaPerfSrc.includes('notifyWebBackground')) {
+  throw new Error('Expected MainActivity.java hardware acceleration and focus-loss background pause');
+}
+
+// 53. Dec 27 UI/UX & Gameplay Audit Report Verification
+Storage.setLastPilotTag('SOL');
+if (Storage.getLastPilotTag() !== 'SOL') {
+  throw new Error(`Expected Storage.getLastPilotTag() to persist SOL, got ${Storage.getLastPilotTag()}`);
+}
+atomGame.startGame(false, false, false);
+atomGame.atomUsesThisRun = 0;
+atomGame.dashUsesThisRun = 3;
+atomGame.player.nukeCount = 1;
+const tipAtom53 = atomGame.getDeathTacticalTip('UNKNOWN');
+if (!tipAtom53?.tip?.includes('unused Atom')) {
+  throw new Error(`Expected unused Atom tactical tip when nukes unused, got ${JSON.stringify(tipAtom53)}`);
+}
+atomGame.player.invulnTimer = 0;
+atomGame.player.atomShieldActive = false;
+atomGame.player.atomShieldTimer = 0;
+atomGame.player.hp = 100;
+atomGame.player.dashCharges = 2;
+atomGame.waveManager.wave = 1;
+atomGame.activeToast = null;
+atomGame._toastQueue = [];
+atomGame._firstHitDashHintShown = false;
+atomGame._damagePlayer(10, 0, 1, 'SCOUT FIRE');
+if (!atomGame._firstHitDashHintShown || !atomGame.activeToast?.text?.includes('Dash grants invulnerability')) {
+  throw new Error(`Expected first-hit Dash reminder toast on Wave 1, got ${JSON.stringify(atomGame.activeToast)}`);
+}
+
+const rend53Src = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+if (
+  !rend53Src.includes('CAMPAIGN SECTORS (5 WORLDS)') ||
+  !rend53Src.includes('TEST FLIGHT (FREE)') ||
+  !rend53Src.includes('skip_initials') ||
+  !rend53Src.includes('UNUSED ATOM CHARGE') ||
+  !rend53Src.includes('segCount = 5')
+) {
+  throw new Error('Expected Renderer.js Dec 27 audit clarity improvements');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

@@ -50,6 +50,8 @@ public class MainActivity extends BridgeActivity {
     );
 
     private long lastBackDispatchMs = 0L;
+    private long lastBgEventMs = 0L;
+    private long lastFgEventMs = 0L;
     private boolean restoredFromBackground = false;
     private BillingClient billingClient = null;
     private volatile boolean billingReady = false;
@@ -104,6 +106,7 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             boolean isDebugBuild = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(isDebugBuild);
 
@@ -197,11 +200,30 @@ public class MainActivity extends BridgeActivity {
         checkForPlayUpdate();
     }
 
-    @Override
-    public void onPause() {
+    private void notifyWebBackground() {
+        long now = SystemClock.uptimeMillis();
+        if (now - this.lastBgEventMs < 250L) return;
+        this.lastBgEventMs = now;
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.triggerWindowJSEvent("aetherAppBackground");
         }
+    }
+
+    private void notifyWebForeground() {
+        long now = SystemClock.uptimeMillis();
+        if (now - this.lastFgEventMs < 250L) return;
+        this.lastFgEventMs = now;
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            WebView webView = this.bridge.getWebView();
+            webView.onResume();
+            webView.resumeTimers();
+            this.bridge.triggerWindowJSEvent("aetherAppForeground");
+        }
+    }
+
+    @Override
+    public void onPause() {
+        notifyWebBackground();
         super.onPause();
     }
 
@@ -210,9 +232,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         enableImmersiveFullscreen();
         checkForPlayUpdate();
-        if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.triggerWindowJSEvent("aetherAppForeground");
-        }
+        notifyWebForeground();
     }
 
     @Override
@@ -220,6 +240,10 @@ public class MainActivity extends BridgeActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             enableImmersiveFullscreen();
+            notifyWebForeground();
+        } else {
+            // Pause & suspend audio promptly when incoming call / system sheet steals window focus
+            notifyWebBackground();
         }
     }
 

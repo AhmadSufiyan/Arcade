@@ -16,6 +16,7 @@ export class GameLoop {
 
     this._rafId = 0;
     this._running = false;
+    this._backgrounded = false;
     this._lastTime = 0;
     this._accumulator = 0;
     this._hitStopFrames = 0;
@@ -79,9 +80,30 @@ export class GameLoop {
     this._lastTime = performance.now();
     this._accumulator = 0;
     this._hitStopFrames = 0;
+    this._fpsFrames = 0;
+    this._fpsTimer = 0;
+    this._lowFpsStreak = 0;
+  }
+
+  setBackgrounded(hidden) {
+    const next = Boolean(hidden);
+    if (this._backgrounded === next) return;
+    this._backgrounded = next;
+    if (next) {
+      if (this._rafId) {
+        cancelAnimationFrame(this._rafId);
+        this._rafId = 0;
+      }
+      this._accumulator = 0;
+      this._hitStopFrames = 0;
+    } else if (this._running) {
+      this.resetTiming();
+      this.ensureRunning();
+    }
   }
 
   ensureRunning() {
+    if (this._backgrounded) return;
     if (!this._running) {
       this.start();
       return;
@@ -101,7 +123,7 @@ export class GameLoop {
   }
 
   _tick(now) {
-    if (!this._running) {
+    if (!this._running || this._backgrounded) {
       this._rafId = 0;
       return;
     }
@@ -113,18 +135,21 @@ export class GameLoop {
       return;
     }
     this._lastTime = now;
-    // Reset stale timing state cleanly after long background/resume pauses
+    // Reset stale timing & FPS windows cleanly after phone calls or background pauses
     if (rawDt > 0.25) {
       this._accumulator = 0;
       this._hitStopFrames = 0;
+      this._fpsFrames = 0;
+      this._fpsTimer = 0;
+      this._lowFpsStreak = 0;
     }
     const frameDt = Math.min(rawDt, GameLoop.MAX_FRAME_DT);
 
     this._accumulator += frameDt;
 
-    // Update FPS readout every 0.5s
+    // Update FPS readout every 0.5s using clamped frameDt so call/background pauses never report 0 FPS
     this._fpsFrames += 1;
-    this._fpsTimer += rawDt;
+    this._fpsTimer += frameDt;
     if (this._fpsTimer >= 0.5) {
       this.fps = Math.round(this._fpsFrames / this._fpsTimer);
       this._fpsFrames = 0;

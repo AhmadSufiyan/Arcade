@@ -563,48 +563,40 @@ export class Game {
     } catch (_) { }
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          this.sound?.suspend?.();
-          if (this.state === 'PLAYING') {
-            this.pauseGame();
-          } else {
-            this._saveSession();
-          }
-        } else {
-          this.sound?.resume?.();
-          this.loop?.ensureRunning?.();
-        }
-      });
-      window.addEventListener('blur', () => {
-        this.sound?.suspend?.();
-        if (this.state === 'PLAYING') {
-          this.pauseGame();
-        }
-      });
-      window.addEventListener('focus', () => {
-        this.sound?.resume?.();
-        this.loop?.ensureRunning?.();
-      });
-      window.addEventListener('pagehide', () => {
-        this.sound?.suspend?.();
-        this._saveSession();
-      });
-      window.addEventListener('beforeunload', () => {
-        this._saveSession();
-      });
-      window.addEventListener('aetherAppBackground', () => {
+      const enterBackground = () => {
         this.sound?.suspend?.();
         if (this.state === 'PLAYING') {
           this.pauseGame();
         } else {
           this._saveSession();
         }
-      });
-      window.addEventListener('aetherAppForeground', () => {
+        this.loop?.setBackgrounded?.(true);
+      };
+      const exitBackground = () => {
+        this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.sound?.resume?.();
+        this.loop?.setBackgrounded?.(false);
         this.loop?.ensureRunning?.();
+      };
+      window.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          enterBackground();
+        } else {
+          exitBackground();
+        }
       });
+      window.addEventListener('blur', enterBackground);
+      window.addEventListener('focus', exitBackground);
+      window.addEventListener('pagehide', () => {
+        this.sound?.suspend?.();
+        this._saveSession();
+        this.loop?.setBackgrounded?.(true);
+      });
+      window.addEventListener('beforeunload', () => {
+        this._saveSession();
+      });
+      window.addEventListener('aetherAppBackground', enterBackground);
+      window.addEventListener('aetherAppForeground', exitBackground);
     }
 
     this.loop.start();
@@ -897,10 +889,14 @@ export class Game {
     this._tipFirstDashShown = false;
     this._tipFirstCoinShown = false;
     this._tipFirstAtomShown = false;
+    this._firstHitDashHintShown = false;
+    this._scrapPopCount = 0;
+    this._miniBossPrewarnShown = false;
+    this._comboTierPulsed = 0;
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
-    this.desktopControlsTimer = isValid ? 0 : 4.5;
+    this.desktopControlsTimer = isValid ? 0 : 10.5;
     const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
     this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
@@ -947,10 +943,14 @@ export class Game {
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
     }
 
-    const isBeginnerRun = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 && !dailyChallengeMode && !isValid;
+    const careerRunsLaunch = Storage.getCareerStats?.()?.totalRuns || 0;
+    const isBeginnerRun = careerRunsLaunch < 3 && !dailyChallengeMode && !isValid;
     this.cadetShieldGranted = isBeginnerRun;
-    this.cadetShieldCharges = isBeginnerRun ? 1 : 0;
+    this.cadetShieldCharges = isBeginnerRun ? (careerRunsLaunch === 0 ? 2 : 1) : 0;
     this._cadetPrewarnShown = false;
+    if (careerRunsLaunch === 0 && !dailyChallengeMode && !isValid && this.player) {
+      this.player.dashCharges = (this.player.dashCharges || 2) + 1;
+    }
     if (isBeginnerRun && this.player) {
       this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
     }
@@ -2000,6 +2000,9 @@ export class Game {
     this.input?.resetRunStartInput?.();
     this.input?.canvas?.focus?.({ preventScroll: true });
     this.sectorTransitionTimer = Math.max(this.sectorTransitionTimer || 0, 0.40);
+    this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.sound?.resume?.();
+    this.loop?.setBackgrounded?.(false);
     this.loop?.resetTiming?.();
     this.loop?.ensureRunning?.();
     try {
@@ -2172,10 +2175,10 @@ export class Game {
       this.maxCombo || 1
     ) || 0;
     // Early-progression salvage payout from kills/bosses + First-3-Runs Sortie Stipend
-    // so new pilots unlock Orb Attractor / first weapon within ~3-5 runs.
-    const killSalvage = Math.round((this.enemiesKilledThisRun || 0) * 5 + (this.bossKillsThisRun || 0) * 180);
+    // so new pilots unlock Orb Attractor (~850 Scrap) cleanly in <= 2 runs.
+    const killSalvage = Math.round((this.enemiesKilledThisRun || 0) * 6 + (this.bossKillsThisRun || 0) * 180);
     const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-    const starterStipend = careerRuns < 3 && (this.runSurvivalSeconds || 0) >= 6 ? 180 : 0;
+    const starterStipend = careerRuns < 3 && (this.runSurvivalSeconds || 0) >= 6 ? 260 : 0;
     const prestigeMult = 1 + Math.min(1.0, (Storage.getPrestigeCount?.() || 0) * 0.05);
     const streakInfo = (this._alreadySettledScrap || 0) === 0
       ? (Storage.recordRunStreak?.() || { bonusPct: 0 })
@@ -3616,7 +3619,7 @@ export class Game {
         this.titleSubscreen = null;
         return;
       }
-      if (hitId === 'saveScore') {
+      if (hitId === 'saveScore' || hitId === 'skip_initials') {
         this._commitInitials();
         return;
       }
@@ -4574,8 +4577,10 @@ export class Game {
 
   _commitInitials() {
     const diff = this.difficultyMode || 'normal';
+    const tag = this.playerInitials || Storage.getLastPilotTag?.() || 'ACE';
+    Storage.setLastPilotTag?.(tag);
     this.highScores = Storage.saveHighScore(
-      this.playerInitials || 'ACE',
+      tag,
       this.score,
       this.waveManager.wave,
       diff
@@ -6296,6 +6301,9 @@ export class Game {
             this._cadetDepletedShown = true;
             this.cadetShieldCharges = 0;
             this.cadetDepletedFlashTimer = 2.0;
+            if (this.player) {
+              this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.85);
+            }
             this.sound?.playShieldBreak?.(0);
             this.showArcadeCallout?.('🛡 CADET SHIELD DEPLETED', '#ff385c', 'FULL DAMAGE ACTIVE FROM WAVE 3+', 2.2);
           }
@@ -7956,10 +7964,11 @@ export class Game {
       }
     }
 
-    // 4. Player vs PowerUps
+    // 4. Player vs PowerUps (slightly broader pickup comfort on first 3 runs)
+    const novicePullBonus = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 22 : 0;
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       const pu = this.powerUps[i];
-      if (distSq(pu.x, pu.y, pl.x, pl.y) <= (pu.radius + pl.radius + 6) ** 2) {
+      if (distSq(pu.x, pu.y, pl.x, pl.y) <= (pu.radius + pl.radius + 6 + novicePullBonus) ** 2) {
         const res = pl.applyPowerUp(pu.type, this.waveManager?.wave || 1);
         if (this.tutorialStep === 1) this.tutorialStep = 2;
         const cfg = PowerUp.CONFIG[pu.type];
@@ -7976,7 +7985,20 @@ export class Game {
           this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + res.creditsBonus;
         }
         this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
-        this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
+        const isEarlyScrapPop = (pu.type === 'coin' || Boolean(res.creditsBonus)) && (this._scrapPopCount || 0) < 3;
+        if (isEarlyScrapPop) {
+          this._scrapPopCount = (this._scrapPopCount || 0) + 1;
+          this.particles.spawnPopup(
+            pl.x,
+            pl.y - 38,
+            `🪙 SCRAP +${res.creditsBonus || 15} ⬡`,
+            '#fbbf24',
+            1.34,
+            { priority: 'medium', keepY: true }
+          );
+        } else {
+          this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
+        }
         this.sound.playPowerUp(this.combo);
         this.powerUps.splice(i, 1);
         if (res.storedBomb || res.triggerBomb || res.isRiskBait || pu.type === 'heal' || pu.type === 'overdrive' || pu.type === 'laser') {
@@ -9918,6 +9940,21 @@ export class Game {
       );
     }
     if (
+      this.waveManager.wave === 3 &&
+      !this._miniBossPrewarnShown &&
+      !quotaRes?.reachedQuota &&
+      !this.boss &&
+      ((this.waveManager.currentWaveQuota || 0) - (this.waveManager.currentWaveKills || 0)) <= 5
+    ) {
+      this._miniBossPrewarnShown = true;
+      this.showArcadeCallout?.(
+        '⚠ MINI-BOSS INBOUND SOON',
+        '#ffbe4d',
+        'WATCH GLOWING TELEGRAPHS & HOLD AN ATOM CHARGE',
+        2.1
+      );
+    }
+    if (
       quotaRes?.reachedQuota &&
       !this.waveManager.isBossWave &&
       this._waveCompletionTriggeredForWave !== this.waveManager.wave
@@ -10283,6 +10320,16 @@ export class Game {
         this.sound.playComboChime(this.combo);
       }
     }
+    if ((this.combo === 3 || this.combo === 5) && (this._comboTierPulsed || 0) < this.combo && this.player) {
+      this._comboTierPulsed = this.combo;
+      this.particles?.spawnShockwave?.(
+        this.player.x,
+        this.player.y,
+        this.combo >= 5 ? '#ffd700' : '#38f2ff',
+        76,
+        2.0
+      );
+    }
   }
 
   triggerHaptic(pattern = 18) {
@@ -10463,6 +10510,18 @@ export class Game {
       hadShield ? '#38f2ff' : '#ff385c',
       1.22
     );
+    if (!this._firstHitDashHintShown && curW <= 3 && (this.player.dashCharges || 0) > 0 && this.player.hp > 0 && !this.isTestFlight) {
+      this._firstHitDashHintShown = true;
+      const isTouch = this.renderer?._isTouchPlatform?.() && !this.input?.keyboardSessionDetected;
+      this.showToast?.(
+        isTouch
+          ? '💨 TIP: Double-tap Dash grants invulnerability & cancels bullets!'
+          : '💨 TIP: [SHIFT] Phase Dash grants invulnerability & cancels bullets!',
+        '#38f2ff',
+        2.7,
+        { queueIfBusy: true }
+      );
+    }
 
     if (this.player.lastRedeemedHp > 0) {
       const red = this.player.lastRedeemedHp;
@@ -10685,7 +10744,7 @@ export class Game {
     this.scoresDifficultyTab = activeDiff;
     this.highScores = Storage.getHighScores(activeDiff);
     this.enteringInitials = this.isPracticeMode ? false : Storage.isHighScore(this.score, activeDiff);
-    this.playerInitials = '';
+    this.playerInitials = this.enteringInitials ? (Storage.getLastPilotTag?.() || 'ACE') : '';
     this._syncAudioState();
     if (this.enteringInitials) {
       this.sound?.playNewBest?.();
@@ -10842,9 +10901,18 @@ export class Game {
       return { icon: '☠', tip: 'TIP: Watch glowing phase telegraphs and save Atom charges for Pressure Spikes.' };
     }
     if (w <= 2 && (this.dashUsesThisRun || 0) <= 1) {
-      return { icon: '💨', tip: 'TIP: Phase Dash ([Shift] / DASH) grants full invulnerability and cancels bullets!' };
+      return { icon: '💨', tip: 'TIP: Phase Dash ([SHIFT] / double-tap) grants full invulnerability and cancels bullets!' };
     }
-    return { icon: '🛸', tip: 'TIP: Dash through dense bullet walls cleanly instead of cornering yourself.' };
+    if ((this.player?.nukeCount || 0) > 0 && (this.atomUsesThisRun || 0) === 0) {
+      return { icon: '⚛', tip: `TIP: You had ${this.player.nukeCount} unused Atom charge${this.player.nukeCount > 1 ? 's' : ''} — press [SPACE] or ATOM on dense waves!` };
+    }
+    if ((this.dashUsesThisRun || 0) === 0) {
+      return { icon: '💨', tip: 'TIP: Phase Dash ([SHIFT] / double-tap) grants invulnerability frames cleanly through bullet walls.' };
+    }
+    if ((this.levelOrbsCollected || 0) === 0) {
+      return { icon: '🪙', tip: 'TIP: Collect Gold Scrap & Health Orbs between volleys to unlock Hangar upgrades faster.' };
+    }
+    return { icon: '🛸', tip: 'TIP: Build Combos with close grazes & swap weapons ([Q/E]) to counter wave formations.' };
   }
 
   /**

@@ -250,7 +250,9 @@ export class Renderer {
     ctx.translate(x, y);
     if (rot !== 0) ctx.rotate(rot);
     if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+    if ('imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality = (this.width <= 860 || this._isTouchPlatform()) ? 'low' : 'medium';
+    }
     ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
     if (isFlashing && flashAlphaScale > 0) {
       ctx.globalCompositeOperation = 'lighter';
@@ -465,7 +467,8 @@ export class Renderer {
   }
 
   render(game, fps) {
-    this.syncRenderDpr(game.state === 'PLAYING');
+    const mobLowDprState = game.state === 'PLAYING' || game.state === 'PAUSED';
+    this.syncRenderDpr(mobLowDprState);
     const ctx = this.ctx;
     if (!ctx || this.width <= 0 || this.height <= 0) return;
     this.buttons.length = 0;
@@ -2411,10 +2414,9 @@ export class Renderer {
     ctx.save();
     // Broaden swept wings (+14% lateral span) without altering nose sharpness or collision area
     ctx.scale(1.0, wingWidthScale);
-    if ((this.vfxTier || 'HIGH') !== 'LOW' && !this.autoPerfReduced && 'shadowBlur' in ctx) {
-      // Keep the interceptor readable on phones as well as desktop without a heavy bloom halo.
+    if (this._isGlowEnabled() && 'shadowBlur' in ctx) {
       ctx.shadowColor = player.isHyperOverdrive ? '#ffd700' : (currentSkin.main || '#00bfff');
-      ctx.shadowBlur = this.width <= 768 ? 9 : 16;
+      ctx.shadowBlur = 16;
     }
     const heroFlashMode = Storage.getHitFlashMode?.() || 'full';
     const drewHeroSprite = this._drawCombatSprite(
@@ -8486,13 +8488,26 @@ export class Renderer {
     ctx.stroke();
     this._drawCornerBrackets(ctx, pillX + 2, pillY + 2, pillW - 4, pillH - 4, 6, isBossAlert || waveManager.isBossWave ? '#ff7893' : UI_PALETTE.cyan, 1.2);
 
-    // Bottom Wave Progress hairline inside Scoreboard Capsule
+    // Segmented 5-block Wave Progress rail inside Scoreboard Capsule (H5)
     if (waveManager?.getWaveProgress) {
       const wp = Math.max(0.05, Math.min(1, waveManager.getWaveProgress(game.enemies?.length || 0, game.boss || null)));
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.fillRect(pillX + 10, pillY + pillH - 4.5, pillW - 20, 2);
-      ctx.fillStyle = waveManager.isBossWave ? '#ff5277' : '#38f2ff';
-      ctx.fillRect(pillX + 10, pillY + pillH - 4.5, (pillW - 20) * wp, 2);
+      const segCount = 5;
+      const barX0 = pillX + 10;
+      const barY0 = pillY + pillH - 4.8;
+      const barTotalW = Math.max(20, pillW - 20);
+      const segGap = 2;
+      const segW = Math.max(3, (barTotalW - segGap * (segCount - 1)) / segCount);
+      const filledProg = wp * segCount;
+      for (let si = 0; si < segCount; si++) {
+        const sx = barX0 + si * (segW + segGap);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+        ctx.fillRect(sx, barY0, segW, 2.3);
+        const segFrac = Math.max(0, Math.min(1, filledProg - si));
+        if (segFrac > 0) {
+          ctx.fillStyle = waveManager.isBossWave ? '#ff5277' : (si >= 4 ? '#42ff9e' : '#38f2ff');
+          ctx.fillRect(sx, barY0, segW * segFrac, 2.3);
+        }
+      }
     }
 
     // Left Wave Chip Badge inside Scoreboard Capsule
@@ -9494,41 +9509,68 @@ export class Renderer {
       });
       ctx.shadowBlur = 0;
 
+      // Sequenced intro lines so Stage Title -> Quota/Objective -> Briefing/Cadet Shield never visually collide (C2)
+      const seqObjAlpha = Math.max(0, Math.min(1, (elapsed - 0.42) / 0.24));
+      const seqExtraAlpha = Math.max(0, Math.min(1, (elapsed - 0.92) / 0.26));
+
       // Threat Title & Quota Callout
       const waveTitle = waveManager.waveConfigName || waveManager.getWaveShortLabel();
       const bannerSub = waveManager.announcementText || waveManager.getWaveSubtitle();
       const quotaTag = isBossW
         ? (waveManager.currentBossConfig?.name || 'BOSS TARGET')
         : `QUOTA ${waveManager.currentWaveQuota || 30}`;
-      ctx.fillStyle = subCol;
-      this._drawFittedText(ctx, `${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45), ribbonW - 24, {
-        weight: 800,
-        maxSize: isMobile ? 9 : 11,
-      });
-
-      if (hasAnomaly) {
-        ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
-        this._drawFittedText(
-          ctx,
-          `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
-          cx,
-          by + (isMobile ? 60 : 66),
-          ribbonW - 24,
-          { weight: 700, maxSize: 9 }
-        );
-      } else if (sectorBrief) {
+      if (seqObjAlpha > 0.02) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0.28, game.combatUiAlpha ?? 1.0);
-        ctx.fillStyle = '#7dd3fc';
-        this._drawFittedText(
-          ctx,
-          `📡 SECTOR ${sectorBrief.sector.sector} (${sectorBrief.sector.name.toUpperCase()}): ${sectorBrief.transmission}`,
-          cx,
-          by + (isMobile ? 61 : 67),
-          ribbonW - 28,
-          { weight: 600, maxSize: isMobile ? 8.4 : 9.4, fontType: 'body' }
-        );
+        ctx.globalAlpha = alpha * seqObjAlpha;
+        ctx.fillStyle = subCol;
+        this._drawFittedText(ctx, `${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45), ribbonW - 24, {
+          weight: 800,
+          maxSize: isMobile ? 9 : 11,
+        });
         ctx.restore();
+      }
+
+      if (seqExtraAlpha > 0.02) {
+        if (hasAnomaly) {
+          ctx.save();
+          ctx.globalAlpha = alpha * seqExtraAlpha;
+          ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
+          this._drawFittedText(
+            ctx,
+            `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
+            cx,
+            by + (isMobile ? 60 : 66),
+            ribbonW - 24,
+            { weight: 700, maxSize: 9 }
+          );
+          ctx.restore();
+        } else if (sectorBrief) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.28, (game.combatUiAlpha ?? 1.0)) * seqExtraAlpha;
+          ctx.fillStyle = '#7dd3fc';
+          this._drawFittedText(
+            ctx,
+            `📡 SECTOR ${sectorBrief.sector.sector} (${sectorBrief.sector.name.toUpperCase()}): ${sectorBrief.transmission}`,
+            cx,
+            by + (isMobile ? 61 : 67),
+            ribbonW - 28,
+            { weight: 600, maxSize: isMobile ? 8.4 : 9.4, fontType: 'body' }
+          );
+          ctx.restore();
+        } else if (game.cadetShieldGranted && (game.cadetShieldCharges || 0) > 0 && (waveManager.wave || 1) <= 2) {
+          ctx.save();
+          ctx.globalAlpha = alpha * seqExtraAlpha;
+          ctx.fillStyle = '#38f2ff';
+          this._drawFittedText(
+            ctx,
+            `🛡 CADET SHIELD ACTIVE (${game.cadetShieldCharges}x) — PROTECTS WAVES 1–2`,
+            cx,
+            by + (isMobile ? 60 : 66),
+            ribbonW - 28,
+            { weight: 700, maxSize: isMobile ? 8.2 : 9.2, fontType: 'mono' }
+          );
+          ctx.restore();
+        }
       }
       ctx.restore();
     } else if (waveManager.anomaly && waveManager.anomalyAlertTimer > 0) {
@@ -10948,7 +10990,11 @@ export class Renderer {
       const mirrored = Storage.getHandedness?.() === 'mirrored';
       let joyCornerX = mirrored ? this.width - 75 : 75;
       let joyTopY = this.height - 144;
-      if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+      const nowJoyMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (this._joyHintRect && nowJoyMs - (this._joyHintRectAt || 0) < 400) {
+        joyCornerX = this._joyHintRect.x;
+        joyTopY = this._joyHintRect.y;
+      } else if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
         const joyEl = document.getElementById('virtualJoystick');
         const cvEl = this.canvas;
         if (joyEl && cvEl && typeof joyEl.getBoundingClientRect === 'function' && typeof cvEl.getBoundingClientRect === 'function') {
@@ -10957,6 +11003,8 @@ export class Renderer {
           if (jRect.width > 0 && jRect.height > 0) {
             joyCornerX = Math.max(52, Math.min(this.width - 52, jRect.left - cRect.left + jRect.width / 2));
             joyTopY = Math.max(100, jRect.top - cRect.top);
+            this._joyHintRect = { x: joyCornerX, y: joyTopY };
+            this._joyHintRectAt = nowJoyMs;
           }
         }
       }
@@ -13073,7 +13121,7 @@ export class Renderer {
       const playY = chipY + 42;
       const playH = Math.min(58, Math.max(44, Math.floor(availColH * 0.12)));
       const campHighest = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
-      const primaryPlayLabel = (career.totalRuns || 0) >= 1 ? 'CONTINUE' : 'PLAY';
+      const primaryPlayLabel = 'PLAY';
       if (hasResume) {
         const resW = Math.floor((menuW - 8) * 0.50);
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
@@ -13086,8 +13134,24 @@ export class Renderer {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
 
+      // Subtle Ship / Loadout & Settings Prompt below PLAY (M7 & M8)
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+      this._drawFittedText(
+        ctx,
+        (career.totalRuns || 0) === 0
+          ? '🎨 HANGAR: CUSTOMIZE SHIP & PASSIVES  •  [⚙] AUDIO & CONTROLS'
+          : `✈ ${(SHIP_IDENTITIES[game.shipIdentityId || 'interceptor']?.name || 'STRIKER').toUpperCase()}  •  TAP HANGAR OR LOADOUT TO SWITCH`,
+        leftX + menuW * 0.5,
+        playY + playH + 7,
+        menuW - 4,
+        { weight: 600, maxSize: 7.4, fontType: 'mono' }
+      );
+      ctx.restore();
+
       // Stacked 4 Dark-Glass Command Items: Progression (HANGAR | MISSIONS | UPGRADES) + System (SETTINGS)
-      const stackTop = playY + playH + 14;
+      const stackTop = playY + playH + 18;
       const stackAvail = Math.max(140, this.height - stackTop - 44);
       const itemGap = Math.min(11, Math.max(6, Math.floor(stackAvail * 0.04)));
       const itemH = Math.min(44, Math.max(30, Math.floor((stackAvail - itemGap * 3) / 4)));
@@ -14364,7 +14428,7 @@ export class Renderer {
     const prestigeNum = prog.prestigeCount || 0;
     const presHeaderTag = prestigeNum > 0 ? `P${prestigeNum}★ ` : '';
     this._drawFleetDockHeader(ctx, leftX, topY, panelW, headerH, {
-      title: panelW < 380 ? 'WORLD MAP' : '5-WORLD PRACTICE MAP',
+      title: panelW < 380 ? 'CAMPAIGN' : 'CAMPAIGN SECTORS (5 WORLDS)',
       subBadge: `◆ SECTOR ${worldMeta.world} • REACHED L${maxReached}`,
       rightText: `${presHeaderTag}★ ${completedSet.size}/50  •  ⬡${scrapCredits.toLocaleString('en-IN')}`,
       rightAccent: UI_PALETTE.amber,
@@ -14618,7 +14682,7 @@ export class Renderer {
         ? `★${totalStars}/${nextStarMs.stars} → ${nextStarMs.name.split(' ')[0]}`
         : `★${totalStars}/150 MASTERED`;
       const selMed = Storage.getLevelMedals?.(selObj.id) || {};
-      const medalTag = `  •  MEDALS: ${selMed.clear ? '●' : '○'}CLR ${selMed.noDamage ? '●' : '○'}NO-HIT ${selMed.fastClear ? '●' : '○'}FAST ${selMed.bombCounter ? '●' : '○'}BOMB`;
+      const medalTag = `  •  MEDALS: ${selMed.clear ? '●' : '○'}CLEAR ${selMed.noDamage ? '●' : '○'}NO-HIT ${selMed.fastClear ? '●' : '○'}FAST ${selMed.bombCounter ? '●' : '○'}BOMB`;
       this._drawFittedText(
         ctx,
         `REWARD: +${rew.firstClearCredits || 40} CR${milTag}  •  3★ NO DAMAGE  •  ${starGoalTxt}${panelW >= 480 ? medalTag : ''}`,
@@ -15537,7 +15601,7 @@ export class Renderer {
     this._drawFleetFooterBar(
       ctx,
       [
-        { id: 'hangar_test_flight', label: '✈ TEST FLIGHT', color: UI_PALETTE.emerald, variant: 'secondary' },
+        { id: 'hangar_test_flight', label: '✈ TEST FLIGHT (FREE)', color: UI_PALETTE.emerald, variant: 'secondary' },
         { id: 'hangar_launch', label: 'LAUNCH RUN', icon: 'play', color: UI_PALETTE.cyan, variant: 'solid_cyan' },
         { id: 'close_settings', label: panelW < 380 ? '← BACK' : 'BACK TO TITLE', color: UI_PALETTE.textMuted, variant: 'secondary' },
       ],
@@ -15814,8 +15878,10 @@ export class Renderer {
           const bx = shipCx + pb.ox;
           const by = shipCy + pb.oy;
           ctx.fillStyle = pb.color || skCol;
-          ctx.shadowColor = pb.color || skCol;
-          ctx.shadowBlur = 8;
+          if (this._isGlowEnabled() && 'shadowBlur' in ctx) {
+            ctx.shadowColor = pb.color || skCol;
+            ctx.shadowBlur = 8;
+          }
           ctx.beginPath();
           ctx.ellipse(bx, by, pb.w || 6, pb.h || 2.5, pb.angle || 0, 0, Math.PI * 2);
           ctx.fill();
@@ -16077,8 +16143,8 @@ export class Renderer {
               ? 'SELECTED'
               : isUnl
                 ? 'EQUIP'
-                : isNextTarget
-                  ? `★ NEXT · ⬡ ${mod.cost.toLocaleString('en-IN')}`
+                : (isNextTarget || mod.id === 'orb_attractor')
+                  ? `★ CADET REC · ⬡${mod.cost.toLocaleString('en-IN')} (~${Math.max(1, Math.ceil(Math.max(0, mod.cost - scrap) / 420))}R)`
                   : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
           ctx.fillText(cardBadge, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
         }
@@ -18406,10 +18472,25 @@ export class Renderer {
       this._drawFittedText(ctx, `${highlightText}${scrapNote}`, cx, curY, panelW - 24, { weight: 700, maxSize: 10.0, fontType: 'display' });
       curY += isShort ? 14 : 16;
     }
-    if (!isShort && atomDisc?.tip) {
-      ctx.fillStyle = atomDisc.color || '#7dd3fc';
-      this._drawFittedText(ctx, `⚛ ${atomDisc.label}: ${atomDisc.tip}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
-      curY += 12;
+    if (!isShort) {
+      const remAtoms = game.player?.nukeCount || 0;
+      const unusedAtomNote = remAtoms > 0 && (game.atomUsesThisRun || 0) === 0;
+      if (unusedAtomNote) {
+        ctx.fillStyle = UI_PALETTE.amber;
+        this._drawFittedText(
+          ctx,
+          `⚛ YOU HAD ${remAtoms} UNUSED ATOM CHARGE${remAtoms > 1 ? 'S' : ''} — SAVE FOR DENSE WAVES OR BOSS BOMBS!`,
+          cx,
+          curY - 2,
+          panelW - 28,
+          { weight: 700, maxSize: 8.6, fontType: 'mono' }
+        );
+        curY += 12;
+      } else if (atomDisc?.tip) {
+        ctx.fillStyle = atomDisc.color || '#7dd3fc';
+        this._drawFittedText(ctx, `⚛ ${atomDisc.label}: ${atomDisc.tip}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
+        curY += 12;
+      }
     }
 
     // 4. Interactive Buttons or Record Input ("PLAY AGAIN" always central & dominant)
@@ -18472,27 +18553,42 @@ export class Renderer {
         { variant: 'solid_cyan', fontSize: isShort ? 12.5 : 14, radius: 10, hitPad: 10 }
       );
       curY += retryH + retryGap;
+      const triSecGap = 6;
+      const saveW3 = Math.floor((rowW - triSecGap * 2) * 0.42);
+      const skipW3 = Math.floor((rowW - triSecGap * 2) * 0.30);
+      const shareW3 = rowW - saveW3 - skipW3 - triSecGap * 2;
       this._drawButton(
         ctx,
         'saveScore',
         cx - rowW / 2,
         curY,
-        secW,
+        saveW3,
         saveH,
         'SAVE RECORD',
         UI_PALETTE.emerald,
-        { variant: 'active', fontSize: 9.6, radius: 8, hitPad: 10 }
+        { variant: 'active', fontSize: 9.2, radius: 8, hitPad: 10 }
+      );
+      this._drawButton(
+        ctx,
+        'skip_initials',
+        cx - rowW / 2 + saveW3 + triSecGap,
+        curY,
+        skipW3,
+        saveH,
+        `USE ${chars.join('')}`,
+        UI_PALETTE.amber,
+        { variant: 'secondary', fontSize: 8.8, radius: 8, hitPad: 10 }
       );
       this._drawButton(
         ctx,
         'shareIntel',
-        cx - rowW / 2 + secW + secGap,
+        cx - rowW / 2 + saveW3 + skipW3 + triSecGap * 2,
         curY,
-        rowW - secW - secGap,
+        shareW3,
         saveH,
         'SHARE',
         UI_PALETTE.cyan,
-        { variant: 'secondary', fontSize: 9.6, radius: 8, hitPad: 10 }
+        { variant: 'secondary', fontSize: 9.2, radius: 8, hitPad: 10 }
       );
       curY += saveH + (isShort ? 6 : 10);
     } else {

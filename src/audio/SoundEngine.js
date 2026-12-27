@@ -61,6 +61,7 @@ export class SoundEngine {
       this.ctx = new AudioCtx();
       this.ctx.onstatechange = () => {
         if (this.ctx?.state === 'running') {
+          this._nextBassTime = this.ctx.currentTime + 0.05;
           this._flushUnlockCallbacks();
         }
       };
@@ -91,10 +92,11 @@ export class SoundEngine {
       this._startBassScheduler();
     }
 
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
       return this.ctx.resume()
         .then(() => {
           if (this.ctx?.state === 'running') {
+            this._nextBassTime = this.ctx.currentTime + 0.05;
             this._flushUnlockCallbacks();
             return true;
           }
@@ -139,8 +141,12 @@ export class SoundEngine {
   }
 
   resume() {
-    if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
-      this.ctx.resume().catch(() => {});
+    if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') && !this.muted) {
+      this.ctx.resume().then(() => {
+        if (this.ctx?.state === 'running') {
+          this._nextBassTime = this.ctx.currentTime + 0.05;
+        }
+      }).catch(() => {});
     }
   }
 
@@ -1882,6 +1888,10 @@ export class SoundEngine {
 
     this._bassTimerId = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
+      if (this.muted || (this._pausedMode && !this._titleMode)) {
+        this._nextBassTime = this.ctx.currentTime + 0.08;
+        return;
+      }
       const lookahead = 0.12;
       const pattern = worldPatterns[this._worldMode] || worldPatterns[1];
 

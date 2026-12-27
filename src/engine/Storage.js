@@ -185,6 +185,7 @@ export class Storage {
   static CLEAN_UI_KEY = 'sog_clean_ui_v1';
   static JUICE_LEVEL_KEY = 'sog_juice_level_v1';
   static MAP_LABELS_KEY = 'sog_show_map_labels_v1';
+  static LAST_PILOT_TAG_KEY = 'sog_last_pilot_tag_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -1470,6 +1471,24 @@ export class Storage {
     const next = !Storage.getShowMapLabels();
     Storage.setShowMapLabels(next);
     return next;
+  }
+
+  static getLastPilotTag() {
+    try {
+      const raw = String(localStorage.getItem(Storage.LAST_PILOT_TAG_KEY) || 'ACE')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '');
+      return (raw || 'ACE').padEnd(3, 'A').slice(0, 3);
+    } catch {
+      return 'ACE';
+    }
+  }
+
+  static setLastPilotTag(tag) {
+    try {
+      const clean = String(tag || 'ACE').toUpperCase().replace(/[^A-Z]/g, '').padEnd(3, 'A').slice(0, 3);
+      localStorage.setItem(Storage.LAST_PILOT_TAG_KEY, clean);
+    } catch (_) { }
   }
 
   static ASSIST_PREFS_KEY = 'sog_assist_prefs_v1';
@@ -3010,6 +3029,7 @@ export class Storage {
       Storage.CLEAN_UI_KEY,
       Storage.JUICE_LEVEL_KEY,
       Storage.MAP_LABELS_KEY,
+      Storage.LAST_PILOT_TAG_KEY,
       Storage.BATTERY_SAVER_KEY,
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,
