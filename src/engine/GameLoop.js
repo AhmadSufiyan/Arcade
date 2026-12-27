@@ -73,7 +73,9 @@ export class GameLoop {
       this.consecutiveRenderErrors += 1;
       console.error('Initial frame render error:', err);
     }
-    this._rafId = requestAnimationFrame(this._tick);
+    if (typeof requestAnimationFrame === 'function') {
+      this._rafId = requestAnimationFrame(this._tick);
+    }
   }
 
   resetTiming() {
@@ -91,7 +93,7 @@ export class GameLoop {
     this._backgrounded = next;
     if (next) {
       if (this._rafId) {
-        cancelAnimationFrame(this._rafId);
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._rafId);
         this._rafId = 0;
       }
       this._accumulator = 0;
@@ -110,14 +112,16 @@ export class GameLoop {
     }
     if (!this._rafId) {
       this._lastTime = performance.now();
-      this._rafId = requestAnimationFrame(this._tick);
+      if (typeof requestAnimationFrame === 'function') {
+        this._rafId = requestAnimationFrame(this._tick);
+      }
     }
   }
 
   stop() {
     this._running = false;
     if (this._rafId) {
-      cancelAnimationFrame(this._rafId);
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._rafId);
       this._rafId = 0;
     }
   }
@@ -131,7 +135,9 @@ export class GameLoop {
 
     const rawDt = Math.max(0, (now - this._lastTime) / 1000);
     if (this.targetFps <= 30 && rawDt < 1 / 32) {
-      this._rafId = requestAnimationFrame(this._tick);
+      if (typeof requestAnimationFrame === 'function') {
+        this._rafId = requestAnimationFrame(this._tick);
+      }
       return;
     }
     this._lastTime = now;
@@ -226,7 +232,7 @@ export class GameLoop {
       }
     }
 
-    if (this._running) {
+    if (this._running && typeof requestAnimationFrame === 'function') {
       this._rafId = requestAnimationFrame(this._tick);
     }
   }

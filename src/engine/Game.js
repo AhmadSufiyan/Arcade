@@ -893,10 +893,14 @@ export class Game {
     this._scrapPopCount = 0;
     this._miniBossPrewarnShown = false;
     this._comboTierPulsed = 0;
+    this._pendingCadetBannerTimer = 0;
+    this._gestureWaitTimer = 0;
+    this._pendingCadetExpiredBanner = false;
+    this.pauseSimpleMode = false;
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
-    this.desktopControlsTimer = isValid ? 0 : 10.5;
+    this.desktopControlsTimer = isValid ? 0 : 20.0;
     const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
     this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
@@ -946,13 +950,20 @@ export class Game {
     const careerRunsLaunch = Storage.getCareerStats?.()?.totalRuns || 0;
     const isBeginnerRun = careerRunsLaunch < 3 && !dailyChallengeMode && !isValid;
     this.cadetShieldGranted = isBeginnerRun;
+    this._cadetMaxProtectedWave = careerRunsLaunch === 0 ? 3 : 2;
     this.cadetShieldCharges = isBeginnerRun ? (careerRunsLaunch === 0 ? 2 : 1) : 0;
     this._cadetPrewarnShown = false;
     if (careerRunsLaunch === 0 && !dailyChallengeMode && !isValid && this.player) {
       this.player.dashCharges = (this.player.dashCharges || 2) + 1;
     }
     if (isBeginnerRun && this.player) {
-      this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
+      if (!startPaused && this.waveManager?.wave === 1) {
+        // Strict sequential reveal on W1 launch: Wave title first (0-0.75s), then Cadet Shield (0.78s), then Drag hint (1.45s)
+        this._pendingCadetBannerTimer = 0.78;
+        this._gestureWaitTimer = this.moveGestureHintTimer > 0 ? 1.45 : 0;
+      } else {
+        this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
+      }
     }
 
     // Apply earned Campaign milestone reward tokens (bounded, deterministic; excluded from Daily Challenge)
@@ -1083,7 +1094,7 @@ export class Game {
     if (dailyChallengeMode) {
       this.gameMode = 'daily';
     }
-    if (options?.practiceMode && options?.campaignLevelOverride) {
+    if (options?.practiceMode && (options?.campaignLevelOverride || options?.waveOverride)) {
       this.gameMode = 'campaign';
     }
     const useCampaignLevel = Boolean(options?.useCampaignLevel);
@@ -1094,9 +1105,11 @@ export class Game {
     }
     const startWave = isValid
       ? saved.wave
-      : (this.gameMode === 'campaign' && useCampaignLevel)
-        ? Math.max(1, Math.min(50, options?.campaignLevelOverride || this.campaignLevel || 1))
-        : 1;
+      : options?.waveOverride
+        ? Math.max(1, Math.min(50, Number(options.waveOverride) || 1))
+        : (this.gameMode === 'campaign' && useCampaignLevel)
+          ? Math.max(1, Math.min(50, options?.campaignLevelOverride || this.campaignLevel || 1))
+          : 1;
     if (!isValid && options?.campaignLevelOverride) {
       this.campaignLevel = startWave;
     }
@@ -1193,7 +1206,7 @@ export class Game {
     if (!startPaused) {
       this.sound?.unlock?.();
       this.sound?.playLoadingTransition?.({ resume: isValid, queueIfSuspended: true });
-      if (!isValid && !this.isTestFlight) {
+      if (!isValid && !this.isTestFlight && startWave > 1) {
         this.sound?.playArcadeStinger?.('launch');
         this.showArcadeCallout(
           this.gameMode === 'boss_rush' ? 'BOSS RUSH ENGAGED' : 'MISSION START',
@@ -1201,6 +1214,8 @@ export class Game {
           this.isPracticeMode ? `PRACTICE SECTOR ${startWave}` : `SECTOR ${startWave} // ALL SYSTEMS GO`,
           1.55
         );
+      } else if (!isValid && !this.isTestFlight) {
+        this.sound?.playArcadeStinger?.('launch');
       }
     }
     this._syncAudioState();
@@ -1970,6 +1985,9 @@ export class Game {
     this._abandonConfirmUntil = 0;
     if (!this._hasPickedPauseTabThisRun && (Storage.getCareerStats?.()?.totalRuns || 0) < 2) {
       this.pauseTab = 'controls';
+      this.pauseSimpleMode = true;
+    } else {
+      this.pauseSimpleMode = false;
     }
     this.shotsFiredThisRun = 0;
     this.shotsHitThisRun = 0;
@@ -3327,7 +3345,27 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.3').replace(/^v/i, ''));
         this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'dismiss_daily_banner') {
+        Storage.dismissDailyBannerToday?.();
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'expand_pause_advanced') {
+        this.pauseSimpleMode = false;
+        this._hasPickedPauseTabThisRun = true;
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'go_practice_wave') {
+        const practiceW = Math.max(1, Math.min(50, this.waveManager?.wave || 1));
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
+        this.startGame(false, false, false, { useCampaignLevel: true, practiceMode: true, waveOverride: practiceW, campaignLevelOverride: practiceW });
+        this.showToast?.(`🎯 PRACTICE WAVE ${practiceW} — RISK-FREE DRILL`, '#38f2ff', 2.2);
         return;
       }
       if (hitId === 'close_mode_select') {
@@ -3621,6 +3659,14 @@ export class Game {
       }
       if (hitId === 'saveScore' || hitId === 'skip_initials') {
         this._commitInitials();
+        return;
+      }
+      if (hitId && hitId.startsWith('init_preset_')) {
+        const tag = hitId.replace('init_preset_', '').toUpperCase().slice(0, 3);
+        if (tag) {
+          this.playerInitials = tag;
+          this.sound.playUiClick?.();
+        }
         return;
       }
       if (hitId && (hitId.startsWith('init_up_') || hitId.startsWith('init_dn_') || hitId.startsWith('init_slot_'))) {
@@ -4774,11 +4820,29 @@ export class Game {
         this.damageDirectionIndicator = null;
       }
     }
-    if (this.ambushEdgeTelegraph) {
+    if ((this.ambushEdgeTelegraph?.timer || 0) > 0) {
       this.ambushEdgeTelegraph.timer -= dt;
       if (this.ambushEdgeTelegraph.timer <= 0) {
         this.ambushEdgeTelegraph = null;
       }
+    }
+    if ((this._gestureWaitTimer || 0) > 0) {
+      this._gestureWaitTimer = Math.max(0, this._gestureWaitTimer - dt);
+    }
+    if ((this._pendingCadetBannerTimer || 0) > 0) {
+      if ((this.waveManager?.wave || 1) > 1) {
+        this._pendingCadetBannerTimer = 0;
+      } else {
+        this._pendingCadetBannerTimer = Math.max(0, this._pendingCadetBannerTimer - dt);
+        if (this._pendingCadetBannerTimer === 0 && !this.waveChoiceOffer) {
+          const protRange = (this._cadetMaxProtectedWave || 2) >= 3 ? 'WAVES 1–3' : 'WAVES 1–2';
+          this.showArcadeCallout?.('🛡 CADET SHIELD ACTIVE', '#38f2ff', `PROTECTS ${protRange} ON EARLY SORTIES`, 1.8);
+        }
+      }
+    }
+    if (this._pendingCadetExpiredBanner && !this.waveChoiceOffer && (this.waveManager?.bannerTimer || 0) <= 0.8) {
+      this._pendingCadetExpiredBanner = false;
+      this.showArcadeCallout?.('🛡 CADET SHIELD EXPIRED', '#ff385c', 'FULL DAMAGE ACTIVE — USE [SHIFT] / ATOM!', 2.4);
     }
     // Combat UI Fading (Section 4 & 9): fade planet labels & non-critical flavor text to ~28% during active fights, restore smoothly after 1.15s clear
     const inActiveCombat = (this.enemies && this.enemies.length > 0) || Boolean(this.boss);
@@ -5291,7 +5355,8 @@ export class Game {
 
     if (this.input?.lastInputType === 'keyboard' && this.moveGestureHintTimer > 0) {
       this.moveGestureHintTimer = 0;
-      this.desktopControlsTimer = Math.max(this.desktopControlsTimer || 0, 4.0);
+      this._gestureWaitTimer = 0;
+      this.desktopControlsTimer = Math.max(this.desktopControlsTimer || 0, 12.0);
       this.onHudSync?.();
     } else if (this.moveGestureHintTimer > 0) {
       const gestureElapsed = Math.max(0, (this.moveGestureMaxTimer || 6.5) - this.moveGestureHintTimer);
@@ -5303,19 +5368,20 @@ export class Game {
       }
     }
 
-    // Wave 1 first-time micro-tutorial: sequence Move Guide -> Dash Demo -> Atom Tip -> Portrait Tip (never stacked)
+    // Wave 1 first-time micro-tutorial: sequence Move Guide -> Forced Soft-Gate Dash -> Atom -> Combat
     if (!this.tutorialCompleted && this.waveManager.wave === 1 && !this.dashTutorialDone) {
       if (this.tutorialStep === 0 && (move.hasMove || touch.hasTouchTarget || (this.wave1MoveTime || 0) >= 2.2)) {
         this.tutorialStep = 1;
       }
       if (!this.dashTutorialSpawned && (this.wave1MoveTime || 0) >= 1.5 && (this.wave1Elapsed || 0) >= 4.0) {
         this.moveGestureHintTimer = 0;
+        this._gestureWaitTimer = 0;
         this.dashTutorialSpawned = true;
         this.dashTutorialActive = true;
         this.dashReadyFlashTimer = Math.max(this.dashReadyFlashTimer || 0, 1.1);
         const isTouchPopup = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.particles.spawnShockwave(this.player.x, this.player.y, '#38f2ff', 88, 2.4);
-        this.particles.spawnPopup(this.player.x, this.player.y - 46, isTouchPopup ? '⚡ DOUBLE-TAP TO DASH!' : '⚡ PRESS [SHIFT] TO DASH!', '#38f2ff', 1.2);
+        this.particles.spawnPopup(this.player.x, this.player.y - 46, isTouchPopup ? '⚡ DOUBLE-TAP TO DASH!' : '⚡ HOLD MOVE + [SHIFT] TO DASH!', '#38f2ff', 1.2);
         const lineY = Math.max(70, this.player.y - 175);
         for (let bi = -2; bi <= 2; bi++) {
           const p = this.projectiles.acquire();
@@ -5327,6 +5393,7 @@ export class Game {
             radius: 7,
             damage: 4,
             isPlayer: false,
+            isTutorialBolt: true,
             kind: 'plasma',
             threatTier: 'normal',
             color: '#38f2ff',
@@ -5336,14 +5403,14 @@ export class Game {
       if (this.dashTutorialActive) {
         const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.activeTutorialHint = isTouchDevice
-          ? 'STEP 1/2: DOUBLE-TAP ANYWHERE TO PHASE-DASH!'
-          : 'STEP 1/2: PRESS [SHIFT] TO PHASE-DASH THROUGH BULLETS!';
+          ? 'DRILL 1/2: DOUBLE-TAP TO DASH THROUGH BULLETS (SAFE BUBBLE ACTIVE)'
+          : 'DRILL 1/2: HOLD MOVE + [SHIFT] TO DASH THROUGH BULLETS (SAFE BUBBLE)';
       } else if (this.atomTutorialActive) {
         this.atomTutorialTimer = Math.max(0, (this.atomTutorialTimer || 0) - playerDt);
         const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
         this.activeTutorialHint = isTouchDevice
-          ? 'STEP 2/2: TAP ATOM BUTTON TO CLEAR SALVOS!'
-          : 'STEP 2/2: PRESS [SPACE] FOR ATOM BLAST!';
+          ? 'DRILL 2/2: TAP ATOM BUTTON TO CLEAR SALVOS (FREE REFILL!)'
+          : 'DRILL 2/2: PRESS [SPACE] TO FIRE ATOM BLAST (FREE REFILL!)';
         if (this.atomTutorialTimer <= 0 || (this.atomUsesThisRun || 0) > 0) {
           this.atomTutorialActive = false;
           this.tutorialCompleted = true;
@@ -5356,8 +5423,8 @@ export class Game {
       this.atomTutorialTimer = Math.max(0, (this.atomTutorialTimer || 0) - playerDt);
       const isTouchDevice = this.input?.lastInputType !== 'keyboard' && typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || (this.renderer?.width || 1280) < 768);
       this.activeTutorialHint = isTouchDevice
-        ? 'STEP 2/2: TAP ATOM BUTTON TO CLEAR SALVOS!'
-        : 'STEP 2/2: PRESS [SPACE] FOR ATOM BLAST!';
+        ? 'DRILL 2/2: TAP ATOM BUTTON TO CLEAR SALVOS (FREE REFILL!)'
+        : 'DRILL 2/2: PRESS [SPACE] TO FIRE ATOM BLAST (FREE REFILL!)';
       if (this.atomTutorialTimer <= 0 || (this.atomUsesThisRun || 0) > 0 || this.waveManager.wave > 1) {
         this.atomTutorialActive = false;
         this.tutorialCompleted = true;
@@ -5371,6 +5438,7 @@ export class Game {
     if (
       this._pendingAtomLimitTip &&
       !this.dashTutorialActive &&
+      !this.atomTutorialActive &&
       this.moveGestureHintTimer <= 0 &&
       (this.dashTutorialDone || (this.wave1Elapsed || 0) >= 11.0)
     ) {
@@ -5391,13 +5459,15 @@ export class Game {
     }
 
     if (this.moveGestureHintTimer <= 0) {
-      if ((this.dashUsesThisRun || 0) > 0 || (this.atomUsesThisRun || 0) > 0) {
+      if ((this.dashUsesThisRun || 0) > 0 && ((this.atomUsesThisRun || 0) > 0 || (this.player?.nukeCount || 0) === 0)) {
+        this.desktopControlsTimer = 0;
+      } else if ((this.dashUsesThisRun || 0) > 0 || (this.atomUsesThisRun || 0) > 0) {
         this.desktopControlsTimer = Math.min(this.desktopControlsTimer, 1.2);
       }
       if (move.hasMove || this.input.isFireHeld()) {
-        this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt * 2.5);
-      } else {
         this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt);
+      } else {
+        this.desktopControlsTimer = Math.max(0, this.desktopControlsTimer - playerDt * 0.5);
       }
     }
 
@@ -6297,15 +6367,17 @@ export class Game {
             this.tutorialCompleted = true;
             this.activeTutorialHint = null;
           }
-          if (nextWave >= 3 && this.cadetShieldGranted && !this._cadetDepletedShown) {
+          const expiryThreshold = (this._cadetMaxProtectedWave || 2) + 1;
+          if (nextWave >= expiryThreshold && this.cadetShieldGranted && !this._cadetDepletedShown) {
             this._cadetDepletedShown = true;
             this.cadetShieldCharges = 0;
             this.cadetDepletedFlashTimer = 2.0;
             if (this.player) {
               this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.85);
             }
+            this._pendingCadetExpiredBanner = true;
             this.sound?.playShieldBreak?.(0);
-            this.showArcadeCallout?.('🛡 CADET SHIELD DEPLETED', '#ff385c', 'FULL DAMAGE ACTIVE FROM WAVE 3+', 2.2);
+            this.showArcadeCallout?.('🛡 CADET SHIELD DEPLETED', '#ff385c', `FULL DAMAGE ACTIVE FROM WAVE ${expiryThreshold}+`, 2.2);
           }
         }
         );
@@ -7729,6 +7801,21 @@ export class Game {
               this.sound.playShieldDeflect?.();
               continue;
             }
+            if (p.isTutorialBolt && this.dashTutorialActive) {
+              p.life = 0;
+              this.dashTutorialActive = false;
+              this.dashTutorialDone = true;
+              this.particles.spawnShockwave(pl.x, pl.y, '#38f2ff', 52, 1.8);
+              this.showToast?.('💨 SAFE BUBBLE ABSORBED — NEXT TIME DASH THROUGH! ADVANCING TO ATOM', '#38f2ff', 2.4);
+              if ((this.player?.nukeCount || 0) > 0 && (this.atomUsesThisRun || 0) === 0) {
+                this.atomTutorialActive = true;
+                this.atomTutorialTimer = 9.0;
+              } else {
+                this.tutorialCompleted = true;
+                Storage.setTutorialCompleted?.(true);
+              }
+              continue;
+            }
             const src =
               p.sourceName ||
               (p.kind === 'droplet' ? 'TITAN DREADNOUGHT VISOR' : 'HOSTILE PLASMA BOLT');
@@ -9039,6 +9126,11 @@ export class Game {
       this.tutorialCompleted = true;
       Storage.setTutorialCompleted?.(true);
       this.activeTutorialHint = null;
+      // Refund training Atom charge so practicing Step 2 never penalizes Wave 2-3 defense
+      if ((this.waveManager?.wave || 1) === 1 && (this.player.nukeCount || 0) === 0) {
+        this.player.nukeCount = 1;
+        this.showToast?.('⚛ ATOM DRILL COMPLETE — CHARGE RESTORED!', '#42ff9e', 2.2, { queueIfBusy: true });
+      }
     }
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
@@ -9932,10 +10024,11 @@ export class Game {
       ((this.waveManager.currentWaveQuota || 0) - (this.waveManager.currentWaveKills || 0)) <= 6
     ) {
       this._cadetPrewarnShown = true;
+      const expW = (this._cadetMaxProtectedWave || 2) + 1;
       this.showArcadeCallout?.(
         '🛡 CADET SHIELD ENDING SOON',
         '#ffbe4d',
-        'PROTECTION ENDS AFTER WAVE 2 — STAY SHARP',
+        `PROTECTION ENDS AFTER WAVE ${expW - 1} — STAY SHARP`,
         2.4
       );
     }
@@ -10749,6 +10842,10 @@ export class Game {
     if (this.enteringInitials) {
       this.sound?.playNewBest?.();
     } else {
+      if (!Storage.hasSeenSettingsTip?.() && (Storage.getCareerStats?.()?.totalRuns || 0) <= 1) {
+        Storage.markSettingsTipSeen?.();
+        this.showToast?.('⚙ TIP: Adjust volume, Auto-Fire & Clean HUD anytime in Settings [P]!', '#7dd3fc', 2.6, { queueIfBusy: true });
+      }
       this.checkPendingAppUpdateModal?.();
     }
     this.onHudSync?.();

@@ -186,6 +186,9 @@ export class Storage {
   static JUICE_LEVEL_KEY = 'sog_juice_level_v1';
   static MAP_LABELS_KEY = 'sog_show_map_labels_v1';
   static LAST_PILOT_TAG_KEY = 'sog_last_pilot_tag_v1';
+  static SEEN_PATCH_NOTES_KEY = 'sog_seen_patch_notes_v1';
+  static DAILY_DISMISSED_DAY_KEY = 'sog_daily_dismissed_day_v1';
+  static SEEN_SETTINGS_TIP_KEY = 'sog_seen_settings_tip_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -1488,6 +1491,50 @@ export class Storage {
     try {
       const clean = String(tag || 'ACE').toUpperCase().replace(/[^A-Z]/g, '').padEnd(3, 'A').slice(0, 3);
       localStorage.setItem(Storage.LAST_PILOT_TAG_KEY, clean);
+    } catch (_) { }
+  }
+
+  static getSeenPatchNotesVersion() {
+    try {
+      return String(localStorage.getItem(Storage.SEEN_PATCH_NOTES_KEY) || '');
+    } catch {
+      return '';
+    }
+  }
+
+  static setSeenPatchNotesVersion(ver) {
+    try {
+      localStorage.setItem(Storage.SEEN_PATCH_NOTES_KEY, String(ver || '').replace(/^v/i, ''));
+    } catch (_) { }
+  }
+
+  static getDailyBannerDismissedToday() {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      return localStorage.getItem(Storage.DAILY_DISMISSED_DAY_KEY) === todayKey;
+    } catch {
+      return false;
+    }
+  }
+
+  static dismissDailyBannerToday() {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      localStorage.setItem(Storage.DAILY_DISMISSED_DAY_KEY, todayKey);
+    } catch (_) { }
+  }
+
+  static hasSeenSettingsTip() {
+    try {
+      return localStorage.getItem(Storage.SEEN_SETTINGS_TIP_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static markSettingsTipSeen() {
+    try {
+      localStorage.setItem(Storage.SEEN_SETTINGS_TIP_KEY, 'true');
     } catch (_) { }
   }
 
@@ -3030,6 +3077,9 @@ export class Storage {
       Storage.JUICE_LEVEL_KEY,
       Storage.MAP_LABELS_KEY,
       Storage.LAST_PILOT_TAG_KEY,
+      Storage.SEEN_PATCH_NOTES_KEY,
+      Storage.DAILY_DISMISSED_DAY_KEY,
+      Storage.SEEN_SETTINGS_TIP_KEY,
       Storage.BATTERY_SAVER_KEY,
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,

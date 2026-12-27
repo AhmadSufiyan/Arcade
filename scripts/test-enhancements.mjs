@@ -1897,6 +1897,45 @@ if (
   throw new Error('Expected Renderer.js Dec 27 audit clarity improvements');
 }
 
+// 54. Dec 27 Round 2 Audit Verification: Sequential Intro, Simplified Pause, Safe Drill, Tag Presets & Patch Auto-Dismiss
+Storage.dismissDailyBannerToday();
+if (!Storage.getDailyBannerDismissedToday()) {
+  throw new Error('Expected Storage.dismissDailyBannerToday() to suppress Daily Op banner for today');
+}
+Storage.setSeenPatchNotesVersion('1.2.3');
+if (Storage.getSeenPatchNotesVersion() !== '1.2.3') {
+  throw new Error('Expected seen patch notes version persistence');
+}
+atomGame.returnToTitle();
+atomGame.pauseGame(); // safe no-op on title
+atomGame.startGame(false, false, false);
+if ((atomGame._pendingCadetBannerTimer || 0) <= 0) {
+  throw new Error(`Expected sequential W1 start banner delay, got _pendingCadetBannerTimer=${atomGame._pendingCadetBannerTimer}`);
+}
+atomGame._hasPickedPauseTabThisRun = false;
+atomGame.pauseGame();
+if (!atomGame.pauseSimpleMode) {
+  throw new Error('Expected newcomer pauseGame() to default to pauseSimpleMode=true');
+}
+clickRenderedBtn51('expand_pause_advanced', () => testRenderer._renderPausedOverlay(spyHudCtx, atomGame));
+if (atomGame.pauseSimpleMode) {
+  throw new Error('Expected expand_pause_advanced to expand full Pause tabs');
+}
+atomGame.resumeGame();
+atomGame.enteringInitials = true;
+atomGame.state = 'GAME_OVER';
+testRenderer.width = 1280;
+testRenderer.height = 720;
+clickRenderedBtn51('init_preset_SOG', () => testRenderer._renderGameOverOverlay(spyHudCtx, atomGame));
+if (atomGame.playerInitials !== 'SOG') {
+  throw new Error(`Expected init_preset_SOG to set playerInitials=SOG, got ${atomGame.playerInitials}`);
+}
+atomGame.enteringInitials = false;
+const enemy54Src = fs.readFileSync(path.resolve('src/entities/Enemy.js'), 'utf8');
+if (!enemy54Src.includes('eWaveScout <= 3') || !rend53Src.includes('SAFE DRILL ZONE') || !rend53Src.includes('go_practice_wave')) {
+  throw new Error('Expected early enemy telegraphs, Safe Drill Zone & Practice Wave button in Round 2 Audit');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

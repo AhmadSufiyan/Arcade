@@ -648,6 +648,25 @@ export class Renderer {
       if (game.state !== 'TITLE') {
         this._renderPlayer(ctx, game.player, false, game.shipTrailId, game.shipIdentityId, game);
         this._renderAtomShield(ctx, game.player, game);
+        // Safe Training Bubble visual around player during Wave 1 interactive Dash micro-tutorial (C1)
+        if (game.state === 'PLAYING' && game.dashTutorialActive && game.player) {
+          const bPulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.008);
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 242, 255, ${(0.55 + bPulse * 0.35).toFixed(2)})`;
+          ctx.fillStyle = 'rgba(56, 242, 255, 0.07)';
+          ctx.lineWidth = 2.0;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(game.player.x, game.player.y, 44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = `800 7.6px ${UI_FONTS.mono}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#7df9ff';
+          ctx.fillText('SAFE DRILL ZONE', game.player.x, game.player.y - 52);
+          ctx.restore();
+        }
         // Player-centered radial Doomsday Bomb countdown & "SAFE // DEFUSED" feedback ring
         if (game.state === 'PLAYING' && game.player) {
           const armRem = game.boss?._bossBombTelegraph || 0;
@@ -9756,8 +9775,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Non-empty warp transition indicator so state switches never look dead/black (C1)
-    if (game.state === 'PLAYING' && (game.sectorTransitionTimer || 0) > 0 && !game.waveCompleteBanner) {
+    // Non-empty warp transition indicator (suppressed when Wave Banner is active so intros sequence cleanly - C2)
+    if (game.state === 'PLAYING' && (game.sectorTransitionTimer || 0) > 0 && !game.waveCompleteBanner && !(waveManager?.bannerTimer > 0)) {
       const tf = Math.min(1, (game.sectorTransitionTimer || 0) / 0.25);
       const tW = Math.min(260, this.width - 40);
       const tX = (this.width - tW) * 0.5;
@@ -13047,22 +13066,24 @@ export class Renderer {
       this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('open_mode_select', 'Game Mode: Arcade, Campaign, Endless Survival, Boss Rush, or Daily Seed.');
 
-      // Informational Daily Challenge badge (distinct violet styling so it never competes with primary PLAY CTA — H5)
+      // Informational Daily Challenge badge (dismissible & distinct violet styling so it never competes with PLAY — M3)
       const dailyToday = Storage.getDailyChallenge?.();
       const totalKillsCareer = career.totalKills || 0;
       const totalRunsCareer = career.totalRuns || 0;
       const unlockedShipCount = (Storage.getUnlockedSkins?.() || []).filter((sk) => sk.unlocked).length || 1;
-      if (dailyToday && coinX - (22 + pilotW + 14) >= 220) {
-        const bannerW = Math.min(340, coinX - (22 + pilotW + 24));
+      if (dailyToday && !Storage.getDailyBannerDismissedToday?.() && coinX - (22 + pilotW + 14) >= 232) {
+        const dismissW = 20;
+        const fullDailyW = Math.min(340, coinX - (22 + pilotW + 24));
+        const bannerW = Math.max(180, fullDailyW - dismissW - 4);
         const bannerX = 22 + pilotW + 12;
         const dailyText = totalRunsCareer > 0
-          ? `⚡ DAILY OP: ${dailyToday.name} (+25% SCRAP)  •  BEST W${career.highestWave || 1}`
+          ? `⚡ DAILY OP: ${dailyToday.name} (+25% SCRAP)`
           : `⚡ DAILY OP: ${dailyToday.name} — ${dailyToday.desc} (+25% SCRAP)`;
         this.buttons.push({ id: 'title_daily_quick', x: bannerX, y: pillY, w: bannerW, h: pillH });
         const dHov = this.hoveredButtonId === 'title_daily_quick';
         ctx.save();
-        ctx.fillStyle = dHov ? 'rgba(56, 28, 92, 0.88)' : 'rgba(28, 16, 54, 0.78)';
-        ctx.strokeStyle = dHov ? '#e879f9' : 'rgba(192, 132, 252, 0.48)';
+        ctx.fillStyle = dHov ? 'rgba(56, 28, 92, 0.88)' : 'rgba(28, 16, 54, 0.72)';
+        ctx.strokeStyle = dHov ? '#e879f9' : 'rgba(192, 132, 252, 0.42)';
         ctx.lineWidth = dHov ? 1.4 : 1;
         ctx.beginPath();
         this._drawRoundedRect(ctx, bannerX, pillY, bannerW, pillH, 9);
@@ -13078,6 +13099,13 @@ export class Renderer {
         });
         ctx.restore();
         this._setTooltip('title_daily_quick', `Daily Mutator (${dailyToday.name}): ${dailyToday.desc} (+25% Bonus Scrap). Tap to select!`);
+        this._drawButton(ctx, 'dismiss_daily_banner', bannerX + bannerW + 4, pillY + 4, dismissW, Math.max(18, pillH - 8), '×', '#c084fc', {
+          variant: 'secondary',
+          fontSize: 9.5,
+          radius: 6,
+          hitPad: 10,
+        });
+        this._setTooltip('dismiss_daily_banner', 'Hide Daily Op banner for today.');
       }
 
       // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
@@ -13090,13 +13118,14 @@ export class Renderer {
       const logoCy = bodyTop + logoH * 0.52;
       this._drawHeroLogoWordmark(ctx, leftX + menuW * 0.5, logoCy, menuW + 18, logoH);
 
+      const campWorldObj = WORLDS?.[Math.min(4, Math.max(0, Math.ceil((game.campaignLevel || 1) / 10) - 1))];
       const modeDescs = {
-        standard: 'Endless arcade waves, elite packs & boss milestones.',
-        campaign: '50-sector galaxy campaign with bosses & star ranks.',
-        survival: 'Endurance timer; repair beacons drop every 45s.',
-        endless: 'Scaling void swarm endurance run (+25% score).',
-        boss_rush: 'Back-to-back Sector Boss fights (+50% score).',
-        daily: 'Seeded daily mutator run shared with all pilots.',
+        standard: 'ARCADE: Endless waves • boss milestones • score chase',
+        campaign: `CAMPAIGN SECTOR ${game.campaignLevel || 1} • ${campWorldObj?.name || 'Frontier Awakening'} (50 Worlds)`,
+        survival: 'SURVIVAL: Endurance timer • repair beacons every 45s',
+        endless: 'ENDLESS DRIFT: Scaling void swarm (+25% score)',
+        boss_rush: 'BOSS RUSH: Back-to-back Sector Boss fights (+50% score)',
+        daily: 'DAILY OPS: Seeded mutator challenge (+25% Scrap)',
       };
       const curModeDesc = modeDescs[curMode] || modeDescs.standard;
 
@@ -13575,8 +13604,9 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Clickable Main Menu Version & What's New pill when viewport has clean margin; compact label otherwise (L1 / #12)
+    // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
     const verNum = String(game.appUpdateCurrentVersion || '1.2.3').replace(/^v/i, '');
+    const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
     const verH = 18;
@@ -13590,7 +13620,9 @@ export class Renderer {
       ry - 4 < b.y + b.h &&
       ry + rh + 4 > b.y
     ));
-    const freeSpot = verCandidates.find((c) => c.x >= 4 && c.y >= 4 && !hasCollision(c.x, c.y, verW, verH));
+    const freeSpot = !seenVerNotes
+      ? verCandidates.find((c) => c.x >= 4 && c.y >= 4 && !hasCollision(c.x, c.y, verW, verH))
+      : null;
     if (freeSpot) {
       this.buttons.push({ id: 'open_patch_notes', x: freeSpot.x, y: freeSpot.y, w: verW, h: verH, hitPad: 10 });
       const verHov = this.hoveredButtonId === 'open_patch_notes';
@@ -15423,14 +15455,14 @@ export class Renderer {
       const bountyPulse = isBountyBtn && isHighlighted
         ? 0.5 + 0.5 * Math.sin(((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.005))
         : 0;
-      const baseAlpha = isPressed ? 0.28 : isHovered ? 0.22 : isHighlighted ? (0.18 + bountyPulse * 0.14) : isBountyBtn ? 0.14 : 0.08;
+      const baseAlpha = isPressed ? 0.28 : isHovered ? 0.22 : isHighlighted ? (0.18 + bountyPulse * 0.14) : isBountyBtn ? 0.12 : 0.05;
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x + w, y + h);
         g.addColorStop(0, _hexToRgba(color, baseAlpha));
-        g.addColorStop(1, 'rgba(10, 18, 36, 0.90)');
+        g.addColorStop(1, isHovered || isHighlighted ? 'rgba(10, 18, 36, 0.90)' : 'rgba(8, 14, 28, 0.72)');
         ctx.fillStyle = g;
       } else {
-        ctx.fillStyle = isHovered || isPressed ? 'rgba(22, 38, 68, 0.94)' : 'rgba(11, 20, 42, 0.88)';
+        ctx.fillStyle = isHovered || isPressed ? 'rgba(22, 38, 68, 0.94)' : 'rgba(9, 16, 34, 0.74)';
       }
       ctx.strokeStyle = isPressed
         ? '#ffffff'
@@ -17138,6 +17170,36 @@ export class Renderer {
       }
     }
 
+    let contentX = cx - (panelW - 32) / 2;
+    let contentW = panelW - 32;
+    let rightPaneCx = cx;
+
+    // Simplified default Pause view for newcomers (Auto-Fire + Aim + Clean HUD + Advanced toggle - H2)
+    if (!isTitleSettings && game.pauseSimpleMode) {
+      const simW = Math.min(panelW - 36, 340);
+      const simX = cx - simW / 2;
+      const simY = curY + 4;
+      const simH = isShort ? 30 : 36;
+      const simGap = isShort ? 7 : 10;
+      const autoFireSim = Boolean(game.input.autoFire);
+      const aimSim = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
+      const cleanUiSim = Boolean(Storage.getCleanUi?.());
+      const halfSimW = Math.floor((simW - simGap) / 2);
+
+      this._drawButton(ctx, 'toggle_autofire', simX, simY, halfSimW, simH, autoFireSim ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF', autoFireSim ? UI_PALETTE.emerald : '#64748b', {
+        variant: autoFireSim ? 'active' : 'off', fontSize: 10, radius: 8, hitPad: 12,
+      });
+      this._drawButton(ctx, 'toggle_aim_mode', simX + halfSimW + simGap, simY, simW - halfSimW - simGap, simH, `AIM: ${aimSim}`, UI_PALETTE.cyan, {
+        variant: 'active', fontSize: 10, radius: 8, hitPad: 12,
+      });
+      this._drawButton(ctx, 'toggle_clean_ui', simX, simY + simH + simGap, simW, simH, cleanUiSim ? 'CLEAN HUD: ON (MINIMAL POPUPS)' : 'CLEAN HUD: OFF (FULL VFX)', cleanUiSim ? UI_PALETTE.emerald : UI_PALETTE.cyan, {
+        variant: cleanUiSim ? 'active' : 'secondary', fontSize: 9.6, radius: 8, hitPad: 12,
+      });
+      const advBtnY = Math.min(bodyMaxY - simH - 2, simY + (simH + simGap) * 2);
+      this._drawButton(ctx, 'expand_pause_advanced', simX, advBtnY, simW, simH, '⚙ ADVANCED SETTINGS & LOADOUT', UI_PALETTE.amber, {
+        variant: 'gold', fontSize: 9.8, radius: 8, hitPad: 12,
+      });
+    } else {
     // Navigation Tabs: PUBG Vertical Left Sidebar on wide desktop, compact horizontal strip on mobile
     curY += isLandscapeShort ? 11 : 14;
     const tabs = [
@@ -17145,9 +17207,6 @@ export class Renderer {
       { id: 'pause_tab_controls', key: 'controls', label: '2. CONTROLS', col: UI_PALETTE.emerald },
       { id: 'pause_tab_audiovfx', key: 'audiovfx', label: '3. AUDIO / VFX', col: UI_PALETTE.violet },
     ];
-    let contentX = cx - (panelW - 32) / 2;
-    let contentW = panelW - 32;
-    let rightPaneCx = cx;
 
     if (useSplitPane) {
       const railW = 148;
@@ -17757,6 +17816,7 @@ export class Renderer {
         }
       }
     }
+    } // end full vs simplified Pause
 
     // Bottom Action Footer anchored cleanly inside panel
     if (isTitleSettings) {
@@ -17822,7 +17882,7 @@ export class Renderer {
         triY,
         triW,
         footerTriH,
-        confirmRestart ? 'CONFIRM RESTART' : '⚠ START FRESH',
+        confirmRestart ? 'CONFIRM RESTART' : '↺ RETRY',
         confirmRestart ? '#ff385c' : UI_PALETTE.amber,
         { variant: confirmRestart ? 'solid_red' : 'gold', radius: 8, hitPad: 16 }
       );
@@ -18539,8 +18599,8 @@ export class Renderer {
       const secW = Math.floor((rowW - secGap) / 2);
       const saveH = isShort ? 24 : 28;
       const retryGap = isShort ? 5 : 7;
-      const availRetryH = Math.max(28, panelBottomLimit - curY - saveH - retryGap);
-      const retryH = Math.min(isShort ? 34 : 42, availRetryH);
+      const availRetryH = Math.max(26, panelBottomLimit - curY - saveH - retryGap - (isShort ? 0 : 22));
+      const retryH = Math.min(isShort ? 32 : 38, availRetryH);
       this._drawButton(
         ctx,
         'retry',
@@ -18548,11 +18608,25 @@ export class Renderer {
         curY,
         rowW,
         retryH,
-        isTouchEnv ? '⚡ PLAY AGAIN' : '⚡ PLAY AGAIN (ENTER / R)',
+        isTouchEnv ? '▶ PLAY AGAIN' : '▶ PLAY AGAIN (ENTER / R)',
         UI_PALETTE.cyan,
-        { variant: 'solid_cyan', fontSize: isShort ? 12.5 : 14, radius: 10, hitPad: 10 }
+        { variant: 'solid_cyan', fontSize: isShort ? 12.2 : 13.6, radius: 10, hitPad: 10 }
       );
       curY += retryH + retryGap;
+      // 1-click quick pilot tag presets so mouse-only players never need to fight letter spinners (M2)
+      if (!isShort) {
+        const preTags = ['ACE', 'SOG', 'PRO'];
+        const pGap = 6;
+        const pBtnW = Math.floor((rowW - pGap * 2) / 3);
+        for (let pt = 0; pt < preTags.length; pt++) {
+          const tg = preTags[pt];
+          const isCur = chars.join('') === tg;
+          this._drawButton(ctx, `init_preset_${tg}`, cx - rowW / 2 + pt * (pBtnW + pGap), curY, pBtnW, 18, `TAG: ${tg}`, isCur ? UI_PALETTE.emerald : '#94a3b8', {
+            variant: isCur ? 'active' : 'secondary', fontSize: 7.8, radius: 5, hitPad: 8,
+          });
+        }
+        curY += 22;
+      }
       const triSecGap = 6;
       const saveW3 = Math.floor((rowW - triSecGap * 2) * 0.42);
       const skipW3 = Math.floor((rowW - triSecGap * 2) * 0.30);
@@ -18707,8 +18781,22 @@ export class Renderer {
         '#64748b',
         { variant: 'off', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
       );
-      curY += subH + (isShort ? 8 : 10);
-      if (isTouchEnv && !isShort && curY + 26 < py + panelH - 18) {
+      curY += subH + (isShort ? 6 : 8);
+      if (!game.isPracticeMode && !isShort && curY + 24 < topY + panelH - 18) {
+        this._drawButton(
+          ctx,
+          'go_practice_wave',
+          cx - Math.floor(subW * 0.48),
+          curY,
+          Math.floor(subW * 0.96),
+          22,
+          `🎯 PRACTICE WAVE ${game.waveManager?.wave || 1} (SAME LOADOUT)`,
+          UI_PALETTE.emerald,
+          { variant: 'secondary', fontSize: 8.2, radius: 8, hitPad: 10 }
+        );
+        curY += 26;
+      }
+      if (isTouchEnv && !isShort && curY + 26 < topY + panelH - 18) {
         this._drawButton(
           ctx,
           'open_touch_customizer',

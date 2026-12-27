@@ -643,9 +643,11 @@ export class Enemy {
       this.angle = Math.hypot(this.vx, this.vy) > 5 ? Math.atan2(this.vy, this.vx) : Math.atan2(dy, dx);
 
       this.fireTimer -= dt;
-      if (this.isElite) {
-        const nowWarn = dist < 440 && this.fireTimer > 0 && this.fireTimer <= 0.45;
-        if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.45, onTelegraph);
+      const eWaveScout = this.wave || this.waveTier || this.opts?.wave || 1;
+      if (this.isElite || eWaveScout <= 3) {
+        const warnDur = eWaveScout <= 2 ? 0.60 : 0.48;
+        const nowWarn = dist < 440 && this.fireTimer > 0 && this.fireTimer <= warnDur;
+        if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', warnDur, onTelegraph);
         this.preFireWarn = nowWarn;
       }
       if (this.fireTimer <= 0 && dist < 440) {
@@ -1003,8 +1005,9 @@ export class Enemy {
       this.angle = Math.atan2(this.vy, this.vx);
 
       this.fireTimer -= dt;
-      if (this.isElite) {
-        const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      const eWaveSplit = this.wave || this.waveTier || this.opts?.wave || 1;
+      if (this.isElite || eWaveSplit <= 3) {
+        const nowWarn = this.fireTimer > 0 && this.fireTimer <= (eWaveSplit <= 2 ? 0.60 : 0.55);
         if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
         this.preFireWarn = nowWarn;
       }
@@ -1441,8 +1444,9 @@ export class Enemy {
     this.angle = Math.atan2(dy, dx);
 
     this.fireTimer -= dt;
-    if (this.isElite) {
-      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+    const eWaveOrb = this.wave || this.waveTier || this.opts?.wave || 1;
+    if (this.isElite || eWaveOrb <= 3) {
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= (eWaveOrb <= 2 ? 0.60 : 0.55);
       if (nowWarn && !this.preFireWarn) onTelegraph?.(this);
       this.preFireWarn = nowWarn;
     }
