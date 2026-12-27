@@ -1610,7 +1610,7 @@ if (
   !main49Src.includes('onCheckAppUpdate') ||
   !game48Src.includes('check_app_update') ||
   !game48Src.includes('recoverFromRenderFailure') ||
-  !game48Src.includes('this.titleIdleTimer >= 48.0') ||
+  !game48Src.includes('this.titleIdleTimer >= 40.0') ||
   !game48Src.includes('awardPilotXp') ||
   !qaRendSrc.includes('PRESS ANY KEY OR TAP TO RETURN') ||
   !qaRendSrc.includes('dismiss_title_onboarding') ||
@@ -1990,6 +1990,31 @@ try {
   atomGame.background.render = origBgRender56;
   atomGame.onRenderHealthy = origHealthy56;
   console.error = origErr56;
+}
+
+// 57. Consolidated Flaw Resolution Verification: TODAY Tab, 1-Click Retry Priority, 40s Attract & Ambush Telegraph
+atomGame.enteringInitials = true;
+atomGame.state = 'GAME_OVER';
+testRenderer.width = 1280;
+testRenderer.height = 720;
+testRenderer.buttons = [];
+testRenderer._renderGameOverOverlay(spyHudCtx, atomGame);
+const retryBtn57 = testRenderer.buttons.find((b) => b.id === 'retry');
+const spinBtn57 = testRenderer.buttons.find((b) => b.id === 'init_up_0');
+if (!retryBtn57 || !spinBtn57 || retryBtn57.y >= spinBtn57.y) {
+  throw new Error(`Expected PLAY AGAIN (retry) to appear ABOVE tag spinners for 1-click retry, got retry.y=${retryBtn57?.y}, spinner.y=${spinBtn57?.y}`);
+}
+atomGame.enteringInitials = false;
+atomGame.returnToTitle();
+atomGame.titleSubscreen = 'scores';
+atomGame.scoresDifficultyTab = 'daily';
+testRenderer.buttons = [];
+testRenderer._renderScoresSubscreen(spyHudCtx, atomGame);
+if (!testRenderer.buttons.some((b) => b.id === 'scores_tab_daily')) {
+  throw new Error('Expected Hall of Fame to expose TODAY (scores_tab_daily) Top-10 tab');
+}
+if (!game48Src.includes('AMBUSH INCOMING!') || !rend53Src.includes('ARCADE RUN')) {
+  throw new Error('Expected Ambush Incoming callout and explicit ARCADE RUN CTA label');
 }
 
 console.log('ENHANCEMENT SUITE PASSED:', {

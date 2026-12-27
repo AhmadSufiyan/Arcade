@@ -1370,6 +1370,15 @@ function syncHudUI() {
     game._domHudActive = isGameplayHudVisible;
     if (isGameplayHudVisible && (layoutChanged || _hdrHudCache.needHdrMeasure || !game._domHeaderHeight)) {
       _hdrHudCache.needHdrMeasure = false;
+      const row1El = typeof gameplayHeader.querySelector === 'function'
+        ? gameplayHeader.querySelector('.gh-row1-frame')
+        : null;
+      if (row1El && typeof row1El.getBoundingClientRect === 'function') {
+        const r1Rect = row1El.getBoundingClientRect();
+        if (r1Rect && r1Rect.bottom > 0) {
+          game._domHeaderRow1Height = Math.ceil(r1Rect.bottom);
+        }
+      }
       if (typeof gameplayHeader.getBoundingClientRect === 'function') {
         const hdrRect = gameplayHeader.getBoundingClientRect();
         if (hdrRect && hdrRect.bottom > 0) {
@@ -1429,7 +1438,7 @@ function syncHudUI() {
       ? Math.max(0, wm.currentWaveQuota - (wm.currentWaveKills || 0))
       : (game.enemies?.length || 0);
     const waveSub = isBoss
-      ? 'BOSS'
+      ? `WAVE ${String(curWave).padStart(2, '0')} • BOSS`
       : remQuota > 0 && remQuota <= 5
         ? `${remQuota} LEFT!`
         : remQuota > 0
@@ -1441,6 +1450,7 @@ function syncHudUI() {
     setWidth('waveFill', hdrWaveFill, waveProg * 100);
     if (_hdrHudCache.bossWave !== isBoss) {
       _hdrHudCache.bossWave = isBoss;
+      _hdrHudCache.needHdrMeasure = true;
       hdrSectorBox?.classList?.toggle('is-boss-wave', isBoss);
       gameplayHeader?.classList?.toggle('is-boss-wave', isBoss);
     }
@@ -1467,13 +1477,16 @@ function syncHudUI() {
     const reservePct = Math.max(0, Math.min(100, Math.round((storedVal / Math.max(1, p.maxHp || 100)) * 100)));
     const showAbsHp = Boolean(Storage.getShowAbsoluteHp?.() || (game.tempAbsHpTimer || 0) > 0);
     const hpText = showAbsHp
-      ? `${Math.ceil(p.hp || 0)}/${Math.round(p.maxHp || 100)}${storedVal > 0 ? ` +${storedVal}` : ''}`
-      : `${hpPct}%${storedVal > 0 ? ` +${storedVal}` : ''}`;
+      ? `${Math.ceil(p.hp || 0)}/${Math.round(p.maxHp || 100)}`
+      : `${hpPct}%`;
+    const hpBonusText = storedVal > 0 ? `+${storedVal}` : '';
+    const hdrHealthBonusEl = typeof document !== 'undefined' ? document.getElementById('hdrHealthBonus') : null;
     const isLowHp = hpPct < 40;
     const isHullReinf = (game.hullReinforceFlashTimer || 0) > 0;
     setWidth('hpFill', hdrHealthFill, hpPct);
     setWidth('resFill', hdrReserveFill, reservePct);
     setTxt('hpPct', hdrHealthPct, hpText);
+    setTxt('hpBonus', hdrHealthBonusEl, hpBonusText);
     if (hdrHealthBox?.classList) {
       if (_hdrHudCache.lowHp !== isLowHp) {
         _hdrHudCache.lowHp = isLowHp;
@@ -1542,7 +1555,9 @@ function syncHudUI() {
     setTxt('atomCnt', hdrAtomCount, atomLbl);
     setWidth('atomFill', hdrAtomFill, atomProg);
     setRing('atomRing', hdrAtomRing, atomProg);
-    const atomRecommendedHdr = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (p.hp / Math.max(1, p.maxHp || 100)) < 0.45));
+    const atomRecommendedHdr = Boolean(
+      atomReady && (hasActiveBossBomb || game.atomTutorialActive || game.boss || (game.enemies?.length || 0) >= 5 || (p.hp / Math.max(1, p.maxHp || 100)) < 0.45)
+    );
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);

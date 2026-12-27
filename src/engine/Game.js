@@ -900,7 +900,7 @@ export class Game {
     this.bossBombHintTimer = 0;
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
-    this.desktopControlsTimer = isValid ? 0 : 20.0;
+    this.desktopControlsTimer = isValid ? 0 : ((Storage.getCareerStats?.()?.totalRuns || 0) >= 2 ? 6.0 : 12.0);
     const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
     this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
@@ -958,9 +958,10 @@ export class Game {
     }
     if (isBeginnerRun && this.player) {
       if (!startPaused && this.waveManager?.wave === 1) {
-        // Strict sequential reveal on W1 launch: Wave title first (0-0.75s), then Cadet Shield (0.78s), then Drag hint (1.45s)
-        this._pendingCadetBannerTimer = 0.78;
-        this._gestureWaitTimer = this.moveGestureHintTimer > 0 ? 1.45 : 0;
+        // Strict exclusive sequence on W1 launch: Wave title -> Cadet Shield -> Drag coach (zero simultaneous stack)
+        const bannerLeft = Math.max(0.95, this.waveManager?.bannerTimer || 1.8);
+        this._pendingCadetBannerTimer = bannerLeft + 0.12;
+        this._gestureWaitTimer = this.moveGestureHintTimer > 0 ? this._pendingCadetBannerTimer + 1.85 : 0;
       } else {
         this.showToast?.('🛡 CADET SHIELD ACTIVE (PROTECTS WAVES 1–2)', '#38f2ff', 2.4, { queueIfBusy: true });
       }
@@ -2791,7 +2792,7 @@ export class Game {
           this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 5.0);
         } else {
           this.titleIdleTimer = (this.titleIdleTimer || 0) + dt;
-          if (this.titleIdleTimer >= 48.0) {
+          if (this.titleIdleTimer >= 40.0) {
             this.titleAttractFade = Math.min(1, (this.titleAttractFade || 0) + dt * 0.9);
           } else {
             this.titleAttractFade = Math.max(0, (this.titleAttractFade || 0) - dt * 3.0);
@@ -3643,6 +3644,8 @@ export class Game {
         this.scoresDifficultyTab = nextTab;
         if (nextTab === 'global') {
           this.refreshGlobalLeaderboard();
+        } else if (nextTab === 'daily') {
+          this.highScores = Storage.getDailyScores?.() || [];
         } else {
           this.highScores = Storage.getHighScores(nextTab);
         }
@@ -5171,6 +5174,8 @@ export class Game {
     } else if (this.waveChoiceOffer) {
       timeScale = 0.12;
       if (this.player) this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.35);
+    } else if (this.dashTutorialActive || this.atomTutorialActive) {
+      timeScale = this.dashTutorialActive ? 0.55 : 0.65;
     } else if ((this.lastStandTimer || 0) > 0) {
       timeScale = 0.25;
     }
@@ -6374,11 +6379,11 @@ export class Game {
             this.cadetShieldCharges = 0;
             this.cadetDepletedFlashTimer = 2.0;
             if (this.player) {
-              this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.85);
+              this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.0);
             }
             this._pendingCadetExpiredBanner = true;
             this.sound?.playShieldBreak?.(0);
-            this.showArcadeCallout?.('🛡 CADET SHIELD DEPLETED', '#ff385c', `FULL DAMAGE ACTIVE FROM WAVE ${expiryThreshold}+`, 2.2);
+            this.showArcadeCallout?.('🛡 CADET SHIELD OFFLINE', '#ff385c', `FULL DAMAGE ACTIVE FROM WAVE ${expiryThreshold}+`, 2.5);
           }
         }
         );
@@ -7448,6 +7453,7 @@ export class Game {
       if (this._ambushStingWave !== (this.waveManager?.wave || 1)) {
         this._ambushStingWave = this.waveManager?.wave || 1;
         this.sound?.playArcadeStinger?.('warning');
+        this.showArcadeCallout?.('⚠ AMBUSH INCOMING!', '#ff385c', 'FLANK SQUADS CLOSING FROM SIDES', 2.2);
       }
     }
     for (let i = 0; i < count; i++) {

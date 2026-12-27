@@ -53,32 +53,43 @@
       <svg class="gh-cockpit-frame-svg" viewBox="0 0 1000 128" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="ghWingGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#112744" stop-opacity="0.90" />
-            <stop offset="65%" stop-color="#09162a" stop-opacity="0.92" />
-            <stop offset="100%" stop-color="#040c18" stop-opacity="0.95" />
+            <stop offset="0%" stop-color="#0f2540" stop-opacity="0.92" />
+            <stop offset="65%" stop-color="#071324" stop-opacity="0.94" />
+            <stop offset="100%" stop-color="#040b16" stop-opacity="0.96" />
           </linearGradient>
           <linearGradient id="ghCenterGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#143154" stop-opacity="0.96" />
-            <stop offset="100%" stop-color="#061224" stop-opacity="0.95" />
+            <stop offset="0%" stop-color="#172438" stop-opacity="0.96" />
+            <stop offset="55%" stop-color="#0b1526" stop-opacity="0.96" />
+            <stop offset="100%" stop-color="#07101f" stop-opacity="0.97" />
           </linearGradient>
+          <radialGradient id="ghCenterAmberGlow" cx="50%" cy="52%" r="54%">
+            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.28" />
+            <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.09" />
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+          </radialGradient>
           <radialGradient id="ghAmberGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.72" />
-            <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.22" />
+            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.82" />
+            <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.28" />
             <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
           </radialGradient>
         </defs>
         <!-- Left & Right Swept Gull-Wing Canopy Shells -->
-        <path d="M 10 26 L 24 12 L 314 30 L 348 106 L 34 114 L 10 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.62" stroke-width="1.9" />
-        <path d="M 990 26 L 976 12 L 686 30 L 652 106 L 966 114 L 990 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.62" stroke-width="1.9" />
-        <!-- Angled Shoulder Armor Tabs Flanking Center Pod -->
-        <polygon points="184,19 294,25 288,13 194,8" fill="#153252" stroke="#38e8ff" stroke-opacity="0.52" stroke-width="1.1" />
-        <polygon points="816,19 706,25 712,13 806,8" fill="#153252" stroke="#38e8ff" stroke-opacity="0.52" stroke-width="1.1" />
-        <!-- Center Elevated Hexagonal Score Keystone -->
-        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterGrad)" stroke="#67e8f9" stroke-opacity="0.82" stroke-width="2.2" />
-        <polygon points="354,18 646,18 684,41 684,81 646,108 354,108 316,81 316,41" fill="none" stroke="#38bdf8" stroke-opacity="0.34" stroke-width="1.2" />
+        <path d="M 10 26 L 24 12 L 314 30 L 348 106 L 34 114 L 10 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
+        <path d="M 990 26 L 976 12 L 686 30 L 652 106 L 966 114 L 990 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
+        <!-- Amber Shoulder & Lower Wing Armor Tabs Flanking Center Pod -->
+        <polygon points="184,19 294,25 288,12 194,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
+        <polygon points="816,19 706,25 712,12 806,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
+        <polygon points="14,96 62,115 58,120 10,101" fill="#fbbf24" fill-opacity="0.85" />
+        <polygon points="244,108 312,107 308,113 240,114" fill="#f59e0b" fill-opacity="0.72" />
+        <polygon points="986,96 938,115 942,120 990,101" fill="#fbbf24" fill-opacity="0.85" />
+        <polygon points="756,108 688,107 692,113 760,114" fill="#f59e0b" fill-opacity="0.72" />
+        <!-- Center Elevated Hexagonal Score Keystone (Amber-Gold Rim + Warm Telemetry Core) -->
+        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterGrad)" stroke="#fbbf24" stroke-opacity="0.92" stroke-width="2.4" />
+        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterAmberGlow)" />
+        <polygon points="354,18 646,18 684,41 684,81 646,108 354,108 316,81 316,41" fill="none" stroke="#fde047" stroke-opacity="0.34" stroke-width="1.15" />
         <!-- Warm Amber Underglow Strip Beneath Center Pod -->
         <ellipse cx="500" cy="119" rx="135" ry="7" fill="url(#ghAmberGlow)" />
-        <line x1="408" y1="119" x2="592" y2="119" stroke="#fbbf24" stroke-opacity="0.72" stroke-width="1.6" stroke-linecap="round" />
+        <line x1="408" y1="119" x2="592" y2="119" stroke="#fbbf24" stroke-opacity="0.86" stroke-width="1.8" stroke-linecap="round" />
       </svg>
 
       <!-- Left Wing: HP & SHIELD Segmented Bars -->
@@ -88,7 +99,7 @@
             <path d="M12 21s-7-4.6-9.3-9.1C1 8.4 3 4.5 6.8 4.5c2 0 3.7 1.1 5.2 2.9 1.5-1.8 3.2-2.9 5.2-2.9 3.8 0 5.8 3.9 4.1 7.4C19 16.4 12 21 12 21z" fill="#fb3758" stroke="#fda4af" stroke-width="1.1" />
           </svg>
           <div class="gh-vital-meta">
-            <span class="gh-vital-label">HP <span id="hdrHealthPct" class="gh-bar-pct">100%</span></span>
+            <span class="gh-vital-label">HP <span id="hdrHealthPct" class="gh-bar-pct">100%</span> <span id="hdrHealthBonus" class="gh-hp-bonus"></span></span>
             <div class="gh-bar-track gh-segmented">
               <div id="hdrReserveFill" class="gh-bar-fill gh-reserve-fill"></div>
               <div id="hdrHealthFill" class="gh-bar-fill gh-health-fill"></div>
@@ -122,18 +133,18 @@
         <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
       </div>
 
-      <!-- Right Wing: Sector/Boss Status + Hex Pause & Credits -->
+      <!-- Right Wing: Sector/Boss Status + Hex Pause & Horizontal SCRAP Pill -->
       <div class="gh-cell gh-right-box gh-sector-right-box">
-        <div id="hdrSectorBox" class="gh-sector-box">
-          <span id="hdrModeTag" class="gh-label-cyan">SECTOR</span>
-          <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
-          <span id="hdrWaveVal" class="gh-wave-sub">WAVE 01</span>
-          <div class="gh-wave-track" aria-hidden="true">
-            <div id="hdrWaveFill" class="gh-wave-fill"></div>
+        <div class="gh-right-top">
+          <div id="hdrSectorBox" class="gh-sector-box">
+            <span id="hdrModeTag" class="gh-label-cyan">STANDARD</span>
+            <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
+            <span id="hdrWaveVal" class="gh-wave-sub">WAVE 01</span>
+            <div class="gh-wave-track" aria-hidden="true">
+              <div id="hdrWaveFill" class="gh-wave-fill"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="gh-ctrl-credits-stack">
           <div id="hudControls" class="hud-controls" role="toolbar" aria-label="Game controls">
             <button id="btnFullscreen" class="hud-btn top-icon-btn top-util-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
               <svg class="hud-svg hud-svg-fs-enter" viewBox="0 0 24 24" aria-hidden="true">
@@ -156,8 +167,8 @@
             <button id="btnHudExpand" class="hud-btn gh-expand-btn" type="button" title="Expand Full HUD (3s)" aria-label="Expand Full HUD" aria-expanded="false">▾</button>
             <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
               <svg class="gh-hex-pause-ring" viewBox="0 0 40 40" aria-hidden="true">
-                <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="rgba(8,26,56,0.9)" stroke="#38f2ff" stroke-width="2" />
-                <polygon points="20,6 32,13 32,27 20,34 8,27 8,13" fill="none" stroke="#7dd3fc" stroke-opacity="0.5" stroke-width="1.2" />
+                <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="rgba(8,26,56,0.92)" stroke="#38f2ff" stroke-width="2" />
+                <polygon points="20,6 32,13 32,27 20,34 8,27 8,13" fill="none" stroke="#7dd3fc" stroke-opacity="0.55" stroke-width="1.2" />
               </svg>
               <svg class="hud-svg hud-svg-pause" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" />
@@ -168,13 +179,14 @@
               </svg>
             </button>
           </div>
-          <div class="gh-credits-pill" title="Scrap Credits">
-            <svg class="gh-ico-coin" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" />
-              <path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#78350f" />
-            </svg>
-            <span id="hdrCreditsVal" class="gh-credits-num">0</span>
-          </div>
+        </div>
+        <div class="gh-credits-pill" title="Scrap Credits">
+          <span class="gh-scrap-lbl">SCRAP:</span>
+          <svg class="gh-ico-coin" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" />
+            <path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#78350f" />
+          </svg>
+          <span id="hdrCreditsVal" class="gh-credits-num">0</span>
         </div>
       </div>
     </div>

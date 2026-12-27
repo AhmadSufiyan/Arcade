@@ -174,6 +174,34 @@ export class EnvironmentEffects {
   renderPreStars(ctx, theme) {
     if (this.performanceMode) return;
 
+    // Subtle sci-fi tactical radar grid across deep space arena
+    ctx.save();
+    const gridStep = 56;
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.038)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gx = gridStep * 0.5; gx < this.width; gx += gridStep) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, this.height);
+    }
+    for (let gy = gridStep * 0.5; gy < this.height; gy += gridStep) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(this.width, gy);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.075)';
+    ctx.beginPath();
+    for (let gx = gridStep * 0.5; gx < this.width; gx += gridStep * 2) {
+      for (let gy = gridStep * 0.5; gy < this.height; gy += gridStep * 2) {
+        ctx.moveTo(gx - 3, gy);
+        ctx.lineTo(gx + 3, gy);
+        ctx.moveTo(gx, gy - 3);
+        ctx.lineTo(gx, gy + 3);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+
     // 0. Perspective Aether Warp Gate Rings (recessed glowing arches down flight corridor)
     if (typeof ctx.ellipse === 'function') {
       ctx.save();

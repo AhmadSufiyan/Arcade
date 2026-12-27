@@ -3862,6 +3862,12 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   white-space: nowrap;
 }
 
+.gh-hp-bonus {
+  color: #42ff9e;
+  font-weight: 900;
+  text-shadow: 0 0 6px rgba(66, 255, 158, 0.48);
+}
+
 .gh-bar-track {
   position: relative;
   width: 100%;
@@ -3989,16 +3995,16 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-score-num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(13.5px, 3.9vw, 24px);
+  font-size: clamp(16px, 4.4vw, 28px);
   font-weight: 900;
-  color: #fffbeb;
+  color: #fde047;
   letter-spacing: 0.01em;
   line-height: 1.08;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-shadow: 0 0 12px rgba(251, 191, 36, 0.42), 0 2px 10px rgba(56, 242, 255, 0.25);
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.56), 0 2px 8px rgba(245, 158, 11, 0.35);
 }
 
 .gh-best-pill {
@@ -4008,14 +4014,15 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   justify-content: center;
   gap: 3px;
   max-width: calc(100% - 4px);
-  padding: 1.5px 8px;
+  padding: 1.5px 9px;
   border-radius: 999px;
-  background: rgba(6, 20, 42, 0.86);
-  border: 1px solid rgba(56, 232, 255, 0.42);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.16);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: clamp(6.8px, 1.75vw, 9.5px);
   font-weight: 800;
-  color: #bae6fd;
+  color: #fde68a;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -4060,14 +4067,24 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   display: inline-block;
 }
 
-/* Right Wing: Sector + Hex Pause + Coin Credits */
+/* Right Wing: Sector/Boss Status + Hex Pause + Horizontal SCRAP Pill */
 .gh-sector-right-box {
   grid-area: right;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 6px 4px 4px;
+}
+
+.gh-right-top {
+  display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
-  padding: 4px 6px 4px 6px;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
 }
 
 .gh-sector-box {
@@ -4084,6 +4101,11 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-sector-box.is-boss-wave .gh-label-cyan {
   color: #7dd3fc;
+}
+
+.gh-sector-box.is-boss-wave .gh-sector-num,
+.gh-sector-box.is-boss-wave .gh-wave-track {
+  display: none;
 }
 
 .gh-sector-num {
@@ -4112,22 +4134,25 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-sector-box.is-boss-wave .gh-wave-sub {
   display: inline-block;
-  margin-top: 1px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(220, 38, 38, 0.88);
-  border: 1px solid rgba(253, 164, 175, 0.65);
-  color: #ffffff;
-  letter-spacing: 0.08em;
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(120, 22, 26, 0.94), rgba(68, 12, 18, 0.96));
+  border: 1px solid rgba(245, 158, 11, 0.85);
+  box-shadow: 0 0 8px rgba(220, 38, 38, 0.35);
+  color: #fde68a;
+  font-size: clamp(6.6px, 1.75vw, 8.6px);
+  letter-spacing: 0.05em;
 }
 
 .gh-wave-track {
-  width: 90%;
-  max-width: 82px;
-  height: 5px;
+  width: 96%;
+  max-width: 112px;
+  height: 6px;
   margin-top: 3px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.90);
+  border: 1px solid rgba(56, 242, 255, 0.32);
+  background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.22);
   overflow: hidden;
 }
@@ -4142,17 +4167,6 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-sector-box.is-boss-wave .gh-wave-fill {
   background: linear-gradient(90deg, #fb3758, #f97316);
-}
-
-.gh-ctrl-credits-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  min-width: 0;
-  max-width: 66px;
-  overflow: hidden;
 }
 
 .gameplay-header.is-playing-mode .hud-controls {
@@ -4172,8 +4186,8 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   border: none !important;
   box-shadow: none !important;
   border-radius: 0 !important;
-  width: clamp(34px, 8.2vw, 44px);
-  height: clamp(34px, 8.2vw, 44px);
+  width: clamp(32px, 7.6vw, 40px);
+  height: clamp(32px, 7.6vw, 40px);
 }
 
 .gameplay-header.is-playing-mode .gh-hex-pause-ring {
@@ -4188,8 +4202,8 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 .gameplay-header.is-playing-mode .top-pause-btn .hud-svg {
   position: relative;
   z-index: 1;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: #7df9ff;
 }
 
@@ -4201,19 +4215,35 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-credits-pill {
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 1px;
-  padding: 0;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 1px 4px;
   max-width: 100%;
   overflow: hidden;
   background: transparent;
   border: none;
 }
 
+.gh-scrap-lbl {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(6.6px, 1.75vw, 8.6px);
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+@media (max-width: 360px) {
+  .gh-scrap-lbl {
+    display: none;
+  }
+}
+
 .gh-ico-coin {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
 }
 
@@ -4295,10 +4325,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   display: none !important;
 }
 
-@media (max-width: 768px) {
-  .gameplay-header.is-playing-mode.is-boss-wave .gh-row2 {
-    display: none !important;
-  }
+/* On Boss waves, push the sub-header weapon pill cleanly below the 38px Boss Card */
+.gameplay-header.is-playing-mode.is-boss-wave .gh-row2 {
+  margin-top: 44px;
 }
 
 /* Desktop-only slim ATOM & TSAR bar below Row 1 */
