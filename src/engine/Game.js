@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.3';
+    this.appUpdateCurrentVersion = '1.2.4';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -3346,7 +3346,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.3').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.4').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }

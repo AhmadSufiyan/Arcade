@@ -1,11 +1,11 @@
 {
-  "versionCode": 6,
-  "versionName": "1.2.3",
+  "versionCode": 7,
+  "versionName": "1.2.4",
   "minSupportedVersionCode": 1,
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Fleet Dock Hangar, Winged Crest Title & Canopy HUD",
-    "Transition Recovery, 2-Step Onboarding & Ability Ready Cues",
-    "Boss Telegraphing, Bullet Clarity & Performance Fixes"
+    "Redesigned Cockpit Canopy Header, Boss Bar & Tactical Grid",
+    "Call/Background Resume Stability & Frame Pacing Fixes",
+    "Hangar Clarity, Quick Loadout Cards & UX Audit Polish"
   ]
 }

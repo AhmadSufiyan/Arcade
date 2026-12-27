@@ -124,8 +124,8 @@ async function run() {
 
   const versionManifest = JSON.parse(readText('version.json'));
   const gradle = readText('android/app/build.gradle');
-  assert(versionManifest.versionCode === 6 && versionManifest.versionName === '1.2.3', 'Expected release manifest version 6 / 1.2.3');
-  assert(gradle.includes('versionCode 6') && gradle.includes('versionName "1.2.3"'), 'Expected Android Gradle version to match release manifest');
+  assert(versionManifest.versionCode === 7 && versionManifest.versionName === '1.2.4', 'Expected release manifest version 7 / 1.2.4');
+  assert(gradle.includes('versionCode 7') && gradle.includes('versionName "1.2.4"'), 'Expected Android Gradle version to match release manifest');
 
   // 6. Storage.importSaveData hardening runtime checks
   const map = new Map();
