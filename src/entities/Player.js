@@ -966,8 +966,9 @@ export class Player {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // Arena boundary clamp with soft velocity zeroing & edge contact ripple
+    // Arena boundary clamp with soft velocity zeroing & safe footer clearance margin
     const margin = 22;
+    const bottomMargin = Math.max(margin, Number(input.bottomMargin) || 0);
     let hitEdge = false;
     if (this.x < margin) {
       this.x = margin;
@@ -982,8 +983,8 @@ export class Player {
       this.y = margin;
       if (this.vy < 0) this.vy = 0;
       hitEdge = true;
-    } else if (this.y > height - margin) {
-      this.y = height - margin;
+    } else if (this.y > height - bottomMargin) {
+      this.y = height - bottomMargin;
       if (this.vy > 0) this.vy = 0;
       hitEdge = true;
     }

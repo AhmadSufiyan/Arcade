@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 10,
-  "webVersionName": "1.2.7",
+  "webVersionCode": 11,
+  "webVersionName": "1.2.8",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Responsive Header & Inline Scrap Across All Screens",
-    "All Canvas Menus, Modals & Touch Controls Mobile-Ready",
-    "Upgrade Draft Card & Landscape Layout Overlap Fixes"
+    "Fixed Top-Right Header Overlap & Compact Arcade Numbers",
+    "Merged 2X Sub-Bar Pill, Top-Edge AUTO/SPEED & Slim Footer",
+    "12px Ship Bottom Margin, Muzzle/Beam Polish & Charge Pulse"
   ]
 }

@@ -2544,7 +2544,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Twin forward plasma cannon muzzle starbursts (and center rail accent on laser mode) when firing
+    // Twin forward plasma cannon muzzle starbursts + soft bloom halo (separates shots from ship & footer)
     if (!isDemo && (player.recoilFlashTimer || 0) > 0) {
       const mProg = Math.min(1, player.recoilFlashTimer / 0.08);
       const mCol = player.recoilWeaponColor || '#38f2ff';
@@ -2557,18 +2557,28 @@ export class Renderer {
       const muzzles = isLaserMode ? [0] : [-cannonY, cannonY];
       for (const my of muzzles) {
         const mx = isLaserMode ? 27.5 * shipScaleRatio : cannonTipX;
+        if (typeof ctx.createRadialGradient === 'function') {
+          const mg = ctx.createRadialGradient(mx, my, 1, mx, my, 8.5 + mProg * 5.5);
+          mg.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+          mg.addColorStop(0.45, _hexToRgba(mCol, 0.55));
+          mg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.arc(mx, my, 8.5 + mProg * 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(mx, my, 1.9 + mProg * 1.6, 0, Math.PI * 2);
+        ctx.arc(mx, my, 2.0 + mProg * 1.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = mCol;
         ctx.lineWidth = 1.6;
-        const mR = 4.2 + mProg * 3.8;
+        const mR = 4.8 + mProg * 4.2;
         ctx.beginPath();
-        ctx.moveTo(mx - mR * 0.35, my);
-        ctx.lineTo(mx + mR, my);
-        ctx.moveTo(mx, my - mR * 0.65);
-        ctx.lineTo(mx, my + mR * 0.65);
+        ctx.moveTo(mx - mR * 0.3, my);
+        ctx.lineTo(mx + mR * 1.25, my);
+        ctx.moveTo(mx, my - mR * 0.62);
+        ctx.lineTo(mx, my + mR * 0.62);
         ctx.stroke();
       }
       ctx.restore();
@@ -3530,8 +3540,19 @@ export class Renderer {
         const pulse = 0.5 + 0.5 * Math.sin(e.age * 36);
         const warnProg = Math.max(0, 1 - e.stateTimer / (e.telegraphDuration || 0.8));
 
-        // Expanding concentric charging warning rings at muzzle
+        // Concentric charging warning pulse before beam lock
         const ringR = 8 + warnProg * 26;
+        const chargeBeat = 0.5 + 0.5 * Math.sin(e.age * 28);
+        if (warnProg < 0.72 && typeof ctx.createRadialGradient === 'function') {
+          const cg = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, 18 + chargeBeat * 10);
+          cg.addColorStop(0, 'rgba(255, 190, 120, 0.72)');
+          cg.addColorStop(0.55, 'rgba(255, 56, 92, 0.34)');
+          cg.addColorStop(1, 'rgba(255, 56, 92, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 18 + chargeBeat * 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.strokeStyle = `rgba(255, 56, 92, ${0.4 + 0.6 * (1 - warnProg)})`;
         ctx.lineWidth = 2.0;
         ctx.beginPath();
@@ -3549,7 +3570,7 @@ export class Renderer {
         ctx.lineTo(ex, ey);
         ctx.stroke();
 
-        // Locked laser core in final 0.35s
+        // Locked laser core + muzzle lock flash in final 0.35s
         if (e.stateTimer <= 0.35) {
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.6;
@@ -3558,6 +3579,10 @@ export class Renderer {
           ctx.moveTo(e.x, e.y);
           ctx.lineTo(ex, ey);
           ctx.stroke();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 5.5 + (0.35 - e.stateTimer) * 8, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
       }
@@ -3568,6 +3593,19 @@ export class Renderer {
         ctx.globalCompositeOperation = 'lighter';
         const pulse = 0.5 + 0.5 * Math.sin(e.age * 38);
         const warnProg = Math.max(0, 1 - e.stateTimer / (e.telegraphDuration || 1.0));
+
+        // Rhythmic muzzle charge pulse before rail lock
+        const chargeBeat = 0.5 + 0.5 * Math.sin(e.age * 26);
+        if (typeof ctx.createRadialGradient === 'function') {
+          const sg = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, 16 + chargeBeat * 12);
+          sg.addColorStop(0, e.stateTimer <= 0.4 ? 'rgba(255, 255, 255, 0.82)' : 'rgba(254, 202, 202, 0.72)');
+          sg.addColorStop(0.55, 'rgba(239, 68, 68, 0.36)');
+          sg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 16 + chargeBeat * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Converging reticle warning ring
         const ringR = Math.max(8, 38 * (1 - warnProg));
@@ -7201,32 +7239,44 @@ export class Renderer {
         ctx.fillRect(-2, -1.5, 7, 3);
         ctx.restore();
       } else if (p.isPlayer && p.kind === 'laser') {
-        // High-Energy Coherent Ion Rail Bolt with Magnetic Focusing Ring
+        // High-Energy Coherent Ion Rail Bolt with Soft Gradient Beam Falloff & Focusing Ring
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
 
-        ctx.fillStyle = p.color === '#ff3df2' ? 'rgba(255, 61, 242, 0.35)' : 'rgba(56, 242, 255, 0.38)';
-        ctx.beginPath();
-        this._drawRoundedRect(ctx, -18, -4.8, 34, 9.6, 4.8);
-        ctx.fill();
+        const isMagenta = p.color === '#ff3df2';
+        if (typeof ctx.createLinearGradient === 'function') {
+          const beamTail = ctx.createLinearGradient(-24, 0, 14, 0);
+          beamTail.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          beamTail.addColorStop(0.35, isMagenta ? 'rgba(255, 61, 242, 0.28)' : 'rgba(56, 242, 255, 0.30)');
+          beamTail.addColorStop(1, isMagenta ? 'rgba(255, 61, 242, 0.52)' : 'rgba(56, 242, 255, 0.56)');
+          ctx.fillStyle = beamTail;
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, -24, -5.2, 39, 10.4, 5.2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = isMagenta ? 'rgba(255, 61, 242, 0.35)' : 'rgba(56, 242, 255, 0.38)';
+          ctx.beginPath();
+          this._drawRoundedRect(ctx, -18, -4.8, 34, 9.6, 4.8);
+          ctx.fill();
+        }
 
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -15, -2.8, 29, 5.6, 2.8);
+        this._drawRoundedRect(ctx, -15, -2.6, 29, 5.2, 2.6);
         ctx.fill();
 
         // Phase focusing collar ring
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.ellipse(-2, 0, 2.2, 5.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(-2, 0, 2.1, 4.8, 0, 0, Math.PI * 2);
         ctx.stroke();
 
         // Incandescent inner beam core
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        this._drawRoundedRect(ctx, -12, -1.3, 24, 2.6, 1.3);
+        this._drawRoundedRect(ctx, -12, -1.2, 24, 2.4, 1.2);
         ctx.fill();
 
         ctx.beginPath();
@@ -8506,7 +8556,15 @@ export class Renderer {
     }
     this._lastScoreVal = game.score;
     const scorePopActive = nowMs < (this._scorePopUntil || 0);
-    const scoreStr = Math.round(this._displayScore || 0).toLocaleString('en-IN');
+    const fmtCompact = (raw) => {
+      const n = Math.max(0, Math.round(Number(raw) || 0));
+      if (n >= 1_000_000_000) return `${(Math.floor((n / 1_000_000_000) * 100) / 100).toString().replace(/\.0+$/, '')}B`;
+      if (n >= 10_000_000) return `${(Math.floor((n / 1_000_000) * 10) / 10).toString().replace(/\.0+$/, '')}M`;
+      if (n >= 1_000_000) return `${(Math.floor((n / 1_000_000) * 100) / 100).toString().replace(/(\.\d*[1-9])0+$/, '$1').replace(/\.0+$/, '')}M`;
+      if (n >= 100_000) return `${(Math.floor((n / 1_000) * 10) / 10).toString().replace(/\.0+$/, '')}K`;
+      return n.toLocaleString('en-US');
+    };
+    const scoreStr = fmtCompact(this._displayScore || 0);
     const bestTopScore = Math.max(targetScore, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
     const tlRightEdge = tlX + tlW;
     const maxPillAvail = Math.max(92, hudLeft - tlRightEdge - 8);
@@ -8618,7 +8676,7 @@ export class Renderer {
     if (pillW >= 156 && bestTopScore > 0) {
       ctx.textAlign = 'left';
       ctx.fillStyle = targetScore >= bestTopScore && targetScore > 0 ? '#42ff9e' : '#64748b';
-      this._drawFittedText(ctx, `BEST ${bestTopScore.toLocaleString('en-IN')}`, bestLeftX, pillY + 9, Math.max(30, scoreAreaW * 0.48), {
+      this._drawFittedText(ctx, `BEST ${fmtCompact(bestTopScore)}`, bestLeftX, pillY + 9, Math.max(30, scoreAreaW * 0.48), {
         weight: 700, maxSize: 7.2, minSize: 5.5, fontType: 'mono',
       });
     }
@@ -8732,9 +8790,11 @@ export class Renderer {
           ? tlY + tlH + (compactHud ? 46 : 50)
           : tlY + tlH + (compactHud ? 10 : 14);
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
-    const tempAlpha = highIntensity ? 0.8 : 0.9;
+    const tempAlpha = highIntensity ? 0.72 : 0.80;
     let clusterRightX = pillX + pillW;
     let rightRowUsed = false;
+    let floatPillCount = 0;
+    const maxFloatPills = 2;
 
     const styleInfo = game.getStyleRankInfo?.();
     if (styleInfo && styleInfo.rank !== this._lastRenderedStyleRank) {
@@ -8744,13 +8804,13 @@ export class Renderer {
       }
       this._lastRenderedStyleRank = styleInfo.rank;
     }
-    if (game.state === 'PLAYING' && styleInfo && styleInfo.rank !== 'D' && (!isMobile || clusterRightX - tlRightEdge >= 58)) {
+    if (game.state === 'PLAYING' && styleInfo && styleInfo.rank !== 'D' && floatPillCount < maxFloatPills && (!isMobile || clusterRightX - tlRightEdge >= 58)) {
       ctx.save();
       if (styleInfo.rank === 'SSS' || styleInfo.rank === 'SS') {
-        this._applyGlow(ctx, styleInfo.color, 12);
+        this._applyGlow(ctx, styleInfo.color, 10);
       }
       const styleLabel = isMobile ? styleInfo.rank : `RANK ${styleInfo.rank}`;
-      const wStyle = this._drawHudPill(ctx, clusterRightX, row2Y, styleLabel, styleInfo.color, Math.max(0.08, styleInfo.frac), tempAlpha);
+      const wStyle = this._drawHudPill(ctx, clusterRightX, row2Y, styleLabel, styleInfo.color, Math.max(0.08, styleInfo.frac), tempAlpha * 0.92);
       if (nowMs < (this._styleRankPulseUntil || 0)) {
         const pf = 1 - Math.max(0, (this._styleRankPulseUntil - nowMs) / 420);
         ctx.strokeStyle = _hexToRgba(styleInfo.color, (1 - pf) * 0.85);
@@ -8762,12 +8822,12 @@ export class Renderer {
       ctx.restore();
       clusterRightX -= wStyle + 6;
       rightRowUsed = true;
+      floatPillCount += 1;
     }
 
-    const overflowBuffs = [];
-    if (player.doubleFireTimer > 0) {
-      const warn = player.doubleFireTimer < 1.5;
-      const col = warn && isWarning ? '#ff385c' : '#ffe638';
+    if (player.doubleFireTimer > 0 && !domHud && floatPillCount < maxFloatPills) {
+      const warn = player.doubleFireTimer < 0.85;
+      const col = warn && isWarning ? '#fb923c' : '#ffe638';
       const wUsed = this._drawHudPill(
         ctx,
         clusterRightX,
@@ -8779,62 +8839,50 @@ export class Renderer {
       );
       clusterRightX -= wUsed + 6;
       rightRowUsed = true;
+      floatPillCount += 1;
     }
 
-    if (player.missileTimer > 0) {
+    if (player.missileTimer > 0 && floatPillCount < maxFloatPills) {
       if (!isMobile || clusterRightX - tlRightEdge >= 64) {
-        const warn = player.missileTimer < 1.5;
-        const col = warn && isWarning ? '#ff385c' : '#ff7b29';
+        const warn = player.missileTimer < 1.2;
+        const col = warn && isWarning ? '#fb923c' : '#ff7b29';
         const lbl = isMobile && rightRowUsed ? `M${Math.ceil(player.missileTimer)}s` : `MSL ${player.missileTimer.toFixed(1)}s`;
         const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, col, player.missileTimer / 8.0, tempAlpha);
         clusterRightX -= wUsed + 6;
         rightRowUsed = true;
-      } else {
-        overflowBuffs.push({ lbl: `M${Math.ceil(player.missileTimer)}s`, col: '#ff7b29', frac: player.missileTimer / 8.0 });
+        floatPillCount += 1;
       }
     }
 
-    if (player.laserTimer > 0) {
+    if (player.laserTimer > 0 && floatPillCount < maxFloatPills) {
       if (!isMobile || clusterRightX - tlRightEdge >= 64) {
-        const warn = player.laserTimer < 1.5;
-        const col = warn && isWarning ? '#ff385c' : '#00ffe5';
+        const warn = player.laserTimer < 1.2;
+        const col = warn && isWarning ? '#fb923c' : '#00ffe5';
         const lbl = isMobile && rightRowUsed ? `L${Math.ceil(player.laserTimer)}s` : `LSR ${player.laserTimer.toFixed(1)}s`;
         const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, col, player.laserTimer / 6.0, tempAlpha);
         clusterRightX -= wUsed + 6;
         rightRowUsed = true;
-      } else {
-        overflowBuffs.push({ lbl: `L${Math.ceil(player.laserTimer)}s`, col: '#00ffe5', frac: player.laserTimer / 6.0 });
+        floatPillCount += 1;
       }
     }
 
-    if ((player.speedBoostTimer || 0) > 0) {
+    if ((player.speedBoostTimer || 0) > 0 && floatPillCount < maxFloatPills) {
       if (!isMobile || clusterRightX - tlRightEdge >= 64) {
         const lbl = isMobile && rightRowUsed ? `⚡${Math.ceil(player.speedBoostTimer)}s` : `SPD ${player.speedBoostTimer.toFixed(1)}s`;
         const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, '#38bdf8', player.speedBoostTimer / 8.0, tempAlpha);
         clusterRightX -= wUsed + 6;
         rightRowUsed = true;
-      } else {
-        overflowBuffs.push({ lbl: `⚡${Math.ceil(player.speedBoostTimer)}s`, col: '#38bdf8', frac: player.speedBoostTimer / 8.0 });
+        floatPillCount += 1;
       }
     }
 
-    if ((player.magnetBoostTimer || 0) > 0) {
+    if ((player.magnetBoostTimer || 0) > 0 && floatPillCount < maxFloatPills) {
       if (!isMobile || clusterRightX - tlRightEdge >= 64) {
         const lbl = isMobile && rightRowUsed ? `🧲${Math.ceil(player.magnetBoostTimer)}s` : `MAG ${player.magnetBoostTimer.toFixed(1)}s`;
         const wUsed = this._drawHudPill(ctx, clusterRightX, row2Y, lbl, '#c084fc', player.magnetBoostTimer / 10.0, tempAlpha);
         clusterRightX -= wUsed + 6;
         rightRowUsed = true;
-      } else {
-        overflowBuffs.push({ lbl: `🧲${Math.ceil(player.magnetBoostTimer)}s`, col: '#c084fc', frac: player.magnetBoostTimer / 10.0 });
-      }
-    }
-
-    if (overflowBuffs.length > 0 && isMobile) {
-      let ovX = pillX + pillW;
-      const ovY = row2Y + 21;
-      for (const ob of overflowBuffs) {
-        const wOb = this._drawHudPill(ctx, ovX, ovY, ob.lbl, ob.col, ob.frac, tempAlpha * 0.92);
-        ovX -= wOb + 5;
+        floatPillCount += 1;
       }
     }
 

@@ -431,10 +431,12 @@ const domHudTexts = [];
 mockGameForUi._domHudActive = true;
 mockGameForUi._domHeaderHeight = 82;
 mockGameForUi.player.doubleFireTimer = 2.4;
+mockGameForUi.player.laserTimer = 2.4;
 testRenderer._renderHUD({ ...spyHudCtx, fillText: (t) => domHudTexts.push(String(t)) }, mockGameForUi, 60);
-if (domHudTexts.includes('SCORE') || !domHudTexts.includes('2X 2.4s')) {
-  throw new Error(`Expected _domHudActive HUD to skip duplicate Canvas SCORE and render active buffs below header, got: ${domHudTexts.join(' | ')}`);
+if (domHudTexts.includes('SCORE') || domHudTexts.includes('2X 2.4s') || !domHudTexts.includes('LSR 2.4s')) {
+  throw new Error(`Expected _domHudActive HUD to skip duplicate Canvas SCORE/2X and render capped active buff below header, got: ${domHudTexts.join(' | ')}`);
 }
+mockGameForUi.player.laserTimer = 0;
 mockGameForUi._domHudActive = false;
 
 // 14. Dual-State Metallic Footer Console (With/Without Fire + Bottom-Center Weapon Selector)
@@ -2138,4 +2140,21 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     }
   }
   console.log('Responsive multi-viewport checks passed:', { viewportsTested: viewports.length });
+
+  const hudHtml = fs.readFileSync('index.html', 'utf8');
+  const mainText = fs.readFileSync('src/main.js', 'utf8');
+  const playerText = fs.readFileSync('src/entities/Player.js', 'utf8');
+  if (!hudHtml.includes('id="hdrMultPill"') ||
+      !hudHtml.includes('touch-top-edge-toggles') ||
+      !hudHtml.includes('id="touchWeaponLvlFill"') ||
+      !styleText.includes('minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr)') ||
+      !mainText.includes('formatCompactArcadeNumber') ||
+      !playerText.includes('bottomMargin')) {
+    throw new Error('Expected consolidated header/edge toggles, compact number formatter, slim footer progress bar, and ship bottomMargin');
+  }
+  const testP = new Player(200, 700, 'cyan');
+  testP.update(0.016, { moveX: 0, moveY: 1, hasMove: true, bottomMargin: 54 }, 400, 700, {});
+  if (testP.y > 700 - 54) {
+    throw new Error(`Expected Player bottomMargin clamp at height - 54, got y=${testP.y}`);
+  }
 }

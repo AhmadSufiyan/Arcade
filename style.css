@@ -498,8 +498,8 @@ body.large-text-ui .exit-confirm-card {
   --touch-opacity: 0.94;
   --deck-pad-x: clamp(8px, 2.5vw, 18px);
   --deck-safe-b: env(safe-area-inset-bottom, 0px);
-  --bay-h: clamp(32px, 8vw, 38px);
-  --deck-row-b: calc(var(--deck-safe-b) + var(--bay-h) + 16px);
+  --bay-h: clamp(24px, 5.8vw, 30px);
+  --deck-row-b: calc(var(--deck-safe-b) + var(--bay-h) + 18px);
   --joy-size: clamp(86px, 23vw, 118px);
   --knob-size: clamp(40px, 10.5vw, 54px);
   --act-size: clamp(48px, 13vw, 64px);
@@ -633,79 +633,68 @@ body.large-text-ui .exit-confirm-card {
   align-items: flex-end;
 }
 
-.left-sat-row {
+/* Upper-Left Edge Flight Toggles (AUTO & SPEED tucked cleanly away from Bottom-Left D-Pad) */
+.touch-top-edge-toggles {
   position: absolute;
-  left: 0;
-  bottom: calc(var(--joy-size) + 10px);
-  display: flex;
+  top: calc(var(--hud-row1-bottom, 74px) + 6px);
+  left: max(var(--deck-pad-x), var(--ad-safe-left, 8px));
+  z-index: 8;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   pointer-events: none;
 }
 
-.mobile-speed-btn {
-  position: relative;
-  width: clamp(42px, 11vw, 50px);
-  height: clamp(42px, 11vw, 50px);
-  min-width: 42px;
-  min-height: 42px;
-  border-radius: 50%;
-  border-color: rgba(56, 242, 255, 0.55);
-  background: radial-gradient(circle at 40% 35%, rgba(12, 34, 62, 0.92), rgba(5, 12, 28, 0.95));
-  color: #bae6fd;
-  gap: 1px;
+.touch-overlay.is-boss-wave .touch-top-edge-toggles {
+  top: calc(var(--hud-row1-bottom, 74px) + 46px);
 }
 
-.mobile-speed-btn .mobile-btn-top {
-  font-size: 7px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  color: #e0f2fe;
+.touch-overlay.controls-mirrored .touch-top-edge-toggles {
+  left: auto;
+  right: max(var(--deck-pad-x), var(--ad-safe-right, 8px));
 }
 
-.mobile-speed-btn .mobile-btn-sub {
+.touch-overlay.controls-touch-off .touch-top-edge-toggles,
+.touch-overlay.customizing-layout .touch-top-edge-toggles {
+  display: none !important;
+}
+
+.touch-top-edge-toggles .mobile-sat-btn {
+  pointer-events: auto;
+  width: auto;
+  min-width: 0;
+  height: 28px;
+  min-height: 28px !important;
+  padding: 0 9px;
+  border-radius: 999px;
+  flex-direction: row;
+  gap: 4px;
+  background: rgba(6, 16, 34, 0.78);
+  border: 1px solid rgba(56, 242, 255, 0.42);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.touch-top-edge-toggles .mobile-sat-btn .ctrl-svg-sm {
+  width: 12px;
+  height: 12px;
+}
+
+.touch-top-edge-toggles .mobile-sat-btn .mobile-btn-top,
+.touch-top-edge-toggles .mobile-sat-btn .mobile-btn-sub {
   font-size: 8.5px;
   font-weight: 900;
-  color: #38f2ff;
+  line-height: 1;
 }
 
-.mobile-speed-btn.is-active {
+.touch-top-edge-toggles .mobile-speed-btn.is-active {
   border-color: #42ff9e;
-  background: radial-gradient(circle at 40% 35%, rgba(10, 62, 34, 0.92), rgba(4, 24, 14, 0.96));
-  box-shadow: 0 0 18px rgba(66, 255, 158, 0.62), inset 0 0 10px rgba(66, 255, 158, 0.25);
-}
-
-.mobile-speed-btn.is-active .mobile-btn-sub {
-  color: #42ff9e;
-}
-
-.mobile-speed-btn.is-recharging {
-  opacity: 0.58;
-  border-style: dashed;
-}
-
-.mobile-speed-btn.is-locked {
-  opacity: 0.36;
-  border-color: #475569;
+  background: rgba(8, 44, 26, 0.86);
+  box-shadow: 0 0 12px rgba(66, 255, 158, 0.42);
 }
 
 .mobile-sat-pill {
-  width: clamp(42px, 11vw, 48px);
-  height: clamp(42px, 11vw, 48px);
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #a3e635;
-  background: radial-gradient(circle, rgba(22, 68, 28, 0.90), rgba(6, 20, 12, 0.96));
-  color: #f7fee7;
-  font-family: var(--ad-font-display);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  box-shadow: 0 0 14px rgba(163, 230, 53, 0.48), inset 0 0 8px rgba(163, 230, 53, 0.18);
-  pointer-events: none;
+  display: none !important;
 }
 
 .virtual-joystick {
@@ -957,6 +946,25 @@ body.large-text-ui .exit-confirm-card {
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 0.1s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ftr-wpn-progress {
+  width: clamp(32px, 9vw, 54px);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ftr-wpn-progress-fill {
+  display: block;
+  width: 20%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38f2ff, #42ff9e);
+  transition: width 0.18s ease-out;
 }
 
 .footer-weapon-btn[data-weapon="bullet"],
@@ -3645,7 +3653,7 @@ body.large-text-ui .gh-sector-num {
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr) minmax(0, 1.10fr);
+  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr);
   grid-template-areas: "vitals score right";
   gap: 2px clamp(3px, 1vw, 8px);
   align-items: center;
@@ -3764,7 +3772,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   flex-direction: column;
   justify-content: center;
   gap: 6px;
-  padding: 4px 8px 4px 6px;
+  padding: 4px clamp(10px, 2.2vw, 16px) 4px clamp(6px, 1.4vw, 10px);
 }
 
 .gh-vital-row {
@@ -4019,7 +4027,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   align-items: stretch;
   justify-content: center;
   gap: 2.5px;
-  padding: 3px clamp(4px, 1.1vw, 8px);
+  padding: 3px clamp(5px, 1.2vw, 9px) 3px clamp(10px, 2.4vw, 18px);
 }
 
 .gh-right-top {
@@ -4228,6 +4236,39 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   gap: 6px;
   padding: 0 4px;
   pointer-events: none;
+}
+
+.gh-mult-pill {
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(18, 42, 22, 0.88);
+  border: 1px solid rgba(163, 230, 53, 0.72);
+  box-shadow: 0 2px 10px rgba(163, 230, 53, 0.22);
+  color: #ecfccb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(8.5px, 2.1vw, 10px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gh-mult-pill.is-2x {
+  background: rgba(44, 34, 8, 0.90);
+  border-color: rgba(250, 204, 21, 0.85);
+  color: #fef08a;
+}
+
+.gh-mult-pill.is-expiring {
+  border-color: rgba(251, 146, 60, 0.88);
+  color: #fed7aa;
+}
+
+.gh-mult-pill.hidden {
+  display: none !important;
 }
 
 .gh-weapon-type-btn {
@@ -4531,7 +4572,7 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
 
 @media (max-width: 640px) {
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.12fr) minmax(0, 1.10fr);
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr);
     gap: 2px 3px;
     padding: 4px 4px 6px;
   }
@@ -4545,7 +4586,7 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     inset: -9px;
   }
   .gh-vitals-box {
-    padding: 3px 4px 3px 4px;
+    padding: 3px clamp(8px, 2vw, 12px) 3px 4px;
     gap: 4px;
   }
   .gh-vital-row {
@@ -4564,14 +4605,14 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     padding: 3px 4px 6px;
   }
   .gh-sector-right-box {
-    padding: 2px 3px 2px 3px;
+    padding: 2px 4px 2px clamp(8px, 2.2vw, 13px);
     gap: 2px;
   }
 }
 
 @media (max-width: 380px) {
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.10fr) minmax(0, 1.14fr);
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr);
     gap: 1px 2px;
     padding: 4px 3px 5px;
   }
@@ -4600,7 +4641,7 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
   }
   .touch-overlay {
     --deck-pad-x: 6px;
-    --bay-h: 28px;
+    --bay-h: 24px;
     --joy-size: clamp(80px, 23vw, 96px);
     --act-size: clamp(44px, 12.5vw, 52px);
     --fire-size: clamp(52px, 15vw, 62px);
@@ -4613,7 +4654,7 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     right: max(3px, var(--ad-safe-right, 3px));
   }
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.90fr) minmax(0, 1.08fr) minmax(0, 1.16fr);
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr);
     gap: 1px 2px;
     padding: 3px 2px 5px;
   }

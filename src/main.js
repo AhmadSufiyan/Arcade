@@ -53,22 +53,32 @@ const hdrTsarBtn = document.getElementById('hdrTsarBtn');
 const hdrTsarFill = document.getElementById('hdrTsarFill');
 const hdrTsarCount = document.getElementById('hdrTsarCount');
 const hdrTsarRing = document.getElementById('hdrTsarRing');
+const hdrMultPill = document.getElementById('hdrMultPill');
 const hdrWeaponTypeBtn = document.getElementById('hdrWeaponTypeBtn');
 const hdrWeaponAmt = document.getElementById('hdrWeaponAmt');
 const hdrWeaponTypeTag = document.getElementById('hdrWeaponTypeTag');
 const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
 const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
+const touchWeaponLvlFill = document.getElementById('touchWeaponLvlFill');
 const ftrLevelFill = document.getElementById('ftrLevelFill');
 const ftrScrapVal = document.getElementById('ftrScrapVal');
 const _hdrHudCache = Object.create(null);
+const formatCompactArcadeNumber = (rawNum) => {
+  const n = Math.max(0, Math.round(Number(rawNum) || 0));
+  if (n >= 1_000_000_000) return `${(Math.floor((n / 1_000_000_000) * 100) / 100).toString().replace(/\.0+$/, '')}B`;
+  if (n >= 10_000_000) return `${(Math.floor((n / 1_000_000) * 10) / 10).toString().replace(/\.0+$/, '')}M`;
+  if (n >= 1_000_000) return `${(Math.floor((n / 1_000_000) * 100) / 100).toString().replace(/(\.\d*[1-9])0+$/, '$1').replace(/\.0+$/, '')}M`;
+  if (n >= 100_000) return `${(Math.floor((n / 1_000) * 10) / 10).toString().replace(/\.0+$/, '')}K`;
+  return n.toLocaleString('en-US');
+};
 const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 10;
-const LOCAL_WEB_VERSION_NAME = '1.2.7';
+const LOCAL_WEB_VERSION_CODE = 11;
+const LOCAL_WEB_VERSION_NAME = '1.2.8';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1234,20 +1244,26 @@ function syncHudUI() {
       }
     }
   }
-  if (mobileDoubleFireBadge && game.player) {
-    const has2x = (game.player.doubleFireTimer || 0) > 0;
+  if (hdrMultPill && game.player) {
+    const dfT = Number(game.player.doubleFireTimer || 0);
+    const has2x = dfT > 0;
     const pwrMult = game.player.powerMultiplier || 1;
     const liveMult = Math.max(1, 1 + Math.max(0, (game.combo || 1) - 1) * 0.2 + Math.max(0, pwrMult - 1));
     const showBadge = has2x || pwrMult >= 1.2 || (game.combo || 1) >= 2;
-    const dbTxt = showBadge ? (has2x ? '2X' : `${liveMult.toFixed(1)}X`) : '';
-    const dbKey = `${showBadge}|${dbTxt}`;
-    if (_hdrHudCache.dbKey !== dbKey) {
-      _hdrHudCache.dbKey = dbKey;
-      mobileDoubleFireBadge.classList.toggle('hidden', !showBadge);
-      if (showBadge) {
-        mobileDoubleFireBadge.textContent = dbTxt;
-      }
+    const multTxt = has2x ? `2X · ${dfT.toFixed(1)}s` : `${liveMult.toFixed(1)}X`;
+    const expiring = has2x && dfT < 0.85;
+    const multKey = `${showBadge}|${has2x}|${expiring}|${multTxt}`;
+    if (_hdrHudCache.multKey !== multKey) {
+      _hdrHudCache.multKey = multKey;
+      hdrMultPill.classList.toggle('hidden', !showBadge);
+      hdrMultPill.classList.toggle('is-2x', has2x);
+      hdrMultPill.classList.toggle('is-expiring', expiring);
+      if (showBadge) hdrMultPill.textContent = multTxt;
     }
+  }
+  if (mobileDoubleFireBadge && _hdrHudCache.dbHidden !== true) {
+    _hdrHudCache.dbHidden = true;
+    mobileDoubleFireBadge.classList.add('hidden');
   }
 
   const vp = getResponsiveViewport();
@@ -1289,10 +1305,15 @@ function syncHudUI() {
       const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
       const wTypeTags = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
       const wLv = Math.min(5, Math.max(1, 1 + (game.player.spreadTier || 0) + (game.player.overdriveTier || 0)));
-      const wTxt = `${wTypeTags[wKey] || 'TYPE A'} (LV.${wLv})`;
+      const wTxt = wTypeTags[wKey] || 'TYPE A';
       if (touchWeaponSwitchLabel && _hdrHudCache.wTxt !== wTxt) {
         _hdrHudCache.wTxt = wTxt;
         touchWeaponSwitchLabel.textContent = wTxt;
+      }
+      const wLvPct = `${Math.round((wLv / 5) * 100)}%`;
+      if (touchWeaponLvlFill?.style && _hdrHudCache.wLvPct !== wLvPct) {
+        _hdrHudCache.wLvPct = wLvPct;
+        touchWeaponLvlFill.style.width = wLvPct;
       }
       if (touchWeaponSwitchBtn.dataset && _hdrHudCache.wKey !== wKey) {
         _hdrHudCache.wKey = wKey;
@@ -1430,6 +1451,7 @@ function syncHudUI() {
         const r1Rect = row1El.getBoundingClientRect();
         if (r1Rect && r1Rect.bottom > 0) {
           game._domHeaderRow1Height = Math.ceil(r1Rect.bottom);
+          touchOverlay?.style?.setProperty?.('--hud-row1-bottom', `${game._domHeaderRow1Height}px`);
         }
       }
       if (typeof gameplayHeader.getBoundingClientRect === 'function') {
@@ -1468,8 +1490,8 @@ function syncHudUI() {
       }
     };
 
-    setTxt('score', hdrScoreVal, curScore.toLocaleString('en-IN'));
-    setTxt('best', hdrBestVal, bestScore.toLocaleString('en-IN'));
+    setTxt('score', hdrScoreVal, formatCompactArcadeNumber(curScore));
+    setTxt('best', hdrBestVal, formatCompactArcadeNumber(bestScore));
     const comboVal = Math.max(1, game.combo || 1);
     const comboActive = comboVal > 1 && (game.comboTimer || 0) > 0;
     const comboStr = comboActive ? `x${comboVal} COMBO` : 'READY';
@@ -1507,10 +1529,11 @@ function syncHudUI() {
       _hdrHudCache.needHdrMeasure = true;
       hdrSectorBox?.classList?.toggle('is-boss-wave', isBoss);
       gameplayHeader?.classList?.toggle('is-boss-wave', isBoss);
+      touchOverlay?.classList?.toggle('is-boss-wave', isBoss);
     }
 
     const totalCredits = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));
-    const creditsFormatted = totalCredits.toLocaleString('en-IN');
+    const creditsFormatted = formatCompactArcadeNumber(totalCredits);
     setTxt('credits', hdrCreditsVal, creditsFormatted);
     setWidth('ftrLvl', ftrLevelFill, waveProg * 100);
     setTxt('ftrScrap', ftrScrapVal, creditsFormatted);

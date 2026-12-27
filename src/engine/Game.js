@@ -5566,6 +5566,7 @@ export class Game {
         wave: this.waveManager.wave,
         mouseX: worldAim.x,
         mouseY: worldAim.y,
+        bottomMargin: this._touchFooterActive ? 54 : 42,
       },
       w,
       h,

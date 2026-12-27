@@ -73,20 +73,20 @@
             <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
           </radialGradient>
         </defs>
-        <!-- Left & Right Swept Gull-Wing Canopy Shells -->
-        <path d="M 10 26 L 24 12 L 314 30 L 348 106 L 34 114 L 10 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
-        <path d="M 990 26 L 976 12 L 686 30 L 652 106 L 966 114 L 990 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
+        <!-- Left & Right Swept Gull-Wing Canopy Shells (aligned to 31.2% | 37.6% | 31.2% grid) -->
+        <path d="M 10 26 L 24 12 L 320 30 L 340 106 L 34 114 L 10 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
+        <path d="M 990 26 L 976 12 L 680 30 L 660 106 L 966 114 L 990 88 Z" fill="url(#ghWingGrad)" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.9" />
         <!-- Amber Shoulder & Lower Wing Armor Tabs Flanking Center Pod -->
-        <polygon points="184,19 294,25 288,12 194,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
-        <polygon points="816,19 706,25 712,12 806,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
+        <polygon points="184,19 296,25 290,12 194,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
+        <polygon points="816,19 704,25 710,12 806,7" fill="#78350f" fill-opacity="0.85" stroke="#fbbf24" stroke-opacity="0.88" stroke-width="1.35" />
         <polygon points="14,96 62,115 58,120 10,101" fill="#fbbf24" fill-opacity="0.85" />
         <polygon points="244,108 312,107 308,113 240,114" fill="#f59e0b" fill-opacity="0.72" />
         <polygon points="986,96 938,115 942,120 990,101" fill="#fbbf24" fill-opacity="0.85" />
         <polygon points="756,108 688,107 692,113 760,114" fill="#f59e0b" fill-opacity="0.72" />
         <!-- Center Elevated Hexagonal Score Keystone (Amber-Gold Rim + Warm Telemetry Core) -->
-        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterGrad)" stroke="#fbbf24" stroke-opacity="0.92" stroke-width="2.4" />
-        <polygon points="348,12 652,12 694,38 694,84 652,114 348,114 306,84 306,38" fill="url(#ghCenterAmberGlow)" />
-        <polygon points="354,18 646,18 684,41 684,81 646,108 354,108 316,81 316,41" fill="none" stroke="#fde047" stroke-opacity="0.34" stroke-width="1.15" />
+        <polygon points="336,12 664,12 686,38 686,84 664,114 336,114 314,84 314,38" fill="url(#ghCenterGrad)" stroke="#fbbf24" stroke-opacity="0.92" stroke-width="2.4" />
+        <polygon points="336,12 664,12 686,38 686,84 664,114 336,114 314,84 314,38" fill="url(#ghCenterAmberGlow)" />
+        <polygon points="342,18 658,18 677,41 677,81 658,108 342,108 323,81 323,41" fill="none" stroke="#fde047" stroke-opacity="0.34" stroke-width="1.15" />
         <!-- Warm Amber Underglow Strip Beneath Center Pod -->
         <ellipse cx="500" cy="119" rx="135" ry="7" fill="url(#ghAmberGlow)" />
         <line x1="408" y1="119" x2="592" y2="119" stroke="#fbbf24" stroke-opacity="0.86" stroke-width="1.8" stroke-linecap="round" />
@@ -193,8 +193,9 @@
       </div>
     </div>
 
-    <!-- Right-Aligned Sub-Header Row: Tappable Weapon / Type Telemetry Pill + Desktop Ability Triggers -->
+    <!-- Right-Aligned Sub-Header Row: Unified Multiplier Pill + Tappable Weapon Pill + Desktop Ability Triggers -->
     <div class="gh-row2">
+      <span id="hdrMultPill" class="gh-mult-pill hidden" aria-live="off">2X</span>
       <button id="hdrWeaponTypeBtn" class="gh-weapon-type-btn" type="button" title="Tap to cycle weapon type" aria-label="Weapon and Type">
         <span class="gh-wt-ico" aria-hidden="true">❖</span>
         <span id="hdrWeaponAmt" class="gh-wt-amt">100 / BULLET</span>
@@ -314,7 +315,10 @@
         <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
         </svg>
-        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">TYPE A (LV.1)</span>
+        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">TYPE A</span>
+        <span class="ftr-wpn-progress" aria-hidden="true">
+          <span id="touchWeaponLvlFill" class="ftr-wpn-progress-fill"></span>
+        </span>
       </button>
 
       <div class="footer-rail-scrap" aria-hidden="true">
@@ -323,24 +327,25 @@
       </div>
     </div>
 
-    <!-- Bottom-Left Joystick Cluster + Satellite Triggers -->
+    <!-- Top-Left Side Edge Toggles (AUTO & SPEED kept clear of Bottom-Left D-Pad) -->
+    <div id="leftEdgeToggles" class="touch-top-edge-toggles" aria-label="Flight Toggles">
+      <button id="btnMobileAutoFire" class="mobile-action-btn mobile-sat-btn mobile-autofire-btn" type="button" aria-label="Toggle Auto-Fire" title="Toggle Auto-Fire" aria-pressed="true">
+        <svg class="ctrl-svg ctrl-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="2.3" fill="currentColor" />
+        </svg>
+        <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO</span>
+      </button>
+      <button id="btnMobileSpeedBoost" class="mobile-action-btn mobile-sat-btn mobile-speed-btn" type="button" aria-label="Tactical Speed Boost" title="Activate 6s Speed Overdrive (1.35x)">
+        <span class="mobile-btn-top">SPEED</span>
+        <span id="mobileSpeedText" class="mobile-btn-sub">1.0X</span>
+      </button>
+      <div id="mobileDoubleFireBadge" class="mobile-sat-pill hidden" aria-hidden="true">2X</div>
+    </div>
+
+    <!-- Bottom-Left Joystick Cluster (Uncluttered Dodge Zone) -->
     <div id="leftControlDeck" class="left-control-deck">
-      <div class="left-sat-row">
-        <!-- Auto-Fire / Lock-On Toggle Satellite (Upper-Left) -->
-        <button id="btnMobileAutoFire" class="mobile-action-btn mobile-sat-btn mobile-autofire-btn" type="button" aria-label="Toggle Auto-Fire" title="Toggle Auto-Fire" aria-pressed="true">
-          <svg class="ctrl-svg ctrl-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            <circle cx="12" cy="12" r="2.3" fill="currentColor" />
-          </svg>
-          <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO</span>
-        </button>
-        <button id="btnMobileSpeedBoost" class="mobile-action-btn mobile-sat-btn mobile-speed-btn" type="button" aria-label="Tactical Speed Boost" title="Activate 6s Speed Overdrive (1.35x)">
-          <span class="mobile-btn-top">SPEED</span>
-          <span id="mobileSpeedText" class="mobile-btn-sub">1.0X</span>
-        </button>
-        <div id="mobileDoubleFireBadge" class="mobile-sat-pill hidden" aria-hidden="true">2X</div>
-      </div>
 
       <!-- Virtual Dynamic / Docked Flight Joystick with 4-Way Directional Puck -->
       <div id="virtualJoystick" class="virtual-joystick" aria-label="Flight Joystick">
