@@ -1,11 +1,11 @@
 {
-  "versionCode": 7,
-  "versionName": "1.2.4",
+  "versionCode": 8,
+  "versionName": "1.2.5",
   "minSupportedVersionCode": 1,
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
+    "In-App Self-Updater (Downloads & Updates In-Place Over Existing App)",
     "Redesigned Cockpit Canopy Header, Boss Bar & Tactical Grid",
-    "Call/Background Resume Stability & Frame Pacing Fixes",
-    "Hangar Clarity, Quick Loadout Cards & UX Audit Polish"
+    "Call/Background Resume Stability & Hangar Clarity Polish"
   ]
 }

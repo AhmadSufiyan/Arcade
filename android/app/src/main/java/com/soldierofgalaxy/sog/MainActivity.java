@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -15,6 +16,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.FileProvider;
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
@@ -35,11 +37,19 @@ import com.google.android.play.core.install.InstallStateUpdatedListener;
 import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.InstallStatus;
 import com.google.android.play.core.install.model.UpdateAvailability;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
     private static final Set<String> ALLOWED_SKUS = Collections.unmodifiableSet(
@@ -56,8 +66,13 @@ public class MainActivity extends BridgeActivity {
     private BillingClient billingClient = null;
     private volatile boolean billingReady = false;
     private static final int REQ_APP_UPDATE = 7102;
+    private static final int REQ_UNKNOWN_APP_SOURCES = 7103;
+    private static final int REQ_INSTALL_APK = 7104;
     private AppUpdateManager appUpdateManager = null;
     private AppUpdateInfo pendingAppUpdateInfo = null;
+    private final ExecutorService updateDownloadExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean apkDownloadInFlight = false;
+    private volatile File pendingDownloadedApk = null;
     private final InstallStateUpdatedListener appUpdateListener = state -> {
         if (state == null) return;
         int status = state.installStatus();
@@ -190,6 +205,23 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_UNKNOWN_APP_SOURCES) {
+            File queued = pendingDownloadedApk;
+            if (queued != null && queued.exists()) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
+                    installDownloadedApk(queued);
+                } else {
+                    emitUpdateEvent("downloaded", "ready", "{progress:1}");
+                }
+            }
+            return;
+        }
+        if (requestCode == REQ_INSTALL_APK) {
+            if (resultCode == RESULT_CANCELED) {
+                emitUpdateEvent("downloaded", "ready", "{progress:1}");
+            }
+            return;
+        }
         if (requestCode != REQ_APP_UPDATE) return;
 
         if (resultCode == RESULT_CANCELED) {
@@ -377,7 +409,13 @@ public class MainActivity extends BridgeActivity {
                     && fallbackUri.getQuery() == null
                     && fallbackUri.getFragment() == null;
                 if (trustedReleaseUrl) {
-                    startActivity(new Intent(Intent.ACTION_VIEW, fallbackUri));
+                    File readyApk = pendingDownloadedApk;
+                    if (readyApk != null && readyApk.exists() && isDownloadedApkValid(readyApk)) {
+                        emitUpdateEvent("downloaded", "ready", "{progress:1}");
+                        installDownloadedApk(readyApk);
+                    } else {
+                        startInAppApkDownload(fallbackUri.toString());
+                    }
                     return;
                 }
             } catch (Exception ignored) {}
@@ -388,6 +426,178 @@ public class MainActivity extends BridgeActivity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName())));
             } catch (Exception ignored) {}
+        }
+    }
+
+    private boolean isTrustedApkDownloadHost(String host) {
+        if (host == null) return false;
+        String lower = host.toLowerCase(java.util.Locale.ROOT);
+        return "github.com".equals(lower)
+            || "objects.githubusercontent.com".equals(lower)
+            || "release-assets.githubusercontent.com".equals(lower)
+            || "github-releases.githubusercontent.com".equals(lower);
+    }
+
+    private boolean isDownloadedApkValid(File apkFile) {
+        if (apkFile == null || !apkFile.isFile() || apkFile.length() < 100_000L) {
+            return false;
+        }
+        try {
+            PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+            if (archiveInfo == null || !getPackageName().equals(archiveInfo.packageName)) {
+                return false;
+            }
+            PackageInfo installedInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long archiveCode = Build.VERSION.SDK_INT >= 28 ? archiveInfo.getLongVersionCode() : archiveInfo.versionCode;
+            long installedCode = Build.VERSION.SDK_INT >= 28 ? installedInfo.getLongVersionCode() : installedInfo.versionCode;
+            return archiveCode >= installedCode;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void startInAppApkDownload(final String initialUrl) {
+        if (apkDownloadInFlight) return;
+        apkDownloadInFlight = true;
+        emitUpdateEvent("downloading", "0", "{bytesLoaded:0,bytesTotal:0,progress:0}");
+        updateDownloadExecutor.execute(() -> {
+            HttpURLConnection conn = null;
+            File updatesDir = new File(getCacheDir(), "updates");
+            File partFile = new File(updatesDir, "soldier-of-galaxy-update.apk.part");
+            File finalFile = new File(updatesDir, "soldier-of-galaxy-update.apk");
+            try {
+                if (!updatesDir.exists()) {
+                    updatesDir.mkdirs();
+                }
+                if (partFile.exists()) {
+                    partFile.delete();
+                }
+
+                String currentUrl = initialUrl;
+                boolean connectedOk = false;
+                for (int hop = 0; hop < 6; hop++) {
+                    URL url = new URL(currentUrl);
+                    if (!"https".equalsIgnoreCase(url.getProtocol())
+                        || url.getUserInfo() != null
+                        || !isTrustedApkDownloadHost(url.getHost())) {
+                        throw new SecurityException("Untrusted update host");
+                    }
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream");
+                    int code = conn.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307
+                        || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (loc == null || loc.isEmpty()) {
+                            throw new IllegalStateException("Empty redirect location");
+                        }
+                        URL resolved = new URL(url, loc);
+                        currentUrl = resolved.toString();
+                        continue;
+                    }
+                    if (code != HttpURLConnection.HTTP_OK) {
+                        throw new IllegalStateException("HTTP " + code);
+                    }
+                    connectedOk = true;
+                    break;
+                }
+                if (conn == null || !connectedOk) {
+                    throw new IllegalStateException("Too many redirects");
+                }
+
+                long rawLen = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    ? conn.getContentLengthLong()
+                    : (long) conn.getContentLength();
+                long totalBytes = Math.max(0L, rawLen);
+                long loaded = 0L;
+                long lastEmitMs = 0L;
+                byte[] buf = new byte[16384];
+                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream out = new FileOutputStream(partFile)) {
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        out.write(buf, 0, read);
+                        loaded += read;
+                        long nowMs = SystemClock.uptimeMillis();
+                        if (nowMs - lastEmitMs >= 120L) {
+                            lastEmitMs = nowMs;
+                            double frac = totalBytes > 0L
+                                ? Math.min(0.99, Math.max(0.0, (double) loaded / (double) totalBytes))
+                                : 0.0;
+                            int pct = (int) Math.round(frac * 100.0);
+                            String metaJson = String.format(
+                                java.util.Locale.US,
+                                "{bytesLoaded:%d,bytesTotal:%d,progress:%.4f}",
+                                loaded,
+                                totalBytes,
+                                frac
+                            );
+                            emitUpdateEvent("downloading", String.valueOf(pct), metaJson);
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (!isDownloadedApkValid(partFile)) {
+                    throw new IllegalStateException("Invalid APK package");
+                }
+                if (finalFile.exists()) {
+                    finalFile.delete();
+                }
+                if (!partFile.renameTo(finalFile)) {
+                    throw new IllegalStateException("Could not stage APK");
+                }
+                pendingDownloadedApk = finalFile;
+                apkDownloadInFlight = false;
+                emitUpdateEvent("downloaded", "ready", "{progress:1}");
+                runOnUiThread(() -> installDownloadedApk(finalFile));
+            } catch (Exception e) {
+                apkDownloadInFlight = false;
+                if (partFile.exists()) {
+                    partFile.delete();
+                }
+                emitUpdateEvent("failed", "download", "{progress:0}");
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {}
+                }
+            }
+        });
+    }
+
+    private void installDownloadedApk(File apkFile) {
+        if (apkFile == null || !apkFile.exists()) {
+            emitUpdateEvent("failed", "missing_apk", "{progress:0}");
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                Intent permIntent = new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())
+                );
+                startActivityForResult(permIntent, REQ_UNKNOWN_APP_SOURCES);
+                return;
+            }
+            Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            Intent installIntent = new Intent(Intent.ACTION_VIEW);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            installIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+            installIntent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+            startActivityForResult(installIntent, REQ_INSTALL_APK);
+        } catch (Exception e) {
+            emitUpdateEvent("failed", "install_launch", "{progress:1}");
         }
     }
 
@@ -519,6 +729,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        updateDownloadExecutor.shutdownNow();
         if (appUpdateManager != null) {
             try {
                 appUpdateManager.unregisterListener(appUpdateListener);
