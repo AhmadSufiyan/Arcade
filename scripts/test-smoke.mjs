@@ -1089,6 +1089,7 @@ game.renderer._drawArmoredFighter(mockCtx, '#58d8ff', { armor: '#102542', plate:
 // Verify wave completion automatically assigns a random perk & upgrade silently with ZERO popup cards/toasts
 const perkCountBeforeWaveClear = game.player.perks.length;
 game.activeToast = null;
+game._toastQueue = [];
 game.particles.clear();
 game.player.hp = 60;
 game.waveManager.startWave(2, { combo: 6, hpRatio: 0.9 });

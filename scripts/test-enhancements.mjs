@@ -1936,6 +1936,37 @@ if (!enemy54Src.includes('eWaveScout <= 3') || !rend53Src.includes('SAFE DRILL Z
   throw new Error('Expected early enemy telegraphs, Safe Drill Zone & Practice Wave button in Round 2 Audit');
 }
 
+// 55. Dec 27 Arcade Upgrade Guide Verification: Daily Board, Combo x8 Trail/Pulse, Attract Strip, Pause How-To & Rank Flash
+Storage.recordDailyScore('ACE', 18500, 7, 'A');
+Storage.recordDailyScore('SOG', 9200, 4, 'B');
+const dailyBoard55 = Storage.getDailyScores();
+const rankInfo55 = Storage.getDailyRankInfo(12000);
+if (dailyBoard55.length < 2 || rankInfo55.rankPos !== 2 || Storage.getCadetPickModuleId() !== 'orb_attractor') {
+  throw new Error(`Expected daily leaderboard rank #2 & orb_attractor Cadet Pick, got ${JSON.stringify(rankInfo55)}`);
+}
+atomGame.startGame(false, false, false);
+atomGame.combo = 7;
+atomGame._comboTierPulsed = 0;
+atomGame._awardPoints(100, 300, 200);
+if (atomGame.combo !== 8 || atomGame.player.comboTrailColor !== '#ff6bff' || (atomGame.comboEdgeGlow?.timer || 0) <= 0) {
+  throw new Error(`Expected combo x8 trail color & edge glow, got combo=${atomGame.combo}, trail=${atomGame.player.comboTrailColor}`);
+}
+atomGame._hasPickedPauseTabThisRun = false;
+atomGame.pauseGame();
+testRenderer.buttons = [];
+testRenderer._renderPausedOverlay(spyHudCtx, atomGame);
+if (!testRenderer.buttons.some((b) => b.id === 'open_howto')) {
+  throw new Error('Expected Simplified Pause view to surface open_howto (How to Play)');
+}
+if (
+  !rend53Src.includes('PRESS PLAY / INSERT COIN') ||
+  !rend53Src.includes('CADET PICK') ||
+  !rend53Src.includes('CHANGE CLASS / LOADOUT') ||
+  !game48Src.includes('CLOSE!')
+) {
+  throw new Error('Expected Arcade Upgrade Guide UI strings and CLOSE! near-miss popup');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

@@ -1598,7 +1598,7 @@ export class Game {
     } else if (picked.id === 'nova_seed') {
       pl.novaSeedActive = true;
     } else if (picked.id === 'afterimage_surge') {
-      pl.addPerk?.('dash_emp');
+      pl.dashEmpActive = true;
     } else if (picked.id === 'ascension_core') {
       pl.ascensionUnlocked = true;
       pl.powerMultiplier = Math.min(2.75, Math.round((pl.powerMultiplier + 0.28) * 100) / 100);
@@ -1737,7 +1737,7 @@ export class Game {
         color: '#38f2ff',
         met:
           (picks.has('phase_stabilizer') || picks.has('emergency_patch') || pl.hangarDash === 'afterimage') &&
-          (picks.has('rapid_fire') || picks.has('weapon_overclock') || perks.has('overcharge') || perks.has('dash_emp')),
+          (picks.has('rapid_fire') || picks.has('weapon_overclock') || perks.has('overcharge') || perks.has('dash_emp') || Boolean(pl.dashEmpActive)),
       },
       {
         id: 'MAGNETIC_HARVEST',
@@ -5437,6 +5437,7 @@ export class Game {
 
     if (
       this._pendingAtomLimitTip &&
+      (this.waveManager?.wave || 1) === 1 &&
       !this.dashTutorialActive &&
       !this.atomTutorialActive &&
       this.moveGestureHintTimer <= 0 &&
@@ -6800,12 +6801,21 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps (Magnet boost + post-bomb salvage vacuum multiplies orb attraction radius)
+    // Update PowerUps (Magnet boost + early-run comfort pull + post-bomb salvage vacuum multiplies orb attraction radius)
+    const earlyRunMagFloor = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 1.55 : 1.0;
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
     const activeMagnetMult = Math.max(
       vacMult,
+      earlyRunMagFloor,
       (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0)
     );
+    this.player.comboTrailColor = this.combo >= 8
+      ? '#ff6bff'
+      : this.combo >= 5
+        ? '#ff3df2'
+        : this.combo >= 3
+          ? '#ffd700'
+          : null;
     for (let i = this.powerUps.length - 1; i >= 0; i--) {
       if (!this.powerUps[i].update(playerDt, this.player.x, this.player.y, activeMagnetMult, w, h)) {
         this.powerUps.splice(i, 1);
@@ -7435,6 +7445,10 @@ export class Game {
         maxTimer: 0.95,
       };
       this.sound.playTelegraphWarning?.('charger');
+      if (this._ambushStingWave !== (this.waveManager?.wave || 1)) {
+        this._ambushStingWave = this.waveManager?.wave || 1;
+        this.sound?.playArcadeStinger?.('warning');
+      }
     }
     for (let i = 0; i < count; i++) {
       const spreadIdx = i - (count - 1) / 2;
@@ -7837,6 +7851,8 @@ export class Game {
             this._nearMissRewardCdUntil = nowGrazeMs + 400;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
             this.flowStateTimer = Math.max(this.flowStateTimer || 0, 3.6);
+            this.particles.spawnSparks(pl.x, pl.y, '#fde047', 4, 150, 1.8);
+            this.particles.spawnPopup(pl.x, pl.y - 26, '⚡ CLOSE!', '#fde047', 0.92, { priority: 'low', keepY: true });
             if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('dash_bullets')) {
               this._runTipsShown.add('dash_bullets');
               this.showToast?.('TIP: PHASE DASH [SHIFT / DOUBLE-TAP] CANCELS BULLETS!', '#67e8f9', 2.4);
@@ -10413,15 +10429,25 @@ export class Game {
         this.sound.playComboChime(this.combo);
       }
     }
-    if ((this.combo === 3 || this.combo === 5) && (this._comboTierPulsed || 0) < this.combo && this.player) {
+    if ((this.combo === 3 || this.combo === 5 || this.combo === 8) && (this._comboTierPulsed || 0) < this.combo && this.player) {
       this._comboTierPulsed = this.combo;
+      const tierCol = this.combo >= 8 ? '#ff6bff' : this.combo >= 5 ? '#ff3df2' : '#ffd700';
+      this.player.comboTrailColor = tierCol;
+      this.comboTierPulseTimer = 0.55;
+      this.comboEdgeGlow = {
+        timer: 0.48,
+        maxTimer: 0.48,
+        color: tierCol,
+        intensity: this.combo >= 8 ? 0.92 : this.combo >= 5 ? 0.72 : 0.52,
+      };
       this.particles?.spawnShockwave?.(
         this.player.x,
         this.player.y,
-        this.combo >= 5 ? '#ffd700' : '#38f2ff',
-        76,
-        2.0
+        tierCol,
+        this.combo >= 8 ? 96 : 76,
+        this.combo >= 8 ? 2.5 : 2.0
       );
+      this.sound?.playComboChime?.(this.combo + (this.combo >= 8 ? 3 : 1));
     }
   }
 
@@ -10835,6 +10861,14 @@ export class Game {
 
     const activeDiff = this.difficultyMode || 'normal';
     this.scoresDifficultyTab = activeDiff;
+    if (!this.isPracticeMode && (this.score || 0) > 0) {
+      const rankNow = this.getRunPerformanceRank?.()?.grade || 'C';
+      const tagNow = Storage.getLastPilotTag?.() || 'ACE';
+      Storage.recordDailyScore?.(tagNow, this.score, this.waveManager?.wave || 1, rankNow);
+      this.dailyRankInfo = Storage.getDailyRankInfo?.(this.score);
+    } else {
+      this.dailyRankInfo = null;
+    }
     this.highScores = Storage.getHighScores(activeDiff);
     this.enteringInitials = this.isPracticeMode ? false : Storage.isHighScore(this.score, activeDiff);
     this.playerInitials = this.enteringInitials ? (Storage.getLastPilotTag?.() || 'ACE') : '';

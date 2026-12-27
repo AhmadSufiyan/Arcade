@@ -2317,15 +2317,16 @@ export class Renderer {
       if (plumeIntensity > 0.35 || isDash || (player.speedBoostTimer || 0) > 0) {
         const speedMult = (player.speedBoostTimer || 0) > 0 ? 1.35 : 1.0;
         const ribbonLen = (isDash ? 38 : 22) * Math.min(1.6, plumeIntensity) * speedMult;
+        const comboCol = !isDash && player.comboTrailColor ? player.comboTrailColor : null;
         for (const side of [-1, 1]) {
           const ry = side * 9.1 * shipScaleRatio * wingWidthScale;
           const rGrad = ctx.createLinearGradient(-20 * shipScaleRatio, ry, -20 * shipScaleRatio - ribbonLen, ry);
-          rGrad.addColorStop(0, isDash ? '#38f2ff' : trailDef.color);
-          rGrad.addColorStop(0.5, isDash ? '#0284c7' : trailDef.mid);
-          rGrad.addColorStop(0.85, isDash ? 'rgba(14, 165, 233, 0.25)' : trailDef.tip);
+          rGrad.addColorStop(0, isDash ? '#38f2ff' : (comboCol || trailDef.color));
+          rGrad.addColorStop(0.5, isDash ? '#0284c7' : (comboCol ? _hexToRgba(comboCol, 0.56) : trailDef.mid));
+          rGrad.addColorStop(0.85, isDash ? 'rgba(14, 165, 233, 0.25)' : (comboCol ? _hexToRgba(comboCol, 0.22) : trailDef.tip));
           rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.strokeStyle = rGrad;
-          ctx.lineWidth = isDash ? 3.5 : ((player.speedBoostTimer || 0) > 0 ? 2.7 : 2.1);
+          ctx.lineWidth = isDash ? 3.5 : ((player.speedBoostTimer || 0) > 0 || comboCol ? 2.8 : 2.1);
           ctx.beginPath();
           ctx.moveTo(-20 * shipScaleRatio, ry);
           ctx.lineTo(-20 * shipScaleRatio - ribbonLen, ry + side * (isDash ? 1.8 : 0.9));
@@ -2333,10 +2334,11 @@ export class Renderer {
         }
       }
 
-      // Dynamic banking Astra-X7 swept wingtip ion contrails
+      // Dynamic banking Astra-X7 swept wingtip ion contrails (tinted on high combo tiers x3/x5/x8)
       if (plumeIntensity > 0.45 || isDash) {
         const bankCurl = (player.bankAngle || 0) * 16;
-        ctx.strokeStyle = isDash ? 'rgba(56, 242, 255, 0.85)' : 'rgba(56, 242, 255, 0.54)';
+        const wcCol = player.comboTrailColor && !isDash ? _hexToRgba(player.comboTrailColor, 0.72) : 'rgba(56, 242, 255, 0.54)';
+        ctx.strokeStyle = isDash ? 'rgba(56, 242, 255, 0.85)' : wcCol;
         ctx.lineWidth = isDash ? 2.2 : 1.4;
         for (const side of [-1, 1]) {
           const tipY = side * 26.8 * shipScaleRatio * wingWidthScale;
@@ -8598,7 +8600,7 @@ export class Renderer {
       ctx.translate(-scoreRight, -(pillY + pillH * 0.61));
     }
     this._drawFittedText(ctx, scoreStr, scoreRight, pillY + pillH * 0.61, scoreAreaW, {
-      weight: 900, maxSize: isMobile ? 14 : 17, minSize: 7.5, fontType: 'mono',
+      weight: 900, maxSize: isMobile ? 15.5 : 19, minSize: 7.5, fontType: 'mono',
     });
     if (scorePopActive && !Storage.getReducedMotion?.()) ctx.restore();
     ctx.restore();
@@ -9435,11 +9437,8 @@ export class Renderer {
       const hasAnomaly = Boolean(waveManager.anomaly);
       const isBossW = Boolean(waveManager.isBossWave);
       const stageNum = waveManager.stage?.id || Math.max(1, Math.ceil((waveManager.wave || 1) / 10));
-      const isSectorEntry = ((waveManager.wave || 1) - 1) % 5 === 0;
-      const sectorBrief = isSectorEntry && !hasAnomaly ? getSectorBriefing(waveManager.wave || 1) : null;
-      const extraLogH = sectorBrief ? 16 : 0;
       const ribbonW = Math.min(this.width - 16, Math.floor(this.width * (0.44 + 0.52 * ease)));
-      const ribbonH = (hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66)) + extraLogH;
+      const ribbonH = hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
       const rx = cx - ribbonW / 2;
       const accentCol = isBossW ? '#ff385c' : '#38f2ff';
       const subCol = isBossW ? '#ffbe4d' : '#42ff9e';
@@ -9562,19 +9561,6 @@ export class Renderer {
             by + (isMobile ? 60 : 66),
             ribbonW - 24,
             { weight: 700, maxSize: 9 }
-          );
-          ctx.restore();
-        } else if (sectorBrief) {
-          ctx.save();
-          ctx.globalAlpha = Math.max(0.28, (game.combatUiAlpha ?? 1.0)) * seqExtraAlpha;
-          ctx.fillStyle = '#7dd3fc';
-          this._drawFittedText(
-            ctx,
-            `📡 SECTOR ${sectorBrief.sector.sector} (${sectorBrief.sector.name.toUpperCase()}): ${sectorBrief.transmission}`,
-            cx,
-            by + (isMobile ? 61 : 67),
-            ribbonW - 28,
-            { weight: 600, maxSize: isMobile ? 8.4 : 9.4, fontType: 'body' }
           );
           ctx.restore();
         } else if (game.cadetShieldGranted && (game.cadetShieldCharges || 0) > 0 && (waveManager.wave || 1) <= 2) {
@@ -12650,9 +12636,33 @@ export class Renderer {
         fontType: 'mono',
       });
 
-      // High-contrast unmistakable exit prompt banner (C2)
-      const marqW = Math.min(this.width - 28, 390);
-      const marqH = 56;
+      // Big cabinet-style scrolling TOP PILOTS strip during Attract Mode
+      const topBoard = (Storage.getDailyScores?.() || []).length > 0
+        ? Storage.getDailyScores()
+        : (Storage.getHighScores?.(game.difficultyMode || 'normal') || []);
+      if (topBoard.length > 0) {
+        const stripW = Math.min(this.width - 36, 420);
+        const stripH = 26;
+        const stripX = (this.width - stripW) / 2;
+        const stripY = capY + capH + 10;
+        const topLine = topBoard.slice(0, 3).map((e, i) => `#${i + 1} ${e.initials} ${Number(e.score || 0).toLocaleString('en-IN')}`).join('   •   ');
+        ctx.fillStyle = 'rgba(7, 15, 34, 0.84)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.48)';
+        ctx.lineWidth = 1;
+        this._drawChamferRect(ctx, stripX, stripY, stripW, stripH, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        this._drawFittedText(ctx, `🏆 TOP PILOTS:  ${topLine}`, this.width / 2, stripY + stripH / 2, stripW - 18, {
+          weight: 800,
+          maxSize: 9.0,
+          fontType: 'mono',
+        });
+      }
+
+      // High-contrast unmistakable exit prompt banner (C2 + Arcade Attract coin prompt)
+      const marqW = Math.min(this.width - 28, 410);
+      const marqH = 58;
       const marqX = (this.width - marqW) / 2;
       const marqY = this.height - marqH - this._getSafeBottomInset(28);
       ctx.globalAlpha = 0.78 + 0.22 * blink;
@@ -12663,14 +12673,14 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fde047';
-      this._drawFittedText(ctx, 'ATTRACT DEMO', this.width / 2, marqY + 18, marqW - 24, {
+      this._drawFittedText(ctx, 'ATTRACT DEMO • PRESS PLAY / INSERT COIN', this.width / 2, marqY + 18, marqW - 24, {
         weight: 900,
-        maxSize: 13.5,
+        maxSize: 13.0,
         fontType: 'display',
-        tracking: '1.6px',
+        tracking: '1.2px',
       });
       ctx.fillStyle = '#ffffff';
-      this._drawFittedText(ctx, 'PRESS ANY KEY OR TAP TO RETURN', this.width / 2, marqY + 39, marqW - 24, {
+      this._drawFittedText(ctx, 'PRESS ANY KEY OR TAP TO RETURN', this.width / 2, marqY + 40, marqW - 24, {
         weight: 800,
         maxSize: 11.2,
         fontType: 'mono',
@@ -13164,19 +13174,21 @@ export class Renderer {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
 
-      // Subtle Ship / Loadout & Settings Prompt below PLAY (M7 & M8)
+      // Compact Score Chase Strip + Subtle Ship / Loadout Prompt below PLAY (P3 & M7)
+      const titleBest = Storage.getBestScore?.() || 0;
+      const titleDaily = Storage.getDailyRankInfo?.(titleBest) || { rankPos: 0 };
+      const titleGrade = titleBest >= 25000 ? 'S' : titleBest >= 12000 ? 'A' : titleBest >= 5000 ? 'B' : titleBest >= 1500 ? 'C' : 'D';
+      const todayRankStr = titleDaily.rankPos > 0 && titleBest > 0 ? `#${titleDaily.rankPos} TODAY` : '#— TODAY';
       ctx.save();
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+      ctx.fillStyle = titleBest > 0 ? '#7df9ff' : 'rgba(148, 163, 184, 0.85)';
       this._drawFittedText(
         ctx,
-        (career.totalRuns || 0) === 0
-          ? '🎨 HANGAR: CUSTOMIZE SHIP & PASSIVES  •  [⚙] AUDIO & CONTROLS'
-          : `✈ ${(SHIP_IDENTITIES[game.shipIdentityId || 'interceptor']?.name || 'STRIKER').toUpperCase()}  •  TAP HANGAR OR LOADOUT TO SWITCH`,
+        `BEST: ${titleBest.toLocaleString('en-IN')}  •  RANK ${titleGrade}  •  ${todayRankStr}`,
         leftX + menuW * 0.5,
         playY + playH + 7,
         menuW - 4,
-        { weight: 600, maxSize: 7.4, fontType: 'mono' }
+        { weight: 700, maxSize: 7.5, fontType: 'mono' }
       );
       ctx.restore();
 
@@ -13272,6 +13284,14 @@ export class Renderer {
         const shipIdentity = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
         const chipW = Math.min(206, stageW - 20);
         const chipYPos = Math.max(heroAreaTop + 6, abilityY - hexR - 54);
+        if ((career.totalRuns || 0) <= 2) {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#a7f3d0';
+          ctx.font = `800 7.6px ${UI_FONTS.mono}`;
+          ctx.fillText('🎨 CHANGE CLASS / LOADOUT', stageCx, chipYPos - 9);
+          ctx.restore();
+        }
         this._drawButton(
           ctx,
           'cycle_ship',
@@ -13546,8 +13566,12 @@ export class Renderer {
       this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
       ctx.save();
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-      this._drawFittedText(ctx, pCurDesc, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 8.0, fontType: 'mono' });
+      const pBest = Storage.getBestScore?.() || 0;
+      const pDaily = Storage.getDailyRankInfo?.(pBest) || { rankPos: 0 };
+      const pGrade = pBest >= 25000 ? 'S' : pBest >= 12000 ? 'A' : pBest >= 5000 ? 'B' : pBest >= 1500 ? 'C' : 'D';
+      const pTodayStr = pDaily.rankPos > 0 && pBest > 0 ? `#${pDaily.rankPos} TODAY` : '#— TODAY';
+      ctx.fillStyle = pBest > 0 ? '#7df9ff' : 'rgba(148, 163, 184, 0.85)';
+      this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade} • ${pTodayStr}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.8, fontType: 'mono' });
       ctx.restore();
 
       // Main Navigation Grid across ALL Portrait Phones: 1 Full-Width HANGAR + 3-Col MISSIONS / UPGRADES / SETTINGS
@@ -14639,9 +14663,10 @@ export class Renderer {
         ctx.fillText('READY', cx0 + cw / 2, cy0 + cellH * 0.72);
       }
 
-      // Surface 4 Campaign Mastery Medal pips (Clear, No-Dmg, Fast, Bomb-Defuse) on unlocked cards
+      // Surface 4 Campaign Mastery Medal pips (Clear, No-Dmg, Fast, Bomb-Defuse) on unlocked cards + hover tooltip
       if (isUnlocked) {
         const medals = Storage.getLevelMedals?.(lvlNum);
+        this._setTooltip(`camp_lv_${lvlNum}`, `LV ${lvlNum}: Medals — ${medals?.clear ? '✓' : '○'}Clear • ${medals?.noDamage ? '✓' : '○'}No-Damage • ${medals?.fastClear ? '✓' : '○'}Fast Clear • ${medals?.bombCounter ? '✓' : '○'}Bomb Counter`);
         const pipColors = [
           medals?.clear ? '#38f2ff' : 'rgba(100,116,139,0.28)',
           medals?.noDamage ? '#fbbf24' : 'rgba(100,116,139,0.28)',
@@ -16170,15 +16195,19 @@ export class Renderer {
           ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), pillX + pillW / 2, pillY + pillH / 2 + 0.5);
         } else {
           ctx.fillStyle = isEq ? '#86efac' : isUnl ? (isSel ? '#ffffff' : UI_PALETTE.cyanBright) : UI_PALETTE.amber;
+          const cadetRecId = Storage.getCadetPickModuleId?.() || 'orb_attractor';
+          const runsNeed = Math.max(1, Math.ceil(Math.max(0, mod.cost - scrap) / 420));
           const cardBadge = isEq
             ? '✓ EQUIPPED'
             : isSel && isUnl
               ? 'SELECTED'
               : isUnl
                 ? 'EQUIP'
-                : (isNextTarget || mod.id === 'orb_attractor')
-                  ? `★ CADET REC · ⬡${mod.cost.toLocaleString('en-IN')} (~${Math.max(1, Math.ceil(Math.max(0, mod.cost - scrap) / 420))}R)`
-                  : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
+                : mod.id === cadetRecId
+                  ? `★ CADET PICK · ⬡${mod.cost.toLocaleString('en-IN')} (~${runsNeed}R)`
+                  : isNextTarget
+                    ? `★ NEXT · ⬡${mod.cost.toLocaleString('en-IN')} (~${runsNeed}R)`
+                    : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
           ctx.fillText(cardBadge, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
         }
         ctx.restore();
@@ -16338,8 +16367,9 @@ export class Renderer {
           if (bodyTop + bodyH - 60 > ly + 10) {
             ctx.textAlign = 'center';
             ctx.fillStyle = !isUnl && scrap < (detailMod.cost || 0) ? UI_PALETTE.amber : UI_PALETTE.cyan;
+            const detRunsNeed = Math.max(1, Math.ceil(Math.max(0, (detailMod.cost || 0) - scrap) / 420));
             const nextTxt = !isUnl && scrap < (detailMod.cost || 0)
-              ? `NEED +⬡${((detailMod.cost || 0) - scrap).toLocaleString('en-IN')} • TRY IN TEST FLIGHT`
+              ? `NEED +⬡${((detailMod.cost || 0) - scrap).toLocaleString('en-IN')} (~${detRunsNeed}R) • TRY IN TEST FLIGHT`
               : nextLocked.length > 0
                 ? `NEXT: ${nextLocked.map((m) => `${m.name.split(' ')[0]} ⬡${m.cost}`).join(' • ')}`
                 : '';
@@ -17175,7 +17205,7 @@ export class Renderer {
     let contentW = panelW - 32;
     let rightPaneCx = cx;
 
-    // Simplified default Pause view for newcomers (Auto-Fire + Aim + Clean HUD + Advanced toggle - H2)
+    // Simplified default Pause view for newcomers (Auto-Fire + Aim + How to Play + Advanced toggle - H2)
     if (!isTitleSettings && game.pauseSimpleMode) {
       const simW = Math.min(panelW - 36, 340);
       const simX = cx - simW / 2;
@@ -17184,7 +17214,6 @@ export class Renderer {
       const simGap = isShort ? 7 : 10;
       const autoFireSim = Boolean(game.input.autoFire);
       const aimSim = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
-      const cleanUiSim = Boolean(Storage.getCleanUi?.());
       const halfSimW = Math.floor((simW - simGap) / 2);
 
       this._drawButton(ctx, 'toggle_autofire', simX, simY, halfSimW, simH, autoFireSim ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF', autoFireSim ? UI_PALETTE.emerald : '#64748b', {
@@ -17193,8 +17222,8 @@ export class Renderer {
       this._drawButton(ctx, 'toggle_aim_mode', simX + halfSimW + simGap, simY, simW - halfSimW - simGap, simH, `AIM: ${aimSim}`, UI_PALETTE.cyan, {
         variant: 'active', fontSize: 10, radius: 8, hitPad: 12,
       });
-      this._drawButton(ctx, 'toggle_clean_ui', simX, simY + simH + simGap, simW, simH, cleanUiSim ? 'CLEAN HUD: ON (MINIMAL POPUPS)' : 'CLEAN HUD: OFF (FULL VFX)', cleanUiSim ? UI_PALETTE.emerald : UI_PALETTE.cyan, {
-        variant: cleanUiSim ? 'active' : 'secondary', fontSize: 9.6, radius: 8, hitPad: 12,
+      this._drawButton(ctx, 'open_howto', simX, simY + simH + simGap, simW, simH, '❓ HOW TO PLAY & ABILITIES', UI_PALETTE.cyan, {
+        variant: 'secondary', fontSize: 9.8, radius: 8, hitPad: 12,
       });
       const advBtnY = Math.min(bodyMaxY - simH - 2, simY + (simH + simGap) * 2);
       this._drawButton(ctx, 'expand_pause_advanced', simX, advBtnY, simW, simH, '⚙ ADVANCED SETTINGS & LOADOUT', UI_PALETTE.amber, {
@@ -18085,6 +18114,26 @@ export class Renderer {
       ctx.strokeStyle = `rgba(255, 56, 92, ${0.25 + 0.45 * ratio})`;
       ctx.lineWidth = 4 + ratio * 4;
       ctx.strokeRect(2, 2, this.width - 4, this.height - 4);
+      // 0.6s Full-Screen Arcade Rank Letter Flash before Mission Report (Section 4)
+      if (game.deathSeqTimer <= 0.65) {
+        const flashRank = game.getRunPerformanceRank?.() || { grade: 'C', color: '#ffbe4d', label: 'CADET' };
+        const rfProg = Math.min(1, (0.65 - game.deathSeqTimer) / 0.25);
+        const rfScale = 0.85 + 0.25 * Math.sin(rfProg * Math.PI * 0.5);
+        ctx.save();
+        ctx.translate(this.width / 2, this.height * 0.44);
+        ctx.scale(rfScale, rfScale);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        this._applyGlow(ctx, flashRank.color, 26);
+        ctx.fillStyle = flashRank.color;
+        ctx.font = `900 ${Math.min(118, Math.floor(this.width * 0.24))}px ${UI_FONTS.display}`;
+        ctx.fillText(flashRank.grade, 0, 0);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `800 12px ${UI_FONTS.mono}`;
+        ctx.fillText(`RANK ${flashRank.grade} // ${flashRank.label}`, 0, 62);
+        ctx.restore();
+      }
       const isTouchEnv = this._isTouchPlatform();
       const skipW = Math.min(200, this.width - 40);
       const skipH = 30;
@@ -18308,16 +18357,16 @@ export class Renderer {
     const rankBy = scoreBoxY + (divY - scoreBoxY - rankBoxSize) / 2 + 1;
     this._drawRankShield(ctx, rankBx + rankBoxSize / 2, rankBy + rankBoxSize * 0.48, rankBoxSize * 0.48, perfRank.grade);
 
-    // Compact Coin-Op Arcade Medal Stamps (1CC / GRAZE ACE / NO-HIT BOSS)
+    // Compact Coin-Op Arcade Medal Stamps with hover full-name tooltips (1CC / GRAZE ACE / NO-HIT BOSS)
     if (!isShort) {
       const goMedals = [];
       if (!game.continueUsedThisRun && !game.revivedThisRun && (game.waveManager?.wave || 1) >= 3) {
-        goMedals.push({ label: '1CC', col: '#38f2ff' });
+        goMedals.push({ id: 'medal_1cc', label: '1CC', full: 'One-Credit Clear: survived Wave 3+ without using Continue', col: '#38f2ff' });
       }
       if ((game.nearMissCount || 0) >= 8) {
-        goMedals.push({ label: 'GRAZE ACE', col: '#fbbf24' });
+        goMedals.push({ id: 'medal_graze', label: 'GRAZE ACE', full: 'Graze Ace: 8+ near-miss bullet dodges in one sortie', col: '#fbbf24' });
       } else if ((game.bossKillsThisRun || 0) >= 1 && (game.damageTakenThisRun || 0) === 0) {
-        goMedals.push({ label: 'NO-HIT', col: '#42ff9e' });
+        goMedals.push({ id: 'medal_nohit', label: 'NO-HIT', full: 'Untouchable: defeated Boss with zero hull damage taken', col: '#42ff9e' });
       }
       if (goMedals.length > 0) {
         ctx.save();
@@ -18328,6 +18377,8 @@ export class Renderer {
         ctx.font = `900 7.2px ${UI_FONTS.mono}`;
         for (const md of goMedals.slice(0, 2)) {
           const mw = md.label.length * 5.2 + 10;
+          this.buttons.push({ id: md.id, x: mx, y: my - 7, w: mw, h: 14 });
+          this._setTooltip(md.id, md.full);
           ctx.fillStyle = _hexToRgba(md.col, 0.16);
           ctx.strokeStyle = _hexToRgba(md.col, 0.72);
           ctx.lineWidth = 1;
@@ -18356,9 +18407,13 @@ export class Renderer {
     this._drawFittedText(ctx, Number(game.score || 0).toLocaleString('en-IN'), scoreTextX, scoreBoxY + (isShort ? 20 : 28), scoreTextMaxW, {
       weight: 900, maxSize: isShort ? 18 : 25, fontType: 'mono',
     });
+    const bestGap = !isNewBest && bestScore > (game.score || 0)
+      ? ` (+${(bestScore - (game.score || 0)).toLocaleString('en-IN')} TO BEAT)`
+      : '';
+    const dailyTag = game.dailyRankInfo?.rankPos ? `  •  #${game.dailyRankInfo.rankPos} TODAY` : '';
     ctx.fillStyle = '#cbd5e1';
-    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}  •  WAVE ${game.waveManager.wave}  •  TIME ${survMm}:${survSs}  •  COMBO x${game.maxCombo || 1}`, cx, divY + (isShort ? 7 : 9), scoreBoxW - 18, {
-      weight: 700, maxSize: isShort ? 7.4 : 8.8, fontType: 'mono',
+    this._drawFittedText(ctx, `BEST: ${bestScore.toLocaleString('en-IN')}${bestGap}${dailyTag}  •  W${game.waveManager.wave}  •  ${survMm}:${survSs}  •  x${game.maxCombo || 1}`, cx, divY + (isShort ? 7 : 9), scoreBoxW - 18, {
+      weight: 700, maxSize: isShort ? 7.4 : 8.6, fontType: 'mono',
     });
     curY = scoreBoxY + scoreBoxH + (isShort ? 8 : 11);
 

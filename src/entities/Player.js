@@ -138,6 +138,7 @@ export class Player {
     this.weaponOverclockWaves = 0;
     this.weaponOverclockBonus = 0;
     this.phaseBladeActive = false;
+    this.dashEmpActive = false;
     this.overchargeMode = false;
     this.overchargeChargeTimer = 0;
     this.novaSeedActive = false;
@@ -951,7 +952,7 @@ export class Player {
       if (this.hasPerk('overcharge')) {
         this.overchargeTimer = 4.0;
       }
-      if (this.hasPerk('dash_emp')) {
+      if (this.hasPerk('dash_emp') || this.dashEmpActive) {
         this.empTriggered = true;
       }
       if (this.getLifeProgression(curWave).dashShield) {

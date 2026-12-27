@@ -90,9 +90,10 @@ export class PowerUp {
     const dx = playerX - this.x;
     const dy = playerY - this.y;
     const dist = Math.hypot(dx, dy);
-    const magnetRadius = 205 * (magnetMult || 1.0);
+    const isCoin = this.type === 'coin';
+    const magnetRadius = (isCoin ? 245 : 205) * (magnetMult || 1.0);
     if (dist < magnetRadius && dist > 0.01) {
-      const pull = (1 - dist / magnetRadius) * 560;
+      const pull = (1 - dist / magnetRadius) * (isCoin ? 680 : 560);
       this.vx += (dx / dist) * pull * dt;
       this.vy += (dy / dist) * pull * dt;
     }

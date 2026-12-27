@@ -189,6 +189,7 @@ export class Storage {
   static SEEN_PATCH_NOTES_KEY = 'sog_seen_patch_notes_v1';
   static DAILY_DISMISSED_DAY_KEY = 'sog_daily_dismissed_day_v1';
   static SEEN_SETTINGS_TIP_KEY = 'sog_seen_settings_tip_v1';
+  static DAILY_SCORES_KEY = 'sog_daily_scores_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
 
   static PILOT_RANKS = [
@@ -1536,6 +1537,68 @@ export class Storage {
     try {
       localStorage.setItem(Storage.SEEN_SETTINGS_TIP_KEY, 'true');
     } catch (_) { }
+  }
+
+  static getDailyScores() {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const raw = localStorage.getItem(Storage.DAILY_SCORES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.date !== todayKey || !Array.isArray(parsed.scores)) return [];
+      return parsed.scores
+        .filter((s) => s && typeof s.score === 'number' && s.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+    } catch {
+      return [];
+    }
+  }
+
+  static recordDailyScore(initials, score, wave = 1, grade = 'C') {
+    const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+    if (cleanScore <= 0) return Storage.getDailyScores();
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const cleanTag = String(initials || Storage.getLastPilotTag?.() || 'ACE')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 3)
+        .padEnd(3, '_');
+      const cur = Storage.getDailyScores();
+      cur.push({
+        initials: cleanTag,
+        score: cleanScore,
+        wave: Math.max(1, Math.floor(Number(wave) || 1)),
+        grade: String(grade || 'C').slice(0, 3),
+      });
+      cur.sort((a, b) => b.score - a.score);
+      const top10 = cur.slice(0, 10);
+      localStorage.setItem(Storage.DAILY_SCORES_KEY, JSON.stringify({ date: todayKey, scores: top10 }));
+      return top10;
+    } catch {
+      return [];
+    }
+  }
+
+  static getDailyRankInfo(score = 0) {
+    const scores = Storage.getDailyScores();
+    const s = Math.max(0, Math.floor(Number(score) || 0));
+    const topTodayScore = scores[0]?.score || 0;
+    if (scores.length === 0) {
+      return { rankPos: s > 0 ? 1 : 0, totalToday: s > 0 ? 1 : 0, topTodayScore: s };
+    }
+    let idx = scores.findIndex((e) => s >= e.score);
+    if (idx < 0) idx = scores.length;
+    return {
+      rankPos: idx + 1,
+      totalToday: scores.length,
+      topTodayScore: Math.max(topTodayScore, s),
+    };
+  }
+
+  static getCadetPickModuleId() {
+    return 'orb_attractor';
   }
 
   static ASSIST_PREFS_KEY = 'sog_assist_prefs_v1';
@@ -3080,6 +3143,7 @@ export class Storage {
       Storage.SEEN_PATCH_NOTES_KEY,
       Storage.DAILY_DISMISSED_DAY_KEY,
       Storage.SEEN_SETTINGS_TIP_KEY,
+      Storage.DAILY_SCORES_KEY,
       Storage.BATTERY_SAVER_KEY,
       Storage.HIT_FLASH_MODE_KEY,
       Storage.DMG_NUMBERS_MODE_KEY,
