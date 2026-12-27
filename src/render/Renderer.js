@@ -650,7 +650,8 @@ export class Renderer {
         this._renderAtomShield(ctx, game.player, game);
         // Safe Training Bubble visual around player during Wave 1 interactive Dash micro-tutorial (C1)
         if (game.state === 'PLAYING' && game.dashTutorialActive && game.player) {
-          const bPulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.008);
+          const bNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const bPulse = 0.65 + 0.35 * Math.sin(bNow * 0.008);
           ctx.save();
           ctx.strokeStyle = `rgba(56, 242, 255, ${(0.55 + bPulse * 0.35).toFixed(2)})`;
           ctx.fillStyle = 'rgba(56, 242, 255, 0.07)';
