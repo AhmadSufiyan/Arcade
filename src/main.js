@@ -1150,7 +1150,7 @@ function syncHudUI() {
       btnMobileAutoFire.setAttribute?.('aria-pressed', String(isAutoFireOn));
     }
     if (mobileAutoFireText) {
-      mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO [ON]' : 'MAN [OFF]';
+      mobileAutoFireText.textContent = isAutoFireOn ? 'AUTO' : 'MAN';
     }
   }
   if (btnMobileSpeedBoost) {
@@ -1233,10 +1233,9 @@ function syncHudUI() {
     game._touchFooterActive = showUnifiedFooter;
     if (hasRealTouchFooter && touchWeaponSwitchBtn && game.player) {
       const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
-      const wLabels = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
       const wTypeTags = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
       const wLv = Math.min(5, Math.max(1, 1 + (game.player.spreadTier || 0) + (game.player.overdriveTier || 0)));
-      const wTxt = `◀ ${wLabels[wKey] || String(wKey).toUpperCase()}: ${wTypeTags[wKey] || 'TYPE A'} (LV.${wLv}) ▶`;
+      const wTxt = `${wTypeTags[wKey] || 'TYPE A'} (LV.${wLv})`;
       if (touchWeaponSwitchLabel && _hdrHudCache.wTxt !== wTxt) {
         _hdrHudCache.wTxt = wTxt;
         touchWeaponSwitchLabel.textContent = wTxt;
@@ -1423,6 +1422,7 @@ function syncHudUI() {
     setTxt('combo', hdrComboBadge, comboStr);
     if (hdrComboBadge?.classList && _hdrHudCache.comboAct !== comboActive) {
       _hdrHudCache.comboAct = comboActive;
+      _hdrHudCache.needHdrMeasure = true;
       hdrComboBadge.classList.toggle('is-active', comboActive);
     }
 

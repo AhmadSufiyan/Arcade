@@ -691,20 +691,20 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-sat-pill {
-  width: clamp(36px, 9.5vw, 44px);
-  height: clamp(36px, 9.5vw, 44px);
+  width: clamp(42px, 11vw, 48px);
+  height: clamp(42px, 11vw, 48px);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.8px solid #a3e635;
-  background: radial-gradient(circle, rgba(22, 68, 28, 0.88), rgba(6, 20, 12, 0.94));
-  color: #ecfccb;
+  border: 2px solid #a3e635;
+  background: radial-gradient(circle, rgba(22, 68, 28, 0.90), rgba(6, 20, 12, 0.96));
+  color: #f7fee7;
   font-family: var(--ad-font-display);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.04em;
-  box-shadow: 0 0 14px rgba(163, 230, 53, 0.45);
+  letter-spacing: 0.03em;
+  box-shadow: 0 0 14px rgba(163, 230, 53, 0.48), inset 0 0 8px rgba(163, 230, 53, 0.18);
   pointer-events: none;
 }
 
@@ -859,14 +859,14 @@ body.large-text-ui .exit-confirm-card {
   height: 16px;
 }
 
-/* Metallic Cockpit Footer Console Deck & Recessed Bottom-Center Weapon Selector */
+/* Low-Profile Winged Bottom Cockpit Bumper & Centered Chamfered Weapon Selector */
 .footer-console-dock {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(var(--deck-safe-b) + var(--bay-h) + var(--joy-size) * 0.88 + 18px);
-  max-height: calc(168px + var(--deck-safe-b));
+  height: calc(var(--deck-safe-b) + var(--bay-h) + 18px);
+  max-height: calc(64px + var(--deck-safe-b));
   pointer-events: none;
   z-index: 0;
 }
@@ -875,7 +875,7 @@ body.large-text-ui .exit-confirm-card {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 -6px 20px rgba(56, 232, 255, 0.22));
+  filter: drop-shadow(0 -4px 16px rgba(56, 232, 255, 0.22));
 }
 
 .touch-overlay.controls-touch-off .left-control-deck,
@@ -911,12 +911,12 @@ body.large-text-ui .exit-confirm-card {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(4px, var(--deck-safe-b));
-  height: var(--bay-h);
+  bottom: max(5px, var(--deck-safe-b));
+  height: calc(var(--bay-h) + 4px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: 1fr;
+  justify-items: center;
   align-items: center;
-  gap: 8px;
   padding: 0 clamp(8px, 2.5vw, 18px);
   box-sizing: border-box;
   z-index: 12;
@@ -925,55 +925,7 @@ body.large-text-ui .exit-confirm-card {
 
 .footer-rail-level,
 .footer-rail-scrap {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.footer-rail-scrap {
-  justify-content: flex-end;
-}
-
-.ftr-rail-lbl {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(7.5px, 2vw, 9.2px);
-  font-weight: 800;
-  color: #94a3b8;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.ftr-rail-track {
-  flex: 1 1 auto;
-  min-width: 28px;
-  max-width: 82px;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(8, 18, 38, 0.92);
-  border: 1px solid rgba(56, 242, 255, 0.35);
-  overflow: hidden;
-}
-
-.ftr-rail-fill {
-  width: 10%;
-  height: 100%;
-  background: linear-gradient(90deg, #38f2ff, #42ff9e);
-  box-shadow: 0 0 8px rgba(56, 242, 255, 0.55);
-  transition: width 0.16s ease-out;
-}
-
-.ftr-scrap-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.5px, 2.3vw, 10.5px);
-  font-weight: 900;
-  color: #fde047;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: none !important;
 }
 
 .footer-weapon-btn {
@@ -986,18 +938,19 @@ body.large-text-ui .exit-confirm-card {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: clamp(142px, 38vw, 210px);
-  max-width: calc(100vw - 96px);
-  height: var(--bay-h);
-  padding: 0 14px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(14, 28, 48, 0.96) 0%, rgba(5, 11, 22, 0.98) 100%);
-  border: 1.5px solid rgba(251, 191, 36, 0.72);
-  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.22), 0 0 16px rgba(251, 191, 36, 0.22);
-  color: #fde68a;
+  gap: 7px;
+  width: clamp(168px, 46vw, 236px);
+  max-width: calc(100vw - 80px);
+  height: calc(var(--bay-h) + 2px);
+  padding: 0 18px;
+  border-radius: 6px;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+  background: linear-gradient(180deg, rgba(20, 48, 78, 0.96) 0%, rgba(6, 16, 32, 0.98) 100%);
+  border: 1.8px solid rgba(56, 242, 255, 0.85);
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.35), 0 0 16px rgba(56, 242, 255, 0.28);
+  color: #f0f9ff;
   font-family: var(--ad-font-display);
-  font-size: clamp(10.5px, 3vw, 12.5px);
+  font-size: clamp(11px, 3vw, 13px);
   font-weight: 900;
   letter-spacing: 0.08em;
   overflow: hidden;
@@ -1232,10 +1185,10 @@ body.large-text-ui .exit-confirm-card {
   left: auto;
   bottom: auto;
   top: auto;
-  width: clamp(38px, 10vw, 46px);
-  height: clamp(38px, 10vw, 46px);
-  min-width: 38px;
-  min-height: 38px;
+  width: clamp(42px, 11vw, 48px);
+  height: clamp(42px, 11vw, 48px);
+  min-width: 42px;
+  min-height: 42px;
   border-radius: 50%;
 }
 
@@ -1440,10 +1393,10 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-atom-btn:not(.empty) {
-  border-color: #38e8ff;
-  color: #e0f7ff;
-  background: radial-gradient(circle, rgba(12, 34, 62, 0.94), rgba(5, 12, 26, 0.98));
-  box-shadow: 0 0 14px rgba(56, 232, 255, 0.38), 0 0 0 2px rgba(56, 232, 255, 0.16);
+  border-color: #fbbf24;
+  color: #fef3c7;
+  background: radial-gradient(circle, rgba(84, 54, 10, 0.94), rgba(24, 14, 4, 0.98));
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45), 0 0 0 2px rgba(251, 191, 36, 0.18);
 }
 
 .mobile-atom-btn.ready:not(.empty) {
@@ -1558,7 +1511,7 @@ body.large-text-ui .exit-confirm-card {
   left: -8px;
   top: 7px;
   bottom: 7px;
-  width: 4.5px;
+  width: 4px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(255, 56, 92, 0.45);
@@ -1567,6 +1520,11 @@ body.large-text-ui .exit-confirm-card {
   flex-direction: column;
   justify-content: flex-end;
   pointer-events: none;
+  opacity: 0.72;
+}
+
+.mobile-tsar-btn.ready .tsar-charge-rail {
+  display: none;
 }
 
 .tsar-charge-rail-fill {
@@ -2564,7 +2522,7 @@ body.large-text-ui .exit-confirm-card {
   }
 
   .footer-console-dock {
-    height: calc(92px + env(safe-area-inset-bottom, 0px));
+    height: calc(54px + env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-action-cluster {
@@ -4235,7 +4193,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   flex-shrink: 0;
 }
 
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .gh-scrap-lbl {
     display: none;
   }

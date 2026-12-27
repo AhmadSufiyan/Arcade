@@ -8288,25 +8288,6 @@ export class Renderer {
     }
     ctx.save();
 
-    // Subtle deep-space tactical coordinate grid overlay during active combat
-    if (game.state === 'PLAYING' && !this.performanceMode && !Storage.getReducedMotion?.()) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 232, 255, 0.045)';
-      ctx.lineWidth = 1;
-      const step = 48;
-      ctx.beginPath();
-      for (let gx = step; gx < this.width; gx += step) {
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, this.height);
-      }
-      for (let gy = step; gy < this.height; gy += step) {
-        ctx.moveTo(0, gy);
-        ctx.lineTo(this.width, gy);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-
     // Top-Edge Wave / Boss Progress Hairline Rail
     if (game.state === 'PLAYING' && waveManager?.getWaveProgress) {
       const waveProg = waveManager.getWaveProgress(game.enemies?.length || 0, game.boss || null);
@@ -8383,7 +8364,7 @@ export class Renderer {
     const tlY = domHud ? 4 : Math.max(5, barTop - 2);
     const tlW = domHud ? 120 : gaugeW + tlPadX * 2;
     const tlH = domHud
-      ? Math.max(54, Math.min(114, Math.ceil(game._domHeaderHeight || (isMobile ? 74 : 84))))
+      ? Math.max(54, Math.min(160, Math.ceil(game._domHeaderHeight || (isMobile ? 84 : 94))))
       : (compactHud ? (isMobile ? 28 : 32) : (isMobile ? 36 : 40));
 
     const hcUi = Boolean(Storage.getHighContrastShots?.());
@@ -8732,7 +8713,7 @@ export class Renderer {
 
     // Top-Center Combo / Multiplier Meter + Right-Aligned Buff Pills
     const hasActiveCombo = game.combo > 1 && (game.comboTimer || 0) > 0;
-    const showCanvasCombo = hasActiveCombo && !(domHud && game.boss);
+    const showCanvasCombo = hasActiveCombo && !domHud;
     const meterW = isMobile ? Math.min(108, Math.max(88, Math.floor(this.width * 0.27))) : 122;
     const meterCx = isMobile
       ? Math.round(Math.min(this.width - 56 - meterW * 0.35, Math.max(tlX + tlW + meterW * 0.5 + 4, pillX + 26)))
@@ -8744,9 +8725,11 @@ export class Renderer {
 
     const row2Y = domHud && game.boss
       ? (game._bossHudClearanceY ? game._bossHudClearanceY + 12 : tlY + tlH + 54)
-      : showCanvasCombo && isMobile
-        ? tlY + tlH + (compactHud ? 46 : 50)
-        : tlY + tlH + (compactHud ? 10 : 14);
+      : domHud
+        ? Math.max(tlY + tlH + 14, (game._domHeaderHeight || 96) + 14)
+        : showCanvasCombo && isMobile
+          ? tlY + tlH + (compactHud ? 46 : 50)
+          : tlY + tlH + (compactHud ? 10 : 14);
     const isWarning = Math.floor(nowMs * 0.008) % 2 === 0;
     const tempAlpha = highIntensity ? 0.8 : 0.9;
     let clusterRightX = pillX + pillW;
@@ -9133,8 +9116,8 @@ export class Renderer {
       rightRowUsed = true;
     }
 
-    // Active Gun + Live Run Scrap Counter + Radial Heat/Cooldown Ring
-    if (game.state === 'PLAYING' && (!isMobile || clusterRightX - tlRightEdge >= 94)) {
+    // Active Gun + Live Run Scrap Counter + Radial Heat/Cooldown Ring (when DOM HUD is inactive)
+    if (!domHud && game.state === 'PLAYING' && (!isMobile || clusterRightX - tlRightEdge >= 94)) {
       const gunMode = player.laserTimer > 0 ? 'laser' : (player.weaponMode || 'bullet');
       const gunShort = gunMode === 'laser' ? 'LASER' : gunMode === 'shotgun' ? 'FLAK' : gunMode === 'seeker' ? 'SEEKER' : 'BULLET';
       const gunCol = gunMode === 'laser' ? '#00ffe5' : gunMode === 'shotgun' ? '#ff8822' : gunMode === 'seeker' ? '#c084fc' : '#ffe638';

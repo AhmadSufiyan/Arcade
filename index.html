@@ -261,37 +261,32 @@
     </div>
   </header>
 
-  <!-- On-Screen Tactical Flight Deck Controls (Metallic Cockpit Console + Dual With/Without Fire States) -->
+  <!-- On-Screen Tactical Flight Deck Controls (Low-Profile Winged Bumper + Clean Circular Pads) -->
   <div id="touchOverlay" class="touch-overlay" aria-label="Tactical Flight Controls">
-    <!-- Decorative Metallic Cockpit Console Housing + Bottom-Center Weapon Selector -->
+    <!-- Decorative Low-Profile Winged Cockpit Bumper + Centered Weapon Bay -->
     <div class="footer-console-dock" aria-hidden="true">
-      <svg class="footer-dock-svg" viewBox="0 0 1000 180" preserveAspectRatio="none">
+      <svg class="footer-dock-svg" viewBox="0 0 1000 64" preserveAspectRatio="none">
         <defs>
           <linearGradient id="fdDeckGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#1b2d44" stop-opacity="0.97" />
-            <stop offset="32%" stop-color="#0d192b" stop-opacity="0.97" />
-            <stop offset="100%" stop-color="#050b16" stop-opacity="0.99" />
+            <stop offset="0%" stop-color="#0d1e34" stop-opacity="0.94" />
+            <stop offset="100%" stop-color="#040b18" stop-opacity="0.98" />
           </linearGradient>
           <linearGradient id="fdRimGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#38f2ff" />
-            <stop offset="55%" stop-color="#67e8f9" />
-            <stop offset="100%" stop-color="#fbbf24" />
+            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.35" />
+            <stop offset="28%" stop-color="#38f2ff" stop-opacity="0.88" />
+            <stop offset="50%" stop-color="#bae6fd" stop-opacity="0.95" />
+            <stop offset="72%" stop-color="#38f2ff" stop-opacity="0.88" />
+            <stop offset="100%" stop-color="#0284c7" stop-opacity="0.35" />
           </linearGradient>
         </defs>
-        <!-- Left Cyan & Right Crimson Angled Shoulder Tabs -->
-        <polygon points="4,20 112,20 132,34 4,34" fill="#16283d" stroke="#38f2ff" stroke-opacity="0.72" stroke-width="1.6" />
-        <rect x="8" y="21" width="96" height="4" rx="2" fill="#38f2ff" />
-        <polygon points="996,20 886,20 866,34 996,34" fill="#2b141a" stroke="#fb3758" stroke-opacity="0.78" stroke-width="1.6" />
-        <rect x="892" y="21" width="98" height="4" rx="2" fill="#ef4444" />
-        <!-- Main Horizontal Stepped Cockpit Console Deck -->
-        <path d="M 0 34 L 270 34 L 306 16 L 694 16 L 730 34 L 1000 34 L 1000 180 L 0 180 Z" fill="url(#fdDeckGrad)" stroke="#38f2ff" stroke-opacity="0.58" stroke-width="2" />
-        <!-- Top Cyan -> Amber Energy Rim Bar -->
-        <rect x="330" y="21" width="340" height="5.5" rx="2.75" fill="url(#fdRimGrad)" />
-        <!-- Inner Metallic Seam Trim -->
-        <path d="M 12 46 L 266 46 L 298 32 L 702 32 L 734 46 L 988 46" fill="none" stroke="#94a3b8" stroke-opacity="0.22" stroke-width="1.2" />
-        <!-- Bottom-Center Recessed Weapon Bay Cutout -->
-        <polygon points="294,132 706,132 682,176 318,176" fill="#040a16" stroke="#38f2ff" stroke-opacity="0.72" stroke-width="2" />
-        <polygon points="304,137 696,137 676,171 324,171" fill="none" stroke="#7dd3fc" stroke-opacity="0.26" stroke-width="1" />
+        <!-- Low-Profile Winged Bottom Rail Silhouette -->
+        <path d="M 0 38 L 210 38 L 266 12 L 734 12 L 790 38 L 1000 38 L 1000 64 L 0 64 Z" fill="url(#fdDeckGrad)" />
+        <path d="M 0 38 L 210 38 L 266 12 L 734 12 L 790 38 L 1000 38" fill="none" stroke="url(#fdRimGrad)" stroke-width="2" />
+        <!-- Outer Corner Angled Bumper Trims & Flanking Chevrons -->
+        <polygon points="8,44 196,44 206,56 8,56" fill="#071526" stroke="#38f2ff" stroke-opacity="0.38" stroke-width="1.2" />
+        <polygon points="992,44 804,44 794,56 992,56" fill="#071526" stroke="#38f2ff" stroke-opacity="0.38" stroke-width="1.2" />
+        <polyline points="244,27 232,37 244,47" fill="none" stroke="#38f2ff" stroke-opacity="0.72" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        <polyline points="756,27 768,37 756,47" fill="none" stroke="#38f2ff" stroke-opacity="0.72" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </div>
 
@@ -307,7 +302,7 @@
         <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
         </svg>
-        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">◀ BULLET ▶</span>
+        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">TYPE A (LV.1)</span>
       </button>
 
       <div class="footer-rail-scrap" aria-hidden="true">
@@ -326,7 +321,7 @@
             <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             <circle cx="12" cy="12" r="2.3" fill="currentColor" />
           </svg>
-          <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO [ON]</span>
+          <span id="mobileAutoFireText" class="mobile-btn-sub">AUTO</span>
         </button>
         <button id="btnMobileSpeedBoost" class="mobile-action-btn mobile-sat-btn mobile-speed-btn" type="button" aria-label="Tactical Speed Boost" title="Activate 6s Speed Overdrive (1.35x)">
           <span class="mobile-btn-top">SPEED</span>
