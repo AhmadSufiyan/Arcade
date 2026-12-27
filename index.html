@@ -133,12 +133,14 @@
         <span id="hdrComboBadge" class="gh-combo-delta">READY</span>
       </div>
 
-      <!-- Right Wing: Sector/Boss Status + Hex Pause & Horizontal SCRAP Pill -->
+      <!-- Right Wing: Inline Sector/Wave + Top-Right Pause & Full-Width Horizontal SCRAP Pill -->
       <div class="gh-cell gh-right-box gh-sector-right-box">
         <div class="gh-right-top">
           <div id="hdrSectorBox" class="gh-sector-box">
-            <span id="hdrModeTag" class="gh-label-cyan">STANDARD</span>
-            <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
+            <div class="gh-sector-head-inline">
+              <span id="hdrModeTag" class="gh-label-cyan">SECTOR</span>
+              <span id="hdrSectorVal" class="gh-sector-num">1 / 50</span>
+            </div>
             <span id="hdrWaveVal" class="gh-wave-sub">WAVE 01</span>
             <div class="gh-wave-track" aria-hidden="true">
               <div id="hdrWaveFill" class="gh-wave-fill"></div>
@@ -167,8 +169,8 @@
             <button id="btnHudExpand" class="hud-btn gh-expand-btn" type="button" title="Expand Full HUD (3s)" aria-label="Expand Full HUD" aria-expanded="false">▾</button>
             <button id="btnPause" class="hud-btn top-icon-btn top-pause-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause Game">
               <svg class="gh-hex-pause-ring" viewBox="0 0 40 40" aria-hidden="true">
-                <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="rgba(8,26,56,0.92)" stroke="#38f2ff" stroke-width="2" />
-                <polygon points="20,6 32,13 32,27 20,34 8,27 8,13" fill="none" stroke="#7dd3fc" stroke-opacity="0.55" stroke-width="1.2" />
+                <circle cx="20" cy="20" r="18" fill="rgba(8,26,56,0.94)" stroke="#38f2ff" stroke-width="2.2" />
+                <circle cx="20" cy="20" r="14.2" fill="none" stroke="#7dd3fc" stroke-opacity="0.45" stroke-width="1.1" />
               </svg>
               <svg class="hud-svg hud-svg-pause" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" />
@@ -181,11 +183,11 @@
           </div>
         </div>
         <div class="gh-credits-pill" title="Scrap Credits">
-          <span class="gh-scrap-lbl">SCRAP:</span>
           <svg class="gh-ico-coin" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" />
             <path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#78350f" />
           </svg>
+          <span class="gh-scrap-lbl">SCRAP:</span>
           <span id="hdrCreditsVal" class="gh-credits-num">0</span>
         </div>
       </div>

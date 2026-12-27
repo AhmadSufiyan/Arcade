@@ -2071,3 +2071,71 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   scoutStates: [...seenScoutStates],
   swarmerStates: [...seenSwarmerStates],
 });
+
+{
+  // Multi-viewport responsive Canvas + CSS regression checks
+  const styleText = fs.readFileSync('style.css', 'utf8');
+  if (!styleText.includes('.hud-controls .top-icon-btn:not(.top-pause-btn)') ||
+      !styleText.includes('.gameplay-header:not(.is-playing-mode) .top-pause-btn') ||
+      !/\.touch-customizer-card\s*\{\s*max-height:/m.test(styleText)) {
+    throw new Error('Expected responsive scoped pause button and scrollable touch customizer rules in style.css');
+  }
+  if (/\.mobile-action-cluster\s*\{\s*bottom:\s*calc\(22px/m.test(styleText) ||
+      /\.left-control-deck\s*\{\s*bottom:\s*max\(26px/m.test(styleText)) {
+    throw new Error('Legacy fixed bottom override on touch deck/cluster must not remain in style.css');
+  }
+  const respRenderer = new Renderer({ getContext: () => mockCtx, width: 390, height: 844, style: {} });
+  const respSound = new Proxy({}, { get: () => noop });
+  const respInput = {
+    update: noop, wasPressed: () => false, wasBombPressed: () => false, wasTsarPressed: () => false,
+    wasWeaponSwitchPressed: () => false, resetRunStartInput: noop, hasTouch: true, tiltEnabled: false,
+    tiltSensitivity: 1.0, autoFire: false, joystickSensitivity: 1.0, deadzone: 0.1,
+  };
+  const respGame = new Game({ renderer: respRenderer, input: respInput, sound: respSound, onHudSync: noop });
+  respGame.waveChoiceOffer = {
+    timer: 9, maxTimer: 9, rerollsLeft: 1,
+    choices: [
+      { id: 'c1', title: 'OVERCLOCK', desc: '+20% Rate', rarity: 'rare' },
+      { id: 'c2', title: 'AEGIS', desc: '+1 Shield', rarity: 'epic' },
+      { id: 'c3', title: 'TITAN', desc: '+30% Dmg', rarity: 'legendary' },
+    ],
+  };
+  const viewports = [[320, 568], [360, 780], [390, 844], [667, 375], [844, 390], [768, 1024], [1280, 720]];
+  const containerRe = /(_backdrop|_card|_noop|_panel|_modal|_overlay|_frame)$/i;
+  for (const [vw, vh] of viewports) {
+    respRenderer.width = vw;
+    respRenderer.height = vh;
+    respGame.width = vw;
+    respGame.height = vh;
+    for (const scr of ['TITLE', 'WAVE_CHOICE', 'PAUSED', 'GAME_OVER']) {
+      if (scr === 'TITLE') {
+        respGame.state = 'TITLE'; respGame.titleSubscreen = null;
+      } else if (scr === 'WAVE_CHOICE') {
+        respGame.state = 'PLAYING';
+      } else if (scr === 'PAUSED') {
+        respGame.state = 'PAUSED'; respGame.pauseTab = 'controls';
+      } else {
+        respGame.state = 'GAME_OVER';
+      }
+      respRenderer.render(respGame, 60);
+      const btns = (respRenderer.buttons || []).filter((b) => b && b.w > 0 && b.h > 0 && !containerRe.test(b.id || ''));
+      for (const b of btns) {
+        if (b.x < -1 || b.y < -1 || b.x + b.w > vw + 1 || b.y + b.h > vh + 1) {
+          throw new Error(`Out-of-bounds button ${b.id} on ${scr} @ ${vw}x${vh}: ${JSON.stringify(b)}`);
+        }
+      }
+      for (let i = 0; i < btns.length; i++) {
+        for (let j = i + 1; j < btns.length; j++) {
+          const a = btns[i]; const b = btns[j];
+          if (a.id === b.id) continue;
+          const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+          const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+          if (ix > 4 && iy > 4) {
+            throw new Error(`Overlapping buttons ${a.id} & ${b.id} on ${scr} @ ${vw}x${vh} (${ix}x${iy})`);
+          }
+        }
+      }
+    }
+  }
+  console.log('Responsive multi-viewport checks passed:', { viewportsTested: viewports.length });
+}

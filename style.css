@@ -2356,7 +2356,7 @@ body.large-text-ui .exit-confirm-card {
     font-size: 14px !important;
   }
 
-  .top-pause-btn {
+  .gameplay-header:not(.is-playing-mode) .top-pause-btn {
     min-height: 44px !important;
     min-width: 44px !important;
     width: 44px !important;
@@ -2385,14 +2385,6 @@ body.large-text-ui .exit-confirm-card {
 
   .touch-overlay.controls-compact {
     --touch-scale: 0.82;
-  }
-
-  .left-control-deck {
-    bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px));
-  }
-
-  .mobile-action-cluster {
-    bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px));
   }
 
   .bottom-dock {
@@ -2435,7 +2427,7 @@ body.large-text-ui .exit-confirm-card {
     height: 30px !important;
     font-size: 12px !important;
   }
-  .top-pause-btn {
+  .gameplay-header:not(.is-playing-mode) .top-pause-btn {
     min-height: 40px !important;
     min-width: 40px !important;
     width: 40px !important;
@@ -2506,14 +2498,6 @@ body.large-text-ui .exit-confirm-card {
     height: 52px;
     margin-bottom: 4px;
   }
-
-  .left-control-deck {
-    bottom: max(24px, env(safe-area-inset-bottom, 20px));
-  }
-
-  .mobile-action-cluster {
-    bottom: max(24px, env(safe-area-inset-bottom, 20px));
-  }
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
@@ -2523,12 +2507,6 @@ body.large-text-ui .exit-confirm-card {
 
   .footer-console-dock {
     height: calc(54px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .mobile-action-cluster {
-    bottom: calc(22px + var(--ad-safe-bottom));
-    width: 218px;
-    height: 82px;
   }
 }
 
@@ -3226,6 +3204,9 @@ body[data-colorblind="tritanopia"] canvas {
 }
 
 .touch-customizer-card {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(5, 13, 30, 0.92);
   border: 1.5px solid rgba(56, 242, 255, 0.55);
   border-radius: 16px;
@@ -3504,7 +3485,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     padding: 5px;
     border-radius: 15px;
   }
-  .hud-controls .top-icon-btn {
+  .hud-controls .top-icon-btn:not(.top-pause-btn),
+  .gameplay-header.is-menu-mode .hud-controls .top-pause-btn {
     width: 44px;
     height: 44px;
     min-width: 44px !important;
@@ -3534,7 +3516,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .tutorial-grid { gap: 8px; }
   .tutorial-anim { transform: scale(.82); transform-origin: center; }
   .tutorial-desc { font-size: 10px; }
-  .hud-controls .top-icon-btn { width: 40px; height: 40px; min-width: 40px !important; min-height: 40px !important; }
+  .hud-controls .top-icon-btn:not(.top-pause-btn),
+  .gameplay-header.is-menu-mode .hud-controls .top-pause-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3599,8 +3587,8 @@ body.large-text-ui .gh-sector-num {
    ============================================================================ */
 .gameplay-header {
   position: fixed;
-  top: max(6px, env(safe-area-inset-top, 6px));
-  right: max(10px, var(--ad-safe-right, 10px));
+  top: max(5px, env(safe-area-inset-top, 5px));
+  right: max(6px, var(--ad-safe-right, 6px));
   z-index: 30;
   pointer-events: none;
   box-sizing: border-box;
@@ -3637,9 +3625,9 @@ body.large-text-ui .gh-sector-num {
 }
 
 .gameplay-header.is-playing-mode {
-  left: max(6px, var(--ad-safe-left, 6px));
-  right: max(6px, var(--ad-safe-right, 6px));
-  max-width: min(880px, calc(100vw - 12px));
+  left: max(5px, var(--ad-safe-left, 5px));
+  right: max(5px, var(--ad-safe-right, 5px));
+  max-width: min(920px, calc(100vw - max(10px, var(--ad-safe-left, 5px) + var(--ad-safe-right, 5px))));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -3657,11 +3645,11 @@ body.large-text-ui .gh-sector-num {
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 1.02fr);
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr) minmax(0, 1.10fr);
   grid-template-areas: "vitals score right";
-  gap: 2px 6px;
+  gap: 2px clamp(3px, 1vw, 8px);
   align-items: center;
-  padding: clamp(5px, 1.1vh, 9px) clamp(8px, 1.8vw, 14px) clamp(7px, 1.4vh, 11px);
+  padding: clamp(4px, 0.85vh, 8px) clamp(5px, 1.5vw, 14px) clamp(6px, 1.15vh, 10px);
   box-sizing: border-box;
   overflow: hidden;
   contain: layout style;
@@ -3809,10 +3797,10 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-vital-label {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.2px, 2.2vw, 11.2px);
+  font-size: clamp(7.2px, 2.05vw, 11px);
   font-weight: 800;
   color: #f1f5f9;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   line-height: 1.05;
   max-width: 100%;
   overflow: hidden;
@@ -3829,7 +3817,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 .gh-bar-track {
   position: relative;
   width: 100%;
-  height: 7px;
+  height: clamp(5px, 1.1vw, 7px);
   border-radius: 999px;
   background: rgba(10, 18, 36, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.25);
@@ -3930,7 +3918,7 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-oneup-tag {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(9px, 2.5vw, 13px);
+  font-size: clamp(8px, 2.3vw, 12.5px);
   font-weight: 900;
   color: #fde047;
   letter-spacing: 0.03em;
@@ -3939,21 +3927,19 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-label-cyan {
-  font-size: clamp(7px, 1.9vw, 9px);
+  font-size: clamp(6.4px, 1.72vw, 9px);
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   color: #7dd3fc;
   text-transform: uppercase;
   line-height: 1.05;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
 .gh-score-num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(16px, 4.4vw, 28px);
+  font-size: clamp(13.5px, 4.2vw, 27px);
   font-weight: 900;
   color: #fde047;
   letter-spacing: 0.01em;
@@ -3970,15 +3956,15 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  max-width: calc(100% - 4px);
-  padding: 1.5px 9px;
+  gap: 2.5px;
+  max-width: 100%;
+  padding: 1.5px clamp(5px, 1.5vw, 10px);
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(251, 191, 36, 0.72);
   box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.16);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.8px, 1.75vw, 9.5px);
+  font-size: clamp(5.9px, 1.66vw, 9.4px);
   font-weight: 800;
   color: #fde68a;
   overflow: hidden;
@@ -4005,16 +3991,16 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 .gh-combo-delta {
   display: none;
   margin-top: 2px;
-  padding: 1.5px 10px;
+  padding: 1.5px clamp(6px, 1.8vw, 11px);
   border-radius: 999px;
   background: rgba(120, 53, 15, 0.48);
   border: 1px solid rgba(251, 191, 36, 0.78);
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
   color: #fde68a;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(7.2px, 1.75vw, 9px);
+  font-size: clamp(6.5px, 1.7vw, 9px);
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4025,22 +4011,22 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   display: inline-block;
 }
 
-/* Right Wing: Sector/Boss Status + Hex Pause + Horizontal SCRAP Pill */
+/* Right Wing: Inline Sector/Wave + Top-Right Pause + Full-Width SCRAP Line */
 .gh-sector-right-box {
   grid-area: right;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   justify-content: center;
-  gap: 3px;
-  padding: 4px 6px 4px 4px;
+  gap: 2.5px;
+  padding: 3px clamp(4px, 1.1vw, 8px);
 }
 
 .gh-right-top {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
+  justify-content: space-between;
+  gap: clamp(3px, 0.9vw, 6px);
   width: 100%;
   min-width: 0;
 }
@@ -4052,8 +4038,22 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  text-align: left;
+}
+
+.gh-sector-head-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: clamp(3px, 0.9vw, 6px);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gh-sector-box.is-boss-wave {
+  align-items: center;
   text-align: center;
 }
 
@@ -4068,21 +4068,21 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-sector-num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(10.5px, 2.7vw, 15.5px);
+  font-size: clamp(8.8px, 2.45vw, 14.5px);
   font-weight: 900;
   color: #ffffff;
-  line-height: 1.1;
-  max-width: 100%;
+  line-height: 1.08;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .gh-wave-sub {
-  font-size: clamp(6.4px, 1.8vw, 8px);
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: #fde047;
+  font-size: clamp(5.8px, 1.6vw, 8.2px);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #cbd5e1;
   line-height: 1.15;
   max-width: 100%;
   overflow: hidden;
@@ -4099,19 +4099,18 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   border: 1px solid rgba(245, 158, 11, 0.85);
   box-shadow: 0 0 8px rgba(220, 38, 38, 0.35);
   color: #fde68a;
-  font-size: clamp(6.6px, 1.75vw, 8.6px);
+  font-size: clamp(6.4px, 1.7vw, 8.6px);
   letter-spacing: 0.05em;
 }
 
 .gh-wave-track {
-  width: 96%;
-  max-width: 112px;
-  height: 6px;
-  margin-top: 3px;
+  width: 100%;
+  max-width: 128px;
+  height: clamp(3.5px, 0.85vw, 5px);
+  margin-top: 2px;
   border-radius: 999px;
-  border: 1px solid rgba(56, 242, 255, 0.32);
   background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   overflow: hidden;
 }
 
@@ -4143,9 +4142,18 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  border-radius: 0 !important;
-  width: clamp(32px, 7.6vw, 40px);
-  height: clamp(32px, 7.6vw, 40px);
+  border-radius: 50% !important;
+  width: clamp(26px, 6.8vw, 36px);
+  height: clamp(26px, 6.8vw, 36px);
+  min-width: 26px !important;
+  min-height: 26px !important;
+}
+
+.gameplay-header.is-playing-mode .top-pause-btn::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
 }
 
 .gameplay-header.is-playing-mode .gh-hex-pause-ring {
@@ -4160,8 +4168,8 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 .gameplay-header.is-playing-mode .top-pause-btn .hud-svg {
   position: relative;
   z-index: 1;
-  width: 16px;
-  height: 16px;
+  width: clamp(13px, 3.4vw, 17px);
+  height: clamp(13px, 3.4vw, 17px);
   color: #7df9ff;
 }
 
@@ -4172,12 +4180,13 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-credits-pill {
+  width: 100%;
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 3px;
-  padding: 1px 4px;
+  padding: 1px 2px 0;
   max-width: 100%;
   overflow: hidden;
   background: transparent;
@@ -4186,32 +4195,26 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 .gh-scrap-lbl {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.6px, 1.75vw, 8.6px);
+  font-size: clamp(6.0px, 1.65vw, 8.6px);
   font-weight: 800;
   color: #cbd5e1;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   flex-shrink: 0;
 }
 
-@media (max-width: 480px) {
-  .gh-scrap-lbl {
-    display: none;
-  }
-}
-
 .gh-ico-coin {
-  width: 12px;
-  height: 12px;
+  width: clamp(10px, 2.7vw, 13px);
+  height: clamp(10px, 2.7vw, 13px);
   flex-shrink: 0;
 }
 
 .gh-credits-num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(7.2px, 2vw, 9.5px);
+  font-size: clamp(6.4px, 1.8vw, 9.5px);
   font-weight: 800;
   color: #fef08a;
   line-height: 1;
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4528,21 +4531,21 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
 
 @media (max-width: 640px) {
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr) minmax(0, 1.04fr);
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.12fr) minmax(0, 1.10fr);
     gap: 2px 3px;
-    padding: 5px 4px 6px;
+    padding: 4px 4px 6px;
   }
   .gameplay-header.is-playing-mode .top-pause-btn {
-    width: 34px;
-    height: 34px;
-    min-width: 34px !important;
-    min-height: 34px !important;
+    width: clamp(26px, 7vw, 32px);
+    height: clamp(26px, 7vw, 32px);
+    min-width: 26px !important;
+    min-height: 26px !important;
   }
   .gameplay-header.is-playing-mode .top-pause-btn::after {
-    inset: -7px;
+    inset: -9px;
   }
   .gh-vitals-box {
-    padding: 3px 5px 3px 4px;
+    padding: 3px 4px 3px 4px;
     gap: 4px;
   }
   .gh-vital-row {
@@ -4555,45 +4558,45 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     height: 12px;
   }
   .gh-bar-track {
-    height: 5.5px;
+    height: 5.2px;
   }
   .gh-score-center {
     padding: 3px 4px 6px;
   }
   .gh-sector-right-box {
-    padding: 3px 4px 3px 4px;
-    gap: 3px;
-  }
-  .gh-ico-coin {
-    width: 11px;
-    height: 11px;
+    padding: 2px 3px 2px 3px;
+    gap: 2px;
   }
 }
 
 @media (max-width: 380px) {
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.12fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.10fr) minmax(0, 1.14fr);
     gap: 1px 2px;
     padding: 4px 3px 5px;
   }
   .gh-vital-label {
-    font-size: 7.4px;
+    font-size: 6.9px;
   }
   .gh-score-num {
-    font-size: clamp(13px, 3.8vw, 16px);
+    font-size: clamp(12.5px, 3.8vw, 15.5px);
   }
   .gh-best-pill {
     padding: 1px 4px;
-    font-size: 6.6px;
+    font-size: 5.8px;
   }
-  .gh-sector-num {
-    font-size: 10px;
-  }
-  .gh-wave-sub {
+  .gh-label-cyan {
     font-size: 6.2px;
   }
+  .gh-sector-num {
+    font-size: 8.6px;
+  }
+  .gh-wave-sub {
+    font-size: 5.9px;
+  }
+  .gh-scrap-lbl,
   .gh-credits-num {
-    font-size: 7px;
+    font-size: 6.2px;
   }
   .touch-overlay {
     --deck-pad-x: 6px;
@@ -4610,20 +4613,20 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     right: max(3px, var(--ad-safe-right, 3px));
   }
   .gh-row1-frame {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.12fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 0.90fr) minmax(0, 1.08fr) minmax(0, 1.16fr);
     gap: 1px 2px;
-    padding: 4px 3px 5px;
+    padding: 3px 2px 5px;
   }
   .gameplay-header.is-playing-mode .top-pause-btn {
-    width: 30px;
-    height: 30px;
-    min-width: 30px !important;
-    min-height: 30px !important;
+    width: 24px;
+    height: 24px;
+    min-width: 24px !important;
+    min-height: 24px !important;
   }
   .gh-best-pill,
   .gh-combo-delta {
     padding: 1px 4px;
-    font-size: 6.2px;
+    font-size: 5.6px;
   }
 }
 

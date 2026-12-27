@@ -10166,9 +10166,9 @@ export class Renderer {
       const cardW = Math.floor((stripW - cardGap * 2) / 3);
       const stripX = Math.floor((this.width - stripW) / 2);
       const cardTopBase = titleY + (isShortDraft ? 18 : 26);
-      const bottomPad = isShortDraft ? 34 : 54;
+      const bottomPad = isShortDraft ? 44 : 54;
       const cardH = isShortDraft
-        ? Math.max(106, Math.min(144, this.height - cardTopBase - bottomPad))
+        ? Math.max(88, Math.min(144, this.height - cardTopBase - bottomPad))
         : Math.max(142, Math.min(186, this.height - cardTopBase - bottomPad));
       const rarityMap = {
         common: { label: 'COMMON', col: '#38f2ff' },
@@ -10184,7 +10184,7 @@ export class Renderer {
         const rar = rarityMap[rarityKey] || rarityMap.common;
         const accent = synUnlock?.color || ch.color || rar.col;
         const cxCard = stripX + i * (cardW + cardGap);
-        const slideY = Math.round((1 - easeEnter) * (24 + i * 8));
+        const slideY = Math.round((1 - easeEnter) * -(10 + i * 3));
         const cyCard = cardTopBase + slideY;
         const btnId = `wave_choice_${i}`;
         this.buttons.push({ id: btnId, x: cxCard, y: cyCard, w: cardW, h: cardH });
@@ -13750,10 +13750,17 @@ export class Renderer {
       (career.totalRuns || 0) === 0 &&
       this.height >= 420
     ) {
-      const obW = Math.min(this.width - 24, 520);
+      const isWideTitle = this.width >= 820 && this.height >= 420;
+      const wideMenuRight = Math.min(44, Math.max(24, Math.floor(this.width * 0.03))) + Math.min(288, Math.max(236, Math.floor(this.width * 0.25))) + 24;
+      const wideStageW = this.width - wideMenuRight - 24;
+      const obW = isWideTitle && wideStageW >= 260 ? Math.min(wideStageW - 12, 460) : Math.min(this.width - 24, 520);
       const obH = 30;
-      const obX = Math.floor((this.width - obW) * 0.5);
-      const obY = this._isTouchPlatform() ? this.height - obH - this._getSafeBottomInset(24) : this.height - 46;
+      const obX = isWideTitle && wideStageW >= 260
+        ? Math.floor(wideMenuRight + (wideStageW - obW) * 0.52)
+        : Math.floor((this.width - obW) * 0.5);
+      const obY = isWideTitle && wideStageW >= 260
+        ? Math.max(58, (this._getSafeTopInset?.(12) || 12) + 46)
+        : (this._isTouchPlatform() ? this.height - obH - this._getSafeBottomInset(24) : this.height - 46);
       ctx.save();
       ctx.fillStyle = 'rgba(5, 16, 38, 0.94)';
       ctx.strokeStyle = UI_PALETTE.emerald;

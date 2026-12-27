@@ -67,11 +67,11 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 9;
-const LOCAL_WEB_VERSION_NAME = '1.2.6';
+const LOCAL_WEB_VERSION_CODE = 10;
+const LOCAL_WEB_VERSION_NAME = '1.2.7';
 const REMOTE_MANIFEST_URLS = [
-  'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
   'https://soldier-of-galaxy.onrender.com/version.json',
+  'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
 ];
 
 let pendingSwRegistration = null;
@@ -1485,7 +1485,7 @@ function syncHudUI() {
       : game.gameMode === 'campaign'
         ? 'SECTOR'
         : String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ');
-    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
+    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `W${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
     const isBoss = Boolean(wm?.isBossWave || game.boss);
     const remQuota = wm?.currentWaveQuota > 0
