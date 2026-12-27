@@ -11203,7 +11203,7 @@ export class Game {
   }
 
   _render(_alpha, fps) {
-    this.renderer.render(this, fps);
+    return this.renderer.render(this, fps);
   }
 }
 

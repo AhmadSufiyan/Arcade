@@ -1048,17 +1048,23 @@ export class GameCamera {
 
     this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.2);
 
-    const anchorX = this.followPlayer ? player.x : this.width * 0.5;
-    const anchorY = this.followPlayer ? player.y : this.height * 0.5;
+    const anchorX = this.followPlayer && Number.isFinite(player.x) ? player.x : this.width * 0.5;
+    const anchorY = this.followPlayer && Number.isFinite(player.y) ? player.y : this.height * 0.5;
+    if (!Number.isFinite(this.lookOffsetX)) this.lookOffsetX = 0;
+    if (!Number.isFinite(this.lookOffsetY)) this.lookOffsetY = 0;
+    if (!Number.isFinite(this.zoom) || this.zoom <= 0.1 || this.zoom > 5) this.zoom = 1.0;
     this.x = anchorX + this.lookOffsetX;
     this.y = anchorY + this.lookOffsetY;
   }
 
   applyTransform(ctx) {
     ctx.save();
+    if (!Number.isFinite(this.zoom) || this.zoom <= 0.1 || this.zoom > 5) this.zoom = 1.0;
+    if (!Number.isFinite(this.x)) this.x = this.width * 0.5;
+    if (!Number.isFinite(this.y)) this.y = this.height * 0.5;
     const shakeMag = this.shakeTrauma * this.shakeTrauma * 14;
-    const shakeX = (Math.random() * 2 - 1) * shakeMag;
-    const shakeY = (Math.random() * 2 - 1) * shakeMag;
+    const shakeX = Number.isFinite(shakeMag) ? (Math.random() * 2 - 1) * shakeMag : 0;
+    const shakeY = Number.isFinite(shakeMag) ? (Math.random() * 2 - 1) * shakeMag : 0;
 
     ctx.translate(this.width * 0.5 + shakeX, this.height * 0.5 + shakeY);
     ctx.scale(this.zoom, this.zoom);

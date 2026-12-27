@@ -65,10 +65,12 @@ export class GameLoop {
     this._accumulator = 0;
     // Render initial frame synchronously so Desktop/WebGL never shows a blank canvas before first rAF
     try {
-      this.onRender?.(0, this.fps);
-      this.lastHealthyRenderAt = performance.now();
-      this.consecutiveRenderErrors = 0;
-      this.onRenderHealthy?.();
+      const initOk = this.onRender?.(0, this.fps);
+      if (initOk !== false) {
+        this.lastHealthyRenderAt = performance.now();
+        this.consecutiveRenderErrors = 0;
+        this.onRenderHealthy?.();
+      }
     } catch (err) {
       this.consecutiveRenderErrors += 1;
       console.error('Initial frame render error:', err);
@@ -217,10 +219,20 @@ export class GameLoop {
 
     try {
       const alpha = Math.max(0, Math.min(1, this._accumulator / fixedDt));
-      this.onRender(alpha, this.fps);
-      this.lastHealthyRenderAt = performance.now();
-      this.consecutiveRenderErrors = 0;
-      this.onRenderHealthy?.();
+      const renderOk = this.onRender(alpha, this.fps);
+      if (renderOk === false) {
+        this.consecutiveRenderErrors += 1;
+        if (this.consecutiveRenderErrors >= 3) {
+          this.consecutiveRenderErrors = 0;
+          try {
+            this.onRenderWatchdogStall?.('render_error', new Error('Renderer returned unhealthy state'));
+          } catch (_) { }
+        }
+      } else {
+        this.lastHealthyRenderAt = performance.now();
+        this.consecutiveRenderErrors = 0;
+        this.onRenderHealthy?.();
+      }
     } catch (err) {
       this.consecutiveRenderErrors += 1;
       console.error('Runtime error in game render:', err);

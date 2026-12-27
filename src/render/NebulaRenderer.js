@@ -226,8 +226,13 @@ export class NebulaRenderer {
   }
 
   render(ctx, bossDarken = 0) {
-    // 1. Layered deep-space gradient backdrop
-    if (this._canUseOffscreen && this.backdropGradientCanvas) {
+    // 1. Layered deep-space gradient backdrop (guard against 0x0 offscreen canvas InvalidStateError)
+    if (
+      this._canUseOffscreen &&
+      this.backdropGradientCanvas &&
+      this.backdropGradientCanvas.width > 0 &&
+      this.backdropGradientCanvas.height > 0
+    ) {
       ctx.drawImage(this.backdropGradientCanvas, 0, 0, this.width, this.height);
     } else {
       ctx.fillStyle = this._rgb(this.currentTheme.bg, 1);
@@ -235,7 +240,12 @@ export class NebulaRenderer {
     }
 
     // 2. Seamless tiled procedural nebula clouds (render only visible <=4 intersecting tiles)
-    if (!this.performanceMode && this.tintedNebulaCanvas) {
+    if (
+      !this.performanceMode &&
+      this.tintedNebulaCanvas &&
+      this.tintedNebulaCanvas.width > 0 &&
+      this.tintedNebulaCanvas.height > 0
+    ) {
       const sx = ((this.scrollX % this.width) + this.width) % this.width;
       const sy = ((this.scrollY % this.height) + this.height) % this.height;
       const x0 = sx > 0 ? sx - this.width : 0;

@@ -1967,6 +1967,31 @@ if (
   throw new Error('Expected Arcade Upgrade Guide UI strings and CLOSE! near-miss popup');
 }
 
+// 56. Blank-Canvas Recovery Verification: isContextLost, NaN reticle, worldErr recovery & onRenderHealthy gating
+testRenderer._renderReticle(spyHudCtx, Number.NaN, Number.NaN); // must safely no-op without throwing
+const origBgRender56 = atomGame.background.render;
+const origHealthy56 = atomGame.onRenderHealthy;
+const origErr56 = console.error;
+let healthyCalled56 = 0;
+let renderIssues56 = 0;
+atomGame.onRenderHealthy = () => { healthyCalled56 += 1; };
+atomGame.notifyRenderIssue = () => { renderIssues56 += 1; };
+atomGame.startGame(false, false, false);
+healthyCalled56 = 0;
+renderIssues56 = 0;
+console.error = () => {};
+atomGame.background.render = () => { throw new Error('simulated_world_fault'); };
+try {
+  const ok56 = testRenderer.render(atomGame, 60);
+  if (ok56 !== false || healthyCalled56 !== 0 || renderIssues56 !== 1) {
+    throw new Error(`Expected failed world render to return false without calling onRenderHealthy, got ok=${ok56}, healthy=${healthyCalled56}, issues=${renderIssues56}`);
+  }
+} finally {
+  atomGame.background.render = origBgRender56;
+  atomGame.onRenderHealthy = origHealthy56;
+  console.error = origErr56;
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

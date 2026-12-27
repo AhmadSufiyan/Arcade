@@ -230,6 +230,9 @@ export class Renderer {
   }
 
   _drawCombatSprite(ctx, key, x, y, maxW, maxH, rot = 0, isFlashing = false, flashColor = '#ffffff', flashAlphaScale = 1) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(maxW) || !Number.isFinite(maxH) || maxW <= 0 || maxH <= 0) {
+      return false;
+    }
     const entry = this._combatSprites?.[key];
     if (entry && !entry.img) this._loadCombatSpriteKey(key);
     if (!entry || !entry.loaded || !entry.img || typeof ctx.drawImage !== 'function') {
@@ -467,17 +470,33 @@ export class Renderer {
   }
 
   render(game, fps) {
+    if (!this.width || !this.height || !Number.isFinite(this.width) || !Number.isFinite(this.height)) {
+      this.resize();
+    }
     const mobLowDprState = game.state === 'PLAYING' || game.state === 'PAUSED';
     this.syncRenderDpr(mobLowDprState);
-    const ctx = this.ctx;
-    if (!ctx || this.width <= 0 || this.height <= 0) return;
+    let ctx = this.ctx;
+    if (ctx && typeof ctx.isContextLost === 'function' && ctx.isContextLost() && this.canvas) {
+      this.canvas.width = Math.max(1, Math.floor(this.width * (this.dpr || 1)));
+      this.canvas.height = Math.max(1, Math.floor(this.height * (this.dpr || 1)));
+      ctx = this.canvas.getContext('2d', { alpha: false }) || this.canvas.getContext('2d');
+      this.ctx = ctx;
+      if (!ctx || (typeof ctx.isContextLost === 'function' && ctx.isContextLost())) {
+        game?.notifyRenderIssue?.(new Error('canvas_context_lost'));
+        return false;
+      }
+    }
+    if (!ctx || this.width <= 0 || this.height <= 0) return false;
+    if (!Number.isFinite(this.dpr) || this.dpr <= 0) this.dpr = 1;
     this.buttons.length = 0;
     if (!this._tooltips) this._tooltips = new Map();
     else this._tooltips.clear();
 
+    let renderHadError = false;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+    ctx.save();
 
     try {
     // 1. Background parallax starfield & nebula (hides/fades planet nameplates smoothly during active combat)
@@ -1219,9 +1238,23 @@ export class Renderer {
       ctx.restore();
     }
     } catch (worldErr) {
+      renderHadError = true;
       console.error('World render error:', worldErr);
       game?.notifyRenderIssue?.(worldErr);
+      // Reset canvas state/clip stack so a mid-frame throw never clips future frames to blank
+      try {
+        ctx.reset?.();
+      } catch (_) { }
+      if (this.canvas && typeof ctx.reset !== 'function') {
+        this.canvas.width = Math.max(1, Math.floor(this.width * (this.dpr || 1)));
+      }
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#040917';
+      ctx.fillRect(0, 0, this.width, this.height);
     } finally {
+      try { ctx.restore(); } catch (_) { }
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
@@ -1245,6 +1278,7 @@ export class Renderer {
         }
       }
     } catch (hudErr) {
+      renderHadError = true;
       console.error('HUD render error:', hudErr);
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
@@ -1273,6 +1307,7 @@ export class Renderer {
           this._renderGameOverOverlay(ctx, game);
         }
       } catch (overlayErr) {
+        renderHadError = true;
         console.error('Overlay render error:', overlayErr);
         game?.notifyRenderIssue?.(overlayErr);
         this._overlayFade = 1;
@@ -1297,7 +1332,10 @@ export class Renderer {
     }
     this._renderTooltipOverlay(ctx);
     this._renderTapRipples(ctx);
-    game?.onRenderHealthy?.();
+    if (!renderHadError) {
+      game?.onRenderHealthy?.();
+    }
+    return !renderHadError;
   }
 
   _setTooltip(id, text) {
@@ -7860,6 +7898,7 @@ export class Renderer {
   }
 
   _renderReticle(ctx, x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     ctx.save();
     const rot = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0012;
 
