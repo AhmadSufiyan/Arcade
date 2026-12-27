@@ -2,6 +2,7 @@ package com.soldierofgalaxy.sog;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -39,6 +40,7 @@ import com.google.android.play.core.install.model.InstallStatus;
 import com.google.android.play.core.install.model.UpdateAvailability;
 import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -50,6 +52,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class MainActivity extends BridgeActivity {
     private static final Set<String> ALLOWED_SKUS = Collections.unmodifiableSet(
@@ -334,6 +338,11 @@ public class MainActivity extends BridgeActivity {
         public void triggerAppUpdate(String fallbackUrl, boolean mandatory) {
             runOnUiThread(() -> launchPlayUpdateFlow(fallbackUrl, mandatory));
         }
+
+        @JavascriptInterface
+        public void triggerOtaUpdate(String otaUrl, int webVersionCode, String mirrorUrl) {
+            runOnUiThread(() -> startInAppOtaUpdate(otaUrl, webVersionCode, mirrorUrl));
+        }
     }
 
     private void initPlayAppUpdate() {
@@ -582,11 +591,18 @@ public class MainActivity extends BridgeActivity {
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
-                Intent permIntent = new Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName())
-                );
-                startActivityForResult(permIntent, REQ_UNKNOWN_APP_SOURCES);
+                new AlertDialog.Builder(this)
+                    .setTitle("ALLOW APP UPDATE")
+                    .setMessage("Enable 'Allow from this source' on the next screen, then press Back to finish updating Soldier Of Galaxy.")
+                    .setNegativeButton("LATER", (d, w) -> emitUpdateEvent("downloaded", "ready", "{progress:1}"))
+                    .setPositiveButton("CONTINUE", (d, w) -> {
+                        Intent permIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())
+                        );
+                        startActivityForResult(permIntent, REQ_UNKNOWN_APP_SOURCES);
+                    })
+                    .show();
                 return;
             }
             Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
@@ -599,6 +615,245 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception e) {
             emitUpdateEvent("failed", "install_launch", "{progress:1}");
         }
+    }
+
+    private boolean isTrustedOtaHost(String host) {
+        if (host == null) return false;
+        String lower = host.toLowerCase(java.util.Locale.ROOT);
+        return "soldier-of-galaxy.onrender.com".equals(lower) || isTrustedApkDownloadHost(lower);
+    }
+
+    private boolean isTrustedOtaEntryUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            Uri u = Uri.parse(rawUrl);
+            String host = u.getHost();
+            String path = u.getEncodedPath();
+            boolean validPort = (u.getPort() == -1 || u.getPort() == 443);
+            if (!"https".equalsIgnoreCase(u.getScheme()) || !validPort || u.getUserInfo() != null || path == null || u.getQuery() != null || u.getFragment() != null) {
+                return false;
+            }
+            if ("soldier-of-galaxy.onrender.com".equalsIgnoreCase(host)) {
+                return "/ota-bundle.zip".equals(path);
+            }
+            if ("github.com".equalsIgnoreCase(host)) {
+                return path.startsWith("/AhmadSufiyan/Arcade/releases/download/") && path.toLowerCase(java.util.Locale.ROOT).endsWith("/ota-bundle.zip");
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void deleteDirectoryRecursively(File node) {
+        if (node == null || !node.exists()) return;
+        File[] children = node.listFiles();
+        if (children != null) {
+            for (File c : children) {
+                deleteDirectoryRecursively(c);
+            }
+        }
+        node.delete();
+    }
+
+    private void downloadHttpsToFile(String initialUrl, File outFile, boolean allowRenderHost) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            String currentUrl = initialUrl;
+            boolean connectedOk = false;
+            for (int hop = 0; hop < 6; hop++) {
+                URL url = new URL(currentUrl);
+                boolean hostAllowed = allowRenderHost
+                    ? isTrustedOtaHost(url.getHost())
+                    : isTrustedApkDownloadHost(url.getHost());
+                if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getUserInfo() != null || !hostAllowed) {
+                    throw new SecurityException("Untrusted OTA host");
+                }
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (loc == null || loc.isEmpty()) throw new IllegalStateException("Empty redirect location");
+                    currentUrl = new URL(url, loc).toString();
+                    continue;
+                }
+                if (code != HttpURLConnection.HTTP_OK) {
+                    throw new IllegalStateException("HTTP " + code);
+                }
+                connectedOk = true;
+                break;
+            }
+            if (conn == null || !connectedOk) {
+                throw new IllegalStateException("Too many redirects");
+            }
+            long rawLen = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? conn.getContentLengthLong()
+                : (long) conn.getContentLength();
+            long totalBytes = Math.max(0L, rawLen);
+            long loaded = 0L;
+            long lastEmitMs = 0L;
+            byte[] buf = new byte[16384];
+            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                 FileOutputStream out = new FileOutputStream(outFile)) {
+                int read;
+                while ((read = in.read(buf)) != -1) {
+                    out.write(buf, 0, read);
+                    loaded += read;
+                    long nowMs = SystemClock.uptimeMillis();
+                    if (nowMs - lastEmitMs >= 110L) {
+                        lastEmitMs = nowMs;
+                        double frac = totalBytes > 0L
+                            ? Math.min(0.95, Math.max(0.0, (double) loaded / (double) totalBytes))
+                            : 0.0;
+                        int pct = (int) Math.round(frac * 100.0);
+                        String metaJson = String.format(
+                            java.util.Locale.US,
+                            "{bytesLoaded:%d,bytesTotal:%d,progress:%.4f}",
+                            loaded,
+                            totalBytes,
+                            frac
+                        );
+                        emitUpdateEvent("downloading", String.valueOf(pct), metaJson);
+                    }
+                }
+                out.flush();
+            }
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void startInAppOtaUpdate(final String primaryUrl, final int webVersionCode, final String mirrorUrl) {
+        if (apkDownloadInFlight) return;
+        if (webVersionCode <= 0 || (!isTrustedOtaEntryUrl(primaryUrl) && !isTrustedOtaEntryUrl(mirrorUrl))) {
+            emitUpdateEvent("failed", "invalid_ota", "{progress:0}");
+            return;
+        }
+        apkDownloadInFlight = true;
+        emitUpdateEvent("downloading", "0", "{bytesLoaded:0,bytesTotal:0,progress:0}");
+        updateDownloadExecutor.execute(() -> {
+            File updatesDir = new File(getCacheDir(), "updates");
+            File zipPart = new File(updatesDir, "ota-bundle.zip.part");
+            File otaRoot = new File(getFilesDir(), "ota-www");
+            File stagingDir = new File(otaRoot, "staging-" + webVersionCode);
+            File finalDir = new File(otaRoot, "v" + webVersionCode);
+            try {
+                if (!updatesDir.exists()) updatesDir.mkdirs();
+                if (!otaRoot.exists()) otaRoot.mkdirs();
+                if (zipPart.exists()) zipPart.delete();
+                deleteDirectoryRecursively(stagingDir);
+
+                Exception lastErr = null;
+                boolean downloaded = false;
+                for (String candidateUrl : new String[] { primaryUrl, mirrorUrl }) {
+                    if (!isTrustedOtaEntryUrl(candidateUrl)) continue;
+                    try {
+                        downloadHttpsToFile(candidateUrl, zipPart, true);
+                        downloaded = true;
+                        break;
+                    } catch (Exception ex) {
+                        lastErr = ex;
+                        if (zipPart.exists()) zipPart.delete();
+                    }
+                }
+                if (!downloaded) {
+                    throw lastErr != null ? lastErr : new IllegalStateException("OTA download failed");
+                }
+
+                stagingDir.mkdirs();
+                String stagingCanon = stagingDir.getCanonicalPath();
+                int entryCount = 0;
+                long totalExtracted = 0L;
+                byte[] buf = new byte[16384];
+                try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipPart)))) {
+                    ZipEntry entry;
+                    while ((entry = zis.getNextEntry()) != null) {
+                        entryCount++;
+                        if (entryCount > 2000) throw new IllegalStateException("Too many OTA entries");
+                        String name = entry.getName();
+                        if (name == null || name.isEmpty() || name.contains("..")) {
+                            throw new SecurityException("Invalid zip entry path");
+                        }
+                        File target = new File(stagingDir, name);
+                        String targetCanon = target.getCanonicalPath();
+                        if (!targetCanon.startsWith(stagingCanon + File.separator) && !targetCanon.equals(stagingCanon)) {
+                            throw new SecurityException("Blocked Zip-Slip");
+                        }
+                        if (entry.isDirectory()) {
+                            target.mkdirs();
+                        } else {
+                            File parent = target.getParentFile();
+                            if (parent != null && !parent.exists()) parent.mkdirs();
+                            try (FileOutputStream fos = new FileOutputStream(target)) {
+                                int r;
+                                while ((r = zis.read(buf)) != -1) {
+                                    totalExtracted += r;
+                                    if (totalExtracted > 40L * 1024L * 1024L) {
+                                        throw new IllegalStateException("OTA bundle exceeds size cap");
+                                    }
+                                    fos.write(buf, 0, r);
+                                }
+                            }
+                        }
+                        zis.closeEntry();
+                    }
+                }
+
+                if (!new File(stagingDir, "index.html").isFile()
+                    || !new File(stagingDir, "style.css").isFile()
+                    || !new File(stagingDir, "src/main.js").isFile()) {
+                    throw new IllegalStateException("Incomplete OTA web bundle");
+                }
+
+                deleteDirectoryRecursively(finalDir);
+                if (!stagingDir.renameTo(finalDir)) {
+                    throw new IllegalStateException("Could not activate OTA bundle");
+                }
+
+                File[] existing = otaRoot.listFiles();
+                if (existing != null) {
+                    for (File dir : existing) {
+                        if (dir.isDirectory() && !dir.getName().equals(finalDir.getName())) {
+                            deleteDirectoryRecursively(dir);
+                        }
+                    }
+                }
+                if (zipPart.exists()) zipPart.delete();
+
+                SharedPreferences prefs = getSharedPreferences(
+                    com.getcapacitor.plugin.WebView.WEBVIEW_PREFS_NAME,
+                    MODE_PRIVATE
+                );
+                prefs.edit().putString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, finalDir.getAbsolutePath()).apply();
+
+                apkDownloadInFlight = false;
+                emitUpdateEvent("installed", "done", "{progress:1}");
+                final String reloadPath = finalDir.getAbsolutePath();
+                runOnUiThread(() -> {
+                    if (this.bridge != null) {
+                        this.bridge.setServerBasePath(reloadPath);
+                    }
+                });
+            } catch (Exception e) {
+                apkDownloadInFlight = false;
+                if (zipPart.exists()) zipPart.delete();
+                deleteDirectoryRecursively(stagingDir);
+                emitUpdateEvent("failed", "download", "{progress:0}");
+            }
+        });
     }
 
     private void emitUpdateEvent(String status, String detail) {

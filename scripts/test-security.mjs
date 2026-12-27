@@ -119,13 +119,14 @@ async function run() {
   assert(gameEntry.includes('Number.isSafeInteger(remoteCode)') && gameEntry.includes('Number.isSafeInteger(minSupportedCode)'), 'Expected update manifest version fields to be validated');
   assert(gameEntry.includes('Boolean(manifestUpdateInfo?.mandatory)'), 'Expected mandatory-update state to reach native updater');
   assert(mainActivity.includes('trustedReleaseUrl') && mainActivity.includes('github.com'), 'Expected native bridge to independently restrict APK fallback URLs');
+  assert(mainActivity.includes('isTrustedOtaEntryUrl') && mainActivity.includes('Blocked Zip-Slip'), 'Expected native OTA updater to enforce host allowlist & Zip-Slip protection');
   assert(mainActivity.includes('requestCode != REQ_APP_UPDATE') && mainActivity.includes('emitUpdateEvent("canceled", "user")'), 'Expected Play update flow result and cancellation handling');
   assert(/int type = mandatory\s*\? AppUpdateType\.IMMEDIATE/.test(mainActivity), 'Expected mandatory Play updates to use immediate flow');
 
   const versionManifest = JSON.parse(readText('version.json'));
   const gradle = readText('android/app/build.gradle');
-  assert(versionManifest.versionCode === 8 && versionManifest.versionName === '1.2.5', 'Expected release manifest version 8 / 1.2.5');
-  assert(gradle.includes('versionCode 8') && gradle.includes('versionName "1.2.5"'), 'Expected Android Gradle version to match release manifest');
+  assert(versionManifest.versionCode === 9 && versionManifest.versionName === '1.2.6', 'Expected release manifest version 9 / 1.2.6');
+  assert(gradle.includes('versionCode 9') && gradle.includes('versionName "1.2.6"'), 'Expected Android Gradle version to match release manifest');
 
   // 6. Storage.importSaveData hardening runtime checks
   const map = new Map();

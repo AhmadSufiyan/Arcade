@@ -65,8 +65,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 8;
-const LOCAL_APP_VERSION_NAME = '1.2.5';
+const LOCAL_APP_VERSION_CODE = 9;
+const LOCAL_APP_VERSION_NAME = '1.2.6';
+const LOCAL_WEB_VERSION_CODE = 9;
+const LOCAL_WEB_VERSION_NAME = '1.2.6';
 const REMOTE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
   'https://soldier-of-galaxy.onrender.com/version.json',
@@ -111,7 +113,7 @@ const notifyUpdateState = (extra = {}) => {
           ? 'available'
           : 'idle';
     game.setAppUpdateAvailable(ready, detail, {
-      currentVersion: installed.versionName,
+      currentVersion: manifestUpdateInfo?.updateType === 'ota' ? LOCAL_WEB_VERSION_NAME : installed.versionName,
       notes: manifestUpdateInfo?.notes,
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
       stage,
@@ -147,8 +149,31 @@ const checkServerVersionManifest = async (manual = false) => {
       const data = await res.json();
       const remoteCode = Number(data?.versionCode);
       const remoteName = String(data?.versionName || '');
+      const remoteWebCode = Number(data?.webVersionCode || 0);
+      const remoteWebName = String(data?.webVersionName || '');
       const minSupportedCode = Number(data?.minSupportedVersionCode || 1);
       const rawApkUrl = String(data?.apkUrl || '');
+      const validateTrustedOtaUrl = (rawOta) => {
+        try {
+          const u = new URL(String(rawOta || ''));
+          if (u.protocol !== 'https:' || u.port !== '' || u.username !== '' || u.password !== '' || u.search || u.hash) {
+            return '';
+          }
+          if (u.hostname === 'soldier-of-galaxy.onrender.com' && u.pathname === '/ota-bundle.zip') {
+            return u.href;
+          }
+          if (
+            u.hostname === 'github.com' &&
+            u.pathname.startsWith('/AhmadSufiyan/Arcade/releases/download/') &&
+            u.pathname.toLowerCase().endsWith('/ota-bundle.zip')
+          ) {
+            return u.href;
+          }
+        } catch (_) { }
+        return '';
+      };
+      const safeOtaUrl = validateTrustedOtaUrl(data?.otaUrl);
+      const safeOtaMirrorUrl = validateTrustedOtaUrl(data?.otaMirrorUrl);
       let safeApkUrl = '';
       try {
         const candidate = new URL(rawApkUrl);
@@ -178,8 +203,17 @@ const checkServerVersionManifest = async (manual = false) => {
       ) {
         continue;
       }
+      const hasNativeOta = Boolean(typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerOtaUpdate);
+      const otaAvailable = Boolean(
+        hasNativeOta &&
+        Number.isSafeInteger(remoteWebCode) &&
+        remoteWebCode > LOCAL_WEB_VERSION_CODE &&
+        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName) &&
+        (safeOtaUrl || safeOtaMirrorUrl)
+      );
       if (remoteCode > installed.versionCode) {
         manifestUpdateInfo = {
+          updateType: 'apk',
           versionCode: remoteCode,
           versionName: remoteName,
           mandatory: installed.versionCode < minSupportedCode,
@@ -193,6 +227,26 @@ const checkServerVersionManifest = async (manual = false) => {
           game.appUpdateModalOpen = true;
         }
         return { status: 'available', versionCode: remoteCode, versionName: manifestUpdateInfo.versionName };
+      }
+      if (otaAvailable) {
+        manifestUpdateInfo = {
+          updateType: 'ota',
+          versionCode: remoteWebCode,
+          webVersionCode: remoteWebCode,
+          versionName: remoteWebName,
+          mandatory: false,
+          otaUrl: safeOtaUrl || safeOtaMirrorUrl,
+          otaMirrorUrl: safeOtaMirrorUrl,
+          apkUrl: '',
+          notes: Array.isArray(data?.notes)
+            ? data.notes.filter((note) => typeof note === 'string').slice(0, 3).map((note) => note.slice(0, 180))
+            : [],
+        };
+        notifyUpdateState();
+        if (manual && game) {
+          game.appUpdateModalOpen = true;
+        }
+        return { status: 'available', versionCode: remoteWebCode, versionName: manifestUpdateInfo.versionName };
       }
       // Keep checking the fallback manifest endpoint; the first reachable mirror may be stale.
       continue;
@@ -1681,6 +1735,25 @@ if (typeof window !== 'undefined') {
 let swProgressTimerId = null;
 
 const triggerAppUpdate = (fallbackUrl = '') => {
+  if (
+    manifestUpdateInfo?.updateType === 'ota' &&
+    typeof window !== 'undefined' &&
+    window.__AETHER_NATIVE__?.triggerOtaUpdate
+  ) {
+    try {
+      window.__AETHER_NATIVE__.triggerOtaUpdate(
+        String(manifestUpdateInfo.otaUrl || ''),
+        Number(manifestUpdateInfo.webVersionCode || manifestUpdateInfo.versionCode || 0),
+        String(manifestUpdateInfo.otaMirrorUrl || '')
+      );
+      return;
+    } catch (_) {
+      nativeUpdateStage = 'available';
+      notifyUpdateState({ progress: 0, bytesLoaded: 0, bytesTotal: 0 });
+      game?.showToast?.('⚠ LIVE UPDATE FAILED — RETRY LATER', '#ff6b6b', 2.4);
+      return;
+    }
+  }
   const resolvedUrl = String(fallbackUrl || manifestUpdateInfo?.apkUrl || '');
   if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerAppUpdate) {
     try {
@@ -1793,7 +1866,9 @@ if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   notifyUpdateState();
 } else if (isNativeAppPlatform()) {
   const installed = getInstalledAppVersion();
-  game.appUpdateCurrentVersion = installed.versionName;
+  game.appUpdateCurrentVersion = window.__AETHER_NATIVE__?.triggerOtaUpdate
+    ? LOCAL_WEB_VERSION_NAME
+    : installed.versionName;
   checkServerVersionManifest(false);
 }
 
