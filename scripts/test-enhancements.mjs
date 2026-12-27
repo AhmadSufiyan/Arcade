@@ -2017,6 +2017,50 @@ if (!game48Src.includes('AMBUSH INCOMING!') || !rend53Src.includes('ARCADE RUN')
   throw new Error('Expected Ambush Incoming callout and explicit ARCADE RUN CTA label');
 }
 
+// 58. Testing Report v1.2.6 Fixes: Mode Modal Cancel Restore, Confirm & Launch, Quick Start, Menu Ability Toggle & DOM A11y Dock
+atomGame.returnToTitle();
+atomGame.gameMode = 'standard';
+atomGame.difficultyMode = 'normal';
+atomGame.titleModeSelectOpen = false;
+clickRenderedBtn51('open_mode_select', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+if (!atomGame.titleModeSelectOpen) {
+  throw new Error('Expected open_mode_select to open Mission Mode modal');
+}
+clickRenderedBtn51('select_mode_boss_rush', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+testRenderer.buttons = [];
+testRenderer._renderTitleOverlay(spyHudCtx, atomGame);
+const origIn58 = atomGame.input;
+atomGame.input = kbInput;
+kbInput.pointerJustClicked = true;
+kbInput.mouseX = 4;
+kbInput.mouseY = 4;
+atomGame._fixedUpdate(0.016);
+kbInput.pointerJustClicked = false;
+atomGame.input = origIn58;
+if (atomGame.titleModeSelectOpen || atomGame.gameMode !== 'standard') {
+  throw new Error(`Expected outside-click backdrop to close without changing selection, got open=${atomGame.titleModeSelectOpen}, mode=${atomGame.gameMode}`);
+}
+clickRenderedBtn51('open_mode_select', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+clickRenderedBtn51('select_mode_daily', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+clickRenderedBtn51('confirm_mode_launch', () => testRenderer._renderTitleOverlay(spyHudCtx, atomGame));
+if (atomGame.state !== 'PLAYING' || atomGame.gameMode !== 'daily') {
+  throw new Error(`Expected confirm_mode_launch to start run in selected mode, got state=${atomGame.state}, mode=${atomGame.gameMode}`);
+}
+atomGame.returnToTitle();
+clickRenderedBtn51('quick_start_campaign', () => {
+  testRenderer.buttons.push({ id: 'quick_start_campaign', x: 24, y: 200, w: 140, h: 48 });
+});
+if (atomGame.state !== 'PLAYING' || atomGame.gameMode !== 'campaign') {
+  throw new Error('Expected quick_start_campaign to launch Campaign immediately without modal');
+}
+if (Storage.getShowMenuAbilityPreview(false) !== false || Storage.getShowMenuAbilityPreview(true) !== true) {
+  throw new Error('Expected Desktop menu ability preview default OFF and touch default ON');
+}
+const html58 = fs.readFileSync(path.resolve('index.html'), 'utf8');
+if (!html58.includes('id="domA11yDock"') || !rend53Src.includes('_firstMenuFrameDrawn')) {
+  throw new Error('Expected DOM accessibility dock and _firstMenuFrameDrawn boot gate');
+}
+
 console.log('ENHANCEMENT SUITE PASSED:', {
   portraitLayout: pLayout,
   assistSlowdownApplied: assistedEval.assistProjMult,

@@ -3594,6 +3594,32 @@ export class Storage {
   }
 
   static CRT_MODE_KEY = 'sog_crt_mode_v1';
+  static MENU_ABILITY_PREVIEW_KEY = 'sog_menu_ability_preview_v1';
+
+  /**
+   * Returns whether menu Ability Preview hex icons should display on non-touch desktop screens.
+   * Defaults to false on desktop (showing text legend only) and true on touch devices.
+   */
+  static getShowMenuAbilityPreview(isTouch = false) {
+    try {
+      const raw = localStorage.getItem(Storage.MENU_ABILITY_PREVIEW_KEY);
+      if (raw === 'true') return true;
+      if (raw === 'false') return false;
+    } catch (_) { }
+    return Boolean(isTouch);
+  }
+
+  static setShowMenuAbilityPreview(enabled) {
+    const val = Boolean(enabled);
+    try {
+      localStorage.setItem(Storage.MENU_ABILITY_PREVIEW_KEY, String(val));
+    } catch (_) { }
+    return val;
+  }
+
+  static toggleShowMenuAbilityPreview(isTouch = false) {
+    return Storage.setShowMenuAbilityPreview(!Storage.getShowMenuAbilityPreview(isTouch));
+  }
 
   /**
    * Returns active arcade CRT display mode: 'off' | 'scanlines' | 'cabinet'.

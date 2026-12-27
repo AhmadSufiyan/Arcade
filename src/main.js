@@ -1382,8 +1382,8 @@ function syncHudUI() {
     }
   }
 
-  // Sync CRT Cabinet Overlay preset
-  const crtMode = Storage.getCrtMode?.() || 'off';
+  // Sync CRT Cabinet Overlay preset (automatically suppressed when Reduced Motion is active — L4)
+  const crtMode = Storage.getReducedMotion?.() ? 'off' : (Storage.getCrtMode?.() || 'off');
   if (crtOverlay && _hdrHudCache.crtMode !== crtMode) {
     _hdrHudCache.crtMode = crtMode;
     crtOverlay.classList.toggle('is-scanlines', crtMode === 'scanlines');
@@ -2230,6 +2230,49 @@ window.addEventListener('orientationchange', () => {
 });
 window.visualViewport?.addEventListener?.('resize', scheduleViewportResize);
 
+// Wire keyboard & screen-reader accessible DOM quick-nav dock (H2 & M2)
+if (typeof document !== 'undefined') {
+  const announceSr = (msg) => {
+    const el = document.getElementById('srAnnouncer');
+    if (el) el.textContent = String(msg || '');
+  };
+  document.getElementById('a11yQuickPlayBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    game.gameMode = 'campaign';
+    game.difficultyMode = 'normal';
+    game.startGame(false, false, false, { useCampaignLevel: true });
+    announceSr('Launching Campaign Mission.');
+  });
+  document.getElementById('a11yPlayBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    game.startGame(false, game.gameMode === 'daily', false, { useCampaignLevel: game.gameMode === 'campaign' });
+    announceSr('Launching mission.');
+  });
+  document.getElementById('a11yModesBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    game.titleSubscreen = null;
+    game.titleModeSelectOpen = true;
+    announceSr('Mission mode and difficulty selector opened.');
+  });
+  document.getElementById('a11yHangarBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    game.titleModeSelectOpen = false;
+    game.titleSubscreen = 'hangar';
+    announceSr('Ship Hangar opened.');
+  });
+  document.getElementById('a11ySettingsBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    game.titleModeSelectOpen = false;
+    game.titleSubscreen = 'settings';
+    announceSr('Settings opened.');
+  });
+  document.getElementById('a11yHowToBtn')?.addEventListener?.('click', () => {
+    sound.unlock();
+    openHowToPlay();
+    announceSr('How To Play guide opened.');
+  });
+}
+
 if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
   navigator.getBattery().then((bat) => {
     const syncBatteryThermal = () => {
@@ -2327,15 +2370,35 @@ if (typeof setTimeout === 'function') {
   } catch (_) { }
 
   const forceHideSplash = () => {
-    dismissed = true;
-    splashAnim?.stop?.();
-    if (splashEl?.classList) {
-      splashEl.classList.add('hidden');
-      splashEl.classList.add('splash-exit');
+    const dismissSafely = () => {
+      dismissed = true;
+      splashAnim?.stop?.();
+      if (splashEl?.classList) {
+        splashEl.classList.add('hidden');
+        splashEl.classList.add('splash-exit');
+      }
+      if (splashEl?.style) {
+        splashEl.style.display = 'none';
+      }
+    };
+    if (!game?._firstMenuFrameDrawn && typeof requestAnimationFrame === 'function') {
+      try { game?.renderer?.render?.(game, 60); } catch (_) { }
+      if (!game?._firstMenuFrameDrawn) {
+        requestAnimationFrame(() => {
+          try { game?.renderer?.render?.(game, 60); } catch (_) { }
+          if (game?._firstMenuFrameDrawn) {
+            dismissSafely();
+          } else {
+            if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
+            game?.recoverFromRenderFailure?.('boot_fallback');
+            splashEl?.addEventListener?.('pointerdown', dismissSafely, { once: true });
+            setTimeout(dismissSafely, 900);
+          }
+        });
+        return;
+      }
     }
-    if (splashEl?.style) {
-      splashEl.style.display = 'none';
-    }
+    dismissSafely();
   };
 
   if (shouldSkipSplash) {
@@ -2381,10 +2444,17 @@ if (typeof setTimeout === 'function') {
   window.addEventListener?.('mousedown', unlockOnce, { capture: true, passive: true });
   window.addEventListener?.('keydown', unlockOnce, { capture: true });
 
-  if (splashEl && splashEl.classList && !shouldSkipSplash) {
+      if (splashEl && splashEl.classList && !shouldSkipSplash) {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
+      if (!game?._firstMenuFrameDrawn && !fromUserGesture) {
+        try { game?.renderer?.render?.(game, 60); } catch (_) { }
+        if (!game?._firstMenuFrameDrawn) {
+          if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
+          return;
+        }
+      }
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);

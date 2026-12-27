@@ -557,6 +557,12 @@ export class Game {
       this._setupTitleDemo();
       this._syncAudioState();
       this.onHudSync?.();
+      // Auto-open What's New once per version bump for returning pilots (M6)
+      const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.6').replace(/^v/i, '');
+      if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
+        this.titlePatchNotesOpen = true;
+      }
     }
     try {
       this.renderer?.render?.(this, 60);
@@ -2960,6 +2966,11 @@ export class Game {
           return;
         }
         if (this.state === 'TITLE' && (this.titleQuickLoadoutOpen || this.titleModeSelectOpen) && this.input.wasPressed('Escape')) {
+          if (this.titleModeSelectOpen && this._modeSelectPrev) {
+            this.gameMode = this._modeSelectPrev.gameMode;
+            this.difficultyMode = this._modeSelectPrev.difficultyMode;
+            this._modeSelectPrev = null;
+          }
           this.titleQuickLoadoutOpen = false;
           this.titleModeSelectOpen = false;
           return;
@@ -3297,13 +3308,19 @@ export class Game {
         this.titleQuickLoadoutOpen = !this.titleQuickLoadoutOpen;
         return;
       }
-      if (hitId === 'close_quick_loadout') {
+      if (hitId === 'close_quick_loadout' || hitId === 'quick_loadout_backdrop') {
         this.titleQuickLoadoutOpen = false;
         return;
       }
       if (hitId === 'open_mode_select') {
         this.titleQuickLoadoutOpen = false;
-        this.titleModeSelectOpen = !this.titleModeSelectOpen;
+        if (!this.titleModeSelectOpen) {
+          this._modeSelectPrev = { gameMode: this.gameMode, difficultyMode: this.difficultyMode };
+          this.titleModeSelectOpen = true;
+          this.onScreenReaderAnnounce?.('Mission Mode and Threat Level dialog opened.');
+        } else {
+          this.titleModeSelectOpen = false;
+        }
         return;
       }
       if (hitId === 'title_daily_quick') {
@@ -3369,8 +3386,42 @@ export class Game {
         this.showToast?.(`🎯 PRACTICE WAVE ${practiceW} — RISK-FREE DRILL`, '#38f2ff', 2.2);
         return;
       }
-      if (hitId === 'close_mode_select') {
+      if (hitId === 'close_mode_select_x' || hitId === 'mode_select_backdrop') {
+        if (this._modeSelectPrev) {
+          this.gameMode = this._modeSelectPrev.gameMode;
+          this.difficultyMode = this._modeSelectPrev.difficultyMode;
+          this._modeSelectPrev = null;
+        }
         this.titleModeSelectOpen = false;
+        this.sound.playUiClick?.();
+        return;
+      }
+      if (hitId === 'close_mode_select') {
+        this._modeSelectPrev = null;
+        this.titleModeSelectOpen = false;
+        this.sound.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Mission settings saved: ${this.gameMode} mode on ${this.difficultyMode}.`);
+        return;
+      }
+      if (hitId === 'confirm_mode_launch') {
+        this._modeSelectPrev = null;
+        this.titleModeSelectOpen = false;
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
+        this.startGame(false, this.gameMode === 'daily', false, {
+          useCampaignLevel: this.gameMode === 'campaign',
+        });
+        return;
+      }
+      if (hitId === 'quick_start_campaign') {
+        this.titleModeSelectOpen = false;
+        this.titleQuickLoadoutOpen = false;
+        this.gameMode = 'campaign';
+        this.difficultyMode = 'normal';
+        this.campaignLevel = Math.max(1, this.campaignLevel || 1);
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
+        this.startGame(false, false, false, { useCampaignLevel: true });
         return;
       }
       if (hitId && hitId.startsWith('select_mode_')) {
@@ -4116,9 +4167,23 @@ export class Game {
         if (reduced && (Storage.getScreenShake?.() ?? 1.0) > 0.25) {
           Storage.setScreenShake?.(0.25);
         }
+        if (reduced && (Storage.getCrtMode?.() || 'off') !== 'off') {
+          Storage.setCrtMode?.('off');
+        }
         this.showToast(
           `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
           reduced ? '#42ff9e' : '#94a3b8'
+        );
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_menu_ability_preview') {
+        const isTouchEnv = Boolean(this.renderer?._isTouchPlatform?.());
+        const showAb = Storage.toggleShowMenuAbilityPreview?.(isTouchEnv);
+        this.showToast(
+          `MENU ABILITY PREVIEW: ${showAb ? 'ON' : 'OFF'}`,
+          showAb ? '#42ff9e' : '#94a3b8'
         );
         this.onHudSync?.();
         return;

@@ -1347,6 +1347,7 @@ export class Renderer {
     this._renderTooltipOverlay(ctx);
     this._renderTapRipples(ctx);
     if (!renderHadError) {
+      if (game) game._firstMenuFrameDrawn = true;
       game?.onRenderHealthy?.();
     }
     return !renderHadError;
@@ -12341,9 +12342,9 @@ export class Renderer {
       this._drawRoundedRect(ctx, bx, by, bW, bH, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#a7f3d0';
-      ctx.font = `800 6.8px ${UI_FONTS.mono}`;
-      ctx.fillText('READY', hx, by + bH * 0.52);
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = `800 6.6px ${UI_FONTS.mono}`;
+      ctx.fillText('AVAILABLE', hx, by + bH * 0.52);
 
       ctx.restore();
     }
@@ -13096,8 +13097,10 @@ export class Renderer {
       drawTopPill('open_campaign', troX, pillY, troW, pillH, 'trophy', `${completedCount} / 50`, UI_PALETTE.amber, false);
 
       const cryX = placePillRight(cryW);
-      if (cryX > 22 + pilotW + 12) {
+      if (this.width >= 1060 && cryX > 22 + pilotW + 170) {
         drawTopPill('open_hangar', cryX, pillY, cryW, pillH, 'crystal', `${unlockedModCount}/${Math.max(1, totalModCount)}`, '#a855f7', true);
+      } else {
+        cursorX += cryW + pillGap;
       }
 
       const coinX = placePillRight(coinW);
@@ -13107,13 +13110,13 @@ export class Renderer {
       if (coinX > 22 + pilotW + 12) {
         drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', coinLbl, '#fbbf24', true);
       }
-      // Show clear sub-labels under top currency/gem/trophy icons during first 3 sessions (H5)
-      if ((career.totalRuns || 0) < 3 && pillH >= 30) {
+      // Show clear sub-labels under top currency/gem/trophy icons during first 3 sessions on wide viewports (H5)
+      if ((career.totalRuns || 0) < 3 && pillH >= 30 && this.width >= 1140) {
         ctx.save();
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
         ctx.font = `800 6.8px ${UI_FONTS.mono}`;
-        if (cryX > 22 + pilotW + 12) ctx.fillText('CORES', cryX + cryW * 0.5, pillY + pillH + 7);
+        if (this.width >= 1060 && cryX > 22 + pilotW + 170) ctx.fillText('CORES', cryX + cryW * 0.5, pillY + pillH + 7);
         ctx.fillText('TROPHIES', troX + troW * 0.5, pillY + pillH + 7);
         ctx.restore();
       }
@@ -13124,19 +13127,18 @@ export class Renderer {
       this._setTooltip('cycle_difficulty', 'Difficulty Preset: Cadet (gentle intro) -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('open_mode_select', 'Game Mode: Arcade, Campaign, Endless Survival, Boss Rush, or Daily Seed.');
 
-      // Informational Daily Challenge badge (dismissible & distinct violet styling so it never competes with PLAY — M3)
+      // Informational Daily Challenge badge (dismissible for session/day; collapses to compact ⚡ chip — M4)
       const dailyToday = Storage.getDailyChallenge?.();
       const totalKillsCareer = career.totalKills || 0;
       const totalRunsCareer = career.totalRuns || 0;
       const unlockedShipCount = (Storage.getUnlockedSkins?.() || []).filter((sk) => sk.unlocked).length || 1;
-      if (dailyToday && !Storage.getDailyBannerDismissedToday?.() && coinX - (22 + pilotW + 14) >= 232) {
+      const dailyDismissed = Boolean(Storage.getDailyBannerDismissedToday?.());
+      if (dailyToday && !dailyDismissed && coinX - (22 + pilotW + 14) >= 232) {
         const dismissW = 20;
-        const fullDailyW = Math.min(340, coinX - (22 + pilotW + 24));
-        const bannerW = Math.max(180, fullDailyW - dismissW - 4);
+        const fullDailyW = Math.min(280, coinX - (22 + pilotW + 24));
+        const bannerW = Math.max(168, fullDailyW - dismissW - 4);
         const bannerX = 22 + pilotW + 12;
-        const dailyText = totalRunsCareer > 0
-          ? `⚡ DAILY OP: ${dailyToday.name} (+25% SCRAP)`
-          : `⚡ DAILY OP: ${dailyToday.name} — ${dailyToday.desc} (+25% SCRAP)`;
+        const dailyText = `⚡ DAILY OP: ${dailyToday.name} (+25% SCRAP)`;
         this.buttons.push({ id: 'title_daily_quick', x: bannerX, y: pillY, w: bannerW, h: pillH });
         const dHov = this.hoveredButtonId === 'title_daily_quick';
         ctx.save();
@@ -13164,6 +13166,15 @@ export class Renderer {
           hitPad: 10,
         });
         this._setTooltip('dismiss_daily_banner', 'Hide Daily Op banner for today.');
+      } else if (dailyToday && dailyDismissed && coinX > 22 + pilotW + 48) {
+        const dMiniX = 22 + pilotW + 10;
+        this._drawButton(ctx, 'title_daily_quick', dMiniX, pillY, 32, pillH, '⚡', '#c084fc', {
+          variant: 'secondary',
+          fontSize: 12,
+          radius: 9,
+          hitPad: 10,
+        });
+        this._setTooltip('title_daily_quick', `Daily Op: ${dailyToday.name} — ${dailyToday.desc} (+25% Scrap).`);
       }
 
       // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
@@ -13217,6 +13228,10 @@ export class Renderer {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('start_campaign_level', leftX, playY, resW, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald);
         drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
+      } else if ((career.totalRuns || 0) === 0) {
+        const resW = Math.floor((menuW - 8) * 0.52);
+        drawPlayCta('quick_start_campaign', leftX, playY, resW, playH, 'QUICK PLAY', UI_PALETTE.emerald);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
       } else {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
@@ -13256,7 +13271,8 @@ export class Renderer {
         ctx.restore();
       }
 
-      this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#42ff9e', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar', 'WEAPONS · SKINS · CORES');
+      const hangarSub = (career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES';
+      this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#42ff9e', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar', hangarSub);
       if (affordableCount > 0) {
         drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
       }
@@ -13327,29 +13343,22 @@ export class Renderer {
 
         this._drawHeroShowcaseFighter(ctx, game, stageCx, shipCy, shipScale);
 
-        // Clean interactive Ship Class & Stat Tradeoff bar tucked above Ability Hex Row
+        // Compact Ship Class link near showcase (full switching lives inside Hangar — M7)
         const shipIdentity = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
-        const chipW = Math.min(206, stageW - 20);
-        const chipYPos = Math.max(heroAreaTop + 6, abilityY - hexR - 54);
-        if ((career.totalRuns || 0) <= 2) {
-          ctx.save();
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#a7f3d0';
-          ctx.font = `800 7.6px ${UI_FONTS.mono}`;
-          ctx.fillText('🎨 CHANGE CLASS / LOADOUT', stageCx, chipYPos - 9);
-          ctx.restore();
-        }
+        const chipW = Math.min(188, stageW - 24);
+        const chipYPos = Math.max(heroAreaTop + 6, abilityY - hexR - 46);
         this._drawButton(
           ctx,
           'cycle_ship',
           stageCx - chipW * 0.5,
           chipYPos,
           chipW,
-          24,
-          `${shipIdentity.name} CLASS  •  SWITCH ↻`,
+          21,
+          `${shipIdentity.name} CLASS • CHANGE`,
           shipIdentity.accent || UI_PALETTE.cyan,
-          { variant: 'active', fontSize: 8.8, radius: 8 }
+          { variant: 'secondary', fontSize: 8.2, radius: 7 }
         );
+        this._setTooltip('cycle_ship', 'CHANGE CLASS / LOADOUT — Open Hangar for full modules & skins.');
         if (shipIdentity.tradeoff) {
           ctx.save();
           ctx.textAlign = 'center';
@@ -13359,9 +13368,9 @@ export class Renderer {
             ctx,
             `${shipIdentity.tradeoff}  •  [H] HANGAR  [G] MISSIONS`,
             stageCx,
-            chipYPos + 32,
+            chipYPos + 28,
             Math.min(280, stageW - 12),
-            { weight: 700, maxSize: 8.4, fontType: 'mono' }
+            { weight: 700, maxSize: 8.2, fontType: 'mono' }
           );
           ctx.restore();
         }
@@ -13404,7 +13413,9 @@ export class Renderer {
           ctx.restore();
         }
 
-        this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
+        if (Storage.getShowMenuAbilityPreview?.(this._isTouchPlatform())) {
+          this._drawAbilityShowcaseRow(ctx, game, stageCx, abilityY, hexR);
+        }
       }
     } else if (isLandscapePhone) {
       // Responsive Landscape Phone Hero Hub
@@ -13588,6 +13599,10 @@ export class Renderer {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CAMP W${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
+      } else if ((career.totalRuns || 0) === 0) {
+        const rHalf = Math.floor((colW - 6) * 0.52);
+        drawPlayCta('quick_start_campaign', colX, playY, rHalf, playH, 'QUICK PLAY', UI_PALETTE.emerald);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
       } else {
         drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
       }
@@ -13628,7 +13643,7 @@ export class Renderer {
       const heroCardH = compact ? 44 : 48;
       const triW = Math.floor((colW - gGap * 2) / 3);
       const triH = compact ? 44 : 48;
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', 'WEAPONS · SKINS · CORES');
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', (career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
       this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
@@ -13773,6 +13788,8 @@ export class Renderer {
       const qH = Math.min(256, this.height - 24);
       const qX = Math.floor((this.width - qW) / 2);
       const qY = Math.floor((this.height - qH) / 2);
+      this.buttons.push({ id: 'quick_loadout_backdrop', x: 0, y: 0, w: this.width, h: this.height, hitPad: 0 });
+      this.buttons.push({ id: 'quick_loadout_card', x: qX, y: qY, w: qW, h: qH, hitPad: 0 });
       this._drawGlassPanel(ctx, qX, qY, qW, qH, UI_PALETTE.amber);
 
       const qShip = SHIP_IDENTITIES[game.shipIdentityId || 'interceptor'] || SHIP_IDENTITIES.interceptor;
@@ -13783,9 +13800,15 @@ export class Renderer {
       this._drawFleetDockHeader(ctx, qX, qY, qW, 40, {
         title: 'QUICK LOADOUT',
         subBadge: `◆ ${qShip.name.toUpperCase()} • ${qCatWep.toUpperCase()}`,
-        rightText: `SLOT ${qSlot + 1}`,
+        rightText: '',
         rightAccent: UI_PALETTE.cyanBright,
         accent: UI_PALETTE.amber,
+      });
+      this._drawButton(ctx, 'close_quick_loadout', qX + qW - 36, qY + 7, 28, 26, '✕', '#94a3b8', {
+        variant: 'secondary',
+        fontSize: 11,
+        radius: 7,
+        hitPad: 12,
       });
 
       const inX = qX + 14;
@@ -13833,24 +13856,32 @@ export class Renderer {
       });
     }
 
-    // PUBG-Style Visual Mode & Difficulty Selector Drawer
+    // Visual Mode & Difficulty Selector Modal (with backdrop dismiss, X close, Save + Confirm & Launch CTA)
     if (game.titleModeSelectOpen) {
       this.buttons = [];
       ctx.fillStyle = 'rgba(4, 7, 16, 0.84)';
       ctx.fillRect(0, 0, this.width, this.height);
       const mW = Math.min(540, this.width - 20);
       const isShortMode = this.height < 480;
-      const mH = Math.min(isShortMode ? 320 : 410, this.height - 20);
+      const mH = Math.min(isShortMode ? 330 : 420, this.height - 20);
       const mX = Math.floor((this.width - mW) / 2);
       const mY = Math.floor((this.height - mH) / 2);
+      this.buttons.push({ id: 'mode_select_backdrop', x: 0, y: 0, w: this.width, h: this.height, hitPad: 0 });
+      this.buttons.push({ id: 'mode_select_card', x: mX, y: mY, w: mW, h: mH, hitPad: 0 });
       this._drawGlassPanel(ctx, mX, mY, mW, mH, UI_PALETTE.cyan);
 
       this._drawFleetDockHeader(ctx, mX, mY, mW, isShortMode ? 36 : 44, {
         title: isShortMode ? 'MISSION MODE' : 'MISSION MODE & THREAT LEVEL',
         subBadge: '◆ DEPLOYMENT BRIEFING',
-        rightText: String(curDiff || 'normal').toUpperCase(),
+        rightText: '',
         rightAccent: diffCol,
         accent: UI_PALETTE.cyan,
+      });
+      this._drawButton(ctx, 'close_mode_select_x', mX + mW - 38, mY + (isShortMode ? 5 : 8), 28, 28, '✕', '#cbd5e1', {
+        variant: 'secondary',
+        fontSize: 12,
+        radius: 7,
+        hitPad: 12,
       });
 
       const modeCards = [
@@ -13933,10 +13964,19 @@ export class Renderer {
         compactLabels: mW < 400,
       });
 
-      this._drawButton(ctx, 'close_mode_select', inX, mY + mH - 42, inW, 32, '✓ CONFIRM MISSION SETTINGS', UI_PALETTE.cyan, {
-        variant: 'solid_cyan',
-        fontSize: 11.5,
+      const footBtnY = mY + mH - 44;
+      const saveW = Math.floor((inW - 8) * 0.42);
+      this._drawButton(ctx, 'close_mode_select', inX, footBtnY, saveW, 34, '✓ APPLY', UI_PALETTE.cyan, {
+        variant: 'active',
+        fontSize: 10.5,
         radius: 9,
+        hitPad: 16,
+      });
+      this._drawButton(ctx, 'confirm_mode_launch', inX + saveW + 8, footBtnY, inW - saveW - 8, 34, '▶ CONFIRM MISSION SETTINGS', UI_PALETTE.emerald, {
+        variant: 'solid_cyan',
+        fontSize: mW < 380 ? 9.5 : 11.2,
+        radius: 9,
+        hitPad: 16,
       });
     }
 
@@ -17809,6 +17849,7 @@ export class Renderer {
       const slowMoOn = Storage.getSlowMotionEnabled?.() !== false;
       const crtMode = Storage.getCrtMode?.() || 'off';
       const crtLabel = crtMode === 'cabinet' ? 'CRT: CABINET' : crtMode === 'scanlines' ? 'CRT: SCANLINES' : 'CRT: OFF';
+      const showMenuAb = Boolean(Storage.getShowMenuAbilityPreview?.(isTouchEnv));
 
       const advOpen = Boolean(game.pauseAdvancedOpen);
       const quickAvItems = [
@@ -17849,6 +17890,7 @@ export class Renderer {
         { id: 'toggle_heartbeat', label: heartbeatOn ? 'HEARTBEAT: ON' : 'HEARTBEAT: OFF', color: heartbeatOn ? UI_PALETTE.emerald : '#64748b', variant: heartbeatOn ? 'active' : 'off' },
         { id: 'toggle_slow_motion', label: slowMoOn ? 'SLOW-MO: ON' : 'SLOW-MO: OFF', color: slowMoOn ? UI_PALETTE.cyan : '#64748b', variant: slowMoOn ? 'active' : 'off' },
         { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
+        { id: 'toggle_menu_ability_preview', label: showMenuAb ? 'MENU ABILITIES: ON' : 'MENU ABILITIES: OFF', color: showMenuAb ? UI_PALETTE.cyan : '#64748b', variant: showMenuAb ? 'active' : 'off' },
         { id: 'cycle_colorblind', label: cbText, color: cbMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: cbMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.cyan : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'cycle_assist_proj', label: assistProjText, color: assist.enemyProjSpeedMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.enemyProjSpeedMult < 0.99 ? 'active' : 'off' },

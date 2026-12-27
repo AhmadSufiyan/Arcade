@@ -229,9 +229,11 @@ export class InputManager {
       const cssH = this.canvas.clientHeight || rect.height || 1;
       const scaleX = rect.width > 0 ? cssW / rect.width : 1;
       const scaleY = rect.height > 0 ? cssH / rect.height : 1;
+      const rawX = (e.clientX - rect.left) * scaleX;
+      const rawY = (e.clientY - rect.top) * scaleY;
       return {
-        x: (e.clientX - rect.left) * scaleX,
-        y: (e.clientY - rect.top) * scaleY,
+        x: Math.max(0, Math.min(cssW, Number.isFinite(rawX) ? rawX : 0)),
+        y: Math.max(0, Math.min(cssH, Number.isFinite(rawY) ? rawY : 0)),
       };
     };
 
@@ -395,10 +397,10 @@ export class InputManager {
 
     this.canvas.addEventListener('click', (e) => {
       const now = performance.now();
-      if (!this.pointerJustClicked && now - (this._lastPointerDownClickAt || 0) > 450) {
-        const pt = mapPointerToCanvas(e);
-        this.mouseX = pt.x;
-        this.mouseY = pt.y;
+      const pt = mapPointerToCanvas(e);
+      this.mouseX = pt.x;
+      this.mouseY = pt.y;
+      if (!this.pointerJustClicked && now - (this._lastPointerDownClickAt || 0) > 220) {
         this.pointerJustClicked = true;
       }
     });

@@ -655,8 +655,8 @@ export class PlanetRenderer {
     if ((Number(nameplateAlpha) || 0) <= 0.04) return;
     if (p.y + drawRadiusY < 12 || p.y - drawRadiusY > this.height - 8) return;
     const isNarrow = this.width < 540;
-    const titleFontSize = isNarrow ? 10 : 11;
-    const subFontSize = isNarrow ? 8 : 8.5;
+    const titleFontSize = isNarrow ? 11 : 12.5;
+    const subFontSize = isNarrow ? 8.5 : 9.5;
     const subText = `${spec.au} • ${spec.category}`;
 
     ctx.save();
