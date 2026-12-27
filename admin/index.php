@@ -54,6 +54,7 @@ $csrfToken = ad_get_csrf_token();
     /* Ambient neon mesh background */
     body::before {
       content: '';
+      
       position: fixed;
       inset: 0;
       background: radial-gradient(circle at 15% 15%, rgba(0, 255, 255, 0.04) 0%, transparent 40%),
