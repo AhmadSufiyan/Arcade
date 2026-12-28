@@ -1617,9 +1617,9 @@ if (
   !qaRendSrc.includes('PRESS ANY KEY OR TAP TO RETURN') ||
   !qaRendSrc.includes('dismiss_title_onboarding') ||
   !qaRendSrc.includes('LOADOUT ') ||
-  !qaRendSrc.includes('1. LOADOUT') ||
-  !qaRendSrc.includes('2. CONTROLS') ||
-  !qaRendSrc.includes('3. AUDIO / VFX') ||
+  !qaRendSrc.includes('LOADOUT') ||
+  !qaRendSrc.includes('CONTROLS') ||
+  !qaRendSrc.includes('AUDIO / VFX') ||
   !qaRendSrc.includes('close_ability_info') ||
   !qaRendSrc.includes('CHECK APP UPDATES')
 ) {

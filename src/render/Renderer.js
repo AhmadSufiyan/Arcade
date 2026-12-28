@@ -10839,12 +10839,13 @@ export class Renderer {
       const rx = startX + i * (chipW + arrowW);
       const ry = Math.round(centerY - chipH / 2);
       const col = node.accent || '#38f2ff';
-      ctx.fillStyle = i === 0 ? _hexToRgba(col, 0.22) : 'rgba(8, 17, 36, 0.88)';
-      ctx.strokeStyle = i === 0 ? col : _hexToRgba(col, 0.48);
-      ctx.lineWidth = i === 0 ? 1.4 : 1.0;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, rx, ry, chipW, chipH, 6);
+      ctx.fillStyle = i === 0 ? _hexToRgba(col, 0.24) : 'rgba(8, 17, 36, 0.90)';
+      ctx.strokeStyle = i === 0 ? col : _hexToRgba(col, 0.65);
+      ctx.lineWidth = i === 0 ? 1.55 : 1.15;
+      if (i === 0) this._applyGlow(ctx, _hexToRgba(col, 0.35), 7);
+      this._drawChamferRect(ctx, rx, ry, chipW, chipH, 5);
       ctx.fill();
+      ctx.shadowBlur = 0;
       ctx.stroke();
 
       ctx.textAlign = 'center';
@@ -10856,8 +10857,9 @@ export class Renderer {
       });
 
       if (i < roadmap.length - 1) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
-        ctx.font = `800 9px ${UI_FONTS.mono}`;
+        const nextCol = roadmap[i + 1]?.accent || '#94a3b8';
+        ctx.fillStyle = _hexToRgba(nextCol, 0.85);
+        ctx.font = `900 9.5px ${UI_FONTS.mono}`;
         ctx.fillText('→', rx + chipW + arrowW / 2, centerY + 0.5);
       }
     }
@@ -17094,23 +17096,44 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Subtle cockpit grid & corner telemetry bars inside each fighter card
+    // Blueprint cockpit grid, reticle circles & corner telemetry bars inside each fighter card
     ctx.save();
     this._drawChamferRect(ctx, bx + 2, by + 2, w - 4, h - 4, 7);
     ctx.clip();
-    ctx.strokeStyle = _hexToRgba(accent, isEquipped ? 0.14 : 0.06);
-    ctx.lineWidth = 1;
-    const gxStep = 14;
+    const gridAccent = isUnlocked ? accent : '#fbbf24';
+    ctx.strokeStyle = _hexToRgba(gridAccent, isEquipped ? 0.18 : 0.09);
+    ctx.lineWidth = 0.9;
+    const gxStep = 12;
     for (let gx = bx + gxStep; gx < bx + w; gx += gxStep) {
       ctx.beginPath();
       ctx.moveTo(gx, by);
       ctx.lineTo(gx, by + h);
       ctx.stroke();
     }
-    if (h >= 46) {
-      ctx.fillStyle = _hexToRgba(accent, 0.42);
-      ctx.fillRect(bx + 6, by + 6, 12, 2);
-      ctx.fillRect(bx + 6, by + 10, 7, 1.5);
+    for (let gy = by + gxStep; gy < by + h; gy += gxStep) {
+      ctx.beginPath();
+      ctx.moveTo(bx, gy);
+      ctx.lineTo(bx + w, gy);
+      ctx.stroke();
+    }
+    const retCx = bx + w * 0.5;
+    const retCy = by + Math.round(h * 0.36);
+    const retR = Math.min(w * 0.24, h * 0.32);
+    if (retR >= 10) {
+      ctx.strokeStyle = _hexToRgba(gridAccent, isEquipped ? 0.32 : 0.16);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(retCx, retCy, retR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(retCx, retCy, retR * 0.58, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (h >= 44) {
+      ctx.fillStyle = _hexToRgba(gridAccent, 0.78);
+      ctx.fillRect(bx + 6, by + 6, 14, 2.5);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.42)';
+      ctx.fillRect(bx + 6, by + 10.5, 8, 1.8);
     }
     ctx.restore();
     if (isEquipped && h >= 38) {
@@ -17254,52 +17277,27 @@ export class Renderer {
     const footerY = topY + panelH - footerH - 8;
     const bodyMaxY = footerY - 14;
 
-    // Armored Marquee Header (TACTICAL PAUSE / SYSTEM SETTINGS) with hazard stripe crown
-    const marqW = Math.min(panelW - 36, isLandscapeShort ? 320 : 356);
-    const marqH = isLandscapeShort ? 24 : isShort ? 30 : 36;
-    const marqX = cx - marqW / 2;
-    const marqY = topY + (isLandscapeShort ? 4 : 7);
-    ctx.save();
-    ctx.fillStyle = 'rgba(13, 27, 54, 0.96)';
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.68)';
-    ctx.lineWidth = 1.3;
-    this._drawChamferRect(ctx, marqX, marqY, marqW, marqH, 8);
-    ctx.fill();
-    ctx.stroke();
-    // Amber hazard tick bars along top-center seam of marquee
-    if (!isLandscapeShort) {
-      const hazW = Math.min(84, marqW * 0.28);
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.62)';
-      for (let hx = cx - hazW / 2; hx < cx + hazW / 2 - 4; hx += 8) {
-        ctx.fillRect(hx, marqY + 1.5, 4.5, 2.5);
-      }
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e0f2fe';
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.1').replace(/^v/i, '')}`;
-    this._drawFittedText(
+    // Elevated Sci-Fi Crowned Marquee Header + Diagonal Hazard Shoulder Ears
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.8').replace(/^v/i, '')}`;
+    const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
+      panelX,
+      topY,
+      panelW,
       isTitleSettings ? `SYSTEM SETTINGS  •  ${curVerTxt}` : 'TACTICAL PAUSE',
-      cx,
-      marqY + (isTitleSettings || isLandscapeShort ? marqH * 0.52 : marqH * 0.42),
-      marqW - 22,
-      { weight: 900, maxSize: isLandscapeShort ? 15 : isShort ? 18 : 21, fontType: 'display', tracking: '1.4px', textShadow: 'rgba(2, 6, 18, 0.85)' }
+      isTitleSettings || isLandscapeShort
+        ? ''
+        : (isTouchEnv ? '★ MISSION PAUSED • TAP RESUME BELOW ★' : '★ MISSION PAUSED • PRESS [P] TO RESUME ★'),
+      {
+        marqW: isLandscapeShort ? 320 : 348,
+        marqH: isLandscapeShort ? 26 : isShort ? 32 : 38,
+        accent: '#38bdf8',
+        shoulderColor: '#fb7185',
+        protrude: isLandscapeShort ? 0 : 4,
+      }
     );
-    if (!isTitleSettings && !isLandscapeShort) {
-      ctx.fillStyle = '#fbbf24';
-      this._drawFittedText(
-        ctx,
-        isTouchEnv ? '★ MISSION PAUSED • TAP RESUME BELOW ★' : '★ MISSION INTERRUPTED • PRESS [P] TO RESUME ★',
-        cx,
-        marqY + marqH - 7,
-        marqW - 18,
-        { weight: 800, maxSize: 7.4, fontType: 'mono' }
-      );
-    }
-    ctx.restore();
 
-    let curY = marqY + marqH + (isLandscapeShort ? 9 : 11);
+    let curY = marqBottomY + (isLandscapeShort ? 9 : 11);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = UI_PALETTE.textMain;
@@ -17385,9 +17383,9 @@ export class Renderer {
     // Navigation Tabs: PUBG Vertical Left Sidebar on wide desktop, compact horizontal strip on mobile
     curY += isLandscapeShort ? 11 : 14;
     const tabs = [
-      { id: 'pause_tab_loadout', key: 'loadout', label: '1. LOADOUT', col: UI_PALETTE.cyan },
-      { id: 'pause_tab_controls', key: 'controls', label: '2. CONTROLS', col: UI_PALETTE.emerald },
-      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: '3. AUDIO / VFX', col: UI_PALETTE.violet },
+      { id: 'pause_tab_loadout', key: 'loadout', label: 'LOADOUT', col: UI_PALETTE.cyan },
+      { id: 'pause_tab_controls', key: 'controls', label: 'CONTROLS', col: UI_PALETTE.amber },
+      { id: 'pause_tab_audiovfx', key: 'audiovfx', label: 'AUDIO / VFX', col: UI_PALETTE.magenta },
     ];
 
     if (useSplitPane) {
@@ -17483,9 +17481,9 @@ export class Renderer {
     } else {
       const tabH = isLandscapeShort ? 24 : 28;
       const pauseTabs = [
-        { id: 'loadout', label: '1. LOADOUT', color: UI_PALETTE.cyan, icon: 'passives' },
-        { id: 'controls', label: '2. CONTROLS', color: UI_PALETTE.emerald, icon: 'dash' },
-        { id: 'audiovfx', label: '3. AUDIO / VFX', color: UI_PALETTE.violet, icon: 'atomCore' },
+        { id: 'loadout', label: 'LOADOUT', color: UI_PALETTE.cyan, icon: 'passives' },
+        { id: 'controls', label: 'CONTROLS', color: UI_PALETTE.amber, icon: 'dash' },
+        { id: 'audiovfx', label: 'AUDIO / VFX', color: UI_PALETTE.magenta, icon: 'atomCore' },
       ];
       this._drawUnderlineTabs(ctx, pauseTabs, contentX, curY, contentW, tabH, activeTab, 'pause_tab_', {
         fontSize: isNarrow ? 9.4 : 10.6,
@@ -17688,13 +17686,17 @@ export class Renderer {
 
       const lastDeath = !isTitleSettings ? Storage.getLastDeathInfo?.() : null;
       if (lastDeath?.tip && curY + 11 < a11yY) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+        ctx.fillRect(contentX + 10, curY - 1, contentW - 20, 1.2);
+        ctx.restore();
         ctx.fillStyle = UI_PALETTE.amber;
-        this._drawFittedText(ctx, `TACTICAL INTEL: ${lastDeath.tip}`, rightPaneCx, curY + 4, contentW - 14, {
+        this._drawFittedText(ctx, `TACTICAL INTEL: ${lastDeath.tip}`, rightPaneCx, curY + 6, contentW - 14, {
           weight: 600,
           maxSize: panelW < 360 ? 7.6 : 8.3,
           fontType: 'body',
         });
-        curY += 12;
+        curY += 14;
       }
 
       if (showQuickA11yInLoadout) {
@@ -17720,27 +17722,27 @@ export class Renderer {
         });
       }
 
-      // Weapon, Auto-Fire & Quick Touch HUD Customizer Controls strictly clamped above footerY
+      // Color-coded Arcade Controls Row (Green GUN | Blue AUTO-FIRE | Amber TOUCH HUD)
       if (isTouchEnv || isTitleSettings) {
         const triBtnGap = 5;
         const triBtnW = Math.floor((contentW - triBtnGap * 2) / 3);
         const triBtnWLast = contentW - triBtnW * 2 - triBtnGap * 2;
-        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, triBtnW, rowH, gunText, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.5, radius: 9 });
-        this._drawButton(ctx, 'toggle_autofire', contentX + triBtnW + triBtnGap, safeBtnY, triBtnW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? UI_PALETTE.emerald : '#64748b', {
-          variant: autoFireLoadoutOn ? 'active' : 'off',
+        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, triBtnW, rowH, gunText, '#4ade80', { variant: 'solid_green', fontSize: 8.5, radius: 9 });
+        this._drawButton(ctx, 'toggle_autofire', contentX + triBtnW + triBtnGap, safeBtnY, triBtnW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38bdf8' : '#64748b', {
+          variant: autoFireLoadoutOn ? 'solid_blue' : 'off',
           fontSize: 8.5,
           radius: 9,
         });
-        this._drawButton(ctx, 'open_touch_customizer', contentX + (triBtnW + triBtnGap) * 2, safeBtnY, triBtnWLast, rowH, '🎮 TOUCH HUD', UI_PALETTE.amber, {
-          variant: 'gold',
+        this._drawButton(ctx, 'open_touch_customizer', contentX + (triBtnW + triBtnGap) * 2, safeBtnY, triBtnWLast, rowH, '🎮 TOUCH HUD', '#fbbf24', {
+          variant: 'solid_amber',
           fontSize: 8.5,
           radius: 9,
         });
       } else {
         const halfW = Math.floor((contentW - 6) / 2);
-        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, UI_PALETTE.cyan, { variant: 'active', radius: 9 });
-        this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? UI_PALETTE.emerald : '#64748b', {
-          variant: autoFireLoadoutOn ? 'active' : 'off',
+        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, '#4ade80', { variant: 'solid_green', radius: 9 });
+        this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38bdf8' : '#64748b', {
+          variant: autoFireLoadoutOn ? 'solid_blue' : 'off',
           radius: 9,
         });
       }
@@ -18048,12 +18050,15 @@ export class Renderer {
         );
         ctx.restore();
       }
-      const resumeLabel = isTouchEnv ? 'RESUME MISSION' : 'RESUME MISSION (P)';
-      this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, UI_PALETTE.cyan, {
-        variant: 'solid_cyan',
-        fontSize: footerResH <= 24 ? 11 : 12.5,
+      const resumeLabel = 'RESUME MISSION';
+      const resumeSub = isTouchEnv ? 'TAP OR PRESS START TO RESUME' : 'PRESS [P / ESC] TO RESUME';
+      this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, UI_PALETTE.amber, {
+        variant: 'gold',
+        fontSize: footerResH <= 24 ? 11.5 : 13.5,
         radius: 9,
         hitPad: 14,
+        chevrons: true,
+        subLabel: footerResH >= 28 ? resumeSub : '',
       });
       const triGap = 6;
       const triW = Math.floor((contentW - triGap * 2) / 3);
@@ -18078,8 +18083,8 @@ export class Renderer {
         triW,
         footerTriH,
         confirmAbandon ? 'CONFIRM EXIT' : 'MAIN MENU',
-        confirmAbandon ? '#ff385c' : '#94a3b8',
-        { variant: confirmAbandon ? 'active' : 'secondary', radius: 8, hitPad: 16 }
+        confirmAbandon ? '#ff385c' : UI_PALETTE.cyan,
+        { variant: confirmAbandon ? 'solid_red' : 'active', radius: 8, hitPad: 16 }
       );
     }
 
@@ -18928,7 +18933,7 @@ export class Renderer {
         retryH,
         retryLabel,
         UI_PALETTE.coral,
-        { variant: 'solid_red', fontSize: 15, radius: 11 }
+        { variant: 'solid_red', fontSize: 15, radius: 11, chevrons: true }
       );
       // Armored tactical edge hatch ribs inside RETRY button
       ctx.save();
@@ -19430,6 +19435,97 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * Draws an elevated trapezoidal sci-fi marquee crown with magenta/amber diagonal
+   * shoulder hazard stripes and multi-spectrum side cabinet rails matching Tactical Pause.
+   */
+  _drawCockpitCrownHeader(ctx, panelX, topY, panelW, title, subTitle = '', opts = {}) {
+    const cx = panelX + panelW / 2;
+    const accent = opts.accent || '#38bdf8';
+    const marqW = Math.min(panelW - 44, opts.marqW || 344);
+    const marqH = opts.marqH || 38;
+    const marqX = Math.round(cx - marqW / 2);
+    const marqY = Math.round(topY - (opts.protrude ?? 5));
+
+    ctx.save();
+    // Diagonal Hazard Shoulder Vents flanking top-left and top-right panel ears
+    const hazCount = Math.min(6, Math.max(3, Math.floor((panelW - marqW) / 22)));
+    const shoulderCol = opts.shoulderColor || '#fb7185';
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < hazCount; i++) {
+        const sx = side < 0
+          ? panelX + 18 + i * 7
+          : panelX + panelW - 18 - i * 7;
+        ctx.strokeStyle = i % 2 === 0 ? _hexToRgba(shoulderCol, 0.78) : 'rgba(251, 146, 60, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, topY + 6);
+        ctx.lineTo(sx - side * 5, topY + 14);
+        ctx.stroke();
+      }
+    }
+
+    // Protruding Crown Trapezoid Bezel
+    const grad = typeof ctx.createLinearGradient === 'function'
+      ? ctx.createLinearGradient(marqX, marqY, marqX, marqY + marqH)
+      : null;
+    if (grad) {
+      grad.addColorStop(0, '#122a4e');
+      grad.addColorStop(0.55, '#091830');
+      grad.addColorStop(1, '#061022');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = '#091830';
+    }
+    this._applyGlow(ctx, _hexToRgba(accent, 0.45), 14);
+    ctx.strokeStyle = _hexToRgba(accent, 0.88);
+    ctx.lineWidth = 1.65;
+    this._drawChamferRect(ctx, marqX, marqY, marqW, marqH, 10);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    // Inner crown top highlight line
+    ctx.strokeStyle = 'rgba(224, 247, 255, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(marqX + 16, marqY + 2);
+    ctx.lineTo(marqX + marqW - 16, marqY + 2);
+    ctx.stroke();
+
+    // Main Glowing Cyan Title
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = opts.titleColor || '#e0f7ff';
+    this._applyGlow(ctx, _hexToRgba(accent, 0.65), 12);
+    this._drawFittedText(
+      ctx,
+      title,
+      cx,
+      marqY + (subTitle ? marqH * 0.40 : marqH * 0.52),
+      marqW - 22,
+      {
+        weight: 900,
+        maxSize: opts.maxTitleSize || (marqH <= 28 ? 16 : 22),
+        fontType: 'display',
+        tracking: '1.6px',
+        textShadow: 'rgba(2, 6, 18, 0.9)',
+      }
+    );
+    ctx.shadowBlur = 0;
+
+    if (subTitle) {
+      ctx.fillStyle = opts.subColor || '#fbbf24';
+      this._drawFittedText(ctx, subTitle, cx, marqY + marqH - 7.5, marqW - 20, {
+        weight: 800,
+        maxSize: 7.4,
+        fontType: 'mono',
+      });
+    }
+    ctx.restore();
+    return marqY + marqH;
+  }
+
   _drawFleetDockHeader(
     ctx,
     x,
@@ -19458,12 +19554,25 @@ export class Renderer {
     this._drawRoundedRect(ctx, x + 2, y + 2, w - 4, h - 2, 10);
     ctx.fill();
 
-    ctx.strokeStyle = _hexToRgba(accent, 0.42);
+    ctx.strokeStyle = _hexToRgba(accent, 0.48);
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(x + 10, y + h);
     ctx.lineTo(x + w - 10, y + h);
     ctx.stroke();
+    // Subtle corner hazard shoulder ticks unifying subscreens with Tactical Pause chassis
+    for (let i = 0; i < 3; i++) {
+      const lx = x + 10 + i * 5.5;
+      const rx = x + w - 10 - i * 5.5;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(251, 113, 133, 0.55)' : _hexToRgba(accent, 0.45);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(lx, y + 3.5);
+      ctx.lineTo(lx - 3, y + 8.5);
+      ctx.moveTo(rx, y + 3.5);
+      ctx.lineTo(rx + 3, y + 8.5);
+      ctx.stroke();
+    }
 
     const padX = 12;
     const iconSlotW = Array.isArray(compactIcons) && compactIcons.length > 0 && w >= 340
@@ -19546,67 +19655,71 @@ export class Renderer {
 
   _drawUnderlineTabs(ctx, tabs, x, y, w, h, activeId, idPrefix, { fontSize = 9.4, compactLabels = false } = {}) {
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 17, 32, 0.92)';
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, x, y, w, h, 4);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y + h);
-    ctx.lineTo(x + w, y + h);
-    ctx.stroke();
-
     const count = Math.max(1, tabs.length);
-    const tabW = w / count;
+    const gap = count <= 4 ? 6 : 4;
+    const tabW = (w - gap * (count - 1)) / count;
     for (let i = 0; i < count; i++) {
       const t = tabs[i];
-      const tx = Math.floor(x + i * tabW);
-      const tw = i === count - 1 ? x + w - tx : Math.floor(tabW);
+      const tx = Math.round(x + i * (tabW + gap));
+      const tw = i === count - 1 ? Math.round(x + w - tx) : Math.round(tabW);
       const btnId = `${idPrefix}${t.id}`;
       const isAct = t.id === activeId;
       this.buttons.push({ id: btnId, x: tx, y, w: tw, h });
       const isPr = this.isButtonPressed(btnId);
       const isHov = this.hoveredButtonId === btnId;
+      const tabCol = t.color || UI_PALETTE.cyan;
 
-      if (isAct || isPr || isHov) {
-        ctx.fillStyle = _hexToRgba(t.color || UI_PALETTE.cyan, isAct ? 0.14 : 0.08);
-        ctx.fillRect(tx + 1, y + 1, tw - 2, h - 2);
+      ctx.save();
+      if (isAct || isPr) {
+        this._applyGlow(ctx, _hexToRgba(tabCol, 0.42), 10);
       }
-      if (i > 0) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
-        ctx.fillRect(tx, y + 5, 1, h - 10);
+      if (typeof ctx.createLinearGradient === 'function') {
+        const tg = ctx.createLinearGradient(tx, y, tx, y + h);
+        tg.addColorStop(0, _hexToRgba(tabCol, isAct ? 0.30 : isHov ? 0.14 : 0.08));
+        tg.addColorStop(1, isAct ? 'rgba(10, 22, 44, 0.96)' : 'rgba(8, 15, 30, 0.92)');
+        ctx.fillStyle = tg;
+      } else {
+        ctx.fillStyle = isAct ? _hexToRgba(tabCol, 0.22) : 'rgba(10, 17, 32, 0.90)';
+      }
+      ctx.strokeStyle = isAct || isPr ? tabCol : _hexToRgba(tabCol, isHov ? 0.65 : 0.38);
+      ctx.lineWidth = isAct || isPr ? 1.7 : 1.1;
+      this._drawChamferRect(ctx, tx, y, tw, h, Math.min(7, Math.floor(h * 0.24)));
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+
+      // Subtle top inner rim highlight on active tab
+      if (isAct) {
+        ctx.fillStyle = tabCol;
+        ctx.fillRect(tx + 8, y + h - 2.5, tw - 16, 2);
       }
 
       const lbl = compactLabels && t.short ? t.short : (t.label || t.short || '');
-      const col = isAct || isPr ? (t.color || '#38e8ff') : '#94a3b8';
-      const showIcon = tw >= 60 && t.icon;
+      const textCol = isAct || isPr ? '#ffffff' : _hexToRgba(tabCol, 0.92);
+      const showIcon = tw >= 58 && t.icon;
       const centerX = tx + tw / 2;
       if (showIcon) {
-        this._drawTabGlyphIcon(ctx, t.icon, centerX - Math.min(20, tw * 0.24), y + h / 2, Math.min(7, h * 0.26), col);
+        this._drawTabGlyphIcon(ctx, t.icon, tx + Math.min(16, tw * 0.18), y + h / 2, Math.min(6.6, h * 0.24), isAct ? '#ffffff' : tabCol);
       }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = col;
+      ctx.fillStyle = textCol;
       this._drawFittedText(
         ctx,
         lbl,
         showIcon ? centerX + 7 : centerX,
         y + h / 2 + 0.5,
-        tw - (showIcon ? 22 : 8),
-        { weight: isAct ? 900 : 700, maxSize: fontSize, minSize: 7.0, fontType: 'display' }
+        tw - (showIcon ? 24 : 8),
+        { weight: isAct ? 900 : 800, maxSize: fontSize, minSize: 7.0, fontType: 'display' }
       );
 
-      if (isAct) {
-        ctx.fillStyle = t.color || '#38e8ff';
-        ctx.fillRect(tx + 4, y + h - 2.6, tw - 8, 2.6);
-      }
       if (t.badgeDot) {
         ctx.fillStyle = UI_PALETTE.emerald;
         ctx.beginPath();
         ctx.arc(tx + tw - 8, y + 7, 3, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -20237,6 +20350,18 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Multi-spectrum cabinet side-rail accents matching Tactical Pause & Hangar docks
+    if (!hcUi && h >= 140) {
+      const railH = Math.max(24, Math.floor(h * 0.16));
+      ctx.fillStyle = 'rgba(56, 242, 255, 0.72)';
+      ctx.fillRect(x + 1.8, y + 48, 2.4, railH);
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.64)';
+      ctx.fillRect(x + w - 4.2, y + 48, 2.4, railH);
+      ctx.fillStyle = 'rgba(66, 255, 158, 0.48)';
+      ctx.fillRect(x + 1.8, y + h - 48 - railH * 0.6, 2.4, railH * 0.6);
+      ctx.fillRect(x + w - 4.2, y + h - 48 - railH * 0.6, 2.4, railH * 0.6);
+    }
+
     // Subtle top glass specular rim + luminous aerospace crown bar
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.lineWidth = 1;
@@ -20365,6 +20490,45 @@ export class Renderer {
       strokeCol = isPressed ? '#bae6fd' : hcBtn ? '#cbd5e1' : isHovered ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.22)';
       textCol = isHovered || isPressed || hcBtn ? '#f8fafc' : '#cbd5e1';
       lineW = hcBtn ? 1.5 : 1.1;
+    } else if (variant === 'solid_green') {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered || isPressed ? '#34d399' : '#16a34a');
+        g.addColorStop(1, isHovered || isPressed ? '#059669' : '#064e3b');
+        fillCol = g;
+      } else {
+        fillCol = '#15803d';
+      }
+      strokeCol = isPressed ? '#ffffff' : '#4ade80';
+      textCol = '#ecfdf5';
+      lineW = isHovered || isPressed ? 2.0 : 1.5;
+      this._applyGlow(ctx, 'rgba(74, 222, 128, 0.35)', isHovered || isPressed ? 12 : 7);
+    } else if (variant === 'solid_blue') {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered || isPressed ? '#38bdf8' : '#0284c7');
+        g.addColorStop(1, isHovered || isPressed ? '#0369a1' : '#0c2d5c');
+        fillCol = g;
+      } else {
+        fillCol = '#0369a1';
+      }
+      strokeCol = isPressed ? '#ffffff' : '#38bdf8';
+      textCol = '#f0f9ff';
+      lineW = isHovered || isPressed ? 2.0 : 1.5;
+      this._applyGlow(ctx, 'rgba(56, 189, 248, 0.35)', isHovered || isPressed ? 12 : 7);
+    } else if (variant === 'solid_amber') {
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, isHovered || isPressed ? '#fb923c' : '#d97706');
+        g.addColorStop(1, isHovered || isPressed ? '#b45309' : '#7c2d12');
+        fillCol = g;
+      } else {
+        fillCol = '#c2410c';
+      }
+      strokeCol = isPressed ? '#ffffff' : '#fbbf24';
+      textCol = '#fffbeb';
+      lineW = isHovered || isPressed ? 2.0 : 1.5;
+      this._applyGlow(ctx, 'rgba(251, 146, 60, 0.35)', isHovered || isPressed ? 12 : 7);
     } else if (variant === 'gold') {
       if (typeof ctx.createLinearGradient === 'function') {
         const g = ctx.createLinearGradient(x, y, x, y + h);
@@ -20475,19 +20639,60 @@ export class Renderer {
 
     const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
     const isSolidHero = variant === 'solid_cyan' || variant === 'primary';
+    const subLabel = opts.subLabel ? String(opts.subLabel) : '';
+    const chevrons = Boolean(opts.chevrons && w >= 160);
     ctx.save();
     if (isDisabled) ctx.globalAlpha = 0.58;
+    if (chevrons) {
+      const chevCol = variant === 'gold' ? '#38f2ff' : '#bae6fd';
+      ctx.strokeStyle = chevCol;
+      ctx.lineWidth = 2.0;
+      const cyBtn = y + h * 0.5;
+      for (let c = 0; c < 3; c++) {
+        ctx.globalAlpha = (isDisabled ? 0.45 : 0.92) - c * 0.22;
+        const lx = x + 14 + c * 6;
+        const rx = x + w - 14 - c * 6;
+        ctx.beginPath();
+        ctx.moveTo(lx - 3, cyBtn - 5);
+        ctx.lineTo(lx + 2.5, cyBtn);
+        ctx.lineTo(lx - 3, cyBtn + 5);
+        ctx.moveTo(rx + 3, cyBtn - 5);
+        ctx.lineTo(rx - 2.5, cyBtn);
+        ctx.lineTo(rx + 3, cyBtn + 5);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = isDisabled ? 0.58 : 1;
+    }
     ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, w - 12, {
-      weight: isSolidHero ? 900 : 800,
-      maxSize: fontSize,
-      minSize: 6.2,
-      fontType: opts.fontType || 'display',
-      tracking: opts.tracking || (isSolidHero ? '0.9px' : '0.45px'),
-      textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.65)',
-    });
+    const maxTxtW = chevrons ? Math.max(80, w - 68) : (w - 12);
+    if (subLabel && h >= 28) {
+      this._drawFittedText(ctx, label, x + w / 2, y + h * 0.38, maxTxtW, {
+        weight: 900,
+        maxSize: fontSize,
+        minSize: 7.0,
+        fontType: opts.fontType || 'display',
+        tracking: opts.tracking || '0.9px',
+        textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.72)',
+      });
+      ctx.fillStyle = opts.subLabelColor || '#bae6fd';
+      this._drawFittedText(ctx, subLabel, x + w / 2, y + h - 7, maxTxtW, {
+        weight: 800,
+        maxSize: 7.2,
+        minSize: 5.8,
+        fontType: 'mono',
+      });
+    } else {
+      this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, maxTxtW, {
+        weight: isSolidHero ? 900 : 800,
+        maxSize: fontSize,
+        minSize: 6.2,
+        fontType: opts.fontType || 'display',
+        tracking: opts.tracking || (isSolidHero ? '0.9px' : '0.45px'),
+        textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.65)',
+      });
+    }
     ctx.restore();
   }
 
