@@ -79,8 +79,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 16;
-const LOCAL_WEB_VERSION_NAME = '1.2.13';
+const LOCAL_WEB_VERSION_CODE = 17;
+const LOCAL_WEB_VERSION_NAME = '1.2.14';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1977,8 +1977,25 @@ if (typeof window !== 'undefined') {
     try {
       window.__AETHER_NATIVE__?.checkForAppUpdate?.();
     } catch (_) { }
-    checkServerVersionManifest();
+    checkServerVersionManifest(false);
   });
+  let lastVisibilityCheckMs = 0;
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.hidden || !isNativeAppPlatform() || manifestUpdateInfo) return;
+      const now = Date.now();
+      if (now - lastVisibilityCheckMs < 45_000) return;
+      lastVisibilityCheckMs = now;
+      checkServerVersionManifest(false);
+    });
+  }
+  const nativePeriodicUpdateTimer = setInterval(() => {
+    if (!isNativeAppPlatform() || manifestUpdateInfo) return;
+    if (game && (game.state === 'TITLE' || game.state === 'GAME_OVER')) {
+      checkServerVersionManifest(false);
+    }
+  }, 5 * 60 * 1000);
+  nativePeriodicUpdateTimer?.unref?.();
 }
 
 let pwaSectorPromptOffered = false;

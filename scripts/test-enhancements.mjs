@@ -2354,8 +2354,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.13') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.13', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.14') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.14', got '${g5.appUpdateCurrentVersion}'`);
   }
   const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
