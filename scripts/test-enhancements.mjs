@@ -2400,5 +2400,11 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (goTestGame.player.doubleFireTimer !== 30) {
     throw new Error(`Expected 30s multi-fire timer to persist continuously across wave transition, got ${goTestGame.player.doubleFireTimer}`);
   }
+  if (!renSrc.includes("id: 'iap_restore', label: '↻ RESTORE PURCHASES'")) {
+    throw new Error('Expected Settings Audio/VFX tab to expose iap_restore button');
+  }
+  if (!cssSrc.includes('--motion-micro:') || !cssSrc.includes('--motion-ui:') || !renSrc.includes("game.state === 'PAUSED'")) {
+    throw new Error('Expected standardized motion tokens in style.css and PAUSED toast/banner exclusivity in Renderer.js');
+  }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

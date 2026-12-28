@@ -9589,7 +9589,7 @@ export class Renderer {
     }
 
     // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
-    if (waveManager.bannerTimer > 0) {
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && waveManager.bannerTimer > 0) {
       const maxT = waveManager.bannerMaxTimer || (waveManager.isBossWave ? 2.6 : 1.8);
       const elapsed = Math.max(0, maxT - waveManager.bannerTimer);
       const slideIn = Math.min(1, elapsed / 0.28);
@@ -9759,7 +9759,7 @@ export class Renderer {
     }
 
     // Mid-Wave Climax Event Banner (mobile-responsive pill, yields to Wave Banner)
-    if (waveManager.activeClimaxEvent && (waveManager.activeClimaxEvent.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner) {
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && waveManager.activeClimaxEvent && (waveManager.activeClimaxEvent.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner) {
       const ce = waveManager.activeClimaxEvent;
       const ceFade = Math.min(1, (ce.maxTimer - ce.timer) * 4) * Math.min(1, ce.timer * 2.5);
       const ceW = Math.min(this.width - 24, isMobile ? 256 : 332);
@@ -9786,7 +9786,7 @@ export class Renderer {
     }
 
     // Elite Title Card Animation (scale-in badge + accent ring, yields to Wave/Boss banners)
-    if (game.eliteHerald && (game.eliteHerald.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !(game.boss && game.bossArrivalTimer > 0) && !waveManager.activeClimaxEvent && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0)) {
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && game.eliteHerald && (game.eliteHerald.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !(game.boss && game.bossArrivalTimer > 0) && !waveManager.activeClimaxEvent && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0)) {
       const eh = game.eliteHerald;
       const eElap = Math.max(0, (eh.maxTimer || 2.3) - eh.timer);
       const scaleIn = Math.min(1, eElap / 0.18);
@@ -9816,7 +9816,7 @@ export class Renderer {
     }
 
     // Mid-Wave Sudden Pressure Spike Alert Banner
-    if (waveManager.pressureSpikeAlert > 0 && !waveManager.activeClimaxEvent && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0) && !(game.arcadeCallout?.timer > 0)) {
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && waveManager.pressureSpikeAlert > 0 && !waveManager.activeClimaxEvent && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0) && !(game.arcadeCallout?.timer > 0)) {
       const spikeAlpha = Math.min(1, waveManager.pressureSpikeAlert * 1.5);
       ctx.save();
       ctx.globalAlpha = spikeAlpha;
@@ -9833,7 +9833,7 @@ export class Renderer {
     }
 
     // Non-blocking Arcade Micro-Callout Ribbon (Launch, New Hi-Score, Weapon Max, Boss Down)
-    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && game.state !== 'GAME_OVER' && !(waveManager?.bannerTimer > 0) && !(game.activeToast?.timer > 0) && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0) && !(game._doomsdayBannerTimer > 0) && !(waveManager?.activeClimaxEvent?.timer > 0) && !(game.eliteHerald?.timer > 0)) {
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && !(waveManager?.bannerTimer > 0) && !(game.activeToast?.timer > 0) && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0) && !(game._doomsdayBannerTimer > 0) && !(waveManager?.activeClimaxEvent?.timer > 0) && !(game.eliteHerald?.timer > 0)) {
       const ac = game.arcadeCallout;
       const acMax = Math.max(0.2, ac.maxTimer || 1.6);
       const acElapsed = acMax - ac.timer;
@@ -18072,6 +18072,9 @@ export class Renderer {
         { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'open_patch_notes', label: "★ WHAT'S NEW", color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'open_save_privacy', label: 'SAVE BACKUP & PRIVACY', color: UI_PALETTE.emerald, variant: 'active' },
+        ...(game.isNativeApp || game.monetization?.isBillingSupported?.()
+          ? [{ id: 'iap_restore', label: '↻ RESTORE PURCHASES', color: UI_PALETTE.amber, variant: 'active' }]
+          : []),
         ...(game.isNativeApp
           ? [
             game.appUpdateAvailable
@@ -20913,7 +20916,7 @@ export class Renderer {
   }
 
   _renderToast(ctx, game) {
-    if (game.state === 'GAME_OVER') return;
+    if (game.state === 'GAME_OVER' || game.state === 'PAUSED') return;
     if (game.state === 'PLAYING' && ((game.waveManager?.bannerTimer || 0) > 0 || game.waveCompleteBanner || (game._doomsdayBannerTimer || 0) > 0 || (game.waveManager?.activeClimaxEvent?.timer || 0) > 0 || (game.eliteHerald?.timer || 0) > 0 || (game.boss && game.bossArrivalTimer > 0))) return;
     const toast = game.activeToast;
     if (!toast || toast.timer <= 0) return;

@@ -37,6 +37,11 @@
   --control-size: 44px;
   --panel-radius: var(--ad-radius);
   --touch-scale: 1;
+  --motion-micro: 100ms;
+  --motion-ui: 220ms;
+  --motion-scene: 550ms;
+  --motion-reward: 800ms;
+  --motion-ease-ui: cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .hidden {
@@ -1002,8 +1007,13 @@ body.large-text-ui .exit-confirm-card {
   box-shadow: 0 0 14px rgba(255, 82, 119, 0.45);
 }
 
-.footer-multifire-btn:active {
-  transform: scale(0.95);
+.footer-weapon-btn:active,
+.footer-multifire-btn:active,
+.gh-weapon-type-btn:active,
+.gh-mult-pill:active,
+.hud-btn:active {
+  transform: scale(0.96);
+  transition-duration: var(--motion-micro);
 }
 
 .fw-chevron {
@@ -4848,10 +4858,31 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     padding: 3px 2px 5px;
   }
   .gameplay-header.is-playing-mode .top-pause-btn {
-    width: 24px;
-    height: 24px;
-    min-width: 24px !important;
-    min-height: 24px !important;
+    position: relative;
+    width: 26px;
+    height: 26px;
+    min-width: 26px !important;
+    min-height: 26px !important;
+  }
+  .gameplay-header.is-playing-mode .top-pause-btn::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+  .footer-bullet-dock {
+    gap: 4px;
+    max-width: calc(100vw - 12px);
+  }
+  .footer-weapon-btn {
+    width: clamp(114px, 37vw, 152px);
+    max-width: calc(100vw - 110px);
+    padding: 0 8px;
+    font-size: 9px;
+  }
+  .footer-multifire-btn {
+    min-width: 68px;
+    padding: 0 8px;
+    font-size: 8.6px;
   }
   .gh-best-pill,
   .gh-combo-delta {
@@ -4886,6 +4917,24 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     --act-size: 46px;
     --fire-size: 56px;
   }
+  .footer-bullet-dock {
+    gap: 6px;
+  }
+  .footer-weapon-btn {
+    width: clamp(128px, 30vw, 186px);
+    font-size: 9.5px;
+  }
+  .footer-multifire-btn {
+    min-width: clamp(78px, 18vw, 108px);
+    font-size: 9px;
+  }
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  transition-duration: 180ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* =========================================================

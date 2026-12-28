@@ -48,7 +48,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- AdMob AD_ID and sideload installer permission are excluded from the Play Store manifest (see sideload flavor) -->
     <!-- AdMob AD_ID permission temporarily commented out for initial launch
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     -->

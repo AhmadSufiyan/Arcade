@@ -9,9 +9,9 @@
     "sync:www": "node scripts/sync-www.mjs",
     "cap:sync": "node scripts/sync-www.mjs && npx cap sync android && node -e \"import('node:fs').then(f=>f.rmSync('android/app/src/main/assets/public/ota-bundle.zip',{force:true}))\"",
     "icons:android": "node scripts/generate-android-icons.mjs",
-    "apk:debug": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat assembleDebug",
-    "apk:release": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat assembleRelease",
-    "aab:release": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat bundleRelease"
+    "apk:debug": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat assembleSideloadDebug",
+    "apk:release": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat assembleSideloadRelease",
+    "aab:release": "node scripts/sync-www.mjs && npx cap sync android && cd android && gradlew.bat bundlePlayRelease"
   },
   "dependencies": {
     "@capacitor/android": "^5.7.8",

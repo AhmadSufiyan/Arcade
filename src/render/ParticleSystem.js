@@ -795,8 +795,12 @@ export class ParticleSystem {
     let spawnVy = opts.vy ?? (isLowPriority && !isCombatText ? -14 : -44);
     if (!isCombatText && isLowPriority && !opts.keepY) {
       const vw = this.viewportW || 640;
+      const vh = this.viewportH || 640;
       spawnX = Math.max(96, Math.min(vw - 96, vw * 0.5 + (Math.random() - 0.5) * 90));
-      spawnY = Math.max(76, Math.min(116, 86 + (this.popups.active.length % 2) * 18));
+      spawnY = Math.max(76, Math.min(Math.max(116, vh - 120), 86 + (this.popups.active.length % 2) * 18));
+    } else if (!opts.keepY) {
+      const vh = this.viewportH || 640;
+      spawnY = Math.max(74, Math.min(Math.max(120, vh - 110), spawnY));
     }
 
     // M2: Vertical anti-stacking stagger & density fade-out so concurrent popups remain legible
@@ -816,8 +820,10 @@ export class ParticleSystem {
       tunedMaxLife *= 0.72;
     }
 
-    // Enforce bounded non-combat concurrency cap (Balanced: 3, Minimal: 2, Full: 6)
-    const maxNonCombat = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
+    // Enforce bounded non-combat concurrency cap (mobile tightened cleanly to prevent crowding)
+    const isCompactViewport = (this.viewportW || 640) <= 560;
+    const baseNonCombat = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
+    const maxNonCombat = isCompactViewport ? Math.min(2, baseNonCombat) : baseNonCombat;
     if (!isCombatText) {
       let liveNonCombat = 0;
       let oldestLowIdx = -1;
@@ -857,7 +863,7 @@ export class ParticleSystem {
       }
     }
 
-    const maxAllowed = 14;
+    const maxAllowed = isCompactViewport ? 6 : 12;
     if (this.popups.active.length >= maxAllowed) {
       let oldestIdx = -1;
       for (let i = 0; i < this.popups.active.length; i++) {

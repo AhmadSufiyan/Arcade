@@ -97,6 +97,8 @@ async function run() {
   const manifest = readText('android/app/src/main/AndroidManifest.xml');
   assert(manifest.includes('android:allowBackup="false"'), 'Expected android:allowBackup="false" in AndroidManifest.xml');
   assert(manifest.includes('android:usesCleartextTraffic="false"'), 'Expected android:usesCleartextTraffic="false" in AndroidManifest.xml');
+  assert(!manifest.includes('REQUEST_INSTALL_PACKAGES'), 'Expected Play Store base AndroidManifest.xml not to declare REQUEST_INSTALL_PACKAGES');
+  assert(manifest.includes('com.android.vending.BILLING'), 'Expected Play Billing permission in AndroidManifest.xml');
 
   const capConfig = JSON.parse(readText('capacitor.config.json'));
   assert(capConfig.android?.allowMixedContent === false, 'Expected allowMixedContent: false in capacitor.config.json');

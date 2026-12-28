@@ -4776,14 +4776,26 @@ export class Game {
         const unlocked = Storage.getHangarUnlocks?.() || [];
         let didUnlock = false;
         if (!unlocked.includes(mod.id)) {
-          if (mod.cost >= 12000 && this.hangarConfirmId !== mod.id) {
+          const curScrap = Storage.getScrap?.() || 0;
+          if (curScrap < mod.cost) {
+            this.hangarConfirmId = null;
+            this.sound.playEmptyClick?.();
+            this.sound.playArcadeStinger?.('warning');
+            this.renderer?.addShake?.(1, 0, 4);
+            this.showToast(`NEED ⬡ ${mod.cost.toLocaleString('en-IN')} SCRAP`, '#ff385c', 1.8);
+            return;
+          }
+          if (mod.cost > 0 && this.hangarConfirmId !== mod.id) {
             this.hangarConfirmId = mod.id;
-            this.showToast(`TAP AGAIN TO UNLOCK ${mod.name} (${mod.cost} SCRAP)`, '#ffbe4d', 2.2);
+            this.sound.playUiClick?.();
+            this.showToast(`TAP CONFIRM TO SPEND ⬡ ${mod.cost.toLocaleString('en-IN')} ON ${mod.name}`, '#ffbe4d', 2.2);
             return;
           }
           const res = Storage.unlockHangarModule?.(mod.id, mod.cost);
           if (!res?.ok) {
-            this.showToast(`NEED ${mod.cost.toLocaleString('en-IN')} SCRAP`, '#ff385c', 1.8);
+            this.hangarConfirmId = null;
+            this.sound.playEmptyClick?.();
+            this.showToast(`NEED ⬡ ${mod.cost.toLocaleString('en-IN')} SCRAP`, '#ff385c', 1.8);
             return;
           }
           didUnlock = true;
