@@ -829,8 +829,8 @@ if (
   !rendererSrcForDeepDive.includes('FLANK AMBUSH') ||
   !rendererSrcForDeepDive.includes('getPhaseShortName') ||
   !rendererSrcForDeepDive.includes('title_daily_quick') ||
-  !rendererSrcForDeepDive.includes('CURRENT SHIP') ||
-  !rendererSrcForDeepDive.includes('PILOT COMMANDER:') ||
+  !rendererSrcForDeepDive.includes('TACTICAL PAUSE') ||
+  !rendererSrcForDeepDive.includes('PILOT:') ||
   !rendererSrcForDeepDive.includes('RESUME MISSION')
 ) {
   throw new Error('Expected Renderer.js to render flank ambush telegraph, boss phase stance name, daily pill, and redesigned Tactical Pause screen');
@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.20') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.20', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.21') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.21', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.20', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.21', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }

@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 23,
-  "webVersionName": "1.2.20",
+  "webVersionCode": 24,
+  "webVersionName": "1.2.21",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Single-Stream Primary Fire Across All Pickups, Perks & Modes",
-    "2X Multi-Bullet Boost Only via Bottom 500-Scrap Option (30s)",
-    "Consistent 1.0x Background Speed & Full-Screen Cosmic Lighting"
+    "Redesigned Tactical Pause & Associated Screens in Sleek Cyan Cockpit UI",
+    "Unified Pilot/Score Strip, Segmented Tabs & Inline Loadout Pill Badges",
+    "Full Mobile Portrait & Landscape Responsiveness Across All Screens"
   ]
 }
