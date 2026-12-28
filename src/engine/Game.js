@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.16';
+    this.appUpdateCurrentVersion = '1.2.17';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -316,6 +316,7 @@ export class Game {
     this.styleScore = 0;
     this.tsarChargeKills = 0;
     this.wingmanComms = null;
+    this.hangarEquipPulseTimer = 0;
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
@@ -456,6 +457,7 @@ export class Game {
     this.styleScore = 0;
     this.tsarChargeKills = 0;
     this.wingmanComms = null;
+    this.hangarEquipPulseTimer = 0;
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
@@ -574,7 +576,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -762,6 +764,7 @@ export class Game {
     this.lastStandTimer = 0;
     this.styleScore = 0;
     this.wingmanComms = null;
+    this.hangarEquipPulseTimer = 0;
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
@@ -869,6 +872,7 @@ export class Game {
     this.styleScore = 0;
     this.tsarChargeKills = isValid && typeof saved.tsarChargeKills === 'number' ? Math.max(0, Math.min(99, saved.tsarChargeKills)) : 0;
     this.wingmanComms = null;
+    this.hangarEquipPulseTimer = 0;
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
@@ -2481,6 +2485,7 @@ export class Game {
     this.styleScore = 0;
     this.tsarChargeKills = 0;
     this.wingmanComms = null;
+    this.hangarEquipPulseTimer = 0;
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
@@ -2558,6 +2563,15 @@ export class Game {
       if (roleInfo?.name) {
         this._pendingUnlockThreatName = roleInfo.name;
         this._pendingUnlockThreatTimer = 2.05;
+      }
+    }
+    if (playAudio && (w === 1 || w % 5 === 0 || (this.gameMode === 'campaign' && w % 10 === 1))) {
+      const brief = getSectorBriefing(Math.min(50, Math.max(1, w)));
+      const rawLog = brief?.transmission || brief?.world?.log || '';
+      const cleanLog = String(rawLog).replace(/^COMMS\s+LOG:\s*/i, '').trim();
+      const accent = this.waveManager?.getWorldAccent?.(w)?.accent || brief?.world?.accent || '#43eaff';
+      if (cleanLog) {
+        this.triggerWingmanComms?.(cleanLog, accent, false, 3.8, { typewriter: true });
       }
     }
   }
@@ -3330,7 +3344,10 @@ export class Game {
         return;
       }
       if (hitId && hitId.startsWith('pause_tab_')) {
-        this.pauseTab = hitId.replace('pause_tab_', '');
+        const prevTab = this.pauseTab || 'loadout';
+        const nextTab = hitId.replace('pause_tab_', '');
+        this.pauseTab = nextTab;
+        this.renderer?.triggerPauseTabSlide?.(nextTab, prevTab);
         this._hasPickedPauseTabThisRun = true;
         this.pauseScrollY = 0;
         this.pauseAdvancedOpen = false;
@@ -3642,7 +3659,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4741,6 +4758,7 @@ export class Game {
             hangarUnlocks: Storage.getHangarUnlocks?.() || [],
             hangarLoadout: nextLoadout,
           });
+          this.hangarEquipPulseTimer = 0.55;
           this.showToast('PASSIVE SLOT UPDATED', '#60a5fa', 1.6);
           this.hangarReplacePassivePrompt = null;
         }
@@ -4827,6 +4845,7 @@ export class Game {
             hangarLoadout: updatedLoadout,
           });
         }
+        this.hangarEquipPulseTimer = 0.55;
         this.sound.playComboChime?.(4);
         this.showToast(`EQUIPPED: ${mod.name}`, mod.accent || '#00f0ff', 1.6);
         return;
@@ -5356,7 +5375,11 @@ export class Game {
     }
     if (this.wingmanComms) {
       this.wingmanComms.timer -= dt;
+      this.wingmanComms.elapsed = (this.wingmanComms.elapsed || 0) + dt;
       if (this.wingmanComms.timer <= 0) this.wingmanComms = null;
+    }
+    if (this.hangarEquipPulseTimer > 0) {
+      this.hangarEquipPulseTimer = Math.max(0, this.hangarEquipPulseTimer - dt);
     }
     if (this.state === 'PLAYING' && (this.styleScore || 0) > 0) {
       this.styleScore = Math.max(0, this.styleScore - dt * 3.8);
@@ -6120,6 +6143,7 @@ export class Game {
         onAtomCooldownReady: () => {
           if ((this.player.nukeCount || 0) > 0) {
             this.sound.playAtomReady?.();
+            this.sound.playAbilityReady?.('atom');
             this.atomReadyFlashTimer = 0.55;
             if ((this._atomReadyCalloutCount || 0) < 2 && !this.isTestFlight) {
               this._atomReadyCalloutCount = (this._atomReadyCalloutCount || 0) + 1;
@@ -6788,6 +6812,12 @@ export class Game {
         this.waveManager.pendingClimaxEvent = null;
         this._triggerWaveClimaxPresentation?.(cEv, w, h);
       }
+      if (this.waveManager.activeWeather && !this.waveManager.activeWeather.announced) {
+        const aw = this.waveManager.activeWeather;
+        aw.announced = true;
+        this.showArcadeCallout?.(`⚡ ${aw.label}`, aw.color, aw.desc, 2.0);
+        this.sound?.playAbilityReady?.('tsar');
+      }
     }
 
     // Update Spawn Warning Portals & Timed Golden Courier Loot Hunt
@@ -7032,12 +7062,17 @@ export class Game {
             return;
           }
           const p = this.projectiles.acquire();
-          const finalProjOpts = isEarlyWave1Fairness
+          const chronoMult = this.waveManager?.activeWeather?.id === 'chrono_drift' ? 0.84 : 1.0;
+          const baseProjOpts = isEarlyWave1Fairness
             ? { ...projOpts, vx: (projOpts.vx || 0) * 0.76, vy: (projOpts.vy || 0) * 0.76 }
             : projOpts;
+          const finalProjOpts = chronoMult < 1
+            ? { ...baseProjOpts, vx: (baseProjOpts.vx || 0) * chronoMult, vy: (baseProjOpts.vy || 0) * chronoMult }
+            : baseProjOpts;
           initProjectile(p, finalProjOpts);
           const shotAngle = Math.atan2(finalProjOpts.vy || 0, finalProjOpts.vx || 0);
-          const shotColor = finalProjOpts.color || e.color || '#ff9a3d';
+          const worldAcc = this.waveManager?.getWorldAccent?.()?.accent;
+          const shotColor = finalProjOpts.color || worldAcc || e.color || '#ff9a3d';
           const isElite = Boolean(e.isElite);
           const intensity = isElite ? 1.25 : 1.0;
           this.particles.spawnEnemyMuzzle?.(
@@ -7218,10 +7253,11 @@ export class Game {
     // Update PowerUps (Magnet boost + early-run comfort pull + post-bomb salvage vacuum multiplies orb attraction radius)
     const earlyRunMagFloor = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 1.55 : 1.0;
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
+    const weatherMagBoost = this.waveManager?.activeWeather?.id === 'ion_magnetism' ? 1.2 : 0;
     const activeMagnetMult = Math.max(
       vacMult,
       earlyRunMagFloor,
-      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0)
+      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
     );
     this.player.comboTrailColor = this.combo >= 8
       ? '#ff6bff'
@@ -7456,7 +7492,9 @@ export class Game {
             angle: 0,
             color: isBarrel ? '#f97316' : isCrystal ? '#38f2ff' : '#fb923c',
           });
+          const meteorPan = fromLeft ? -0.65 : 0.65;
           this.sound.playTelegraphWarning?.('charger');
+          this.sound.playHazardCue?.(kind, meteorPan);
         } else if (kind === 'scan_beam') {
           const isHorizontal = Math.random() < 0.5;
           const pos = isHorizontal
@@ -7474,7 +7512,9 @@ export class Game {
             hitCooldown: 0,
             color: '#ff385c',
           });
+          const beamPan = isHorizontal ? 0 : Math.max(-0.7, Math.min(0.7, ((pos / Math.max(1, w)) - 0.5) * 1.4));
           this.sound.playTelegraphWarning?.('sniper');
+          this.sound.playHazardCue?.('scan_beam', beamPan);
         } else {
           const x = 90 + Math.random() * Math.max(80, w - 180);
           const y = 110 + Math.random() * Math.max(80, h - 240);
@@ -7489,6 +7529,8 @@ export class Game {
             pullOut: Math.random() < 0.4,
             color: '#a855f7',
           });
+          const gpPan = Math.max(-0.7, Math.min(0.7, ((x / Math.max(1, w)) - 0.5) * 1.4));
+          this.sound.playHazardCue?.('gravity_pulse', gpPan);
         }
       }
     }
@@ -8142,6 +8184,9 @@ export class Game {
               const hitAngle = Math.atan2(p.vy, p.vx);
               let effDmg = p.damage;
               // Tactical Weapon Synergies: Arc Rail +50% shield-break; Plasma Flak +25% swarm shred + knockback
+              if (this.waveManager?.activeWeather?.id === 'solar_overcharge') {
+                effDmg = Math.round(effDmg * 1.2);
+              }
               if (p.kind === 'laser' && e.shieldHp > 0) {
                 effDmg = Math.round(p.damage * 1.5);
               } else if (p.kind === 'shotgun') {
@@ -10381,11 +10426,15 @@ export class Game {
           ? 1.4
           : 1.25;
     const roleMetaKill = ENEMY_ROLE_INTROS[e.type];
-    const deathColor = e.isElite ? '#fbbf24' : (roleMetaKill?.color || e.color || '#38f2ff');
+    const worldAccent = this.waveManager?.getWorldAccent?.()?.accent || '#38f2ff';
+    const deathColor = e.isElite ? '#fbbf24' : (roleMetaKill?.color || e.color || worldAccent);
     if (compactVfx) {
       this.particles.spawnSparks(e.x, e.y, deathColor, 3, 180, 1.8);
     } else {
       this.particles.spawnLayeredExplosion(e.x, e.y, deathColor, scale, e.isElite);
+      if (e.isElite || scale >= 1.2 || Math.random() < 0.55) {
+        this.particles.spawnDeathDissolve?.(e.x, e.y, (e.radius || 16) * scale, deathColor, worldAccent);
+      }
       if (e.type === 'phase_enemy' || e.type === 'mirror_drone') {
         this.particles.spawnShockwave(e.x, e.y, deathColor, 54, 1.9);
       } else if (e.type === 'repair_drone' || e.type === 'commander') {
@@ -10406,7 +10455,10 @@ export class Game {
     }
     if (allowDrop) {
       this.sound.playPrioritySfx?.(
-        () => this.sound.playExplosion(e.isElite ? 2.2 : scale),
+        () => {
+          this.sound.playExplosion(e.isElite ? 2.2 : scale);
+          if (e.isElite) this.sound.playEliteKill?.();
+        },
         { priority: e.isElite ? 2 : 1, duck: 0.16 }
       );
     }
@@ -10721,7 +10773,7 @@ export class Game {
     return { rank: 'D', color: '#64748b', scoreMult: 1.0, frac: s / 10 };
   }
 
-  triggerWingmanComms(text, color = '#38f2ff', urgent = false, duration = 1.9) {
+  triggerWingmanComms(text, color = '#38f2ff', urgent = false, duration = 1.9, opts = {}) {
     if (!text) return null;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (!urgent && now < (this._commsCooldownUntil || 0)) return null;
@@ -10731,6 +10783,8 @@ export class Game {
       color,
       timer: duration,
       maxTimer: duration,
+      elapsed: 0,
+      typewriter: Boolean(opts?.typewriter),
     };
     this.sound?.playRadioChirp?.(urgent);
     return this.wingmanComms;

@@ -80,8 +80,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 19;
-const LOCAL_WEB_VERSION_NAME = '1.2.16';
+const LOCAL_WEB_VERSION_CODE = 20;
+const LOCAL_WEB_VERSION_NAME = '1.2.17';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1983,6 +1983,12 @@ if (typeof window !== 'undefined') {
   };
   window.addEventListener?.('aetherAppForeground', () => {
     if (!isNativeAppPlatform()) return;
+    if (manifestUpdateInfo) {
+      if (game && game.state !== 'PLAYING' && !game.appUpdateModalOpen) {
+        game.checkPendingAppUpdateModal?.();
+      }
+      return;
+    }
     try {
       window.__AETHER_NATIVE__?.checkForAppUpdate?.();
     } catch (_) { }

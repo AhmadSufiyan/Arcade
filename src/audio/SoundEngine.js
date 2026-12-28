@@ -3121,6 +3121,89 @@ export class SoundEngine {
     return label;
   }
 
+  /**
+   * Layered victory chord + sub thud for Elite eliminations.
+   */
+  playEliteKill() {
+    if (this.muted || !this._ready() || !this.masterGain) return;
+    try {
+      this._duckMusic(0.58, 0.38);
+      const t = this.ctx.currentTime;
+      [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+        const st = t + idx * 0.036;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.075, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.19);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.21);
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Crisp ready chime stinger when Atom or Tsar super-weapon finishes charging.
+   */
+  playAbilityReady(kind = 'atom') {
+    if (this.muted || !this._ready() || !this.masterGain) return;
+    try {
+      const notes = kind === 'tsar' ? [523.25, 783.99, 1046.5] : [659.25, 987.77];
+      const t = this.ctx.currentTime;
+      notes.forEach((freq, i) => {
+        const st = t + i * 0.055;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.068, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.16);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + 0.18);
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Spatial stereo-panned hazard audio cue ('meteor' | 'crystal_meteor' | 'scan_beam' | 'gravity_pulse').
+   */
+  playHazardCue(kind = 'meteor', pan = 0) {
+    if (this.muted || !this._ready() || !this.masterGain) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      if (kind === 'scan_beam') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, t);
+        osc.frequency.exponentialRampToValueAtTime(740, t + 0.22);
+        g.gain.setValueAtTime(0.048, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      } else if (kind === 'gravity_pulse') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, t);
+        osc.frequency.exponentialRampToValueAtTime(58, t + 0.34);
+        g.gain.setValueAtTime(0.082, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      } else {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, t);
+        osc.frequency.exponentialRampToValueAtTime(120, t + 0.28);
+        g.gain.setValueAtTime(0.06, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      }
+      this._connectSfx(g, pan);
+      osc.connect(g);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    } catch (_) {}
+  }
+
   dispose() {
     if (this._bassTimerId) {
       clearInterval(this._bassTimerId);

@@ -519,6 +519,51 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * Silhouette-shatter death dissolve: rotating hull shards + residual plasma flash
+   * blending unit color with the current sector/world faction accent.
+   */
+  spawnDeathDissolve(x, y, radius = 18, color = '#38f2ff', factionColor = null) {
+    const scale = this._getEffectiveScale();
+    if (scale <= 0.25) return;
+    if (!this._isInViewport(x, y, 72)) return;
+
+    const shardCount = this._scaleCount(Math.min(14, Math.max(7, Math.round(radius * 0.45))), 3);
+    const secCol = factionColor || color;
+    for (let i = 0; i < shardCount; i++) {
+      const p = this.particles.acquire();
+      const angle = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spd = 60 + Math.random() * 145;
+      const rOff = Math.random() * Math.max(4, radius * 0.55);
+      p.x = x + Math.cos(angle) * rOff;
+      p.y = y + Math.sin(angle) * rOff;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd;
+      p.size = (2.8 + Math.random() * 3.4) * Math.min(1.35, scale);
+      p.maxLife = 0.36 + Math.random() * 0.32;
+      p.life = p.maxLife;
+      p.color = i % 3 === 0 ? secCol : (i % 3 === 1 ? color : '#ffffff');
+      p.drag = 2.6;
+      p.kind = i % 2 === 0 ? 'triangle' : 'line';
+      p.angle = angle;
+      p.spin = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 7);
+    }
+
+    const core = this.particles.acquire();
+    core.x = x;
+    core.y = y;
+    core.vx = 0;
+    core.vy = 0;
+    core.size = Math.max(12, radius * 0.85);
+    core.maxLife = 0.28;
+    core.life = core.maxLife;
+    core.color = secCol;
+    core.drag = 0;
+    core.kind = 'core';
+    core.angle = 0;
+    core.spin = 0;
+  }
+
   spawnShockwave(x, y, color, maxRadius = 70, lineWidth = 2.5) {
     const sw = this.shockwaves.acquire();
     sw.x = x;

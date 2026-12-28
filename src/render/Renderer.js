@@ -1365,7 +1365,15 @@ export class Renderer {
 
     if (game.state !== 'PLAYING') {
       ctx.save();
-      ctx.globalAlpha = this._overlayFade ?? 1;
+      const ovAlpha = this._overlayFade ?? 1;
+      ctx.globalAlpha = ovAlpha;
+      if (ovAlpha < 0.999 && !Storage.getReducedMotion?.()) {
+        const easeOv = 1 - Math.pow(1 - ovAlpha, 3);
+        const ovScale = 0.96 + 0.04 * easeOv;
+        ctx.translate(this.width * 0.5, this.height * 0.5);
+        ctx.scale(ovScale, ovScale);
+        ctx.translate(-this.width * 0.5, -this.height * 0.5);
+      }
       try {
         if (game.state === 'TITLE') {
           this._renderTitleOverlay(ctx, game);
@@ -9296,7 +9304,13 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = wc.color || '#38f2ff';
-      this._drawFittedText(ctx, `📡 ${wc.text}`, this.width / 2, commY + 0.5, commW - 14, {
+      let shownComm = wc.text;
+      if (wc.typewriter && !Storage.getReducedMotion?.()) {
+        const elap = wc.elapsed ?? Math.max(0, (wc.maxTimer || 3.8) - (wc.timer || 0));
+        const chars = Math.max(4, Math.min(wc.text.length, Math.floor((elap / 0.85) * wc.text.length)));
+        shownComm = wc.text.slice(0, chars);
+      }
+      this._drawFittedText(ctx, `📡 ${shownComm}`, this.width / 2, commY + 0.5, commW - 14, {
         weight: 800,
         maxSize: isMobile ? 8.6 : 9.4,
         fontType: 'mono',
@@ -9753,12 +9767,39 @@ export class Renderer {
       ctx.globalAlpha = Math.max(0.26, game.combatUiAlpha ?? 1.0);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 9.5px ${UI_FONTS.mono}`;
       ctx.fillStyle = waveManager.anomaly.color || '#38f2ff';
-      ctx.fillText(
+      this._drawFittedText(
+        ctx,
         `⚡ ${waveManager.anomaly.name}: ${waveManager.anomaly.desc}`,
         this.width / 2,
-        row2Y + row2Height + 10
+        row2Y + row2Height + 10,
+        this.width - 24,
+        { weight: 700, maxSize: isMobile ? 8.2 : 9.4, fontType: 'mono' }
+      );
+      ctx.restore();
+    } else if (waveManager.activeWeather && (waveManager.activeWeather.timer || 0) > 0 && !game.boss && !(waveManager.bannerTimer > 0)) {
+      const aw = waveManager.activeWeather;
+      const awY = row2Y + row2Height + 10;
+      const awW = Math.min(this.width - 28, isMobile ? 216 : 268);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.32, (game.combatUiAlpha ?? 1.0) * 0.94);
+      ctx.fillStyle = 'rgba(5, 13, 28, 0.78)';
+      ctx.strokeStyle = _hexToRgba(aw.color || '#fbbf24', 0.68);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, (this.width - awW) * 0.5, awY - 8.5, awW, 17, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = aw.color || '#fbbf24';
+      this._drawFittedText(
+        ctx,
+        `⚡ ${aw.label} • ${Math.max(0.1, aw.timer).toFixed(1)}s`,
+        this.width * 0.5,
+        awY,
+        awW - 14,
+        { weight: 800, maxSize: isMobile ? 8.0 : 8.8, fontType: 'mono' }
       );
       ctx.restore();
     }
@@ -9953,8 +9994,27 @@ export class Renderer {
           maxSize: isMobile ? 8.8 : 9.8,
           fontType: 'mono',
         });
-        if (roadmap && roadmap.length > 0) {
-          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, this.height * 0.43 + 88 + slideUp, Math.min(this.width - 28, 390));
+        const rankInfo = Storage.getPilotRank?.() || { badge: '⭐', name: 'CADET', progress: 0 };
+        const xpFrac = Math.max(0, Math.min(1, Number(rankInfo.progress ?? 0)));
+        const xpBarW = Math.min(this.width - 48, isMobile ? 196 : 244);
+        const xpBarY = this.height * 0.43 + 80 + slideUp;
+        const xpFill = xpFrac * Math.min(1, Math.max(0.25, ((b.elapsed || 0) - 0.35) * 2.2));
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        this._drawRoundedRect(ctx, this.width / 2 - xpBarW / 2, xpBarY, xpBarW, 4.5, 2.5);
+        ctx.fill();
+        ctx.fillStyle = '#38f2ff';
+        if (xpFill > 0.01) {
+          this._drawRoundedRect(ctx, this.width / 2 - xpBarW / 2, xpBarY, Math.max(4, xpBarW * xpFill), 4.5, 2.5);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#94a3b8';
+        this._drawFittedText(ctx, `${rankInfo.badge || '⭐'} ${rankInfo.name} • XP ${Math.round(xpFrac * 100)}%`, this.width / 2, xpBarY + 12, xpBarW, {
+          weight: 700,
+          maxSize: isMobile ? 7.4 : 8.2,
+          fontType: 'mono',
+        });
+        if (roadmap && roadmap.length > 0 && xpBarY + 34 < this.height * 0.78) {
+          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, xpBarY + 28, Math.min(this.width - 28, 390));
         }
       }
       ctx.restore();
@@ -13894,7 +13954,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14272,7 +14332,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -14806,9 +14866,15 @@ export class Renderer {
     const infoH = isTinyH ? 22 : 26;
     const shipBtnW = Math.min(200, Math.floor(innerW * (panelW < 380 ? 0.48 : 0.36)));
     ctx.textAlign = 'left';
-    ctx.font = `800 ${isTinyH || panelW < 380 ? 11 : 13}px ${UI_FONTS.display}`;
     ctx.fillStyle = worldMeta.accent;
-    ctx.fillText(`W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30`, innerX, infoY + infoH / 2);
+    this._drawFittedText(
+      ctx,
+      `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30`,
+      innerX,
+      infoY + infoH / 2,
+      Math.max(90, innerW - shipBtnW - 8),
+      { weight: 800, maxSize: isTinyH || panelW < 380 ? 10.6 : 13, fontType: 'display' }
+    );
     if (panelW >= 540) {
       ctx.font = `600 10.5px ${UI_FONTS.body}`;
       ctx.fillStyle = UI_PALETTE.textMuted;
@@ -16132,6 +16198,17 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
 
+      if ((game.hangarEquipPulseTimer || 0) > 0 && !Storage.getReducedMotion?.()) {
+        const ep = 1 - Math.min(1, game.hangarEquipPulseTimer / 0.55);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - ep);
+        ctx.strokeStyle = skCol;
+        ctx.lineWidth = 2.6 - ep * 1.4;
+        ctx.beginPath();
+        ctx.arc(shipCx, shipCy, 24 + ep * 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       // Subtle holo reflection below 3/4 isometric Astra-X7
       ctx.save();
       ctx.globalAlpha = 0.18;
@@ -16953,9 +17030,20 @@ export class Renderer {
       }
       const mobGap = 4;
       const activeSlotMob = Storage.getActiveLoadoutSlot?.() ?? 0;
-      const mobLeftPad = 60;
-      const mobRightAvail = Math.max(150, panelW - mobLeftPad - 18);
-      const mobBtnW = Math.min(panelW - 72, Math.max(210, mobRightAvail));
+      if ((game.hangarEquipPulseTimer || 0) > 0 && !Storage.getReducedMotion?.()) {
+        const ep = 1 - Math.min(1, game.hangarEquipPulseTimer / 0.55);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - ep);
+        ctx.strokeStyle = skCol;
+        ctx.lineWidth = 2.2 - ep * 1.1;
+        ctx.beginPath();
+        ctx.arc(leftX + 34, prevY + prevH / 2, 14 + ep * 32, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const mobLeftPad = 56;
+      const mobRightAvail = Math.max(140, panelW - mobLeftPad - 18);
+      const mobBtnW = Math.max(140, Math.min(panelW - mobLeftPad - 16, mobRightAvail));
       const clsW = Math.floor((mobBtnW - mobGap * 4) * 0.25);
       const tstW = Math.floor((mobBtnW - mobGap * 4) * 0.12);
       const sknW = Math.floor((mobBtnW - mobGap * 4) * 0.22);
@@ -17429,7 +17517,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Elevated Sci-Fi Crowned Marquee Header + Diagonal Hazard Shoulder Ears
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17642,6 +17730,11 @@ export class Renderer {
       curY += tabH + (isLandscapeShort ? 7 : 10);
     }
 
+    if (Math.abs(this._pauseTabSlide || 0) > 0.6) {
+      this._pauseTabSlide *= 0.62;
+    } else {
+      this._pauseTabSlide = 0;
+    }
     this._pauseScrollBounds = null;
     const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'}${isTouchEnv ? ' (TAP BAR)' : ' [Q/E]'}`;
     const autoFireLoadoutOn = Boolean(game.input.autoFire);
@@ -20588,6 +20681,18 @@ export class Renderer {
     ctx.lineTo(x + w - 1.5, y + h - 14 - bl);
     ctx.stroke();
     ctx.restore();
+  }
+
+  triggerPauseTabSlide(nextTab, prevTab) {
+    if (Storage.getReducedMotion?.()) {
+      this._pauseTabSlide = 0;
+      return;
+    }
+    const order = ['loadout', 'controls', 'audiovfx'];
+    const ni = order.indexOf(nextTab);
+    const pi = order.indexOf(prevTab);
+    const dir = (ni >= 0 && pi >= 0 && ni !== pi) ? (ni > pi ? 1 : -1) : 1;
+    this._pauseTabSlide = dir * 16;
   }
 
   getResponsiveTier() {

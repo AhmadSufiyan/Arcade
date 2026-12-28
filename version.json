@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 19,
-  "webVersionName": "1.2.16",
+  "webVersionCode": 20,
+  "webVersionName": "1.2.17",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Redesigned Cyan Cockpit Header & Dual-Module Footer Bar",
-    "Gameplay-Only Header & Footer Visibility Across All Screens",
-    "Responsive Sizing for Narrow Mobile, Landscape & Desktop"
+    "Asphalt-Tier Death Dissolve & Every-3rd-Wave Power-Up Weather",
+    "Sector COMMS Typewriter Log, XP Progress & Spatial Hazard Audio",
+    "Auto-Update Modal Reliability, No-Cache Manifest & Mobile Fixes"
   ]
 }

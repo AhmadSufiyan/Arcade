@@ -447,6 +447,8 @@ export class WaveManager {
     // Sector Anomalies (Waves 4+, non-boss encounters)
     this.anomaly = null;
     this.anomalyAlertTimer = 0;
+    this.activeWeather = null;
+    this._weatherTriggeredThisWave = false;
     if (this.specialtyObjective?.kind === 'harvest_surge') {
       this.anomaly = {
         id: 'harvest_surge',
@@ -456,8 +458,25 @@ export class WaveManager {
       };
       this.anomalyAlertTimer = 2.6;
     } else if (waveNumber >= 4 && !this.isBossWave) {
-      const anomalyRoll = waveNumber % 3;
-      if (anomalyRoll === 1) {
+      const anomalyRoll = waveNumber % 5 === 0 ? 4 : (waveNumber % 3);
+      if (anomalyRoll === 4) {
+        const fifthModes = [
+          {
+            id: 'double_speed',
+            name: 'DOUBLE SPEED',
+            desc: 'OVERCLOCKED SECTOR // ENEMY THRUSTERS +22%, DROP RATE +25%',
+            color: '#f59e0b',
+          },
+          {
+            id: 'gravity_well',
+            name: 'GRAVITY WELL',
+            desc: 'GRAVITIC SHEAR // PULL FIELDS ACTIVE, SCRAP VALUE +30%',
+            color: '#c084fc',
+          },
+        ];
+        this.anomaly = fifthModes[(Math.floor(waveNumber / 5)) % fifthModes.length];
+        this.anomalyAlertTimer = 2.6;
+      } else if (anomalyRoll === 1) {
         this.anomaly = {
           id: 'solar_flare',
           name: 'SOLAR FLARE',
@@ -894,6 +913,15 @@ export class WaveManager {
    * @param {(entry: {type: string, count?: number, formation?: string, isElite?: boolean, eliteTitle?: string}) => void} onSpawn
    * @param {(nextWave: number, healBonus?: number) => void} onWaveCleared
    */
+  getWorldAccent(wave = this.wave) {
+    const accents = ['#43eaff', '#818cf8', '#c084fc', '#fbbf24', '#ff3df2'];
+    const w = Math.max(1, Number(wave) || 1);
+    const worldIdx = this.gameMode === 'campaign'
+      ? Math.min(4, Math.floor((w - 1) / 10))
+      : (Math.floor((w - 1) / 4) % 5);
+    return { worldIdx, accent: accents[worldIdx] || accents[0] };
+  }
+
   update(dt, activeEnemyCount, activeBossAlive, onSpawn, onWaveCleared) {
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -904,7 +932,23 @@ export class WaveManager {
     if (this.anomalyAlertTimer > 0) {
       this.anomalyAlertTimer = Math.max(0, this.anomalyAlertTimer - dt);
     }
+    if (this.activeWeather) {
+      this.activeWeather.timer = Math.max(0, (this.activeWeather.timer || 0) - dt);
+      if (this.activeWeather.timer <= 0) {
+        this.activeWeather = null;
+      }
+    }
     this.waveTimer += dt;
+    if (!this._weatherTriggeredThisWave && !this.isBossWave && this.wave >= 3 && this.wave % 3 === 0 && this.waveTimer >= 5.0 && this.intermissionTimer <= 0) {
+      this._weatherTriggeredThisWave = true;
+      const weatherPool = [
+        { id: 'solar_overcharge', label: 'SOLAR OVERCHARGE', desc: '+20% SHOT POWER (9s)', color: '#fbbf24' },
+        { id: 'chrono_drift', label: 'CHRONO DRIFT', desc: 'ENEMY BOLTS -16% SPEED (9s)', color: '#38f2ff' },
+        { id: 'ion_magnetism', label: 'ION MAGNETISM', desc: '2X LOOT PULL FIELD (9s)', color: '#42ff9e' },
+      ];
+      const pick = weatherPool[(Math.floor(this.wave / 3) - 1) % weatherPool.length];
+      this.activeWeather = { ...pick, timer: 9.5, maxTimer: 9.5, announced: false };
+    }
 
     // Cache non-boss archetype pool from the wave's initial distinct roster
     if ((!this._wavePool || this._wavePool.length === 0) && this._spawnQueue.length > 0) {
