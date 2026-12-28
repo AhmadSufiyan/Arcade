@@ -2352,5 +2352,18 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (g5.activeToast !== null || g5.arcadeCallout !== null) {
     throw new Error('Expected GAME_OVER state to keep activeToast and arcadeCallout hidden');
   }
+
+  // 4. App Update Manifest & Version Display Consistency Checks
+  if (g5.appUpdateCurrentVersion !== '1.2.13') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.13', got '${g5.appUpdateCurrentVersion}'`);
+  }
+  const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+  const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
+  if (!mainEntrySrc.includes('fetchManifestWithTimeout') || !mainEntrySrc.includes('!hasNativeOta && hasNewerWebBundle && safeApkUrl')) {
+    throw new Error('Expected src/main.js to enforce bounded manifest fetch timeout and legacy APK fallback');
+  }
+  if (!mainActSrc.includes('clearCache(true)') || !mainActSrc.includes('setServerBasePath(reloadPath)')) {
+    throw new Error('Expected MainActivity.java to clear WebView cache before switching OTA bundle path');
+  }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

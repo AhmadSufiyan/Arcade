@@ -122,8 +122,11 @@ const notifyUpdateState = (extra = {}) => {
         : ready
           ? 'available'
           : 'idle';
+    const hasNativeOta = Boolean(typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerOtaUpdate);
     game.setAppUpdateAvailable(ready, detail, {
-      currentVersion: manifestUpdateInfo?.updateType === 'ota' ? LOCAL_WEB_VERSION_NAME : installed.versionName,
+      currentVersion: (manifestUpdateInfo?.updateType === 'ota' || hasNativeOta)
+        ? LOCAL_WEB_VERSION_NAME
+        : installed.versionName,
       notes: manifestUpdateInfo?.notes,
       mandatory: Boolean(manifestUpdateInfo?.mandatory),
       stage,
@@ -136,7 +139,24 @@ const notifyUpdateState = (extra = {}) => {
   syncHudUI();
 };
 
-const checkServerVersionManifest = async (manual = false) => {
+let inFlightManifestCheck = null;
+let manifestRetryTimerId = null;
+
+const fetchManifestWithTimeout = async (url, timeoutMs = 4500) => {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  timer?.unref?.();
+  try {
+    return await fetch(url, {
+      cache: 'no-store',
+      ...(ctrl ? { signal: ctrl.signal } : {}),
+    });
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+};
+
+const runManifestCheck = async (manual = false) => {
   if (typeof fetch !== 'function' || typeof window === 'undefined') return { status: 'unsupported' };
   // App/System update checks apply strictly to the native Android/Capacitor app, never website/browser visitors.
   if (!isNativeAppPlatform()) return { status: 'web' };
@@ -153,7 +173,7 @@ const checkServerVersionManifest = async (manual = false) => {
   for (const baseUrl of candidates) {
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
-      const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetchManifestWithTimeout(`${baseUrl}${sep}t=${Date.now()}`, manual ? 8000 : 4500);
       if (!res?.ok) continue;
       reachedAny = true;
       const data = await res.json();
@@ -214,13 +234,15 @@ const checkServerVersionManifest = async (manual = false) => {
         continue;
       }
       const hasNativeOta = Boolean(typeof window !== 'undefined' && window.__AETHER_NATIVE__?.triggerOtaUpdate);
-      const otaAvailable = Boolean(
-        hasNativeOta &&
+      const hasNewerWebBundle = Boolean(
         Number.isSafeInteger(remoteWebCode) &&
         remoteWebCode > LOCAL_WEB_VERSION_CODE &&
-        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName) &&
-        (safeOtaUrl || safeOtaMirrorUrl)
+        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName)
       );
+      const otaAvailable = Boolean(hasNativeOta && hasNewerWebBundle && (safeOtaUrl || safeOtaMirrorUrl));
+      const notesList = Array.isArray(data?.notes)
+        ? data.notes.filter((note) => typeof note === 'string').slice(0, 3).map((note) => note.slice(0, 180))
+        : [];
       if (remoteCode > installed.versionCode) {
         manifestUpdateInfo = {
           updateType: 'apk',
@@ -228,9 +250,7 @@ const checkServerVersionManifest = async (manual = false) => {
           versionName: remoteName,
           mandatory: installed.versionCode < minSupportedCode,
           apkUrl: safeApkUrl,
-          notes: Array.isArray(data?.notes)
-            ? data.notes.filter((note) => typeof note === 'string').slice(0, 3).map((note) => note.slice(0, 180))
-            : [],
+          notes: notesList,
         };
         notifyUpdateState();
         if (manual && game) {
@@ -248,9 +268,23 @@ const checkServerVersionManifest = async (manual = false) => {
           otaUrl: safeOtaUrl || safeOtaMirrorUrl,
           otaMirrorUrl: safeOtaMirrorUrl,
           apkUrl: '',
-          notes: Array.isArray(data?.notes)
-            ? data.notes.filter((note) => typeof note === 'string').slice(0, 3).map((note) => note.slice(0, 180))
-            : [],
+          notes: notesList,
+        };
+        notifyUpdateState();
+        if (manual && game) {
+          game.appUpdateModalOpen = true;
+        }
+        return { status: 'available', versionCode: remoteWebCode, versionName: manifestUpdateInfo.versionName };
+      }
+      // Fallback for older APK shells lacking triggerOtaUpdate when a newer web release exists
+      if (!hasNativeOta && hasNewerWebBundle && safeApkUrl) {
+        manifestUpdateInfo = {
+          updateType: 'apk',
+          versionCode: Math.max(remoteCode, installed.versionCode),
+          versionName: remoteWebName,
+          mandatory: false,
+          apkUrl: safeApkUrl,
+          notes: notesList,
         };
         notifyUpdateState();
         if (manual && game) {
@@ -262,20 +296,44 @@ const checkServerVersionManifest = async (manual = false) => {
       continue;
     } catch (_) { }
   }
+  if (!reachedAny && !manual && manifestRetryTimerId === null) {
+    manifestRetryTimerId = setTimeout(() => {
+      manifestRetryTimerId = null;
+      checkServerVersionManifest(false);
+    }, 4500);
+    manifestRetryTimerId?.unref?.();
+  }
   if (manual) {
     if (nativeUpdateReady && game) {
       game.appUpdateModalOpen = true;
       return { status: 'available' };
     }
+    const curLabel = window.__AETHER_NATIVE__?.triggerOtaUpdate ? LOCAL_WEB_VERSION_NAME : installed.versionName;
+    const curCode = window.__AETHER_NATIVE__?.triggerOtaUpdate ? LOCAL_WEB_VERSION_CODE : installed.versionCode;
     game?.showToast?.(
       reachedAny
-        ? `✓ APP UP TO DATE (v${installed.versionName} • BUILD ${installed.versionCode})`
+        ? `✓ APP UP TO DATE (v${curLabel} • BUILD ${curCode})`
         : '⚠ CANNOT REACH UPDATE SERVER — CHECK CONNECTION',
       reachedAny ? '#42ff9e' : '#ffbe4d',
       2.6
     );
   }
   return { status: reachedAny ? 'current' : 'error' };
+};
+
+const checkServerVersionManifest = async (manual = false) => {
+  if (inFlightManifestCheck) {
+    const res = await inFlightManifestCheck;
+    if (manual && manifestUpdateInfo && game) {
+      notifyUpdateState();
+      game.appUpdateModalOpen = true;
+    }
+    return res;
+  }
+  inFlightManifestCheck = runManifestCheck(manual).finally(() => {
+    inFlightManifestCheck = null;
+  });
+  return inFlightManifestCheck;
 };
 
 const watchServiceWorkerReg = (reg) => {
@@ -321,14 +379,6 @@ if (
       if (!document.hidden) {
         pendingSwRegistration?.update?.().catch?.(() => { });
       }
-    });
-  }
-} else if (typeof window !== 'undefined') {
-  if (typeof document !== 'undefined' && document.readyState === 'complete') {
-    checkServerVersionManifest(false);
-  } else {
-    window.addEventListener?.('load', () => {
-      checkServerVersionManifest(false);
     });
   }
 }
@@ -1946,6 +1996,8 @@ if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
     ? LOCAL_WEB_VERSION_NAME
     : installed.versionName;
   checkServerVersionManifest(false);
+} else {
+  game.appUpdateCurrentVersion = LOCAL_WEB_VERSION_NAME;
 }
 
 input.onGamepadConnectionChange = (connected) => {

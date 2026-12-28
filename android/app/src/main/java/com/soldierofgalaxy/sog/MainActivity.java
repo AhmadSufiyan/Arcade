@@ -671,7 +671,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(15000);
+                conn.setConnectTimeout(allowRenderHost ? 20000 : 15000);
                 conn.setReadTimeout(30000);
                 int code = conn.getResponseCode();
                 if (code == HttpURLConnection.HTTP_MOVED_PERM
@@ -844,6 +844,9 @@ public class MainActivity extends BridgeActivity {
                 final String reloadPath = finalDir.getAbsolutePath();
                 runOnUiThread(() -> {
                     if (this.bridge != null) {
+                        if (this.bridge.getWebView() != null) {
+                            this.bridge.getWebView().clearCache(true);
+                        }
                         this.bridge.setServerBasePath(reloadPath);
                     }
                 });
