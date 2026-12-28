@@ -1,8 +1,8 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 18,
-  "webVersionName": "1.2.15",
+  "webVersionCode": 19,
+  "webVersionName": "1.2.16",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",

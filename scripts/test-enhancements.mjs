@@ -2357,13 +2357,23 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.15') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.15', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.16') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.16', got '${g5.appUpdateCurrentVersion}'`);
   }
+  g5.state = 'PAUSED';
+  g5.appUpdateModalOpen = false;
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.16', notes: ['Auto prompt on Pause'] });
+  if (!g5.appUpdateModalOpen) {
+    throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
+  }
+  g5.setAppUpdateAvailable(false);
   const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
   if (!mainEntrySrc.includes('fetchManifestWithTimeout') || !mainEntrySrc.includes('!hasNativeOta && hasNewerWebBundle && safeApkUrl')) {
     throw new Error('Expected src/main.js to enforce bounded manifest fetch timeout and legacy APK fallback');
+  }
+  if (!mainEntrySrc.includes('timeoutMs = 9000') || !mainEntrySrc.includes("game.state !== 'PLAYING'")) {
+    throw new Error('Expected src/main.js to use 9000ms manifest timeout and check/reveal updates outside PLAYING');
   }
   if (!mainActSrc.includes('clearCache(true)') || !mainActSrc.includes('setServerBasePath(reloadPath)')) {
     throw new Error('Expected MainActivity.java to clear WebView cache before switching OTA bundle path');
@@ -2411,6 +2421,10 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   if (!htmlSrc.includes('footerWeaponDetail') || !mainEntrySrc.includes('game.state === \'PLAYING\' && !game.waveChoiceOffer && !game.appUpdateModalOpen')) {
     throw new Error('Expected redesigned footer weapon detail and strict gameplay-only Header/Footer gating');
+  }
+  const psSrcAudit = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+  if (!psSrcAudit.includes('_lastLowPopupAt') || !psSrcAudit.includes('notifyCalloutActive') || !psSrcAudit.includes('hudTextScale')) {
+    throw new Error('Expected ParticleSystem low-priority throttle, callout suppression window, and accessibility scaling');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.15';
+    this.appUpdateCurrentVersion = '1.2.16';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -160,7 +160,7 @@ export class Game {
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
     this.particles.setCleanUiMode?.(Boolean(Storage.getCleanUi?.()));
-    this.particles.setJuiceLevel?.(Storage.getJuiceLevel?.() || 'balanced');
+    this.particles.setJuiceLevel?.(Storage.getJuiceLevel?.() || 'minimal');
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
@@ -574,7 +574,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -1385,6 +1385,7 @@ export class Game {
   showArcadeCallout(title, color = '#38f2ff', sub = '', duration = 1.65) {
     if (!title) return;
     if (this.state === 'GAME_OVER') return;
+    this.particles?.notifyCalloutActive?.(0.45);
     const isUrgentCallout = /EXPIRED|OFFLINE|CRITICAL|WARNING/i.test(String(title));
     this.pushMessage({
       text: String(title),
@@ -1440,17 +1441,17 @@ export class Game {
 
     const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
     const canAutoPrompt = this.appUpdateMandatory || (!ver || dismissedVer !== ver);
-    if ((this.state === 'TITLE' || this.state === 'GAME_OVER' || this.appUpdateMandatory) && (!wasAvailable || versionChanged) && canAutoPrompt) {
+    if ((this.state === 'TITLE' || this.state === 'PAUSED' || this.state === 'GAME_OVER' || this.appUpdateMandatory) && (!wasAvailable || versionChanged || !this.appUpdateModalOpen) && canAutoPrompt) {
       this.appUpdateModalOpen = true;
     }
   }
 
   /**
-   * Reveals any queued update notification once the player leaves active combat (TITLE or GAME_OVER).
+   * Reveals any queued update notification once the player leaves active combat (TITLE, PAUSED, or GAME_OVER).
    */
   checkPendingAppUpdateModal() {
     if (!this.appUpdateAvailable) return false;
-    if (this.state !== 'TITLE' && this.state !== 'GAME_OVER' && !this.appUpdateMandatory) return false;
+    if (this.state !== 'TITLE' && this.state !== 'PAUSED' && this.state !== 'GAME_OVER' && !this.appUpdateMandatory) return false;
     const ver = String(this.appUpdateVersion || '').trim();
     const dismissedVer = Storage.getDismissedUpdateVersion?.() || '';
     if (!this.appUpdateMandatory && ver && dismissedVer === ver) return false;
@@ -2145,6 +2146,7 @@ export class Game {
     this.announceA11y('Game paused');
     this._syncAudioState();
     this.onHudSync?.();
+    this.checkPendingAppUpdateModal?.();
     return true;
   }
 
@@ -3002,6 +3004,14 @@ export class Game {
       }
       this._handleGlobalInputs();
 
+      if (this.state === 'PLAYING' && this.loop?._running && !this._emptyCanvasWarned && (this.elapsedRunTime || 0) >= 2.2) {
+        const nowRenderMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (nowRenderMs - (this._lastHealthyRenderAt || nowRenderMs) > 2200) {
+          this._emptyCanvasWarned = true;
+          this.recoverFromRenderFailure?.('empty_canvas_timeout');
+          this.showToast?.('⚠ GRAPHICS STALLED — TRY LOWERING VFX QUALITY IN SETTINGS', '#ffbe4d', 3.2, { urgent: true });
+        }
+      }
       if (this.state === 'TITLE') {
         this._updateTitleDemo(dt);
         const titleModalBusy = Boolean(
@@ -3632,7 +3642,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4092,7 +4102,8 @@ export class Game {
 
       if (hitId === 'toggle_aim_mode') {
         const nextMode = this.input.toggleAimMode?.() || '360';
-        this.showToast(nextMode === 'classic' ? 'AIM: CLASSIC (VERTICAL)' : 'AIM: 360° (OMNI-AIM)', '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(nextMode === 'classic' ? 'Aim mode: Classic vertical.' : 'Aim mode: 360 degree omni-aim.');
         this.onHudSync?.();
         return;
       }
@@ -4100,8 +4111,8 @@ export class Game {
       if (hitId === 'cycle_key_preset') {
         const nextKb = Storage.cycleKeyPreset?.();
         this.input.setKeyBindings?.(nextKb);
-        this.sound.playUiClick?.();
-        this.showToast(`KEY PRESET: ${nextKb?.label || 'WASD + SHIFT'}`, '#38f2ff', 2.0);
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Key preset set to ${nextKb?.label || 'WASD + SHIFT'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4110,36 +4121,38 @@ export class Game {
         this.sound.ensureReady?.();
         const tracks = this.sound?.constructor?.SOUND_TEST_TRACKS || ['BOSS KLAXON', 'WEAPON MAX', 'SHIELD FULL', 'PHASE DASH', 'BONUS PERFECT', 'HYPER SURGE'];
         this._soundTestIdx = ((this._soundTestIdx ?? -1) + 1) % tracks.length;
-        const played = this.sound.playSoundTestSample?.(this._soundTestIdx) || tracks[this._soundTestIdx];
-        this.showToast(`🎵 JUKEBOX: ${played}`, '#fbbf24', 1.8);
+        this.sound.playSoundTestSample?.(this._soundTestIdx);
         return;
       }
 
       if (hitId === 'cycle_shake') {
         const nextVal = Storage.cycleScreenShake?.() ?? 1.0;
-        const pct = Math.round(nextVal * 100);
-        this.showToast(`SCREEN SHAKE: ${pct}%`, pct > 0 ? '#42ff9e' : '#ff385c');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Screen shake ${Math.round(nextVal * 100)} percent.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_hit_flash') {
         const nextFlash = Storage.cycleHitFlashMode?.() || 'full';
-        this.showToast(`HIT FLASH: ${nextFlash.toUpperCase()}`, nextFlash === 'off' ? '#94a3b8' : '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Hit flash ${nextFlash}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_dmg_numbers') {
         const nextDmg = Storage.cycleDamageNumberMode?.() || 'full';
-        this.showToast(`DAMAGE NUMBERS: ${nextDmg.toUpperCase()}`, nextDmg === 'off' ? '#94a3b8' : '#facc15');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Damage numbers ${nextDmg}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_edge_warnings') {
         const nextEdge = Storage.toggleScreenEdgeWarnings?.() ?? true;
-        this.showToast(`EDGE WARNINGS: ${nextEdge ? 'ON' : 'OFF'}`, nextEdge ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Edge warnings ${nextEdge ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4147,28 +4160,32 @@ export class Game {
       if (hitId === 'cycle_hud_scale') {
         const nextScale = Storage.cycleHudScale?.() || 'normal';
         this._applyHudScalePref?.();
-        this.showToast(`HUD SCALE: ${nextScale.toUpperCase()}`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`HUD scale ${nextScale}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_heartbeat') {
         const nextHb = Storage.toggleHeartbeatAudio?.() ?? true;
-        this.showToast(`HEARTBEAT AUDIO: ${nextHb ? 'ON' : 'OFF'}`, nextHb ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Heartbeat audio ${nextHb ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_slow_motion') {
         const nextSm = Storage.toggleSlowMotion?.() ?? true;
-        this.showToast(`SLOW MOTION: ${nextSm ? 'ON' : 'OFF'}`, nextSm ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Slow motion ${nextSm ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_autopick') {
         const next = Storage.toggleAutoPickPerks?.();
-        this.showToast(`AUTO-PICK PERKS: ${next ? 'ACTIVATED' : 'DISABLED'}`, next ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Auto-pick perks ${next ? 'activated' : 'disabled'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4185,27 +4202,24 @@ export class Game {
 
       if (hitId === 'cycle_btn_size') {
         const nextSize = Storage.cycleTouchButtonSize?.() || 'M';
-        this.showToast(`TOUCH BUTTON SIZE: ${nextSize}`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Touch button size ${nextSize}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_compact') {
         const nextCompact = Storage.toggleCompactControls?.();
-        this.showToast(`COMPACT CONTROLS: ${nextCompact ? 'ON' : 'OFF'}`, nextCompact ? '#38f2ff' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Compact controls ${nextCompact ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_portrait_fit') {
         const nextFit = Storage.togglePortraitFitMode?.() || 'optimized';
-        this.sound.playUiClick?.();
-        this.showToast(
-          nextFit === 'optimized'
-            ? 'PORTRAIT VIEW: OPTIMIZED (TAP ROTATE FOR LANDSCAPE)'
-            : 'PORTRAIT VIEW: WIDE ARENA',
-          nextFit === 'optimized' ? '#42ff9e' : '#38f2ff'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Portrait view ${nextFit}.`);
         this.onHudSync?.();
         return;
       }
@@ -4219,15 +4233,16 @@ export class Game {
           compact: 'HUD MODE: COMPACT',
           full: 'HUD MODE: ALWAYS FULL',
         };
-        const toastColor = nextMode === 'simple' ? '#42ff9e' : nextMode === 'full' ? '#38f2ff' : '#94a3b8';
-        this.showToast(msgMap[nextMode] || 'HUD MODE: ALWAYS FULL', toastColor);
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(msgMap[nextMode] || 'HUD MODE: ALWAYS FULL');
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_expanded_hitbox') {
         const nextHb = Storage.toggleExpandedHitbox?.();
-        this.showToast(`TOUCH HITBOX: ${nextHb ? 'WIDE' : 'STANDARD'}`, nextHb ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Touch hitbox ${nextHb ? 'wide' : 'standard'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4235,15 +4250,16 @@ export class Game {
       if (hitId === 'toggle_dash_mode') {
         const nextDm = Storage.toggleDashInputMode?.() || 'tap';
         this.input.setDashInputMode?.(nextDm);
-        const dmLabel = nextDm === 'button_only' ? 'BUTTON ONLY' : nextDm.toUpperCase();
-        this.showToast(`DASH INPUT: ${dmLabel}`, nextDm === 'tap' ? '#94a3b8' : '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Dash input ${nextDm}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_abs_hp') {
         const nextAbs = Storage.toggleShowAbsoluteHp?.();
-        this.showToast(`HP DISPLAY: ${nextAbs ? '% + EXACT NUMBERS' : 'PERCENTAGE ONLY'}`, nextAbs ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`HP display ${nextAbs ? 'exact numbers' : 'percentage'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4252,7 +4268,8 @@ export class Game {
         const nextOt = Storage.toggleOneThumbMode?.();
         this.input.setOneThumbMode?.(nextOt);
         if (nextOt) Storage.saveAutoFire?.(true);
-        this.showToast(`ONE-THUMB MODE: ${nextOt ? 'ON (AUTO-FIRE)' : 'OFF'}`, nextOt ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`One-thumb mode ${nextOt ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4260,7 +4277,8 @@ export class Game {
       if (hitId === 'cycle_joy_sens') {
         const nextSens = Storage.cycleJoystickSensitivity?.() || 1.15;
         this.input.setJoystickSensitivity?.(nextSens);
-        this.showToast(`JOYSTICK SENSITIVITY: ${nextSens.toFixed(2)}x`, '#ffe638');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Joystick sensitivity ${nextSens.toFixed(2)}x.`);
         this.onHudSync?.();
         return;
       }
@@ -4268,7 +4286,8 @@ export class Game {
       if (hitId === 'cycle_deadzone') {
         const nextDz = Storage.cycleJoystickDeadzone?.() || 5;
         this.input.setJoystickDeadzone?.(nextDz);
-        this.showToast(`JOYSTICK DEADZONE: ${nextDz}PX`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Joystick deadzone ${nextDz} pixels.`);
         this.onHudSync?.();
         return;
       }
@@ -4276,21 +4295,24 @@ export class Game {
       if (hitId === 'toggle_stick_mode') {
         const nextMode = Storage.toggleJoystickMode?.() || 'fixed';
         this.input.setJoystickMode?.(nextMode);
-        this.showToast(`STICK MODE: ${nextMode.toUpperCase()}`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Stick mode ${nextMode}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_touch_opacity') {
         const nextOp = Storage.cycleTouchOpacity?.() ?? 1.0;
-        this.showToast(`TOUCH OPACITY: ${Math.round(nextOp * 100)}%`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Touch opacity ${Math.round(nextOp * 100)} percent.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_touch_offset') {
         const nextOff = Storage.cycleTouchOffset?.() || 'std';
-        this.showToast(`TOUCH POSITION: ${nextOff.toUpperCase()}`, '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Touch position ${nextOff}.`);
         this.onHudSync?.();
         return;
       }
@@ -4443,10 +4465,8 @@ export class Game {
         if (reduced && (Storage.getCrtMode?.() || 'off') !== 'off') {
           Storage.setCrtMode?.('off');
         }
-        this.showToast(
-          `REDUCED MOTION: ${reduced ? 'ON' : 'OFF'}`,
-          reduced ? '#42ff9e' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Reduced motion ${reduced ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4454,10 +4474,8 @@ export class Game {
       if (hitId === 'toggle_menu_ability_preview') {
         const isTouchEnv = Boolean(this.renderer?._isTouchPlatform?.());
         const showAb = Storage.toggleShowMenuAbilityPreview?.(isTouchEnv);
-        this.showToast(
-          `MENU ABILITY PREVIEW: ${showAb ? 'ON' : 'OFF'}`,
-          showAb ? '#42ff9e' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Menu ability preview ${showAb ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4465,76 +4483,65 @@ export class Game {
       if (hitId === 'toggle_clean_ui') {
         const cleanUi = Storage.toggleCleanUi?.() || false;
         this.particles?.setCleanUiMode?.(cleanUi);
-        this.showToast(
-          cleanUi ? 'CLEAN UI: ON (LOW POPUPS)' : 'CLEAN UI: OFF (FULL CALLOUTS)',
-          cleanUi ? '#42ff9e' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Clean UI ${cleanUi ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_juice_level') {
-        const lvl = Storage.cycleJuiceLevel?.() || 'balanced';
+        const lvl = Storage.cycleJuiceLevel?.() || 'minimal';
         this.particles?.setJuiceLevel?.(lvl);
-        const descMap = {
-          full: 'FULL (ALL POPUPS & EFFECTS)',
-          balanced: 'BALANCED (MAX 3 POPUPS)',
-          minimal: 'MINIMAL (CRITICALS ONLY)',
-          off: 'OFF (CLEANEST ARENA)',
-        };
-        this.showToast?.(`JUICE INTENSITY: ${descMap[lvl] || lvl.toUpperCase()}`, lvl === 'off' ? '#94a3b8' : '#38f2ff', 2.2);
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Combat feedback ${lvl}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_map_labels') {
         const on = Storage.toggleShowMapLabels?.() || false;
-        this.showToast?.(
-          on ? 'COMBAT MAP LABELS: ON (FAINT DURING ACTION)' : 'COMBAT MAP LABELS: OFF (HIDDEN IN WAVES)',
-          on ? '#42ff9e' : '#94a3b8',
-          2.1
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Map labels ${on ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_crt_mode') {
         const nextCrt = Storage.cycleCrtMode?.() || 'off';
-        const crtLabels = { off: 'OFF (CLEAN)', scanlines: 'SCANLINES', cabinet: 'ARCADE CABINET' };
-        this.showToast(`CRT DISPLAY: ${crtLabels[nextCrt] || 'OFF'}`, nextCrt === 'off' ? '#94a3b8' : '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`CRT display ${nextCrt}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_assist_proj') {
         const nextVal = Storage.cycleAssistProjSpeed?.() ?? 1.0;
-        const pct = Math.round(nextVal * 100);
-        this.showToast(`ENEMY SHOT SPEED: ${pct}%${pct < 100 ? ' (ASSIST)' : ''}`, pct < 100 ? '#42ff9e' : '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Enemy shot speed ${Math.round(nextVal * 100)} percent.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'cycle_assist_dmg') {
         const nextVal = Storage.cycleAssistDamageTaken?.() ?? 1.0;
-        const pct = Math.round(nextVal * 100);
-        this.showToast(`DAMAGE TAKEN: ${pct}%${pct < 100 ? ' (ASSIST)' : ''}`, pct < 100 ? '#42ff9e' : '#38f2ff');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Damage taken ${Math.round(nextVal * 100)} percent.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_visual_cues') {
         const on = Storage.toggleVisualAudioCues?.() || false;
-        this.showToast(`VISUAL AUDIO CUES: ${on ? 'ON' : 'OFF'}`, on ? '#42ff9e' : '#94a3b8');
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Visual audio cues ${on ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
 
       if (hitId === 'toggle_text_scale') {
         const largeText = Storage.toggleLargeText?.() || false;
-        this.showToast(
-          `TEXT SIZE: ${largeText ? 'LARGE' : 'STANDARD'}`,
-          largeText ? '#42ff9e' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Text size ${largeText ? 'large' : 'standard'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4542,10 +4549,8 @@ export class Game {
       if (hitId === 'toggle_mono_audio') {
         const mono = Storage.toggleMonoAudio?.() || false;
         this.sound.setMonoAudio?.(mono);
-        this.showToast(
-          `AUDIO MIX: ${mono ? 'MONO' : 'STEREO'}`,
-          mono ? '#38f2ff' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Audio mix ${mono ? 'mono' : 'stereo'}.`);
         this.onHudSync?.();
         return;
       }
@@ -4554,10 +4559,8 @@ export class Game {
         const hapticsOn = Storage.toggleHaptics?.() ?? true;
         this.sound.setHapticsEnabled?.(hapticsOn);
         if (hapticsOn) this.sound.triggerHaptic?.('light');
-        this.showToast(
-          hapticsOn ? '📳 HAPTICS: ON' : '📴 HAPTICS: OFF',
-          hapticsOn ? '#38f2ff' : '#94a3b8'
-        );
+        this.sound?.playUiClick?.();
+        this.onScreenReaderAnnounce?.(`Haptics ${hapticsOn ? 'on' : 'off'}.`);
         this.onHudSync?.();
         return;
       }
@@ -5202,6 +5205,10 @@ export class Game {
     if (inActiveCombat) {
       this.combatQuietTimer = 0;
       this.combatUiAlpha = Math.max(0.28, (this.combatUiAlpha ?? 1.0) - dt * 2.4);
+      if ((this.elapsedRunTime || 0) >= 6.0 && !this._juiceTipOffered && (Storage.getCareerStats?.()?.totalRuns || 0) === 0 && (this.waveManager?.wave || 1) === 1) {
+        this._juiceTipOffered = true;
+        this.showToast?.('💡 TOO MANY LABELS? PAUSE → JUICE: MINIMAL', '#7dd3fc', 2.4, { queueIfBusy: true });
+      }
     } else {
       this.combatQuietTimer = (this.combatQuietTimer || 0) + dt;
       if (this.combatQuietTimer >= 1.15) {
@@ -8206,13 +8213,16 @@ export class Game {
             }
             if (!pl._dashSurgeNotified) {
               pl._dashSurgeNotified = true;
-              this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ PHASE SURGE (+22% ROF)', '#38f2ff', 1.05);
+              this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ +22% ROF', '#38f2ff', 1.05);
             } else if (nowCancelMs >= (this._dashPhaseClearBannerAt || 0)) {
               this._dashPhaseClearBannerAt = nowCancelMs + 950;
               this.particles.spawnPopup(pl.x, pl.y - 32, '⚡ PHASE CLEAR!', '#42ff9e', 1.08);
             }
             this.particles.spawnSparks(p.x, p.y, '#38f2ff', 7, 180, 1.7);
-            this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts}`, '#7df9ff', 0.95);
+            if (nowCancelMs >= (this._dashCancelPopAt || 0)) {
+              this._dashCancelPopAt = nowCancelMs + 480;
+              this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts}`, '#7df9ff', 0.95, { bypassThrottle: true });
+            }
             continue;
           }
           const hurtR = this._getPlayerHurtRadius(pl);
@@ -8254,17 +8264,19 @@ export class Game {
             dSq <= Math.max(28, p.radius + (pl.grazeRadius || 22)) ** 2 &&
             ((p.x - pl.x) * (p.vx || 0) + (p.y - pl.y) * (p.vy || 0)) >= 0
           ) {
-            // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat (0.4s reward cooldown)
+            // Bullet hell graze system: near-miss grazes refund Dash, Atom cooldown & vent Weapon Heat (0.55s reward cooldown)
             p.grazed = true;
             const nowGrazeMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
             if (nowGrazeMs < (this._nearMissRewardCdUntil || 0)) {
               continue;
             }
-            this._nearMissRewardCdUntil = nowGrazeMs + 400;
+            this._nearMissRewardCdUntil = nowGrazeMs + 550;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
             this.flowStateTimer = Math.max(this.flowStateTimer || 0, 3.6);
             this.particles.spawnSparks(pl.x, pl.y, '#fde047', 4, 150, 1.8);
-            this.particles.spawnPopup(pl.x, pl.y - 26, '⚡ CLOSE!', '#fde047', 0.92, { priority: 'low', keepY: true });
+            if (this.particles.juiceLevel === 'full') {
+              this.particles.spawnPopup(pl.x, pl.y - 26, '⚡ CLOSE!', '#fde047', 0.92, { priority: 'low', keepY: true });
+            }
             if (this._isOnboardingRun && this._runTipsShown && !this._runTipsShown.has('dash_bullets')) {
               this._runTipsShown.add('dash_bullets');
               this.showToast?.('TIP: PHASE DASH [SHIFT / DOUBLE-TAP] CANCELS BULLETS!', '#67e8f9', 2.4);
@@ -8307,7 +8319,6 @@ export class Game {
             this.comboTimer = Math.min(4.0, this.comboTimer + 0.35);
             this.particles.nearMiss?.(p.x, p.y);
             this.particles.spawnSparks((p.x + pl.x) * 0.5, (p.y + pl.y) * 0.5, '#ffbe4d', 6, 175, 1.5);
-            this.particles.spawnPopup(pl.x, pl.y - 38, `⚡⚡ NEAR MISS! +${grazePts}`, '#ffbe4d', 1.32);
             this._spawnHudFlyer?.(pl.x, pl.y - 20, 'score', '#ffbe4d');
             this.flashScreen('#ffbe4d', 0.055, 0.16);
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');
@@ -8321,9 +8332,11 @@ export class Game {
               this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 12;
               this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + 12;
               pl.heal?.(4);
-              this.particles.spawnPopup(pl.x, pl.y - 54, '⚡ 3x GRAZE CHAIN! +12⬡ +4HP', '#42ff9e', 1.28);
+              this.particles.spawnPopup(pl.x, pl.y - 54, '⚡ 3x GRAZE +12⬡', '#42ff9e', 1.24, { bypassThrottle: true });
               this.particles.spawnShockwave?.(pl.x, pl.y, '#42ff9e', 34, 1.8);
               this.sound.playPowerUp?.(1);
+            } else {
+              this.particles.spawnPopup(pl.x, pl.y - 38, `⚡ NEAR MISS! +${grazePts}`, '#ffbe4d', 1.24, { bypassThrottle: true });
             }
             if (this.nearMissCount % 10 === 0) {
               this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 15;

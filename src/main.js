@@ -80,8 +80,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 17;
-const LOCAL_WEB_VERSION_NAME = '1.2.14';
+const LOCAL_WEB_VERSION_CODE = 19;
+const LOCAL_WEB_VERSION_NAME = '1.2.16';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -145,7 +145,7 @@ const notifyUpdateState = (extra = {}) => {
 let inFlightManifestCheck = null;
 let manifestRetryTimerId = null;
 
-const fetchManifestWithTimeout = async (url, timeoutMs = 4500) => {
+const fetchManifestWithTimeout = async (url, timeoutMs = 9000) => {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   timer?.unref?.();
@@ -176,7 +176,7 @@ const runManifestCheck = async (manual = false) => {
   for (const baseUrl of candidates) {
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
-      const res = await fetchManifestWithTimeout(`${baseUrl}${sep}t=${Date.now()}`, manual ? 8000 : 4500);
+      const res = await fetchManifestWithTimeout(`${baseUrl}${sep}t=${Date.now()}`, manual ? 10000 : 9000);
       if (!res?.ok) continue;
       reachedAny = true;
       const data = await res.json();
@@ -1991,7 +1991,13 @@ if (typeof window !== 'undefined') {
   let lastVisibilityCheckMs = 0;
   if (typeof document !== 'undefined') {
     document.addEventListener?.('visibilitychange', () => {
-      if (document.hidden || !isNativeAppPlatform() || manifestUpdateInfo) return;
+      if (document.hidden || !isNativeAppPlatform()) return;
+      if (manifestUpdateInfo) {
+        if (game && game.state !== 'PLAYING' && !game.appUpdateModalOpen) {
+          game.checkPendingAppUpdateModal?.();
+        }
+        return;
+      }
       const now = Date.now();
       if (now - lastVisibilityCheckMs < 45_000) return;
       lastVisibilityCheckMs = now;
@@ -1999,11 +2005,17 @@ if (typeof window !== 'undefined') {
     });
   }
   const nativePeriodicUpdateTimer = setInterval(() => {
-    if (!isNativeAppPlatform() || manifestUpdateInfo) return;
-    if (game && (game.state === 'TITLE' || game.state === 'GAME_OVER')) {
+    if (!isNativeAppPlatform()) return;
+    if (manifestUpdateInfo) {
+      if (game && game.state !== 'PLAYING' && !game.appUpdateModalOpen) {
+        game.checkPendingAppUpdateModal?.();
+      }
+      return;
+    }
+    if (game && game.state !== 'PLAYING') {
       checkServerVersionManifest(false);
     }
-  }, 5 * 60 * 1000);
+  }, 90_000);
   nativePeriodicUpdateTimer?.unref?.();
 }
 

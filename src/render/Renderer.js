@@ -828,11 +828,16 @@ export class Renderer {
       }
       ctx.restore();
     }
+    const scaleMode = Storage.getHudScale?.() || 'normal';
+    const scaleMult = scaleMode === 'large' ? 1.12 : scaleMode === 'compact' ? 0.90 : 1.0;
+    const largeMult = Storage.getLargeText?.() ? 1.16 : 1.0;
     game.particles.render(ctx, {
       width: this.width,
       height: this.height,
       topSafePad: 84,
       bottomSafePad: this.width < 640 ? 190 : 94,
+      hudTextScale: scaleMult * largeMult,
+      reducedMotion: Boolean(Storage.getReducedMotion?.()),
     });
     if (this.graphics && game.state === 'PLAYING') {
       this.graphics.clearInstances();
@@ -12682,10 +12687,12 @@ export class Renderer {
     }
     if (game.titleSubscreen === 'hangar') {
       this._renderHangarSubscreen(ctx, game);
+      if (game.appUpdateModalOpen && game.appUpdateAvailable) this._renderAppUpdateModal(ctx, game);
       return;
     }
     if (game.titleSubscreen === 'campaign') {
       this._renderCampaignSubscreen(ctx, game);
+      if (game.appUpdateModalOpen && game.appUpdateAvailable) this._renderAppUpdateModal(ctx, game);
       return;
     }
     if (game.titleSubscreen === 'badges' || game.titleSubscreen === 'bounties') {
@@ -12693,10 +12700,12 @@ export class Renderer {
         game.badgesTab = 'bounties';
       }
       this._renderBadgesSubscreen(ctx, game);
+      if (game.appUpdateModalOpen && game.appUpdateAvailable) this._renderAppUpdateModal(ctx, game);
       return;
     }
     if (game.titleSubscreen === 'scores') {
       this._renderScoresSubscreen(ctx, game);
+      if (game.appUpdateModalOpen && game.appUpdateAvailable) this._renderAppUpdateModal(ctx, game);
       return;
     }
 
@@ -13885,7 +13894,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14263,7 +14272,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17420,7 +17429,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Elevated Sci-Fi Crowned Marquee Header + Diagonal Hazard Shoulder Ears
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.16').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17850,22 +17859,28 @@ export class Renderer {
       if (showQuickA11yInLoadout) {
         const rMotion = Boolean(Storage.getReducedMotion?.());
         const lText = Boolean(Storage.getLargeText?.());
-        const aGap = 5;
-        const aW = Math.floor((contentW - aGap) / 2);
+        const msgMode = String(Storage.getJuiceLevel?.() || 'minimal').toUpperCase();
+        const aGap = 4;
+        const aW = Math.floor((contentW - aGap * 2) / 3);
         ctx.save();
         ctx.textAlign = 'left';
         ctx.fillStyle = UI_PALETTE.textMuted;
         ctx.font = `800 7.8px ${UI_FONTS.mono}`;
-        ctx.fillText('ACCESSIBILITY', contentX + 2, a11yY - 6);
+        ctx.fillText('ACCESSIBILITY & FEEDBACK', contentX + 2, a11yY - 6);
         ctx.restore();
-        this._drawButton(ctx, 'toggle_reduced_motion', contentX, a11yY, aW, a11yBarH, rMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF', rMotion ? UI_PALETTE.cyan : '#64748b', {
+        this._drawButton(ctx, 'toggle_reduced_motion', contentX, a11yY, aW, a11yBarH, rMotion ? 'MOTION: LOW' : 'MOTION: STD', rMotion ? UI_PALETTE.cyan : '#64748b', {
           variant: rMotion ? 'active' : 'off',
-          fontSize: 8.2,
+          fontSize: 7.8,
           radius: 7,
         });
-        this._drawButton(ctx, 'toggle_text_scale', contentX + aW + aGap, a11yY, contentW - aW - aGap, a11yBarH, lText ? 'LARGER TEXT: ON' : 'LARGER TEXT: OFF', lText ? UI_PALETTE.emerald : '#64748b', {
+        this._drawButton(ctx, 'toggle_text_scale', contentX + aW + aGap, a11yY, aW, a11yBarH, lText ? 'TEXT: LARGE' : 'TEXT: STD', lText ? UI_PALETTE.emerald : '#64748b', {
           variant: lText ? 'active' : 'off',
-          fontSize: 8.2,
+          fontSize: 7.8,
+          radius: 7,
+        });
+        this._drawButton(ctx, 'cycle_juice_level', contentX + (aW + aGap) * 2, a11yY, contentW - (aW + aGap) * 2, a11yBarH, `MSG: ${msgMode}`, msgMode === 'OFF' ? '#64748b' : UI_PALETTE.amber, {
+          variant: msgMode === 'OFF' ? 'off' : 'active',
+          fontSize: 7.8,
           radius: 7,
         });
       }
@@ -18022,7 +18037,7 @@ export class Renderer {
       const motionText = reducedMotion ? 'REDUCED MOTION: ON' : 'REDUCED MOTION: OFF';
       const cleanUiOn = Storage.getCleanUi?.() || false;
       const cleanUiText = cleanUiOn ? 'CLEAN UI: ON' : 'CLEAN UI: OFF';
-      const juiceLevel = String(Storage.getJuiceLevel?.() || 'balanced').toUpperCase();
+      const juiceLevel = String(Storage.getJuiceLevel?.() || 'minimal').toUpperCase();
       const juiceText = `JUICE: ${juiceLevel}`;
       const mapLabelsOn = Boolean(Storage.getShowMapLabels?.());
       const mapLabelsText = mapLabelsOn ? 'MAP LABELS: ON' : 'MAP LABELS: OFF';
@@ -18063,11 +18078,13 @@ export class Renderer {
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },
         { id: 'toggle_mono_audio', label: monoText, color: monoOn ? UI_PALETTE.cyan : '#64748b', variant: monoOn ? 'active' : 'off' },
         { id: 'toggle_perf', label: perfText, color: vfxActive ? UI_PALETTE.cyan : '#64748b', variant: vfxActive ? 'active' : 'off' },
+        { id: 'cycle_juice_level', label: juiceText, color: juiceLevel === 'OFF' ? '#64748b' : UI_PALETTE.amber, variant: juiceLevel === 'OFF' ? 'off' : 'active' },
+        { id: 'toggle_clean_ui', label: cleanUiText, color: cleanUiOn ? UI_PALETTE.emerald : '#64748b', variant: cleanUiOn ? 'active' : 'off' },
+        { id: 'cycle_dmg_numbers', label: `DMG NUM: ${dmgNumMode.toUpperCase()}`, color: dmgNumMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: dmgNumMode !== 'off' ? 'active' : 'off' },
+        { id: 'toggle_hit_flash', label: `HIT FLASH: ${hitFlashMode.toUpperCase()}`, color: hitFlashMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: hitFlashMode !== 'off' ? 'active' : 'off' },
         { id: 'cycle_shake', label: shakeText, color: shakeVal > 0 ? UI_PALETTE.cyan : '#64748b', variant: shakeVal > 0 ? 'active' : 'off' },
         { id: 'toggle_crt_mode', label: crtLabel, color: crtMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: crtMode !== 'off' ? 'active' : 'off' },
-        { id: 'cycle_juice_level', label: juiceText, color: juiceLevel === 'OFF' ? '#64748b' : UI_PALETTE.cyan, variant: juiceLevel === 'OFF' ? 'off' : 'active' },
         { id: 'toggle_map_labels', label: mapLabelsText, color: mapLabelsOn ? UI_PALETTE.emerald : '#64748b', variant: mapLabelsOn ? 'active' : 'off' },
-        { id: 'toggle_clean_ui', label: cleanUiText, color: cleanUiOn ? UI_PALETTE.emerald : '#64748b', variant: cleanUiOn ? 'active' : 'off' },
         { id: 'toggle_reduced_motion', label: motionText, color: reducedMotion ? UI_PALETTE.cyan : '#64748b', variant: reducedMotion ? 'active' : 'off' },
         { id: 'sound_test_cycle', label: `JUKEBOX: ${(game.sound?.constructor?.SOUND_TEST_TRACKS?.[game._soundTestIdx ?? 0] || 'TEST SFX')}`, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'open_patch_notes', label: "★ WHAT'S NEW", color: UI_PALETTE.cyan, variant: 'active' },
@@ -18091,8 +18108,6 @@ export class Renderer {
         { id: 'toggle_high_contrast', label: hcText, color: hcShots ? UI_PALETTE.emerald : '#64748b', variant: hcShots ? 'active' : 'off' },
         { id: 'toggle_battery_saver', label: fpsCapText, color: batterySaver ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: batterySaver ? 'active' : 'off' },
         { id: 'toggle_adaptive_vfx', label: adaptiveText, color: adaptiveOn ? UI_PALETTE.emerald : '#64748b', variant: adaptiveOn ? 'active' : 'off' },
-        { id: 'toggle_hit_flash', label: `HIT FLASH: ${hitFlashMode.toUpperCase()}`, color: hitFlashMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: hitFlashMode !== 'off' ? 'active' : 'off' },
-        { id: 'cycle_dmg_numbers', label: `DMG NUM: ${dmgNumMode.toUpperCase()}`, color: dmgNumMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: dmgNumMode !== 'off' ? 'active' : 'off' },
         { id: 'toggle_edge_warnings', label: edgeWarnOn ? 'EDGE WARN: ON' : 'EDGE WARN: OFF', color: edgeWarnOn ? UI_PALETTE.emerald : '#64748b', variant: edgeWarnOn ? 'active' : 'off' },
         { id: 'cycle_hud_scale', label: `HUD SCALE: ${hudScaleMode.toUpperCase()}`, color: hudScaleMode !== 'normal' ? UI_PALETTE.cyan : '#94a3b8', variant: hudScaleMode !== 'normal' ? 'active' : 'off' },
         { id: 'toggle_heartbeat', label: heartbeatOn ? 'HEARTBEAT: ON' : 'HEARTBEAT: OFF', color: heartbeatOn ? UI_PALETTE.emerald : '#64748b', variant: heartbeatOn ? 'active' : 'off' },

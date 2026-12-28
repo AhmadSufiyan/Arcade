@@ -98,7 +98,9 @@ export class ParticleSystem {
       48
     );
     this.cleanUiMode = false;
-    this.juiceLevel = 'balanced';
+    this.juiceLevel = 'minimal';
+    this._lastLowPopupAt = 0;
+    this._calloutSuppressUntil = 0;
 
     this.hitMarkers = new ObjectPool(
       () => ({
@@ -709,7 +711,18 @@ export class ParticleSystem {
     if (level === 'full' || level === 'balanced' || level === 'minimal' || level === 'off') {
       this.juiceLevel = level;
     } else {
-      this.juiceLevel = 'balanced';
+      this.juiceLevel = 'minimal';
+    }
+  }
+
+  notifyCalloutActive(durationSec = 0.45) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this._calloutSuppressUntil = Math.max(this._calloutSuppressUntil || 0, now + Math.max(0.2, durationSec) * 1000);
+    for (let i = 0; i < this.popups.active.length; i++) {
+      const p = this.popups.active[i];
+      if (!p.critical && !p.isCombatText) {
+        p.life = Math.min(p.life, 0.22);
+      }
     }
   }
 
@@ -747,17 +760,11 @@ export class ParticleSystem {
       return;
     }
 
-    // 4-Level Juice Intensity filter (full | balanced | minimal | off)
-    if (!isCritical && !isCombatText) {
-      if (this.juiceLevel === 'off') return;
-      if (this.juiceLevel === 'minimal' && isLowPriority) return;
-    }
-
-    // Consolidate consecutive non-combat credit/score ticks into one cleanly updating label
+    // Consolidate consecutive non-combat credit/score ticks before throttling so earnings merge cleanly without new popups
     const creditMatch = !isCombatText && !isCritical
       ? label.trim().match(/^\+(\d+)\s*(CR|CREDITS|PTS)?$/i)
       : null;
-    if (creditMatch) {
+    if (creditMatch && this.juiceLevel !== 'off' && this.juiceLevel !== 'minimal') {
       const addVal = parseInt(creditMatch[1], 10) || 0;
       const unitRaw = (creditMatch[2] || '').toUpperCase();
       const unitLabel = unitRaw === 'PTS' ? 'PTS' : 'CREDITS';
@@ -771,6 +778,36 @@ export class ParticleSystem {
           existing.scale = Math.min(1.22, Math.max(existing.scale, scale) + 0.04);
           return;
         }
+      }
+    }
+
+    // 4-Level Juice Intensity filter (full | balanced | minimal | off)
+    if (!isCritical && !isCombatText) {
+      if (this.juiceLevel === 'off') return;
+      if (this.juiceLevel === 'minimal' && isLowPriority) return;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (isLowPriority && nowMs < (this._calloutSuppressUntil || 0) && !opts.bypassThrottle) {
+        return;
+      }
+      if (isLowPriority && this.juiceLevel !== 'full' && !opts.bypassThrottle) {
+        if (this._lastLowPopupAt > 0 && nowMs - this._lastLowPopupAt < 500) {
+          return;
+        }
+        this._lastLowPopupAt = nowMs;
+      }
+    }
+
+    // Cap simultaneous non-combat popup characters so narrow screens never visually clog
+    if (!isCritical && !isCombatText) {
+      const glyphCap = (this.viewportW || 640) <= 560 ? 72 : 120;
+      let liveGlyphs = 0;
+      for (let i = 0; i < this.popups.active.length; i++) {
+        if (!this.popups.active[i].isCombatText) {
+          liveGlyphs += (this.popups.active[i].text || '').length;
+        }
+      }
+      if (liveGlyphs + label.length > glyphCap) {
+        return;
       }
     }
 
@@ -1211,11 +1248,15 @@ export class ParticleSystem {
     const vh = viewBounds?.height || 0;
     const topSafe = viewBounds?.topSafePad || 88;
     const botSafe = viewBounds?.bottomSafePad || 180;
+    const hudTextScale = Math.max(0.85, Math.min(1.35, Number(viewBounds?.hudTextScale) || 1.0));
+    const reducedMotion = Boolean(viewBounds?.reducedMotion);
     const activePopCount = this.popups.active.length;
     const densityDim = activePopCount >= 4 ? 0.72 : 1.0;
     // Cap concurrent non-critical banner popups cleanly (Balanced: 3, Minimal: 2, Full: 6)
     const drawCap = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
     let nonCriticalDrawn = 0;
+    const prevLetterSpacing = 'letterSpacing' in ctx ? ctx.letterSpacing : undefined;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0.4px';
     for (let pi = this.popups.active.length - 1; pi >= 0; pi--) {
       const pop = this.popups.active[pi];
       if (!pop.critical && !pop.isCombatText) {
@@ -1225,11 +1266,15 @@ export class ParticleSystem {
       const lifeRatio = Math.max(0, Math.min(1, pop.life / Math.max(0.01, pop.maxLife)));
       const alpha = Math.min(1, lifeRatio * 1.4) * (pop.critical ? 1.0 : densityDim);
       const age = pop.maxLife - pop.life;
-      const popIn = pop.popBounce && age < 0.14 ? 1 + 0.24 * Math.sin((age / 0.14) * Math.PI) : 1;
+      const popIn = !reducedMotion && pop.popBounce && age < 0.14 ? 1 + 0.24 * Math.sin((age / 0.14) * Math.PI) : 1;
       ctx.globalAlpha = alpha;
-      ctx.font = `800 ${Math.round(13.5 * pop.scale * popIn)}px "JetBrains Mono", Consolas, monospace`;
+      const pxSize = Math.round(15.5 * pop.scale * hudTextScale * popIn);
+      ctx.font = `800 ${pxSize}px "Bahnschrift", "Segoe UI", system-ui, Consolas, monospace`;
       let drawX = pop.x;
       let drawY = pop.y;
+      if (reducedMotion && age > 0) {
+        drawY += Math.max(0, age * Math.abs(pop.vy || 0) * 0.65);
+      }
       if (vw > 0 && vh > 0) {
         drawX = Math.max(54, Math.min(vw - 54, drawX));
         const inBottomCorner = drawX < 195 || drawX > vw - 195;
@@ -1237,8 +1282,8 @@ export class ParticleSystem {
         drawY = Math.max(topSafe, Math.min(maxY, drawY));
       }
       if (typeof ctx.strokeText === 'function') {
-        ctx.strokeStyle = 'rgba(2, 6, 18, 0.92)';
-        ctx.lineWidth = Math.max(2.5, Math.round(3.2 * pop.scale));
+        ctx.strokeStyle = 'rgba(2, 6, 18, 0.94)';
+        ctx.lineWidth = Math.max(2.8, Math.round(3.4 * pop.scale));
         ctx.lineJoin = 'round';
         ctx.strokeText(pop.text, drawX, drawY);
       } else {
@@ -1247,6 +1292,9 @@ export class ParticleSystem {
       }
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, drawX, drawY);
+    }
+    if ('letterSpacing' in ctx && prevLetterSpacing !== undefined) {
+      ctx.letterSpacing = prevLetterSpacing;
     }
     ctx.restore();
   }

@@ -1440,9 +1440,9 @@ export class Storage {
     try {
       const v = localStorage.getItem(Storage.JUICE_LEVEL_KEY);
       if (v === 'full' || v === 'balanced' || v === 'minimal' || v === 'off') return v;
-      return 'balanced';
+      return 'minimal';
     } catch {
-      return 'balanced';
+      return 'minimal';
     }
   }
 
