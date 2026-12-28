@@ -80,8 +80,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 25;
-const LOCAL_WEB_VERSION_NAME = '1.2.22';
+const LOCAL_WEB_VERSION_CODE = 26;
+const LOCAL_WEB_VERSION_NAME = '1.2.23';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1035,6 +1035,23 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     syncHtpA11yChips();
     syncHudUI();
   });
+  const spawnPracticeSparks = (padEl) => {
+    if (!padEl || Storage.getReducedMotion?.()) return;
+    const arena = padEl.querySelector?.('.htp-pad-arena') || padEl;
+    if (!arena || typeof document === 'undefined' || typeof arena.appendChild !== 'function') return;
+    for (let i = 0; i < 8; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'htp-spark';
+      const ang = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.4;
+      const dist = 16 + Math.random() * 22;
+      sp.style.setProperty('--sx', `${Math.round(Math.cos(ang) * dist)}px`);
+      sp.style.setProperty('--sy', `${Math.round(Math.sin(ang) * dist)}px`);
+      sp.style.left = '50%';
+      sp.style.top = '50%';
+      arena.appendChild(sp);
+      setTimeout(() => sp.remove?.(), 580);
+    }
+  };
   if (htpPracticeStick) {
     let stickDragging = false;
     let stickCelebrated = false;
@@ -1049,6 +1066,7 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
         if (!stickCelebrated) {
           stickCelebrated = true;
           htpPracticeStick.classList.add('is-celebrate');
+          spawnPracticeSparks(htpPracticeStick);
           setTimeout(() => htpPracticeStick.classList.remove('is-celebrate'), 650);
           sound.playPowerUp?.(3);
         }
@@ -1072,6 +1090,7 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     let lastDemoTap = 0;
     const markDashDone = () => {
       htpPracticeDash.classList.add('is-done', 'is-celebrate');
+      spawnPracticeSparks(htpPracticeDash);
       setTimeout(() => htpPracticeDash.classList.remove('is-celebrate'), 650);
       if (htpDashBadge) htpDashBadge.textContent = '✓ NICE! DASH OK';
       sound.playDash?.();

@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.22') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.22', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.23') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.23', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.22', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.23', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2545,6 +2545,13 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const avBtns = new Set(g5.renderer.buttons.map((b) => b.id));
   if (avBtns.has('toggle_haptics')) {
     throw new Error('Expected duplicate toggle_haptics removed from Pause Audio/VFX tab');
+  }
+  // 7. Font & UI Enhancement Spec Verification (--ui-text-scale, Unified Fonts, Practice Sparks, Title Ambient Fly-By)
+  if (!cssSrc.includes('--ui-text-scale:') || !cssSrc.includes('@keyframes htpSparkBurst') || cssSrc.includes('ui-monospace, SFMono-Regular, Menlo')) {
+    throw new Error('Expected CSS --ui-text-scale, htpSparkBurst, and unified --ad-font-mono across style.css');
+  }
+  if (!renSrc.includes('_drawTitleAmbientFlyby') || !mainEntrySrc.includes('spawnPracticeSparks')) {
+    throw new Error('Expected Title ambient fly-by and How-To practice pad spark feedback');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

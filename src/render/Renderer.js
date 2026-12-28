@@ -6,9 +6,9 @@ import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConf
 import { BOSS_CATALOG_50 } from '../data/bossCatalog50.js';
 
 const UI_FONTS = {
-  display: '"Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Eurostile", "Orbitron", "Rajdhani", "Roboto Condensed", system-ui, -apple-system, sans-serif',
-  body: '"Segoe UI Variable Text", "Segoe UI", "Inter", "Roboto", "SF Pro Text", system-ui, sans-serif',
-  mono: '"JetBrains Mono", "Cascadia Mono", "SF Mono", "Roboto Mono", Consolas, monospace',
+  display: '"Inter", "Space Grotesk", "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  body: '"Inter", "Space Grotesk", "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  mono: '"JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace',
 };
 
 const UI_PALETTE = {
@@ -11410,10 +11410,46 @@ export class Renderer {
       }
       if (this._titleDioramaCache) {
         ctx.drawImage(this._titleDioramaCache, 0, 0, w, h);
+        this._drawTitleAmbientFlyby(ctx, w, h, perfMode);
         return;
       }
     }
     this._paintTitleDiorama(ctx, w, h, perfMode);
+    this._drawTitleAmbientFlyby(ctx, w, h, perfMode);
+  }
+
+  _drawTitleAmbientFlyby(ctx, w, h, perfMode) {
+    if (perfMode || Storage.getReducedMotion?.()) return;
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    ctx.save();
+    // Subtle drifting starfield parallax motes
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+    for (let s = 0; s < 12; s++) {
+      const sp = 14 + (s % 4) * 9;
+      const sx = ((s * 97.3 + nowSec * sp) % (w + 20)) - 10;
+      const sy = ((s * 67.1) % Math.max(40, h * 0.88));
+      const sz = s % 3 === 0 ? 2 : 1.3;
+      ctx.globalAlpha = 0.25 + 0.3 * Math.sin(nowSec * 1.8 + s);
+      ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+    }
+    // Gentle distant interceptor fly-by across upper nebula
+    const flyFrac = (nowSec * 0.045) % 1;
+    const fx = -40 + flyFrac * (w + 120);
+    const fy = h * 0.16 + Math.sin(flyFrac * Math.PI * 2) * 14;
+    ctx.globalAlpha = 0.42;
+    ctx.translate(fx, fy);
+    ctx.rotate(0.12);
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.45)';
+    ctx.fillRect(-20, -1, 14, 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-4, -6);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-4, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   _paintTitleDiorama(ctx, w, h, perfMode) {
@@ -12649,16 +12685,16 @@ export class Renderer {
 
     if (typeof ctx.createLinearGradient === 'function') {
       const g = ctx.createLinearGradient(x, y, x + w, y + h);
-      g.addColorStop(0, _hexToRgba(color, isHov || isPr ? 0.26 : isHighlighted ? 0.16 : 0.09));
-      g.addColorStop(0.55, 'rgba(8, 20, 44, 0.90)');
-      g.addColorStop(1, 'rgba(5, 13, 30, 0.94)');
+      g.addColorStop(0, _hexToRgba(color, isHov || isPr ? 0.24 : isHighlighted ? 0.14 : 0.06));
+      g.addColorStop(0.55, 'rgba(8, 18, 40, 0.86)');
+      g.addColorStop(1, 'rgba(5, 11, 26, 0.90)');
       ctx.fillStyle = g;
     } else {
-      ctx.fillStyle = 'rgba(7, 18, 40, 0.92)';
+      ctx.fillStyle = 'rgba(7, 16, 36, 0.88)';
     }
 
-    ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : isHighlighted ? _hexToRgba(color, 0.8) : 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = isHov || isPr ? 1.65 : 1.25;
+    ctx.strokeStyle = isPr ? '#ffffff' : isHov ? '#bae6fd' : isHighlighted ? _hexToRgba(color, 0.72) : 'rgba(56, 189, 248, 0.28)';
+    ctx.lineWidth = isHov || isPr ? 1.65 : 1.05;
     this._drawChamferRect(ctx, x, y, w, h, cut);
     ctx.fill();
     ctx.stroke();
@@ -13980,7 +14016,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.23').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14358,7 +14394,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.23').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17508,7 +17544,7 @@ export class Renderer {
     const maxAvailPauseH = Math.max(240, this.height - safeTop - safeBottomPause - 8);
     const panelH = useSplitPane
       ? Math.min(510, maxAvailPauseH)
-      : Math.min(maxAvailPauseH, isLandscapeShort ? 330 : isShort ? 404 : (this.width < 540 && this.height >= 720 ? 536 : 464));
+      : Math.min(maxAvailPauseH, isLandscapeShort ? 330 : isShort ? 426 : (this.width < 540 && this.height >= 720 ? 536 : 464));
     const panelX = cx - panelW / 2;
     const topY = safeTop + Math.max(0, Math.floor((this.height - safeTop - safeBottomPause - panelH) / 2));
     this._drawGlassPanel(ctx, panelX, topY, panelW, panelH, '#38bdf8');
@@ -17521,14 +17557,14 @@ export class Renderer {
     ctx.restore();
 
     // Pre-compute bottom footer anchor so body rows always stay strictly above footer
-    const footerResH = isTitleSettings ? (isShort ? 30 : 34) : (panelH < 280 ? 24 : isShort ? 28 : 34);
+    const footerResH = isTitleSettings ? (isShort ? 34 : 38) : (panelH < 280 ? 28 : isShort ? 32 : 40);
     const footerTriH = panelH < 280 ? 24 : (isShort ? 28 : 32);
     const footerH = isTitleSettings ? footerResH : (footerResH + footerTriH + 6);
     const footerY = topY + panelH - footerH - 8;
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.23').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17734,11 +17770,11 @@ export class Renderer {
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = UI_PALETTE.cyanBright;
-      this._drawFittedText(ctx, secTitles[activeTab] || 'SETTINGS', contentX, curY + 8, contentW - 8, { weight: 800, maxSize: 9.5, fontType: 'mono' });
+      this._drawFittedText(ctx, secTitles[activeTab] || 'SETTINGS', contentX, curY + 8, contentW - 8, { weight: 800, maxSize: 13.5, fontType: 'display' });
       ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-      ctx.fillRect(contentX, curY + 16, contentW, 1.2);
+      ctx.fillRect(contentX, curY + 18, contentW, 1.2);
       ctx.restore();
-      curY += 24;
+      curY += 25;
     } else {
       const tabH = isLandscapeShort ? 24 : 28;
       const pauseTabs = [
@@ -18319,7 +18355,7 @@ export class Renderer {
       const resumeLabel = 'RESUME MISSION';
       this._drawButton(ctx, 'resume', contentX, footerY, contentW, footerResH, resumeLabel, UI_PALETTE.cyanBright, {
         variant: 'solid_cyan',
-        fontSize: footerResH <= 24 ? 11.8 : 13.8,
+        fontSize: footerResH <= 28 ? 13.5 : 15.8,
         radius: 9,
         hitPad: 14,
         chevrons: true,
@@ -18480,14 +18516,16 @@ export class Renderer {
       const by = curY + row * (btnH + effRowGap) - clampedScroll;
       if (by + btnH < curY - 2 || by > curY + availH + 2) continue;
       const skipHit = by < curY - 1 || by + btnH > curY + availH + 1;
+      const hasSwitchPill = btnH >= 18 && bw >= 110 && (it.label.endsWith(': ON') || it.label.endsWith(': OFF'));
       this._drawButton(ctx, it.id, bx, by, bw, btnH, it.label, it.color, {
         variant: it.variant,
-        fontSize: (tightFont || cols >= 3) && btnH <= 24 ? 8.8 : undefined,
+        fontSize: (tightFont || cols >= 3) && btnH <= 24 ? 9.8 : (btnH >= 28 ? 11.2 : 10.4),
         radius: 8,
         skipHit,
+        ...(hasSwitchPill ? { labelMaxW: Math.max(40, bw - 34), textOffsetX: -11 } : {}),
       });
       // Visual pill toggle thumb for Settings ON/OFF controls
-      if (btnH >= 18 && bw >= 110 && (it.label.endsWith(': ON') || it.label.endsWith(': OFF'))) {
+      if (hasSwitchPill) {
         const isOn = it.label.endsWith(': ON');
         const swW = 20;
         const swH = 10;
@@ -20393,7 +20431,9 @@ export class Renderer {
       ctx.letterSpacing = effectiveTracking;
     }
     const largeScale = Storage.getLargeText?.() ? 1.22 : 1.0;
-    const effectiveMinSize = Math.max(minSize, largeScale > 1 ? 9.5 : 7.0);
+    const isMinExplicitSmall = minSize <= 6.8;
+    const readableFloor = isMinExplicitSmall ? minSize : (safeMaxW >= 140 ? 9.5 : 8.2);
+    const effectiveMinSize = Math.max(minSize, largeScale > 1 ? 10.2 : readableFloor);
     const startSize = Math.max(effectiveMinSize, Math.round(maxSize * largeScale * 10) / 10);
     let size = startSize;
     ctx.font = `${weight} ${size}px ${resolvedFamily}`;
@@ -20946,7 +20986,7 @@ export class Renderer {
     }
     ctx.restore();
 
-    const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10 : 12.5);
+    const fontSize = opts.fontSize || ((w < 175 || h <= 24) ? 10.8 : 13.0);
     const isSolidHero = variant === 'solid_cyan' || variant === 'primary';
     const subLabel = opts.subLabel ? String(opts.subLabel) : '';
     const chevrons = Boolean(opts.chevrons && w >= 160);
@@ -20975,30 +21015,32 @@ export class Renderer {
     ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const maxTxtW = chevrons ? Math.max(80, w - 68) : (w - 12);
+    const maxTxtW = opts.labelMaxW || (chevrons ? Math.max(80, w - 68) : (w - 12));
+    const txtCenterX = x + w / 2 + (opts.textOffsetX || 0);
+    const btnMinSize = opts.minSize ?? (w < 110 ? 7.2 : 9.2);
     if (subLabel && h >= 28) {
-      this._drawFittedText(ctx, label, x + w / 2, y + h * 0.38, maxTxtW, {
-        weight: 900,
+      this._drawFittedText(ctx, label, txtCenterX, y + h * 0.38, maxTxtW, {
+        weight: 800,
         maxSize: fontSize,
-        minSize: 7.0,
+        minSize: 7.4,
         fontType: opts.fontType || 'display',
-        tracking: opts.tracking || '0.9px',
+        tracking: opts.tracking || '0.7px',
         textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.72)',
       });
       ctx.fillStyle = opts.subLabelColor || '#bae6fd';
-      this._drawFittedText(ctx, subLabel, x + w / 2, y + h - 7, maxTxtW, {
-        weight: 800,
-        maxSize: 7.2,
-        minSize: 5.8,
+      this._drawFittedText(ctx, subLabel, txtCenterX, y + h - 7, maxTxtW, {
+        weight: 700,
+        maxSize: 7.6,
+        minSize: 6.2,
         fontType: 'mono',
       });
     } else {
-      this._drawFittedText(ctx, label, x + w / 2, y + h / 2 + 0.5, maxTxtW, {
-        weight: isSolidHero ? 900 : 800,
+      this._drawFittedText(ctx, label, txtCenterX, y + h / 2 + 0.5, maxTxtW, {
+        weight: isSolidHero ? 800 : 700,
         maxSize: fontSize,
-        minSize: 6.2,
+        minSize: btnMinSize,
         fontType: opts.fontType || 'display',
-        tracking: opts.tracking || (isSolidHero ? '0.9px' : '0.45px'),
+        tracking: opts.tracking || (isSolidHero ? '0.8px' : '0.4px'),
         textShadow: isSolidHero || isDisabled ? null : 'rgba(2, 6, 18, 0.65)',
       });
     }

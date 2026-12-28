@@ -13,9 +13,10 @@
   --ad-text: #f8fafc;
   --ad-muted: #94a3b8;
   --ad-border: rgba(148, 163, 184, 0.24);
-  --ad-font-display: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Eurostile", "Orbitron", "Rajdhani", "Roboto Condensed", system-ui, -apple-system, sans-serif;
-  --ad-font-body: "Segoe UI Variable Text", "Segoe UI", "Inter", "Roboto", "SF Pro Text", system-ui, sans-serif;
-  --ad-font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", "Roboto Mono", Consolas, monospace;
+  --ui-text-scale: 1;
+  --ad-font-display: "Inter", "Space Grotesk", "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ad-font-body: "Inter", "Space Grotesk", "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ad-font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   --ad-radius: 16px;
   --ad-control-size: clamp(56px, 6vw, 72px);
   --ad-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -191,9 +192,13 @@ body {
   border: 0 !important;
 }
 
+body.large-text-ui {
+  --ui-text-scale: 1.18;
+}
+
 body.large-text-ui .touch-tutorial-card,
 body.large-text-ui .exit-confirm-card {
-  font-size: 1.18em;
+  font-size: 1.05em;
 }
 
 .top-icon-btn:active {
@@ -689,8 +694,8 @@ body.large-text-ui .exit-confirm-card {
 
 .touch-top-edge-toggles .mobile-sat-btn .mobile-btn-top,
 .touch-top-edge-toggles .mobile-sat-btn .mobile-btn-sub {
-  font-size: 8.5px;
-  font-weight: 900;
+  font-size: calc(10px * var(--ui-text-scale));
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -962,8 +967,8 @@ body.large-text-ui .exit-confirm-card {
   box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.24);
   color: #f0f9ff;
   font-family: var(--ad-font-mono);
-  font-size: clamp(8.4px, 2.25vw, 10.8px);
-  font-weight: 900;
+  font-size: calc(clamp(10px, 2.4vw, 11.4px) * var(--ui-text-scale));
+  font-weight: 700;
   letter-spacing: 0.03em;
   overflow: hidden;
   white-space: nowrap;
@@ -992,7 +997,8 @@ body.large-text-ui .exit-confirm-card {
 
 .footer-weapon-detail {
   color: #bae6fd;
-  font-size: clamp(8px, 2.1vw, 10.2px);
+  font-size: calc(clamp(9.6px, 2.3vw, 11px) * var(--ui-text-scale));
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1021,8 +1027,8 @@ body.large-text-ui .exit-confirm-card {
   border: 1.4px solid rgba(251, 191, 36, 0.85);
   color: #fde68a;
   font-family: var(--ad-font-mono);
-  font-size: clamp(8.2px, 2.15vw, 10.4px);
-  font-weight: 900;
+  font-size: calc(clamp(9.6px, 2.3vw, 11px) * var(--ui-text-scale));
+  font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
   cursor: pointer;
@@ -1305,9 +1311,9 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .mobile-btn-sub {
-  font-size: 7.5px;
+  font-size: calc(9.5px * var(--ui-text-scale));
   letter-spacing: 0.04em;
-  font-weight: 800;
+  font-weight: 700;
   color: #bae6fd;
   margin-top: 1px;
   line-height: 1;
@@ -1837,18 +1843,18 @@ body.large-text-ui .exit-confirm-card {
 
 .htp-qs-tag {
   font-family: var(--ad-font-display);
-  font-size: 11px;
-  font-weight: 900;
+  font-size: calc(clamp(13px, 3.2vw, 15px) * var(--ui-text-scale));
+  font-weight: 800;
   color: #38e8ff;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
 .htp-guide-expand-btn {
-  min-height: 28px !important;
-  padding: 3px 10px !important;
+  min-height: 30px !important;
+  padding: 4px 11px !important;
   font-family: var(--ad-font-mono);
-  font-size: 9.5px !important;
-  font-weight: 800;
+  font-size: calc(10.5px * var(--ui-text-scale)) !important;
+  font-weight: 700;
   border-radius: 999px;
   border: 1px solid rgba(56, 232, 255, 0.48);
   background: rgba(8, 22, 48, 0.92);
@@ -1860,9 +1866,9 @@ body.large-text-ui .exit-confirm-card {
   margin: 0;
   padding-left: 16px;
   display: grid;
-  gap: 4px;
-  font-size: 11px;
-  line-height: 1.38;
+  gap: 5px;
+  font-size: calc(clamp(12.5px, 3.1vw, 13.5px) * var(--ui-text-scale));
+  line-height: 1.42;
   color: #e2e8f0;
 }
 
@@ -1873,9 +1879,9 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .tutorial-subnote {
-  font-size: 10px;
+  font-size: calc(11.5px * var(--ui-text-scale));
   color: var(--text-muted);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .htp-practice-strip {
@@ -1963,10 +1969,26 @@ body.large-text-ui .exit-confirm-card {
 
 .htp-dash-Prompt {
   font-family: var(--ad-font-display);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: calc(12px * var(--ui-text-scale));
+  font-weight: 700;
   color: #7dd3fc;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
+}
+
+.htp-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #42ff9e;
+  box-shadow: 0 0 8px #42ff9e, 0 0 14px #38f2ff;
+  pointer-events: none;
+  animation: htpSparkBurst 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes htpSparkBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--sx, 16px), var(--sy, -16px)) scale(0.2); }
 }
 
 .htp-a11y-row {
@@ -2077,10 +2099,10 @@ body.large-text-ui .exit-confirm-card {
 
 .tutorial-title {
   font-family: var(--ad-font-display);
-  font-size: clamp(11.5px, 3vw, 13.5px);
-  font-weight: 800;
+  font-size: calc(clamp(14px, 3.4vw, 15.5px) * var(--ui-text-scale));
+  font-weight: 700;
   color: #ffffff;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   margin-bottom: 4px;
   max-width: 100%;
   line-height: 1.25;
@@ -2088,9 +2110,9 @@ body.large-text-ui .exit-confirm-card {
 
 .tutorial-desc {
   font-family: var(--ad-font-body);
-  font-size: 11.5px;
+  font-size: calc(clamp(12.5px, 3.1vw, 13.5px) * var(--ui-text-scale));
   color: var(--ad-muted);
-  line-height: 1.45;
+  line-height: 1.48;
   overflow-wrap: anywhere;
 }
 
@@ -2285,21 +2307,21 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-hd-title {
   font-family: var(--ad-font-display);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: calc(clamp(13.5px, 3.3vw, 15px) * var(--ui-text-scale));
+  font-weight: 700;
   color: #f8fafc;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 
 .howto-tag {
   font-family: var(--ad-font-mono);
-  font-size: 8.5px;
-  font-weight: 800;
-  padding: 1px 6px;
+  font-size: calc(10px * var(--ui-text-scale));
+  font-weight: 700;
+  padding: 2px 7px;
   border-radius: 999px;
 }
 .tag-gold { background: rgba(251, 191, 36, 0.16); color: #fde047; border: 1px solid rgba(251, 191, 36, 0.4); }
@@ -2308,9 +2330,9 @@ body.large-text-ui .exit-confirm-card {
 .tag-cyan { background: rgba(56, 242, 255, 0.16); color: #7df9ff; border: 1px solid rgba(56, 242, 255, 0.4); }
 
 .howto-hd-desc {
-  font-size: 11px;
+  font-size: calc(clamp(12.5px, 3.1vw, 13.5px) * var(--ui-text-scale));
   color: #cbd5e1;
-  line-height: 1.44;
+  line-height: 1.46;
   overflow-wrap: anywhere;
 }
 
@@ -2349,23 +2371,23 @@ body.large-text-ui .exit-confirm-card {
 
 .howto-bomb-name {
   font-family: var(--ad-font-display);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: calc(clamp(14px, 3.4vw, 15.5px) * var(--ui-text-scale));
+  font-weight: 800;
   color: #f8fafc;
 }
 
 .howto-key {
   font-family: var(--ad-font-mono);
-  font-size: 9px;
-  padding: 1px 5px;
+  font-size: calc(10.5px * var(--ui-text-scale));
+  padding: 2px 6px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.1);
   color: #fde047;
 }
 
 .howto-bomb-role {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: calc(11.5px * var(--ui-text-scale));
+  font-weight: 600;
   color: #7dd3fc;
 }
 
@@ -2379,16 +2401,16 @@ body.large-text-ui .exit-confirm-card {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11px;
+  font-size: calc(clamp(12.5px, 3.1vw, 13.5px) * var(--ui-text-scale));
   color: #cbd5e1;
-  line-height: 1.44;
+  line-height: 1.46;
 }
 
 .howto-sec-title {
   font-family: var(--ad-font-mono);
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: calc(clamp(13px, 3.2vw, 15px) * var(--ui-text-scale));
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: #38f2ff;
   margin-bottom: 6px;
 }
@@ -2396,10 +2418,10 @@ body.large-text-ui .exit-confirm-card {
 .howto-perk-list {
   display: flex;
   flex-direction: column;
-  gap: 4.5px;
-  font-size: 10.5px;
+  gap: 5px;
+  font-size: calc(clamp(12.5px, 3.1vw, 13.5px) * var(--ui-text-scale));
   color: #cbd5e1;
-  line-height: 1.35;
+  line-height: 1.42;
 }
 
 @media (max-width: 780px) {
@@ -3069,11 +3091,12 @@ body.legal-page {
 .splash-sub {
   margin-top: 8px;
   font-family: var(--ad-font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: #7dd3fc;
-  opacity: 0.92;
+  font-size: calc(clamp(11.5px, 3vw, 13px) * var(--ui-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #bae6fd;
+  text-shadow: 0 2px 10px rgba(2, 6, 18, 0.9);
+  opacity: 0.96;
   animation: splashTitleIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
 }
 
@@ -3098,11 +3121,12 @@ body.legal-page {
 
 .splash-tap-hint {
   margin-top: 14px;
-  font-family: var(--ad-font-mono);
-  font-size: 9.5px;
+  font-family: var(--ad-font-display);
+  font-size: calc(clamp(14px, 3.8vw, 16px) * var(--ui-text-scale));
   font-weight: 700;
-  letter-spacing: 0.15em;
-  color: #93a7c7;
+  letter-spacing: 0.12em;
+  color: #f8fafc;
+  text-shadow: 0 0 14px rgba(56, 242, 255, 0.72), 0 2px 6px rgba(2, 6, 18, 0.95);
   animation: splashPulseHint 1.4s ease-in-out infinite;
 }
 
@@ -4014,12 +4038,12 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-vital-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(7.2px, 2.05vw, 11px);
-  font-weight: 800;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(10px, 2.35vw, 12px) * var(--ui-text-scale));
+  font-weight: 700;
   color: #f1f5f9;
   letter-spacing: 0.01em;
-  line-height: 1.05;
+  line-height: 1.08;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4151,9 +4175,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-oneup-tag {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8px, 2.3vw, 12.5px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(10px, 2.4vw, 13px) * var(--ui-text-scale));
+  font-weight: 800;
   color: #fde047;
   letter-spacing: 0.03em;
   flex-shrink: 0;
@@ -4161,20 +4185,20 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-label-cyan {
-  font-size: clamp(6.4px, 1.72vw, 9px);
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: calc(clamp(9.5px, 2.15vw, 11.2px) * var(--ui-text-scale));
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: #7dd3fc;
   text-transform: uppercase;
-  line-height: 1.05;
+  line-height: 1.08;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 .gh-score-num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(13.5px, 4.2vw, 27px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(14.5px, 4.3vw, 27px) * var(--ui-text-scale));
+  font-weight: 800;
   color: #fde047;
   letter-spacing: 0.01em;
   line-height: 1.08;
@@ -4192,14 +4216,14 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   justify-content: center;
   gap: 2.5px;
   max-width: 100%;
-  padding: 1.5px clamp(5px, 1.5vw, 10px);
+  padding: 2px clamp(6px, 1.5vw, 10px);
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(251, 191, 36, 0.72);
   box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.16);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(5.9px, 1.66vw, 9.4px);
-  font-weight: 800;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(9.6px, 2.2vw, 11.2px) * var(--ui-text-scale));
+  font-weight: 700;
   color: #fde68a;
   overflow: hidden;
   white-space: nowrap;
@@ -4231,9 +4255,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   border: 1px solid rgba(251, 191, 36, 0.78);
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
   color: #fde68a;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.5px, 1.7vw, 9px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(9.6px, 2.2vw, 11px) * var(--ui-text-scale));
+  font-weight: 800;
   letter-spacing: 0.05em;
   max-width: 100%;
   overflow: hidden;
@@ -4301,9 +4325,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-sector-num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.8px, 2.45vw, 14.5px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(10.2px, 2.6vw, 14.5px) * var(--ui-text-scale));
+  font-weight: 800;
   color: #ffffff;
   line-height: 1.08;
   min-width: 0;
@@ -4313,9 +4337,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-wave-sub {
-  font-size: clamp(5.8px, 1.6vw, 8.2px);
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-size: calc(clamp(9.4px, 2.15vw, 10.8px) * var(--ui-text-scale));
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: #cbd5e1;
   line-height: 1.15;
   max-width: 100%;
@@ -4436,23 +4460,23 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-scrap-lbl {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.0px, 1.65vw, 8.6px);
-  font-weight: 800;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(9.4px, 2.1vw, 11px) * var(--ui-text-scale));
+  font-weight: 700;
   color: #cbd5e1;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   flex-shrink: 0;
 }
 
 .gh-ico-coin {
-  width: clamp(10px, 2.7vw, 13px);
-  height: clamp(10px, 2.7vw, 13px);
+  width: clamp(11px, 2.8vw, 14px);
+  height: clamp(11px, 2.8vw, 14px);
   flex-shrink: 0;
 }
 
 .gh-credits-num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(6.4px, 1.8vw, 9.5px);
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(9.8px, 2.25vw, 11.5px) * var(--ui-text-scale));
   font-weight: 800;
   color: #fef08a;
   line-height: 1;
@@ -4492,9 +4516,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   border: 1px solid rgba(163, 230, 53, 0.72);
   box-shadow: 0 2px 10px rgba(163, 230, 53, 0.22);
   color: #ecfccb;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.2px, 2.1vw, 10px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(10px, 2.2vw, 11.2px) * var(--ui-text-scale));
+  font-weight: 800;
   letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
@@ -4546,9 +4570,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   border: 1px solid rgba(251, 191, 36, 0.68);
   box-shadow: 0 2px 12px rgba(251, 191, 36, 0.16);
   color: #fde68a;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.5px, 2.2vw, 10.5px);
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(clamp(10px, 2.2vw, 11.2px) * var(--ui-text-scale));
+  font-weight: 800;
   cursor: pointer;
   touch-action: manipulation;
   max-width: calc(100% - 8px);
@@ -4752,16 +4776,16 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-ab-name {
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
+  font-size: calc(11px * var(--ui-text-scale));
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: #e0f2fe;
 }
 
 .gh-ab-count {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 900;
+  font-family: var(--ad-font-mono);
+  font-size: calc(11.5px * var(--ui-text-scale));
+  font-weight: 800;
   color: #fde047;
 }
 
@@ -4881,27 +4905,27 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     padding: 4px 3px 5px;
   }
   .gh-vital-label {
-    font-size: 7.5px;
+    font-size: calc(9.5px * var(--ui-text-scale));
   }
   .gh-score-num {
-    font-size: clamp(12.5px, 3.8vw, 15.5px);
+    font-size: calc(clamp(13px, 3.8vw, 16px) * var(--ui-text-scale));
   }
   .gh-best-pill {
     padding: 1px 5px;
-    font-size: 7.0px;
+    font-size: calc(9.2px * var(--ui-text-scale));
   }
   .gh-label-cyan {
-    font-size: 7.2px;
+    font-size: calc(9.2px * var(--ui-text-scale));
   }
   .gh-sector-num {
-    font-size: 8.8px;
+    font-size: calc(9.8px * var(--ui-text-scale));
   }
   .gh-wave-sub {
-    font-size: 7.0px;
+    font-size: calc(9.0px * var(--ui-text-scale));
   }
   .gh-scrap-lbl,
   .gh-credits-num {
-    font-size: 7.2px;
+    font-size: calc(9.2px * var(--ui-text-scale));
   }
   .touch-overlay {
     --deck-pad-x: 6px;
@@ -4944,20 +4968,20 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     max-width: calc(100vw - 122px);
     padding: 0 6px;
     gap: 3px;
-    font-size: 8px;
+    font-size: 9.4px;
   }
   .footer-weapon-detail {
-    font-size: 7.5px;
+    font-size: 9px;
   }
   .footer-multifire-btn {
     min-width: 82px;
     padding: 0 7px;
-    font-size: 7.8px;
+    font-size: 9.2px;
   }
   .gh-best-pill,
   .gh-combo-delta {
     padding: 1px 4px;
-    font-size: 6.8px;
+    font-size: calc(9.0px * var(--ui-text-scale));
   }
 }
 
@@ -5093,17 +5117,18 @@ body.reduced-motion .crt-overlay.is-cabinet {
   position: static;
   width: auto;
   height: auto;
+  min-height: 46px;
   margin: 0;
   clip: auto;
   overflow: visible;
-  padding: 7px 12px;
-  border-radius: 8px;
-  background: rgba(6, 18, 42, 0.96);
-  color: #7df9ff;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(10, 28, 60, 0.97), rgba(4, 12, 28, 0.98));
+  color: #f8fafc;
   border: 2px solid #38f2ff;
   font-family: var(--ad-font-display);
-  font-size: 11px;
-  font-weight: 800;
-  box-shadow: 0 0 16px rgba(56, 242, 255, 0.55);
+  font-size: calc(13px * var(--ui-text-scale));
+  font-weight: 700;
+  box-shadow: 0 0 18px rgba(56, 242, 255, 0.58);
   outline: none;
 }
