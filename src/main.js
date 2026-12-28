@@ -77,8 +77,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 14;
-const LOCAL_WEB_VERSION_NAME = '1.2.11';
+const LOCAL_WEB_VERSION_CODE = 15;
+const LOCAL_WEB_VERSION_NAME = '1.2.12';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1536,6 +1536,23 @@ function syncHudUI() {
     setTxt('sectorVal', hdrSectorVal, sectorStr);
     setTxt('waveVal', hdrWaveVal, waveSub);
     setWidth('waveFill', hdrWaveFill, waveProg * 100);
+    const waveAccentCol = isBoss ? '#ff385c' : (wm?.identity?.accentColor || '#38f2ff');
+    if (gameplayHeader?.style && _hdrHudCache.waveAccent !== waveAccentCol) {
+      _hdrHudCache.waveAccent = waveAccentCol;
+      gameplayHeader.style.setProperty('--wave-accent', waveAccentCol);
+    }
+    const isBreatherWave = Boolean(wm?.isBreatherWave && !isBoss);
+    const isClimaxActive = Boolean(wm?.activeClimaxEvent && (wm.activeClimaxEvent.timer || 0) > 0 && !isBoss);
+    if (hdrWaveFill?.classList) {
+      if (_hdrHudCache.isBreather !== isBreatherWave) {
+        _hdrHudCache.isBreather = isBreatherWave;
+        hdrWaveFill.classList.toggle('is-breather', isBreatherWave);
+      }
+      if (_hdrHudCache.isClimax !== isClimaxActive) {
+        _hdrHudCache.isClimax = isClimaxActive;
+        hdrWaveFill.classList.toggle('is-climax', isClimaxActive);
+      }
+    }
     if (_hdrHudCache.bossWave !== isBoss) {
       _hdrHudCache.bossWave = isBoss;
       _hdrHudCache.needHdrMeasure = true;

@@ -1002,7 +1002,7 @@ export class Player {
 
     // Primary weapon firing with weapon-specific recoil kick + Weapon Heat buildup
     if (input.fireHeld && this.fireTimer <= 0) {
-      let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.82, this.overdriveTier);
+      let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.87, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       if ((this.dashSurgeTimer || 0) > 0) fireInterval *= 0.82; // Phase Surge (+22% ROF) after bullet cancel
@@ -1011,7 +1011,8 @@ export class Player {
 
       const activeGun = this.laserTimer > 0 ? 'rail' : (this.weaponMode === 'shotgun' || this.weaponMode === 'flak' ? 'flak' : this.weaponMode === 'laser' || this.weaponMode === 'rail' ? 'rail' : 'vulcan');
       const baseHeat = activeGun === 'rail' ? 6.5 : activeGun === 'flak' ? 6.0 : 4.2;
-      this.weaponHeat = Math.min(100, (this.weaponHeat || 0) + baseHeat * (this.heatBuildupMult || 1.0));
+      const spreadHeat = (this.spreadTier || 0) * 0.35;
+      this.weaponHeat = Math.min(100, (this.weaponHeat || 0) + (baseHeat + spreadHeat) * (this.heatBuildupMult || 1.0));
       if (this.weaponHeat >= 100) {
         this.isOverheated = true;
       }
@@ -1082,8 +1083,9 @@ export class Player {
   }
 
   getWavePowerScale() {
-    // Scales firepower relatively with wave escalation so wave 25+ enemies stay killable
-    return 1 + Math.max(0, (this.currentWave || 1) - 1) * 0.05;
+    // Tapered wave scaling so late sectors stay challenging while meeting W28 baseline firepower
+    const wOff = Math.max(0, (this.currentWave || 1) - 1);
+    return 1 + Math.min(18, wOff) * 0.045 + Math.max(0, wOff - 18) * 0.020;
   }
 
   getBossPowerScale() {
@@ -1178,7 +1180,10 @@ export class Player {
     }
 
     const isAscended = (this.spreadTier || 0) >= 4 && (this.overdriveTier || 0) >= 3;
-    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale() * (isAscended ? 1.18 : 1.0));
+    const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale() * (isAscended ? 1.08 : 1.0));
+    // Multi-stream spread concentration falloff: wide fans clear crowds without multiplying raw DPS 5x
+    const multiScale = bulletCount <= 1 ? 1.0 : bulletCount === 2 ? 0.84 : bulletCount === 3 ? 0.76 : bulletCount === 4 ? 0.72 : 0.60;
+    const fanDamage = Math.max(1, Math.round(damage * multiScale));
     const noseOffset = 18;
     const shots = [];
 
@@ -1193,7 +1198,7 @@ export class Player {
           vx: Math.cos(this.angle) * boltSpeed,
           vy: Math.sin(this.angle) * boltSpeed,
           angle: this.angle,
-          damage,
+          damage: fanDamage,
           kind,
           isLaser: isRail,
         });
@@ -1210,7 +1215,7 @@ export class Player {
           vx: Math.cos(shotAngle) * boltSpeed,
           vy: Math.sin(shotAngle) * boltSpeed,
           angle: shotAngle,
-          damage,
+          damage: fanDamage,
           kind,
           isLaser: isRail,
         });
@@ -1219,7 +1224,7 @@ export class Player {
 
     // Roguelite Perk: Split Shot adds angled side-pellets
     if (this.hasPerk('split_shot')) {
-      const splitDmg = Math.max(6, Math.round(damage * 0.55));
+      const splitDmg = Math.max(4, Math.round(damage * 0.38));
       for (const offset of [-0.28, 0.28]) {
         const splitAngle = this.angle + offset;
         shots.push({
@@ -1244,7 +1249,7 @@ export class Player {
         vx: Math.cos(this.angle) * prismSpeed,
         vy: Math.sin(this.angle) * prismSpeed,
         angle: this.angle,
-        damage: Math.round(damage * 1.15),
+        damage: Math.round(damage * 0.85),
         kind: isRail ? 'laser' : kind,
         isLaser: isRail,
         isAscended: true,

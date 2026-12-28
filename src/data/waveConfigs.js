@@ -195,6 +195,224 @@ export const WAVE_CONFIGS = {
   },
 };
 
+export const ENCOUNTER_VISUAL_KITS = {
+  STANDARD: {
+    encounterType: 'STANDARD',
+    accentColor: '#38f2ff',
+    skyMicroTint: 'rgba(56, 242, 255, 0.05)',
+    entryFX: 'lane_glide',
+    stinger: 'standard_ping',
+    postProcess: 'none',
+    cameraKick: 'light',
+    hazardOverlay: 'none',
+    weather: 'calm',
+    defaultClimaxEvent: 'power_rain',
+    thrillBeat: 'Clean sightlines & escalating squads',
+  },
+  AMBUSH: {
+    encounterType: 'AMBUSH',
+    accentColor: '#ff2d78',
+    skyMicroTint: 'rgba(255, 45, 120, 0.08)',
+    entryFX: 'pincer_flare',
+    stinger: 'ambush_sting',
+    postProcess: 'chromatic',
+    cameraKick: 'medium',
+    hazardOverlay: 'flank_flash',
+    weather: 'distant_lightning',
+    defaultClimaxEvent: 'pincer_surge',
+    thrillBeat: 'Sudden side pincer — dash or break flank',
+  },
+  SWARM: {
+    encounterType: 'SWARM',
+    accentColor: '#e879f9',
+    skyMicroTint: 'rgba(232, 121, 249, 0.07)',
+    entryFX: 'rain_drop',
+    stinger: 'swarm_rise',
+    postProcess: 'none',
+    cameraKick: 'light',
+    hazardOverlay: 'sine_trails',
+    weather: 'debris_density',
+    defaultClimaxEvent: 'support_kill',
+    thrillBeat: 'Sweep incoming swarm waves cleanly',
+  },
+  ARMORED: {
+    encounterType: 'ARMORED',
+    accentColor: '#a855f7',
+    skyMicroTint: 'rgba(168, 85, 247, 0.07)',
+    entryFX: 'heavy_landing',
+    stinger: 'armored_thud',
+    postProcess: 'none',
+    cameraKick: 'medium',
+    hazardOverlay: 'dust_rings',
+    weather: 'debris_density',
+    defaultClimaxEvent: 'elite_drop',
+    thrillBeat: 'Break heavy shields & focus priority targets',
+  },
+  SNIPER: {
+    encounterType: 'SNIPER',
+    accentColor: '#ef4444',
+    skyMicroTint: 'rgba(239, 68, 68, 0.08)',
+    entryFX: 'rift_open',
+    stinger: 'sniper_lock',
+    postProcess: 'chromatic',
+    cameraKick: 'medium',
+    hazardOverlay: 'phase_fog',
+    weather: 'phase_fog',
+    defaultClimaxEvent: 'phase_rift',
+    thrillBeat: 'Read rail lock lines — Dash before fire',
+  },
+  ELITE: {
+    encounterType: 'ELITE',
+    accentColor: '#fbbf24',
+    skyMicroTint: 'rgba(251, 191, 36, 0.07)',
+    entryFX: 'golden_pulse',
+    stinger: 'elite_fanfare',
+    postProcess: 'heat_haze',
+    cameraKick: 'medium',
+    hazardOverlay: 'gold_rim',
+    weather: 'solar_flares',
+    defaultClimaxEvent: 'elite_drop',
+    thrillBeat: 'Named Elite Vanguard + tactical bounty',
+  },
+  HAZARD: {
+    encounterType: 'HAZARD',
+    accentColor: '#f59e0b',
+    skyMicroTint: 'rgba(245, 158, 11, 0.08)',
+    entryFX: 'mine_drop',
+    stinger: 'hazard_klaxon',
+    postProcess: 'heat_haze',
+    cameraKick: 'light',
+    hazardOverlay: 'mine_grid',
+    weather: 'solar_flares',
+    defaultClimaxEvent: 'mine_pulse',
+    thrillBeat: 'Navigate mines & blast cover asteroids for scrap',
+  },
+  REINFORCEMENT: {
+    encounterType: 'REINFORCEMENT',
+    accentColor: '#fb923c',
+    skyMicroTint: 'rgba(251, 146, 60, 0.07)',
+    entryFX: 'drop_pod',
+    stinger: 'reinforce_drop',
+    postProcess: 'scanlines',
+    cameraKick: 'medium',
+    hazardOverlay: 'flame_lanes',
+    weather: 'debris_density',
+    defaultClimaxEvent: 'asteroid_storm',
+    thrillBeat: 'Intercept carriers & harvest drifting cover',
+  },
+  SURVIVAL: {
+    encounterType: 'SURVIVAL',
+    accentColor: '#22d3ee',
+    skyMicroTint: 'rgba(34, 211, 238, 0.07)',
+    entryFX: 'shield_wall',
+    stinger: 'survival_pulse',
+    postProcess: 'scanlines',
+    cameraKick: 'light',
+    hazardOverlay: 'shield_wall',
+    weather: 'phase_fog',
+    defaultClimaxEvent: 'support_kill',
+    thrillBeat: 'Hold the corridor & clear support medics',
+  },
+  BOSS: {
+    encounterType: 'BOSS',
+    accentColor: '#ff385c',
+    skyMicroTint: 'rgba(255, 56, 92, 0.08)',
+    entryFX: 'boss_portal',
+    stinger: 'boss_horn',
+    postProcess: 'chromatic',
+    cameraKick: 'heavy',
+    hazardOverlay: 'arena_grid',
+    weather: 'distant_lightning',
+    defaultClimaxEvent: null,
+    thrillBeat: 'Command Boss phase patterns & Atom bomb counters',
+  },
+};
+
+export const CLIMAX_EVENT_LIBRARY = {
+  elite_drop: {
+    id: 'elite_drop',
+    title: 'CLIMAX // ELITE VANGUARD',
+    sub: 'HIGH-BOUNTY COMMAND SQUAD INBOUND',
+    color: '#fbbf24',
+    cameraKick: 'medium',
+    duration: 5.5,
+  },
+  power_rain: {
+    id: 'power_rain',
+    title: 'CLIMAX // ORBITAL SUPPLY RAIN',
+    sub: 'HIGH-VALUE POWER ORBS & FIRE SURGE',
+    color: '#42ff9e',
+    cameraKick: 'light',
+    duration: 5.5,
+  },
+  asteroid_storm: {
+    id: 'asteroid_storm',
+    title: 'CLIMAX // METEOR DEBRIS FIELD',
+    sub: 'DESTROY ASTEROIDS FOR COVER & SCRAP',
+    color: '#fb923c',
+    cameraKick: 'light',
+    duration: 6.0,
+  },
+  phase_rift: {
+    id: 'phase_rift',
+    title: 'CLIMAX // PHASE RIFT SURGE',
+    sub: 'CLOAK SHIFTERS + INSTANT DASH BOOST',
+    color: '#a78bfa',
+    cameraKick: 'medium',
+    duration: 5.5,
+  },
+  support_kill: {
+    id: 'support_kill',
+    title: 'CLIMAX // TACTICAL COMMAND WING',
+    sub: 'DESTROY COMMANDER & MEDICS FOR BONUS MULT',
+    color: '#34d399',
+    cameraKick: 'light',
+    duration: 6.0,
+  },
+  pincer_surge: {
+    id: 'pincer_surge',
+    title: 'CLIMAX // DUAL PINCER AMBUSH',
+    sub: 'SIMULTANEOUS FLANK VIPERS — WATCH SIDES',
+    color: '#ff2d78',
+    cameraKick: 'medium',
+    duration: 5.0,
+  },
+  mine_pulse: {
+    id: 'mine_pulse',
+    title: 'CLIMAX // PROXIMITY MINE GRID',
+    sub: 'CLEAR MINE LAYERS & DODGE BLAST ZONES',
+    color: '#f59e0b',
+    cameraKick: 'medium',
+    duration: 5.5,
+  },
+};
+
+export function getEncounterVisualKit(encounterType = 'STANDARD') {
+  const key = String(encounterType || 'STANDARD').toUpperCase();
+  return ENCOUNTER_VISUAL_KITS[key] || ENCOUNTER_VISUAL_KITS.STANDARD;
+}
+
+const LATE_POOL_IDENTITIES = [
+  { encounterType: 'AMBUSH', accentColor: '#ff2d78', climaxEvent: 'pincer_surge', entryFX: 'pincer_flare' },
+  { encounterType: 'ARMORED', accentColor: '#a855f7', climaxEvent: 'elite_drop', entryFX: 'heavy_landing' },
+  { encounterType: 'HAZARD', accentColor: '#f59e0b', climaxEvent: 'mine_pulse', entryFX: 'mine_drop' },
+  { encounterType: 'REINFORCEMENT', accentColor: '#fb923c', climaxEvent: 'asteroid_storm', entryFX: 'drop_pod' },
+  { encounterType: 'SNIPER', accentColor: '#ef4444', climaxEvent: 'phase_rift', entryFX: 'rift_open' },
+];
+
+const CURATED_CLIMAX_EVENTS = {
+  1: null, // Tutorial-friendly Wave 1 (Plan Act 1)
+  2: 'pincer_surge',
+  3: null, // Mini-boss Fractal Warden handles climax
+  4: 'phase_rift',
+  5: null, // Boss Vesper
+  6: null, // Breather
+  7: 'mine_pulse',
+  8: 'asteroid_storm',
+  9: 'support_kill',
+  10: null, // Sector Citadel Boss
+};
+
 const CYCLE_PATTERNS = [
   'AMBUSH',
   'SWARM',
@@ -408,6 +626,51 @@ export function getWaveSpawnSpec(waveNumber) {
   return generateExtendedWave(w);
 }
 
+export function getWaveIdentity(waveNumber, cfg = null) {
+  const w = Math.max(1, Math.floor(Number(waveNumber) || 1));
+  const spec = getWaveSpawnSpec(w);
+  const isBreather = Boolean(spec?.isBreather);
+  const baseEncounter = cfg?.encounterType || (WAVE_CONFIGS[w]?.encounterType) || CYCLE_PATTERNS[(w - 1) % CYCLE_PATTERNS.length];
+  const kit = getEncounterVisualKit(baseEncounter);
+  const poolMeta = w > 10 ? LATE_POOL_IDENTITIES[(w - 11) % LATE_POOL_IDENTITIES.length] : null;
+  const climaxList = Object.keys(CLIMAX_EVENT_LIBRARY);
+  const seededClimax = CURATED_CLIMAX_EVENTS[w] !== undefined
+    ? CURATED_CLIMAX_EVENTS[w]
+    : (poolMeta?.climaxEvent || kit.defaultClimaxEvent || climaxList[w % climaxList.length]);
+
+  if (isBreather) {
+    return {
+      encounterType: baseEncounter,
+      accentColor: '#34d399',
+      skyMicroTint: 'rgba(52, 211, 153, 0.045)',
+      entryFX: kit.entryFX,
+      stinger: 'breather_calm',
+      postProcess: 'none',
+      cameraKick: 'light',
+      hazardOverlay: 'none',
+      weather: 'calm',
+      climaxEvent: null,
+      isBreather: true,
+      thrillBeat: 'Tactical breather — recover shields & reposition',
+    };
+  }
+
+  return {
+    encounterType: baseEncounter,
+    accentColor: poolMeta?.accentColor && baseEncounter !== 'BOSS' ? poolMeta.accentColor : kit.accentColor,
+    skyMicroTint: kit.skyMicroTint,
+    entryFX: poolMeta?.entryFX || kit.entryFX,
+    stinger: kit.stinger,
+    postProcess: w === 1 ? 'none' : kit.postProcess,
+    cameraKick: w === 1 ? 'light' : kit.cameraKick,
+    hazardOverlay: kit.hazardOverlay,
+    weather: kit.weather,
+    climaxEvent: cfg?.boss ? null : seededClimax,
+    isBreather: false,
+    thrillBeat: kit.thrillBeat,
+  };
+}
+
 /**
  * Resolve wave configuration by wave number (explicit 1-10 configs, escalating 11+ cycles).
  * @param {number} waveNumber
@@ -415,15 +678,17 @@ export function getWaveSpawnSpec(waveNumber) {
 export function getWaveConfig(waveNumber) {
   const w = Math.max(1, Math.floor(Number(waveNumber) || 1));
   if (WAVE_CONFIGS[w]) {
-    return {
+    const cfg = {
       ...WAVE_CONFIGS[w],
       enemies: WAVE_CONFIGS[w].enemies.map((e) => ({ ...e })),
     };
+    cfg.identity = getWaveIdentity(w, cfg);
+    return cfg;
   }
   const template = LATE_WAVE_POOLS[(w - 11) % LATE_WAVE_POOLS.length];
   const pattern = CYCLE_PATTERNS[(w - 1) % CYCLE_PATTERNS.length];
   const isBoss = (w % 3 === 0) || w % 10 === 5 || w % 10 === 7 || w % 10 === 0;
-  return {
+  const cfg = {
     wave: w,
     name: template.name,
     encounterType: isBoss ? 'BOSS' : pattern,
@@ -435,4 +700,6 @@ export function getWaveConfig(waveNumber) {
     boss: isBoss ? 'sector_boss' : null,
     enemies: template.enemies.map((e) => ({ ...e })),
   };
+  cfg.identity = getWaveIdentity(w, cfg);
+  return cfg;
 }

@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 14,
-  "webVersionName": "1.2.11",
+  "webVersionCode": 15,
+  "webVersionName": "1.2.12",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "QA Fixes: Instant Canvas Start & Pause Modal Hit-Testing",
-    "Simple HUD Mode, Upper Tutorial Slot & Keyboard Priority",
-    "Sector 1 Onboarding Polish, Atom Refill & Anti-Stack Popups"
+    "Per-Wave Identity & Visual Kits across all 50+ Sectors",
+    "Mid-Wave Climax Events, Sector Weather & Elite Title Cards",
+    "Weapon Spread Balance + Act 2-5 Enemy & Boss Durability"
   ]
 }

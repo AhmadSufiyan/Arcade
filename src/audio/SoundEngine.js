@@ -1182,11 +1182,13 @@ export class SoundEngine {
     } catch (_) {}
   }
 
-  playWaveCleared() {
+  playWaveCleared(actIndex = 1) {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+      const semitones = Math.max(0, Math.min(4, (Number(actIndex) || 1) - 1)) * 2;
+      const pitchMult = Math.pow(2, semitones / 12);
+      const notes = [523.25, 659.25, 783.99, 1046.5].map((f) => f * pitchMult); // Act-shifted major fanfare
       for (let i = 0; i < notes.length; i++) {
         const start = t + i * 0.068;
         const osc = this.ctx.createOscillator();
@@ -2868,6 +2870,43 @@ export class SoundEngine {
         osc.stop(st + 0.37);
         sub.stop(st + 0.37);
       }
+    } catch (_) {}
+  }
+
+  /**
+   * Per-encounter wave start audio stinger mapped to identity.stinger.
+   */
+  playWaveStinger(stingerKind = 'standard_ping') {
+    if (this.muted || !this._ready() || !this.masterGain) return;
+    try {
+      const bank = {
+        standard_ping:   { type: 'triangle', notes: [523.25, 659.25, 783.99], step: 0.08, gain: 0.065 },
+        ambush_sting:    { type: 'sawtooth', notes: [311.13, 466.16, 622.25], step: 0.07, gain: 0.068 },
+        swarm_rise:      { type: 'square',   notes: [392.0, 493.88, 587.33, 783.99], step: 0.055, gain: 0.052 },
+        armored_thud:    { type: 'triangle', notes: [146.83, 196.0, 293.66], step: 0.11, gain: 0.095 },
+        sniper_lock:     { type: 'sine',     notes: [880.0, 1174.66, 880.0], step: 0.075, gain: 0.075 },
+        elite_fanfare:   { type: 'triangle', notes: [587.33, 739.99, 880.0, 1174.66], step: 0.075, gain: 0.085 },
+        hazard_klaxon:   { type: 'sawtooth', notes: [349.23, 277.18, 349.23], step: 0.095, gain: 0.065 },
+        reinforce_drop:  { type: 'square',   notes: [261.63, 392.0, 523.25], step: 0.085, gain: 0.058 },
+        survival_pulse:  { type: 'sine',     notes: [440.0, 554.37, 659.25], step: 0.09, gain: 0.072 },
+        boss_horn:       { type: 'sawtooth', notes: [110.0, 146.83, 164.81, 220.0], step: 0.14, gain: 0.095 },
+        breather_calm:   { type: 'sine',     notes: [392.0, 493.88, 587.33], step: 0.12, gain: 0.055 },
+      };
+      const cfg = bank[stingerKind] || bank.standard_ping;
+      const t0 = this.ctx.currentTime;
+      cfg.notes.forEach((freq, idx) => {
+        const st = t0 + idx * cfg.step;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = cfg.type;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(cfg.gain, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + cfg.step * 1.8);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(st);
+        osc.stop(st + cfg.step * 1.9);
+      });
     } catch (_) {}
   }
 

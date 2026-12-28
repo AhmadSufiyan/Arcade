@@ -918,7 +918,7 @@ export class Renderer {
       }
     }
 
-    // Brief Chromatic Aberration Edge Shift during Atom / TSAR detonations
+    // Brief Chromatic Aberration / Scanline / Heat-Haze Edge FX
     if ((game.chromaticTimer || 0) > 0 && !rmFlash) {
       const ca = Math.min(1, game.chromaticTimer / 0.25);
       ctx.save();
@@ -927,6 +927,25 @@ export class Renderer {
       ctx.strokeRect(2, 2, this.width - 8, this.height - 8);
       ctx.strokeStyle = `rgba(0, 229, 255, ${(0.38 * ca).toFixed(2)})`;
       ctx.strokeRect(6, 6, this.width - 8, this.height - 8);
+      ctx.restore();
+    }
+    if ((game.waveScanBurstTimer || 0) > 0 && !rmFlash && !game.rendererPerfReduced) {
+      const sb = Math.min(1, game.waveScanBurstTimer / 0.8);
+      ctx.save();
+      ctx.fillStyle = `rgba(56, 242, 255, ${(0.045 * sb).toFixed(3)})`;
+      for (let sy = 4; sy < this.height; sy += 12) {
+        ctx.fillRect(0, sy, this.width, 1);
+      }
+      ctx.restore();
+    }
+    if ((game.waveHeatHazeTimer || 0) > 0 && !rmFlash && typeof ctx.createLinearGradient === 'function') {
+      const hh = Math.min(1, game.waveHeatHazeTimer / 1.2);
+      ctx.save();
+      const hg = ctx.createLinearGradient(0, 0, 0, 56);
+      hg.addColorStop(0, `rgba(251, 146, 60, ${(0.18 * hh).toFixed(3)})`);
+      hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, 0, this.width, 56);
       ctx.restore();
     }
 
@@ -9584,8 +9603,9 @@ export class Renderer {
       const ribbonW = Math.min(this.width - 16, Math.floor(this.width * (0.44 + 0.52 * ease)));
       const ribbonH = hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
       const rx = cx - ribbonW / 2;
-      const accentCol = isBossW ? '#ff385c' : '#38f2ff';
-      const subCol = isBossW ? '#ffbe4d' : '#42ff9e';
+      const waveIdentity = waveManager.identity || null;
+      const accentCol = isBossW ? '#ff385c' : (waveIdentity?.accentColor || '#38f2ff');
+      const subCol = isBossW ? '#ffbe4d' : (waveIdentity?.isBreather ? '#34d399' : '#42ff9e');
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -9738,8 +9758,63 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Mid-Wave Climax Event Banner (mobile-responsive pill, yields to Wave Banner)
+    if (waveManager.activeClimaxEvent && (waveManager.activeClimaxEvent.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner) {
+      const ce = waveManager.activeClimaxEvent;
+      const ceFade = Math.min(1, (ce.maxTimer - ce.timer) * 4) * Math.min(1, ce.timer * 2.5);
+      const ceW = Math.min(this.width - 24, isMobile ? 256 : 332);
+      const ceH = isMobile ? 28 : 30;
+      const ceX = Math.floor((this.width - ceW) / 2);
+      const ceY = Math.max(76, (game._domHeaderHeight || 68) + 8);
+      ctx.save();
+      ctx.globalAlpha = ceFade;
+      ctx.fillStyle = 'rgba(6, 12, 28, 0.88)';
+      ctx.strokeStyle = ce.color || '#fbbf24';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, ceX, ceY, ceW, ceH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = ce.color || '#fbbf24';
+      this._drawFittedText(ctx, `⚡ ${ce.title}`, this.width * 0.5, ceY + 10, ceW - 18, { weight: 900, maxSize: isMobile ? 9.5 : 10.5 });
+      ctx.fillStyle = '#e2e8f0';
+      this._drawFittedText(ctx, ce.sub || '', this.width * 0.5, ceY + 21, ceW - 18, { weight: 700, maxSize: isMobile ? 7.5 : 8.2, fontType: 'mono' });
+      ctx.restore();
+    }
+
+    // Elite Title Card Animation (scale-in badge + accent ring, yields to Wave/Boss banners)
+    if (game.eliteHerald && (game.eliteHerald.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !(game.boss && game.bossArrivalTimer > 0) && !waveManager.activeClimaxEvent) {
+      const eh = game.eliteHerald;
+      const eElap = Math.max(0, (eh.maxTimer || 2.3) - eh.timer);
+      const scaleIn = Math.min(1, eElap / 0.18);
+      const eAlpha = scaleIn * Math.min(1, eh.timer * 3);
+      const eW = Math.min(this.width - 32, isMobile ? 236 : 300);
+      const eH = 26;
+      const eX = Math.floor((this.width - eW) * 0.5);
+      const eY = Math.max(76, (game._domHeaderHeight || 68) + 8);
+      ctx.save();
+      ctx.globalAlpha = eAlpha;
+      ctx.translate(this.width * 0.5, eY + eH * 0.5);
+      ctx.scale(0.86 + 0.14 * scaleIn, 0.86 + 0.14 * scaleIn);
+      ctx.translate(-this.width * 0.5, -(eY + eH * 0.5));
+      ctx.fillStyle = 'rgba(14, 18, 36, 0.90)';
+      ctx.strokeStyle = eh.color || '#fbbf24';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      this._drawRoundedRect(ctx, eX, eY, eW, eH, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = eh.color || '#fbbf24';
+      this._drawFittedText(ctx, `★ ELITE: ${eh.title} (${eh.role}) ★`, this.width * 0.5, eY + eH * 0.5, eW - 18, { weight: 900, maxSize: isMobile ? 9.5 : 11 });
+      ctx.restore();
+    }
+
     // Mid-Wave Sudden Pressure Spike Alert Banner
-    if (waveManager.pressureSpikeAlert > 0) {
+    if (waveManager.pressureSpikeAlert > 0 && !waveManager.activeClimaxEvent) {
       const spikeAlpha = Math.min(1, waveManager.pressureSpikeAlert * 1.5);
       ctx.save();
       ctx.globalAlpha = spikeAlpha;
@@ -13014,6 +13089,30 @@ export class Renderer {
         ctx.fillStyle = shopHot ? '#42ff9e' : '#93c5fd';
         ctx.font = `900 ${Math.round(ph * 0.48)}px ${UI_FONTS.display}`;
         ctx.fillText('+', px + pw - 12, iy + 0.5);
+      }
+      ctx.restore();
+    };
+
+    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
+      this.buttons.push({ id, x: px, y: py, w: pw, h: ph, hitPad: 16 });
+      const isHov = this.hoveredButtonId === id;
+      const isPr = this.isButtonPressed(id);
+      const isRes = id === 'resume_suspended';
+      const cut = Math.min(14, Math.max(8, Math.floor(ph * 0.34)));
+
+      ctx.save();
+      if (isPr) {
+        ctx.translate(px + pw * 0.5, py + ph * 0.5);
+        ctx.scale(0.968, 0.968);
+        ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+      }
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+        if (isRes) {
+          g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
+          g.addColorStop(1, '#047857');
+        } else {
+          // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
           g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
           g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
           g.addColorStop(1, '#b45309');

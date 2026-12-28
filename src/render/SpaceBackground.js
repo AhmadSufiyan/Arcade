@@ -106,13 +106,21 @@ export class SpaceBackground {
     if (immediate) this.flightSpeed = this.targetFlightSpeed;
   }
 
-  setWave(waveNumber) {
+  setWave(waveNumber, identity = null) {
     const w = Math.max(1, Math.floor(waveNumber || 1));
     // Map Levels 1..50 cleanly onto Worlds 1..5 (10 levels per World) and 10 Sectors (5 levels per Sector)
     const worldIdx = Math.min(this.waveThemes.length - 1, Math.floor((w - 1) / 10));
     this.sectorIndex = Math.min(9, Math.floor((w - 1) / 5));
     this.nebula.setTargetTheme(this.waveThemes[worldIdx]);
     this.effects.setSector?.(this.sectorIndex);
+    if (identity) {
+      this.effects.setWaveIdentity?.(identity);
+    }
+    this.triggerWarpSurge(0.95);
+  }
+
+  setWaveIdentity(identity) {
+    this.effects.setWaveIdentity?.(identity);
   }
 
   setBossMode(active, accentColor = null) {

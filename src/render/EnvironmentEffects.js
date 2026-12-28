@@ -14,6 +14,12 @@ export class EnvironmentEffects {
     this.dashTimer = 0;
     this.lightPhase = 0;
     this.sectorIndex = 0;
+    this.waveTintRgb = [56, 242, 255];
+    this.waveTintTimer = 0;
+    this.waveTintMaxTimer = 5.0;
+    this.waveTintPeakAlpha = 0.065;
+    this.weatherKind = 'calm';
+    this._lightningPulse = 0;
 
     this.dustClouds = [];
     this.dust = [];
@@ -72,6 +78,23 @@ export class EnvironmentEffects {
     this.sectorIndex = Math.max(0, Math.min(9, Math.floor(sectorIdx || 0)));
   }
 
+  setWaveIdentity(identity = null) {
+    if (!identity) return;
+    const hex = String(identity.accentColor || '#38f2ff');
+    if (hex.startsWith('#') && hex.length === 7) {
+      this.waveTintRgb = [
+        parseInt(hex.slice(1, 3), 16) || 56,
+        parseInt(hex.slice(3, 5), 16) || 242,
+        parseInt(hex.slice(5, 7), 16) || 255,
+      ];
+    }
+    this.weatherKind = String(identity.weather || 'calm');
+    this.waveTintPeakAlpha = identity.isBreather ? 0.045 : 0.072;
+    this.waveTintMaxTimer = 5.2;
+    this.waveTintTimer = this.waveTintMaxTimer;
+    this._lightningPulse = this.weatherKind === 'distant_lightning' ? 0.6 : 0;
+  }
+
   setBossMode(active, accentColor = null) {
     this.bossActive = Boolean(active);
     if (accentColor && typeof accentColor === 'string' && accentColor.startsWith('#') && accentColor.length === 7) {
@@ -120,6 +143,14 @@ export class EnvironmentEffects {
     this.lightPhase += dt * 0.45;
     const bossTarget = this.bossActive ? 1 : 0;
     this.bossFactor += (bossTarget - this.bossFactor) * Math.min(1, dt * 1.8);
+    if (this.waveTintTimer > 0) {
+      this.waveTintTimer = Math.max(0, this.waveTintTimer - dt);
+    }
+    if (this._lightningPulse > 0) {
+      this._lightningPulse = Math.max(0, this._lightningPulse - dt * 2.2);
+    } else if (this.weatherKind === 'distant_lightning' && Math.random() < dt * 0.25) {
+      this._lightningPulse = 0.55 + Math.random() * 0.35;
+    }
 
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
@@ -174,11 +205,14 @@ export class EnvironmentEffects {
   renderPreStars(ctx, theme) {
     if (this.performanceMode) return;
 
-    // Subtle sci-fi tactical radar grid across deep space arena
+    // Subtle sci-fi tactical radar grid across deep space arena (intensifies during Boss encounters)
     ctx.save();
-    const gridStep = 56;
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.038)';
-    ctx.lineWidth = 1;
+    const gridStep = this.width < 640 ? 48 : 56;
+    const bossGridBoost = this.bossFactor > 0.05 ? this.bossFactor * 0.045 : 0;
+    ctx.strokeStyle = this.bossFactor > 0.2
+      ? `rgba(${this.bossAccent[0]}, ${this.bossAccent[1]}, ${this.bossAccent[2]}, ${(0.035 + bossGridBoost).toFixed(3)})`
+      : 'rgba(56, 242, 255, 0.038)';
+    ctx.lineWidth = this.bossFactor > 0.2 ? 1.25 : 1;
     ctx.beginPath();
     for (let gx = gridStep * 0.5; gx < this.width; gx += gridStep) {
       ctx.moveTo(gx, 0);
@@ -466,6 +500,43 @@ export class EnvironmentEffects {
       vigGrad.addColorStop(1, 'rgba(2, 6, 16, 0.46)');
       ctx.fillStyle = vigGrad;
       ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // Per-wave 4-6s Sky Micro-Tint + lightweight encounter Weather Layer (safe on mobile)
+    if (this.waveTintTimer > 0 && !this.performanceMode) {
+      const fade = Math.sin(Math.min(1, this.waveTintTimer / Math.max(0.1, this.waveTintMaxTimer)) * Math.PI);
+      const tAlpha = this.waveTintPeakAlpha * fade;
+      if (tAlpha > 0.004) {
+        ctx.save();
+        ctx.fillStyle = `rgba(${this.waveTintRgb[0]}, ${this.waveTintRgb[1]}, ${this.waveTintRgb[2]}, ${tAlpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, this.width, this.height);
+        ctx.restore();
+      }
+    }
+    if (!this.performanceMode && this.weatherKind && this.weatherKind !== 'calm') {
+      ctx.save();
+      if (this.weatherKind === 'distant_lightning' && this._lightningPulse > 0.05) {
+        ctx.strokeStyle = `rgba(${this.waveTintRgb[0]}, ${this.waveTintRgb[1]}, ${this.waveTintRgb[2]}, ${(0.18 * this._lightningPulse).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        const bx = this.width * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx - 18, this.height * 0.16);
+        ctx.lineTo(bx + 12, this.height * 0.28);
+        ctx.lineTo(bx - 14, this.height * 0.44);
+        ctx.stroke();
+      } else if (this.weatherKind === 'solar_flares' && typeof ctx.createLinearGradient === 'function') {
+        const sg = ctx.createLinearGradient(0, 0, this.width, this.height * 0.45);
+        sg.addColorStop(0, 'rgba(251, 146, 60, 0.055)');
+        sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, this.width, this.height * 0.45);
+      } else if (this.weatherKind === 'phase_fog') {
+        const pulse = 0.025 + 0.015 * Math.sin(this.lightPhase * 2.1);
+        ctx.fillStyle = `rgba(139, 92, 246, ${pulse.toFixed(3)})`;
+        ctx.fillRect(0, this.height * 0.55, this.width, this.height * 0.45);
+      }
+      ctx.restore();
     }
   }
 }

@@ -4,7 +4,7 @@ import { LevelManager } from './LevelManager.js';
 import { ModeManager } from './ModeManager.js';
 import { ThreatBudget } from './ThreatBudget.js';
 import { buildDirectorWaveQueue, ENEMY_THREAT_COSTS, generateWave } from '../systems/EnemyPatterns.js';
-import { getWaveConfig, getWaveSpawnSpec } from '../data/waveConfigs.js';
+import { CLIMAX_EVENT_LIBRARY, getWaveConfig, getWaveIdentity, getWaveSpawnSpec } from '../data/waveConfigs.js';
 
 /**
  * Pure difficulty curve helper based on wave number and player performance.
@@ -63,7 +63,8 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
   const maxEnemies = Math.min(30, Math.floor(6 + 2.8 * Math.pow(effW, 0.85) + (w >= 8 ? 4 : 0)));
   const eliteChance = Math.min(0.45, 0.05 + 0.028 * Math.min(w, 20));
 
-  const enemyHP = 18 * Math.pow(D, 1.1);
+  const armorRamp = w > 6 ? 1 + Math.pow((w - 6) / 14, 1.35) * 1.15 : 1.0;
+  const enemyHP = 18 * Math.pow(D, 1.1) * armorRamp;
   const enemyDMG = Math.min(26, 8 * Math.pow(D, 0.55));
   const tableSpec = getWaveSpawnSpec(w);
   const speedMult = w === 1 ? 1.07 : w === 2 ? 1.06 : Math.min(1.45, tableSpec.speed || 1.07);
@@ -88,7 +89,8 @@ export function getWaveTuning(wave, comboPeak = 0, scoreThisWave = 0, overrideDi
     : Math.max(0, Math.floor(Math.max(0, w - 3) / 2));
   const targetBossTtkSec = 20 + bossTierStep * 5;
   const estPlayerDps = (165 + Math.max(0, effW - 1) * 32) * (1 + Math.max(0, w - 1) * 0.05);
-  const bossHP = Math.round(estPlayerDps * targetBossTtkSec * (isMiniBossWave ? 0.9 : 1.0));
+  const multiStreamFactor = w >= 6 ? 1 + Math.min(1.8, (w - 5) * 0.045) : 1.0;
+  const bossHP = Math.round(estPlayerDps * multiStreamFactor * targetBossTtkSec * (isMiniBossWave ? 0.9 : 1.0));
   const bossDamageMult = Math.min(6.5, (1.35 + 0.06 * effW) * 2.5);
   const bossPhases = Math.min(4, 1 + Math.floor((w - 1) / 4));
 
@@ -394,6 +396,12 @@ export class WaveManager {
     this.waveConfig = getWaveConfig(waveNumber);
     this.waveConfigName = this.waveConfig.name;
     this.encounterPattern = isBossRush ? 'BOSS' : this.waveConfig.encounterType;
+    this.isBreatherWave = Boolean(tableSpec.isBreather);
+    this.identity = this.waveConfig.identity || getWaveIdentity(waveNumber, this.waveConfig);
+    this.climaxEventId = (!this.isBreatherWave && !this.isBossWave) ? (this.identity?.climaxEvent || null) : null;
+    this.climaxTriggered = false;
+    this.activeClimaxEvent = null;
+    this.pendingClimaxEvent = null;
     this.waveRole = this.isBossWave
       ? (waveNumber % 10 === 0 ? 'SECTOR_BOSS' : 'MINI_BOSS')
       : tableSpec.isBreather
@@ -687,7 +695,47 @@ export class WaveManager {
     return out;
   }
 
-  _buildThemeClimaxSquad(waveNumber, encounterPattern) {
+  _buildThemeClimaxSquad(waveNumber, encounterPattern, climaxEventId = null) {
+    if (climaxEventId === 'pincer_surge') {
+      return [
+        { type: waveNumber >= 7 ? 'elite-viper' : 'charger', count: 2, formation: 'pincer', ambushFlank: true, isElite: waveNumber >= 5, eliteTitle: 'PINCER VIPER', delay: 0.45 },
+      ];
+    }
+    if (climaxEventId === 'elite_drop') {
+      return [
+        { type: waveNumber >= 8 ? 'elite-destroyer' : 'elite-drone', count: 1, isElite: true, eliteTitle: waveNumber >= 8 ? 'APEX OVERLORD' : 'APEX VANGUARD', delay: 0.5 },
+        { type: 'shielded', count: 1, delay: 0.7 },
+      ];
+    }
+    if (climaxEventId === 'mine_pulse') {
+      return [
+        { type: 'mine_layer', count: 2, delay: 0.45 },
+        { type: 'bomber', count: 1, delay: 0.65 },
+      ];
+    }
+    if (climaxEventId === 'phase_rift') {
+      return [
+        { type: 'phase_enemy', count: 2, isElite: waveNumber >= 6, eliteTitle: 'RIFT STALKER', delay: 0.45 },
+        { type: 'sniper', count: 1, delay: 0.7 },
+      ];
+    }
+    if (climaxEventId === 'support_kill') {
+      return [
+        { type: 'commander', count: 1, isElite: true, eliteTitle: 'FLEET COMMANDER', delay: 0.45 },
+        { type: 'repair_drone', count: 2, delay: 0.65 },
+      ];
+    }
+    if (climaxEventId === 'asteroid_storm') {
+      return [
+        { type: 'asteroid', count: 4, delay: 0.35 },
+      ];
+    }
+    if (climaxEventId === 'power_rain') {
+      // Spawns light targets; Game.js drops bonus orbs on climax trigger
+      return [
+        { type: 'scout', count: 3, formation: 'v-shape', delay: 0.5 },
+      ];
+    }
     if (encounterPattern === 'SNIPER') {
       return [
         { type: 'shielded', count: 1, delay: 0.45 },
@@ -902,19 +950,36 @@ export class WaveManager {
       return;
     }
 
+    if (this.activeClimaxEvent && this.activeClimaxEvent.timer > 0) {
+      this.activeClimaxEvent.timer = Math.max(0, this.activeClimaxEvent.timer - dt);
+      if (this.activeClimaxEvent.timer === 0) {
+        this.activeClimaxEvent = null;
+      }
+    }
+
     // Mid-Wave Theme-Matched Climax Burst (skipped on breather & boss waves)
+    const quotaProgress = this.currentWaveQuota > 0 ? this.currentWaveKills / this.currentWaveQuota : 0;
     if (
       this.pressureSpikePending &&
-      this.waveTimer >= 8.5 &&
+      (this.waveTimer >= 8.5 || quotaProgress >= 0.45) &&
       this._spawnQueue.length <= 3 &&
-      activeEnemyCount <= 4 &&
-      !this.isBossWave
+      activeEnemyCount <= 5 &&
+      !this.isBossWave &&
+      !this.isBreatherWave
     ) {
       this.pressureSpikePending = false;
       this.pressureSpikeAlert = 2.4;
-      const spikeAmbush = this._buildThemeClimaxSquad(this.wave, this.encounterPattern);
-      this._spawnQueue.unshift(...spikeAmbush);
-      this._spawnTimer = 0.3;
+      this.climaxTriggered = true;
+      const cDef = this.climaxEventId ? CLIMAX_EVENT_LIBRARY[this.climaxEventId] : null;
+      if (cDef) {
+        this.activeClimaxEvent = { ...cDef, timer: cDef.duration, maxTimer: cDef.duration };
+        this.pendingClimaxEvent = { ...cDef };
+      }
+      const spikeAmbush = this._buildThemeClimaxSquad(this.wave, this.encounterPattern, this.climaxEventId);
+      if (spikeAmbush.length > 0) {
+        this._spawnQueue.unshift(...spikeAmbush);
+        this._spawnTimer = 0.25;
+      }
     }
 
     // Replenish distinct wave roster while kill quota remains unfinished

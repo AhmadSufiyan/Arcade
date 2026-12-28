@@ -9,7 +9,8 @@ const { Storage } = (await loadMod('src/engine/Storage.js')).namespace;
 const { InputManager, computeStickResponse, applyTouchLayoutToOverlay } = (await loadMod('src/engine/InputManager.js')).namespace;
 const { DifficultyDirector, AdaptiveDirector, getDifficultyParams } = (await loadMod('src/engine/DifficultyDirector.js')).namespace;
 const { ENCOUNTER_CARDS, SeededRNG, expandCardToSpawns, generateWave } = (await loadMod('src/systems/EnemyPatterns.js')).namespace;
-const { WaveManager } = (await loadMod('src/engine/WaveManager.js')).namespace;
+const { WaveManager, getWaveTuning } = (await loadMod('src/engine/WaveManager.js')).namespace;
+const { getWaveConfig } = (await loadMod('src/data/waveConfigs.js')).namespace;
 const { Enemy } = (await loadMod('src/entities/Enemy.js')).namespace;
 const { ParticleSystem } = (await loadMod('src/render/ParticleSystem.js')).namespace;
 const { BossPatterns } = (await loadMod('src/systems/BossPatterns.js')).namespace;
@@ -2222,4 +2223,55 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected QA report C2/H1/H2/H6/H7/M11/M13 implementations across Game/Renderer/main/style.css');
   }
   console.log('Deep QA Report fixes checks passed');
+}
+
+{
+  // Multi-stream spread concentration falloff & Act 2-5 HP/Boss durability balance checks
+  const balP = new Player(400, 500);
+  const singleShotDmg = balP._buildShotPattern(0)[0].damage;
+  balP.spreadTier = 4; // 5-way fan
+  const spreadShots = balP._buildShotPattern(0);
+  if (spreadShots.length !== 5 || spreadShots[0].damage >= singleShotDmg) {
+    throw new Error(`Expected 5-stream spread falloff per pellet (< ${singleShotDmg}), got len=${spreadShots.length}, dmg=${spreadShots[0]?.damage}`);
+  }
+  balP.currentWave = 50;
+  if (balP.getWavePowerScale() > 2.50) {
+    throw new Error(`Expected tapered W50 wave power scale <= 2.50x, got ${balP.getWavePowerScale()}`);
+  }
+  const wt10 = getWaveTuning(10);
+  const wt50 = getWaveTuning(50);
+  if (wt50.enemyHP < 700 || wt50.bossHP <= wt10.bossHP * 3) {
+    throw new Error(`Expected ramped late-sector enemyHP (>=700) & bossHP (>3x W10), got W50 enemyHP=${wt50.enemyHP}, bossHP=${wt50.bossHP} vs W10=${wt10.bossHP}`);
+  }
+  console.log('Spread falloff & Wave 7-50 combat balance checks passed');
+}
+
+{
+  // Wave Enhancement Plan: Identity Card, Visual Kits, Breathers & Climax Event dispatch checks
+  const cfg1 = getWaveConfig(1);
+  const cfg2 = getWaveConfig(2);
+  const cfg6 = getWaveConfig(6);
+  const cfg22 = getWaveConfig(22);
+  if (cfg1.identity?.climaxEvent !== null || cfg1.identity?.accentColor !== '#38f2ff') {
+    throw new Error(`Expected Wave 1 calm tutorial identity, got ${JSON.stringify(cfg1.identity)}`);
+  }
+  if (cfg2.identity?.climaxEvent !== 'pincer_surge' || cfg2.identity?.accentColor !== '#ff2d78') {
+    throw new Error(`Expected Wave 2 AMBUSH identity + pincer_surge, got ${JSON.stringify(cfg2.identity)}`);
+  }
+  if (!cfg6.identity?.isBreather || cfg6.identity?.climaxEvent !== null || cfg6.identity?.stinger !== 'breather_calm') {
+    throw new Error(`Expected Wave 6 breather identity to stay light, got ${JSON.stringify(cfg6.identity)}`);
+  }
+  if (!cfg22.identity?.accentColor || !cfg22.identity?.entryFX || !cfg22.identity?.climaxEvent) {
+    throw new Error(`Expected Wave 22 late pool identity kit + climaxEvent, got ${JSON.stringify(cfg22.identity)}`);
+  }
+  const wmClimax = new WaveManager();
+  wmClimax.startWave(2);
+  wmClimax.bannerTimer = 0;
+  wmClimax._spawnQueue = [];
+  wmClimax.waveTimer = 9.0;
+  wmClimax.update(0.1, 1, false, () => {}, () => {});
+  if (!wmClimax.climaxTriggered || wmClimax.pendingClimaxEvent?.id !== 'pincer_surge' || !wmClimax.activeClimaxEvent) {
+    throw new Error('Expected WaveManager to trigger mid-wave Climax Event + pendingClimaxEvent for Wave 2');
+  }
+  console.log('Wave Enhancement Identity + Climax checks passed');
 }
