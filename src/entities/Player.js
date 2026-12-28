@@ -15,6 +15,8 @@ export class Player {
   static ATOM_MAX_CHARGES = 2;
   static ATOM_MIN_COOLDOWN = 18;
   static TSAR_BASE_CHARGES = 1;
+  static MULTI_FIRE_DURATION = 30;
+  static MULTI_FIRE_REBUY_COST = 400;
 
   constructor(x, y, skin = 'cyan') {
     this.skin = skin;
@@ -47,7 +49,9 @@ export class Player {
     this.powerMultiplier = 1.0; // +25% fire power on every bonus
     this.bossKillPowerStacks = 0; // +2% hero bullets & ship firepower per Boss eliminated
     this.currentWave = 1; // Tracks active wave for relative firepower & armor scaling
-    this.doubleFireTimer = 0; // Timed 2x bullets bonus
+    this.doubleFireTimer = 0; // Timed 2x bullets bonus (30s fixed window)
+    this._multiFireWasActive = false;
+    this._multiFireWarnLastSec = 0;
     this.missileTimer = 0; // Timed homing missiles bonus
     this.missileCooldown = 0;
     this.microMissileTimer = 3.2; // Passive homing micro-darts pod
@@ -169,26 +173,19 @@ export class Player {
   }
 
   heal(amount) {
-    if (amount <= 0) return 0;
-    const oldTotal = this.hp + (this.storedHp || 0);
-    const needed = Math.max(0, this.maxHp - this.hp);
-    const direct = Math.min(needed, amount);
-    this.hp += direct;
-    const excess = amount - direct;
-    if (excess > 0) {
-      // Hold extra life in reserve when already at 100% capacity (capped at maxHp)
-      this.storedHp = Math.min(this.maxHp, (this.storedHp || 0) + excess);
-    }
-    return (this.hp + (this.storedHp || 0)) - oldTotal;
+    if (amount <= 0) return { healed: 0, excess: 0 };
+    const room = Math.max(0, this.maxHp - this.hp);
+    const applied = Math.min(room, amount);
+    this.hp += applied;
+    // Hard HP cap at 100%: never hold overflow as reserve health
+    this.storedHp = 0;
+    const excess = Math.max(0, amount - applied);
+    return { healed: applied, excess };
   }
 
   redeemStoredHp() {
-    if ((this.storedHp || 0) <= 0 || this.hp >= this.maxHp) return 0;
-    const needed = this.maxHp - this.hp;
-    const redeemed = Math.min(this.storedHp, needed);
-    this.hp += redeemed;
-    this.storedHp -= redeemed;
-    return redeemed;
+    this.storedHp = 0;
+    return 0;
   }
 
   setSkin(skinName) {
@@ -749,6 +746,22 @@ export class Player {
     if (this.recoilFlashTimer > 0) this.recoilFlashTimer = Math.max(0, this.recoilFlashTimer - dt);
     if (this.doubleFireTimer > 0) {
       this.doubleFireTimer = Math.max(0, this.doubleFireTimer - dt);
+      if (this.doubleFireTimer > 0 && this.doubleFireTimer <= 5.0) {
+        const wholeSec = Math.ceil(this.doubleFireTimer);
+        if (wholeSec !== this._multiFireWarnLastSec) {
+          this._multiFireWarnLastSec = wholeSec;
+          callbacks.onMultiFireWarnTick?.(wholeSec);
+        }
+      }
+      if (this._multiFireWasActive && this.doubleFireTimer <= 0) {
+        this._multiFireWasActive = false;
+        this._multiFireWarnLastSec = 0;
+        callbacks.onMultiFireExpire?.();
+      }
+    } else if (this._multiFireWasActive) {
+      this._multiFireWasActive = false;
+      this._multiFireWarnLastSec = 0;
+      callbacks.onMultiFireExpire?.();
     }
     if (this.missileTimer > 0) {
       this.missileTimer = Math.max(0, this.missileTimer - dt);
@@ -1390,23 +1403,36 @@ export class Player {
       return { label: `OVERDRIVE MAX (${pwrTag})`, bonusScore: 300 };
     }
     if (type === 'shield') {
-      this.heal(38); // +25% stabilized shield recovery (30 -> 38)
-      if (this.storedHp > 0 && this.hp >= this.maxHp) {
-        return { label: `SHIELD HELD +38 (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 100 };
+      const r = this.heal(38);
+      if (r.excess > 0) {
+        return {
+          label: 'SHIELD FULL +⬡ BONUS',
+          bonusScore: 100,
+          creditsBonus: Math.max(5, Math.round(r.excess * 0.25)),
+          isFullHealBonus: true,
+        };
       }
-      return { label: `SHIELD +38 (${pwrTag})`, bonusScore: 75 };
+      return { label: `SHIELD +${Math.round(r.healed)} (${pwrTag})`, bonusScore: 75 };
     }
     if (type === 'health') {
       const healAmount = Math.round(this.maxHp * 0.5);
-      this.heal(healAmount);
-      if (this.storedHp > 0 && this.hp >= this.maxHp) {
-        return { label: `LIFE HELD +${healAmount} (HOLD: ${Math.round(this.storedHp)})`, bonusScore: 150 };
+      const r = this.heal(healAmount);
+      if (r.excess > 0) {
+        return {
+          label: 'LIFE FULL +⬡ BONUS',
+          bonusScore: 150,
+          creditsBonus: Math.max(5, Math.round(r.excess * 0.3)),
+          isFullHealBonus: true,
+        };
       }
-      return { label: `LIFE +50% (${pwrTag})`, bonusScore: 150 };
+      return { label: `LIFE +${Math.round((100 * r.healed) / Math.max(1, this.maxHp))}% (${pwrTag})`, bonusScore: 150 };
     }
     if (type === 'double') {
-      this.doubleFireTimer = Math.min(10, this.doubleFireTimer + 5.0);
-      return { label: `2X BULLETS (${pwrTag})`, bonusScore: 150 };
+      // Fixed 30s multi-fire window: never stacks past 30s
+      this.doubleFireTimer = Player.MULTI_FIRE_DURATION;
+      this._multiFireWasActive = true;
+      this._multiFireWarnLastSec = 0;
+      return { label: `2X BULLETS · ${Player.MULTI_FIRE_DURATION}s`, bonusScore: 150 };
     }
     if (type === 'missile') {
       this.missileTimer = Math.min(16, this.missileTimer + 8.0);

@@ -608,18 +608,18 @@ if (seekerShots[0].kind !== 'seeker') throw new Error('Expected seeker shot kind
 if (pl.toggleWeapon() !== 'bullet') throw new Error('Expected toggleWeapon to cycle back to bullet');
 
 pl.hp = 100;
-pl.heal(25);
-if (pl.hp !== 100 || pl.storedHp !== 25) {
-  throw new Error(`Expected HP to stay capped at 100 with 25 in reserve, got hp=${pl.hp}, stored=${pl.storedHp}`);
+const fullHealRes = pl.heal(25);
+if (pl.hp !== 100 || pl.storedHp !== 0 || fullHealRes.healed !== 0 || fullHealRes.excess !== 25) {
+  throw new Error(`Expected HP hard-capped at 100 with 0 storedHp and 25 excess, got hp=${pl.hp}, stored=${pl.storedHp}`);
 }
 pl.takeDamage(20);
-if (pl.hp !== 100 || pl.storedHp !== 5) {
-  throw new Error(`Expected held life to redeem up to 100% on damage, got hp=${pl.hp}, stored=${pl.storedHp}`);
+if (pl.hp !== 80 || pl.storedHp !== 0) {
+  throw new Error(`Expected direct damage from 100 without over-heal reserve (80 HP), got hp=${pl.hp}, stored=${pl.storedHp}`);
 }
-pl.invulnTimer = 0;
-pl.takeDamage(15);
-if (pl.hp !== 90 || pl.storedHp !== 0) {
-  throw new Error(`Expected remaining 5 held life to be exhausted leaving 90 HP, got hp=${pl.hp}, stored=${pl.storedHp}`);
+pl.hp = pl.maxHp;
+const fullHealthPu = pl.applyPowerUp('health');
+if (pl.hp !== pl.maxHp || pl.storedHp !== 0 || !(fullHealthPu.creditsBonus > 0) || fullHealthPu.label.includes('HELD')) {
+  throw new Error(`Expected full-HP health orb to stay at 100% and award scrap bonus, got ${JSON.stringify(fullHealthPu)}`);
 }
 
 // Verify Career Stats & Skin Selection persistence

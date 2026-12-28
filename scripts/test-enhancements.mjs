@@ -2275,3 +2275,82 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   console.log('Wave Enhancement Identity + Climax checks passed');
 }
+
+{
+  // Arcade-Polished Fixes Acceptance Tests (Sound, Hard HP Cap, Tiered Instant Retry, Msg Bus, Fixed 30s 2X + Rebuy)
+  const { SoundEngine: SfxClass } = (await loadMod('src/audio/SoundEngine.js')).namespace;
+  const sfxCheck = new SfxClass();
+  sfxCheck.playPrioritySfx(() => {}, { priority: 2, duck: 0.18 });
+  sfxCheck.playArcadeStinger('multi_fire_expire');
+
+  // 1. Hard HP Cap: 5 health orbs at 100% stay capped at 100%, storedHp === 0, no HELD text
+  const hpPl = new Player(300, 400);
+  hpPl.hp = hpPl.maxHp;
+  let orbScrapTotal = 0;
+  for (let o = 0; o < 5; o++) {
+    const r = hpPl.applyPowerUp('health');
+    if (r.label.includes('HELD') || hpPl.hp !== hpPl.maxHp || hpPl.storedHp !== 0 || !(r.creditsBonus > 0)) {
+      throw new Error(`Expected full-HP orb #${o + 1} to cap at 100% and award scrap, got ${JSON.stringify(r)}`);
+    }
+    orbScrapTotal += r.creditsBonus;
+  }
+  if (orbScrapTotal < 25) {
+    throw new Error(`Expected meaningful overflow scrap total across 5 full-HP orbs, got ${orbScrapTotal}`);
+  }
+
+  // 2. Fixed 30s Multi-Fire + refresh-only cap + expiry callback + Scrap Rebuy
+  let expiredSignaled = 0;
+  const mfPl = new Player(300, 400);
+  mfPl.applyPowerUp('double');
+  if (mfPl.doubleFireTimer !== 30) {
+    throw new Error(`Expected double pickup to set exact 30s window, got ${mfPl.doubleFireTimer}`);
+  }
+  mfPl.doubleFireTimer = 18;
+  mfPl.applyPowerUp('double');
+  if (mfPl.doubleFireTimer !== 30) {
+    throw new Error(`Expected mid-window double pickup to refresh to 30s (never stack above 30), got ${mfPl.doubleFireTimer}`);
+  }
+  mfPl.doubleFireTimer = 0.05;
+  mfPl.update(0.1, { moveX: 0, moveY: 0, hasMove: false, fireHeld: false, dashPressed: false, hasTouchTarget: false }, 600, 800, {
+    onMultiFireExpire: () => { expiredSignaled += 1; },
+  });
+  if (expiredSignaled !== 1 || mfPl.doubleFireTimer !== 0) {
+    throw new Error(`Expected onMultiFireExpire to fire once when timer hits 0, got count=${expiredSignaled}`);
+  }
+
+  // 3. Wave-Tiered Instant Retry Cost & Message Bus + Rebuy Integration
+  const { Game: TestGameCls } = (await loadMod('src/engine/Game.js')).namespace;
+  const { InputManager: TestInpCls } = (await loadMod('src/engine/InputManager.js')).namespace;
+  const dummyCanvas = { width: 390, height: 844, style: {}, getContext: () => ({ save(){},restore(){},clearRect(){},fillRect(){},strokeRect(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},ellipse(){},fill(){},stroke(){},clip(){},translate(){},scale(){},rotate(){},fillText(){},strokeText(){},measureText:()=>({width:30}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),setLineDash(){},roundRect(){},drawImage(){},setTransform(){},resetTransform(){} }), addEventListener(){}, getBoundingClientRect:()=>({left:0,top:0,width:390,height:844}) };
+  const dummyInp = new TestInpCls(dummyCanvas, () => {});
+  const g5 = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
+  if (g5.getInstantRetryCost(7) !== 1000 || g5.getInstantRetryCost(14) !== 2000 || g5.getInstantRetryCost(25) !== 3000) {
+    throw new Error('Expected wave-tiered Instant Retry costs (W7=1000, W14=2000, W25=3000)');
+  }
+  g5.startGame(false);
+  g5.state = 'PLAYING';
+  localStorage.setItem(Storage.SCRAP_KEY, '0');
+  if (g5.tryRebuyMultiFire() !== false) {
+    throw new Error('Expected tryRebuyMultiFire to fail when scrap is 0');
+  }
+  localStorage.setItem(Storage.SCRAP_KEY, '0');
+  Storage.addScrap(1200);
+  if (!g5.tryRebuyMultiFire() || g5.player.doubleFireTimer !== 30 || Storage.getScrap() !== 800) {
+    throw new Error(`Expected tryRebuyMultiFire to spend 400 scrap and grant 30s 2X, got rem=${Storage.getScrap()}, timer=${g5.player.doubleFireTimer}`);
+  }
+  // Message bus priority preemption + GAME_OVER exclusion
+  g5._activeMsg = null;
+  g5._msgQueue = [];
+  g5.pushMessage({ text: 'FLAVOR', priority: 0, duration: 2.0 });
+  g5.pushMessage({ text: 'URGENT RETRY', priority: 2, duration: 1.5 });
+  if (g5.activeToast?.text !== 'URGENT RETRY' || g5._msgQueue[0]?.text !== 'FLAVOR') {
+    throw new Error('Expected Priority 2 message to preempt Priority 0 onto queue cleanly');
+  }
+  g5.state = 'GAME_OVER';
+  g5.pushMessage({ text: 'SUPPRESSED', priority: 1, duration: 1.5 });
+  g5._fixedUpdate(0.016);
+  if (g5.activeToast !== null || g5.arcadeCallout !== null) {
+    throw new Error('Expected GAME_OVER state to keep activeToast and arcadeCallout hidden');
+  }
+  console.log('Arcade-Polished Fixes acceptance tests passed');
+}

@@ -9831,7 +9831,7 @@ export class Renderer {
     }
 
     // Non-blocking Arcade Micro-Callout Ribbon (Launch, New Hi-Score, Weapon Max, Boss Down)
-    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0)) {
+    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && game.state !== 'GAME_OVER' && !(waveManager?.bannerTimer > 0) && !(game.activeToast?.timer > 0) && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0)) {
       const ac = game.arcadeCallout;
       const acMax = Math.max(0.2, ac.maxTimer || 1.6);
       const acElapsed = acMax - ac.timer;
@@ -18429,11 +18429,13 @@ export class Renderer {
         ctx.fillText(`RANK ${flashRank.grade} // ${flashRank.label}`, 0, 62);
         ctx.restore();
       }
-      const isTouchEnv = this._isTouchPlatform();
-      const skipW = Math.min(200, this.width - 40);
-      const skipH = 30;
+      const retryWave = Math.max(1, game.waveManager?.wave || game.campaignLevel || 1);
+      const retryCost = game.getInstantRetryCost?.(retryWave) || 1000;
+      const canAffordRetry = (Storage.getScrap?.() || 0) >= retryCost;
+      const skipW = Math.min(246, this.width - 28);
+      const skipH = 32;
       const skipX = (this.width - skipW) / 2;
-      const skipY = Math.max(40, this.height - 62);
+      const skipY = Math.max(40, this.height - 64);
       this._drawButton(
         ctx,
         'instant_retry',
@@ -18441,9 +18443,9 @@ export class Renderer {
         skipY,
         skipW,
         skipH,
-        isTouchEnv ? '⚡ INSTANT RETRY' : '⚡ INSTANT RETRY [R]',
-        UI_PALETTE.cyan,
-        { variant: 'active', fontSize: 10.5, radius: 9 }
+        `⚡ INSTANT RETRY · ${retryCost.toLocaleString()} ⬡`,
+        canAffordRetry ? UI_PALETTE.cyan : '#fb7185',
+        { variant: canAffordRetry ? 'active' : 'secondary', fontSize: 10.0, radius: 9 }
       );
       ctx.restore();
       return;
@@ -20878,6 +20880,8 @@ export class Renderer {
   }
 
   _renderToast(ctx, game) {
+    if (game.state === 'GAME_OVER') return;
+    if (game.state === 'PLAYING' && (game.waveManager?.bannerTimer || 0) > 0) return;
     const toast = game.activeToast;
     if (!toast || toast.timer <= 0) return;
 

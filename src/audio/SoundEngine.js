@@ -351,6 +351,31 @@ export class SoundEngine {
   }
 
   /**
+   * Route combat & UI SFX through a priority-aware mixer helper:
+   * priority 0 = ambient/player fire, 1 = power-ups/UI, 2 = hits/blasts, 3 = boss/wave stingers.
+   */
+  playPrioritySfx(fn, { duck = 0.18, priority = 1 } = {}) {
+    if (this.muted || !this.ctx || typeof fn !== 'function') return;
+    if (priority >= 2) {
+      this.duckMusic?.(priority >= 3 ? 0.45 : 0.65, Math.max(0.12, Math.min(0.45, duck)));
+    }
+    try {
+      fn();
+    } catch (_) {}
+  }
+
+  _nextShotPitchMult() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - (this._lastShotLadderMs || 0) > 260) {
+      this._shotLadderStep = 0;
+    } else {
+      this._shotLadderStep = ((this._shotLadderStep || 0) + 1) % 4;
+    }
+    this._lastShotLadderMs = now;
+    return Math.pow(2, (this._shotLadderStep * 0.5) / 12);
+  }
+
+  /**
    * Initializes the continuous jet fighter thruster sound engine:
    * - High turbine compressor whine (Oscillator)
    * - Deep afterburner jet exhaust roar (Resonant filtered noise loop)
@@ -386,8 +411,8 @@ export class SoundEngine {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const pitchMult = 0.93 + Math.random() * 0.14;
-      const volMult = 1.05 + Math.random() * 0.18;          // a bit louder overall
+      const pitchMult = (0.94 + Math.random() * 0.12) * this._nextShotPitchMult();
+      const volMult = 1.0 + Math.random() * 0.14;          // subtle punch while staying mobile-safe
 
       // 1. Sharp transient (louder + shorter)
       const boltOsc = this.ctx.createOscillator();
@@ -475,7 +500,7 @@ export class SoundEngine {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const pitchMult = 0.94 + Math.random() * 0.12;
+      const pitchMult = (0.95 + Math.random() * 0.10) * this._nextShotPitchMult();
       const dur = 0.14;
       const baseFreq = (2400 + overdriveTier * 320) * pitchMult;
 
@@ -782,7 +807,7 @@ export class SoundEngine {
     if (!this._ready()) return;
     try {
       const t = this.ctx.currentTime;
-      const pitchMult = 0.94 + Math.random() * 0.12;
+      const pitchMult = (0.95 + Math.random() * 0.10) * this._nextShotPitchMult();
 
       // 1. Sharp metallic transient crack
       const snap = this.ctx.createOscillator();
@@ -1185,7 +1210,9 @@ export class SoundEngine {
   playWaveCleared(actIndex = 1) {
     if (!this._ready()) return;
     try {
-      const t = this.ctx.currentTime;
+      // Leave a brief near-silence breather (~160 ms) so the clear fanfare punches cleanly
+      this._duckMusic(0.20, 0.22);
+      const t = this.ctx.currentTime + 0.06;
       const semitones = Math.max(0, Math.min(4, (Number(actIndex) || 1) - 1)) * 2;
       const pitchMult = Math.pow(2, semitones / 12);
       const notes = [523.25, 659.25, 783.99, 1046.5].map((f) => f * pitchMult); // Act-shifted major fanfare
@@ -2913,20 +2940,22 @@ export class SoundEngine {
   /**
    * Classic arcade micro-stingers ('weapon_max' | 'shield_recovered' | 'warning' | 'challenge_perfect' | 'launch' | 'new_record' | 'stage_clear' | 'perfect_wave').
    */
-  playArcadeStinger(kind = 'weapon_max') {
+  playArcadeStinger(kind = 'weapon_max', { gainScale = 1.0 } = {}) {
     if (this.muted || !this.ctx || !this.masterGain) return;
     try {
       const presets = {
-        weapon_max: { type: 'square', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.065, gain: 0.075 },
-        shield_recovered: { type: 'sine', notes: [440, 587.33, 880], step: 0.06, gain: 0.08 },
-        warning: { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.07 },
+        weapon_max:        { type: 'square',   notes: [523.25, 659.25, 783.99, 1046.5], step: 0.065, gain: 0.075 },
+        multi_fire_expire: { type: 'sine',     notes: [466.16, 311.13], step: 0.095, gain: 0.062 },
+        shield_recovered:  { type: 'sine',     notes: [440, 587.33, 880], step: 0.06, gain: 0.075 },
+        warning:           { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.068 },
         challenge_perfect: { type: 'triangle', notes: [587.33, 739.99, 880, 1174.66, 1479.98], step: 0.065, gain: 0.09 },
-        launch: { type: 'triangle', notes: [392.0, 523.25, 659.25, 783.99], step: 0.055, gain: 0.085 },
-        new_record: { type: 'triangle', notes: [659.25, 783.99, 987.77, 1318.51, 1567.98], step: 0.058, gain: 0.095 },
-        stage_clear: { type: 'triangle', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.06, gain: 0.085 },
-        perfect_wave: { type: 'sine', notes: [659.25, 880.0, 1046.5, 1318.51, 1567.98], step: 0.055, gain: 0.095 },
+        launch:            { type: 'triangle', notes: [392.0, 523.25, 659.25, 783.99], step: 0.055, gain: 0.085 },
+        new_record:        { type: 'triangle', notes: [659.25, 783.99, 987.77, 1318.51, 1567.98], step: 0.058, gain: 0.095 },
+        stage_clear:       { type: 'triangle', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.06, gain: 0.085 },
+        perfect_wave:      { type: 'sine',     notes: [659.25, 880.0, 1046.5, 1318.51, 1567.98], step: 0.055, gain: 0.095 },
       };
       const cfg = presets[kind] || presets.weapon_max;
+      const gScale = Math.max(0.2, Math.min(1.25, Number(gainScale) || 1.0));
       const t0 = this.ctx.currentTime;
       cfg.notes.forEach((freq, idx) => {
         const st = t0 + idx * cfg.step;
@@ -2934,12 +2963,12 @@ export class SoundEngine {
         const g = this.ctx.createGain();
         osc.type = cfg.type;
         osc.frequency.setValueAtTime(freq, st);
-        g.gain.setValueAtTime(cfg.gain, st);
-        g.gain.exponentialRampToValueAtTime(0.001, st + cfg.step * 1.45);
+        g.gain.setValueAtTime(Math.min(0.115, cfg.gain * gScale), st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + Math.min(0.18, cfg.step * 1.45));
         osc.connect(g);
         g.connect(this.masterGain);
         osc.start(st);
-        osc.stop(st + cfg.step * 1.5);
+        osc.stop(st + Math.min(0.20, cfg.step * 1.55));
       });
     } catch (_) {}
   }

@@ -225,6 +225,8 @@ export class Game {
     this.pickedWaveUpgradeIds = new Set();
 
     this.activeToast = null;
+    this._activeMsg = null;
+    this._msgQueue = [];
     this.activePerkChoices = null;
     this.pendingNextWave = null;
     this.perksReady = 0;
@@ -379,6 +381,9 @@ export class Game {
     this._initialBestScore = 0;
     this._newRecordAnnounced = false;
     this.newRecordFlashTimer = 0;
+    this.activeToast = null;
+    this._activeMsg = null;
+    this._msgQueue = [];
     this.arcadeCallout = null;
     this.goTally = null;
     this.titleIdleTimer = 0;
@@ -676,6 +681,9 @@ export class Game {
     );
     this._newRecordAnnounced = false;
     this.newRecordFlashTimer = 0;
+    this.activeToast = null;
+    this._activeMsg = null;
+    this._msgQueue = [];
     this.arcadeCallout = null;
     this.goTally = null;
     this._lastContinueTickSec = 0;
@@ -824,6 +832,9 @@ export class Game {
     this._initialBestScore = 0;
     this._newRecordAnnounced = false;
     this.newRecordFlashTimer = 0;
+    this.activeToast = null;
+    this._activeMsg = null;
+    this._msgQueue = [];
     this.arcadeCallout = null;
     this.goTally = null;
     this.titleIdleTimer = 0;
@@ -1069,7 +1080,7 @@ export class Game {
       if (typeof sp.y === 'number') this.player.y = Math.max(24, Math.min(rh - 24, sp.y));
       if (typeof sp.maxHp === 'number') this.player.maxHp = Math.max(25, sp.maxHp);
       if (typeof sp.hp === 'number') this.player.hp = Math.max(1, Math.min(this.player.maxHp, sp.hp));
-      if (typeof sp.storedHp === 'number') this.player.storedHp = Math.max(0, sp.storedHp);
+      this.player.storedHp = 0;
       if (typeof sp.spreadTier === 'number') this.player.spreadTier = sp.spreadTier;
       if (typeof sp.overdriveTier === 'number') this.player.overdriveTier = sp.overdriveTier;
       if (typeof sp.powerMultiplier === 'number') this.player.powerMultiplier = sp.powerMultiplier;
@@ -1254,28 +1265,135 @@ export class Game {
     }
   }
 
-  showToast(text, color = '#ffd700', duration = 1.6, { urgent = false, queueIfBusy = false } = {}) {
+  /**
+   * Single Priority Message Bus (Priority 3: wave/boss announce, 2: urgent system, 1: reward, 0: flavor).
+   * Prevents overlapping toast / callout banners across the single upper message lane.
+   */
+  pushMessage({ text, sub = '', color = '#ffd700', duration = 1.8, priority = 1, kind = 'toast', queueIfBusy = true } = {}) {
     if (!text) return;
-    if (!this._toastQueue) this._toastQueue = [];
-    if (queueIfBusy && !urgent && this.activeToast && this.activeToast.timer > 0.25) {
-      this._toastQueue = [{ text, color, timer: duration, maxTimer: duration }];
+    if (!this._msgQueue) this._msgQueue = [];
+    if (this._activeMsg && !this.activeToast && !this.arcadeCallout) {
+      this._activeMsg = null;
+    }
+    const dur = Math.max(0.25, Number(duration) || 1.8);
+    const prio = Number(priority ?? 1);
+    const item = {
+      text: String(text),
+      sub: String(sub || ''),
+      color: color || '#ffd700',
+      duration: dur,
+      maxTimer: dur,
+      timer: dur,
+      priority: prio,
+      kind: kind || 'toast',
+      id: Date.now() + Math.random(),
+    };
+    const syncChannel = (active) => {
+      if (!active || this.state === 'GAME_OVER') {
+        this.activeToast = null;
+        this.arcadeCallout = null;
+        return;
+      }
+      if (active.kind === 'callout') {
+        this.activeToast = null;
+        this.arcadeCallout = {
+          title: active.text,
+          sub: active.sub,
+          color: active.color,
+          timer: active.timer,
+          maxTimer: active.maxTimer,
+        };
+      } else {
+        this.arcadeCallout = null;
+        this.activeToast = {
+          text: active.text,
+          color: active.color,
+          timer: active.timer,
+          maxTimer: active.maxTimer,
+        };
+      }
+    };
+
+    if (this._activeMsg && item.priority > this._activeMsg.priority) {
+      this._msgQueue.unshift(this._activeMsg);
+      this._msgQueue.sort((a, b) => b.priority - a.priority);
+      this._activeMsg = item;
+      syncChannel(item);
       return;
     }
-    if (!queueIfBusy) {
-      this._toastQueue.length = 0;
+    if (!this._activeMsg || (!queueIfBusy && item.priority >= this._activeMsg.priority)) {
+      this._activeMsg = item;
+      syncChannel(item);
+    } else {
+      // Queue lower-priority or queued messages cleanly in descending priority order
+      if (this._msgQueue.length >= 6) {
+        this._msgQueue.pop();
+      }
+      this._msgQueue.push(item);
+      this._msgQueue.sort((a, b) => b.priority - a.priority);
     }
-    this.activeToast = { text, color, timer: duration, maxTimer: duration };
+  }
+
+  getInstantRetryCost(wave = 1) {
+    const w = Math.max(1, Math.floor(Number(wave) || 1));
+    // Wave-tiered Instant Retry cost: 1,000 (<W10), 2,000 (W10-19), 3,000 (W20-29), ...
+    return (Math.floor(w / 10) + 1) * 1000;
+  }
+
+  getMultiFireRebuyCost(wave = this.waveManager?.wave || 1) {
+    const w = Math.max(1, Math.floor(Number(wave) || 1));
+    return 400 + Math.floor((w - 1) / 10) * 50;
+  }
+
+  tryRebuyMultiFire() {
+    if (!this.player || this.state !== 'PLAYING') return false;
+    if ((this.player.doubleFireTimer || 0) > 0) {
+      this.showToast?.('2X ALREADY ACTIVE', '#94a3b8', 1.2, { queueIfBusy: true });
+      return false;
+    }
+    const wave = this.waveManager?.wave || 1;
+    const cost = this.getMultiFireRebuyCost(wave);
+    const spent = Storage.spendScrap?.(cost);
+    if (!spent?.ok) {
+      this.sound?.playEmptyClick?.();
+      this.sound?.playArcadeStinger?.('warning');
+      this.showToast?.(`NEED ⬡ ${cost.toLocaleString()} FOR 2X BULLETS`, '#ff5277', 1.6, { urgent: true });
+      return false;
+    }
+    this.player.doubleFireTimer = Player.MULTI_FIRE_DURATION || 30;
+    this.player._multiFireWasActive = true;
+    this.player._multiFireWarnLastSec = 0;
+    this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('weapon_max'), { priority: 1 });
+    this.showToast?.(`2X BULLETS · 30s (−⬡ ${cost})`, '#ffe638', 1.8, { urgent: true });
+    this.onHudSync?.();
+    return true;
+  }
+
+  showToast(text, color = '#ffd700', duration = 1.6, { urgent = false, queueIfBusy = false } = {}) {
+    if (!text) return;
+    if (this.state === 'GAME_OVER') return;
+    this.pushMessage({
+      text,
+      color,
+      duration,
+      priority: urgent ? 2 : (queueIfBusy ? 0 : 1),
+      kind: 'toast',
+      queueIfBusy,
+    });
   }
 
   showArcadeCallout(title, color = '#38f2ff', sub = '', duration = 1.65) {
     if (!title) return;
-    this.arcadeCallout = {
-      title: String(title),
+    if (this.state === 'GAME_OVER') return;
+    const isUrgentCallout = /EXPIRED|OFFLINE|CRITICAL|WARNING/i.test(String(title));
+    this.pushMessage({
+      text: String(title),
       sub: String(sub || ''),
       color,
-      timer: duration,
-      maxTimer: duration,
-    };
+      duration,
+      priority: isUrgentCallout ? 2 : 0,
+      kind: 'callout',
+    });
   }
 
   setAppUpdateAvailable(available, detail = '', opts = {}) {
@@ -2851,10 +2969,35 @@ export class Game {
       } else {
         this.input.updateMotion?.(dt);
       }
-      if (this.activeToast && this.activeToast.timer > 0) {
-        this.activeToast.timer = Math.max(0, this.activeToast.timer - dt);
-        if (this.activeToast.timer <= 0 && this._toastQueue && this._toastQueue.length > 0) {
-          this.activeToast = this._toastQueue.shift();
+      if (this.state === 'GAME_OVER') {
+        this.activeToast = null;
+        this.arcadeCallout = null;
+      } else {
+        const waveAnnounceBlocking = this.state === 'PLAYING' && (this.waveManager?.bannerTimer || 0) > 0;
+        if (this._activeMsg && !waveAnnounceBlocking) {
+          this._activeMsg.timer = (this._activeMsg.timer ?? this._activeMsg.duration) - dt;
+          if (this._activeMsg.kind === 'callout' && this.arcadeCallout) {
+            this.arcadeCallout.timer = this._activeMsg.timer;
+          } else if (this.activeToast) {
+            this.activeToast.timer = this._activeMsg.timer;
+          }
+          if (this._activeMsg.timer <= 0) {
+            const nextMsg = this._msgQueue?.shift() || null;
+            this._activeMsg = nextMsg;
+            if (nextMsg) {
+              nextMsg.timer = nextMsg.duration;
+              if (nextMsg.kind === 'callout') {
+                this.activeToast = null;
+                this.arcadeCallout = { title: nextMsg.text, sub: nextMsg.sub, color: nextMsg.color, timer: nextMsg.timer, maxTimer: nextMsg.maxTimer };
+              } else {
+                this.arcadeCallout = null;
+                this.activeToast = { text: nextMsg.text, color: nextMsg.color, timer: nextMsg.timer, maxTimer: nextMsg.maxTimer };
+              }
+            } else {
+              this.activeToast = null;
+              this.arcadeCallout = null;
+            }
+          }
         }
       }
       this._handleGlobalInputs();
@@ -3011,6 +3154,9 @@ export class Game {
       }
       if (this.input.wasPressed('KeyF')) {
         this.toggleAutoFire();
+      }
+      if (this.input.wasPressed('KeyB') && this.state === 'PLAYING') {
+        this.tryRebuyMultiFire();
       }
       if (this.input.wasPressed('Slash') && this.state === 'PLAYING') {
         this.pauseTab = 'controls';
@@ -3204,7 +3350,49 @@ export class Game {
         this.startGame(true, false, false);
         return;
       }
-      if (hitId === 'start' || hitId === 'retry' || hitId === 'restart' || hitId === 'instant_retry') {
+      if (hitId === 'instant_retry') {
+        const lastWave = Math.max(1, this.waveManager?.wave || this.campaignLevel || 1);
+        const cost = this.getInstantRetryCost(lastWave);
+        const bal = Storage.getScrap?.() || 0;
+        if (bal < cost) {
+          this.sound?.playEmptyClick?.();
+          this.sound?.playArcadeStinger?.('warning');
+          this.pushMessage?.({
+            text: `NEED ⬡ ${cost.toLocaleString()} SCRAP TO RETRY W${lastWave}`,
+            color: '#ff5277',
+            duration: 2.0,
+            priority: 2,
+          });
+          return;
+        }
+        const spent = Storage.spendScrap?.(cost);
+        if (!spent?.ok) {
+          this.sound?.playEmptyClick?.();
+          this.sound?.playArcadeStinger?.('warning');
+          this.pushMessage?.({
+            text: `NEED ⬡ ${cost.toLocaleString()} SCRAP`,
+            color: '#ff5277',
+            duration: 1.8,
+            priority: 2,
+          });
+          return;
+        }
+        if (this.state === 'GAME_OVER' && this.enteringInitials) {
+          this._commitInitials();
+        }
+        this.deathSeqTimer = 0;
+        this.camera?.clearCinematicFocus?.();
+        this.startGame(false, false, false, {
+          waveOverride: lastWave,
+          useCampaignLevel: this.gameMode === 'campaign',
+          campaignLevelOverride: this.gameMode === 'campaign' ? this.campaignLevel : undefined,
+          practiceMode: Boolean(this.isPracticeMode),
+        });
+        this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('launch'), { priority: 2 });
+        this.showToast?.(`⬡ ${cost.toLocaleString()} SPENT — INSTANT RETRY W${lastWave}`, '#42ff9e', 1.8, { urgent: true });
+        return;
+      }
+      if (hitId === 'start' || hitId === 'retry' || hitId === 'restart') {
         if (hitId === 'restart' && this.state === 'PAUSED' && (!this._restartConfirmUntil || Date.now() > this._restartConfirmUntil)) {
           this._restartConfirmUntil = Date.now() + 4500;
           this.sound.playUiClick?.();
@@ -3213,7 +3401,6 @@ export class Game {
         }
         this._restartConfirmUntil = 0;
         const wasGameOver = this.state === 'GAME_OVER';
-        const isInstant = hitId === 'instant_retry';
         const lastWave = this.waveManager?.wave || 1;
         this.deathSeqTimer = 0;
         this.camera?.clearCinematicFocus?.();
@@ -3228,7 +3415,7 @@ export class Game {
             ? (this.isPracticeMode ? { useCampaignLevel: true, practiceMode: true, campaignLevelOverride: this.campaignLevel } : { useCampaignLevel: true })
             : null
         );
-        if (wasGameOver && !isInstant) {
+        if (wasGameOver) {
           this.monetization?.maybeShowInterstitialAfterGameOver?.(lastWave);
         }
         return;
@@ -3786,6 +3973,8 @@ export class Game {
       }
       if (hitId === 'dismiss_toast') {
         this.activeToast = null;
+    this._activeMsg = null;
+    this._msgQueue = [];
         this.sound.playUiClick?.();
         return;
       }
@@ -5883,6 +6072,15 @@ export class Game {
               { queueIfBusy: true }
             );
           }
+          this.onHudSync?.();
+        },
+        onMultiFireWarnTick: () => {
+          this.sound?.playScoreTick?.(0);
+        },
+        onMultiFireExpire: () => {
+          this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('multi_fire_expire'), { priority: 1 });
+          const cost = this.getMultiFireRebuyCost?.(this.waveManager?.wave || 1) || 400;
+          this.showToast?.(`2X EXPIRED — TAP 2X (⬡${cost}) TO REBUY`, '#ff9f1c', 1.9, { urgent: true });
           this.onHudSync?.();
         },
         onAtomRecharged: () => {
@@ -8308,7 +8506,14 @@ export class Game {
         } else {
           this.particles.spawnPopup(pl.x, pl.y - 34, `${pIcon} ${res.label}`, cfg.color, 1.15);
         }
-        this.sound.playPowerUp(this.combo);
+        if (res.isFullHealBonus) {
+          this.sound.playPrioritySfx?.(() => this.sound.playArcadeStinger?.('shield_recovered', { gainScale: 0.6 }), { priority: 1 });
+        } else if (pu.type === 'double') {
+          this.sound.playPrioritySfx?.(() => this.sound.playArcadeStinger?.('weapon_max'), { priority: 1 });
+          this.onHudSync?.();
+        } else {
+          this.sound.playPowerUp(this.combo);
+        }
         this.powerUps.splice(i, 1);
         if (res.storedBomb || res.triggerBomb || res.isRiskBait || pu.type === 'heal' || pu.type === 'overdrive' || pu.type === 'laser') {
           this.pickupEdgeGlow = { timer: 0.52, maxTimer: 0.52, color: cfg?.color || '#38f2ff' };
@@ -10175,10 +10380,10 @@ export class Game {
       this.loop.triggerHitStop(3);
     }
     if (allowDrop) {
-      this.sound.playExplosion(e.isElite ? 2.2 : scale);
-      if (e.isElite) {
-        this.sound.duckMusic?.(0.76, 0.22);
-      }
+      this.sound.playPrioritySfx?.(
+        () => this.sound.playExplosion(e.isElite ? 2.2 : scale),
+        { priority: e.isElite ? 2 : 1, duck: 0.16 }
+      );
     }
 
     if (e.isElite) {
@@ -10434,7 +10639,7 @@ export class Game {
     this.renderer.addShake(0, 1, 24);
     this.loop.triggerHitStop(7);
     this.triggerHaptic([32, 20, 48]);
-    this.sound.playExplosion(2.8);
+    this.sound.playPrioritySfx?.(() => this.sound.playExplosion(2.8), { priority: 3, duck: 0.22 });
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
 
@@ -10763,10 +10968,6 @@ export class Game {
         direction: { x: dirX, y: dirY },
       });
     }
-    if ((this.player.lastRedeemedHp || 0) > 0) {
-      const recHp = Math.round(this.player.lastRedeemedHp);
-      this.particles.spawnPopup(this.player.x, this.player.y - 20, `✚ +${recHp} RESERVE HP`, '#42ff9e', 1.0);
-    }
 
     if (this.player.lastWaveEmergencyShield) {
       this.player.lastWaveEmergencyShield = false;
@@ -10831,13 +11032,13 @@ export class Game {
       this.particles.spawnShockwave(this.player.x, this.player.y, shieldJustBroke ? '#fb7185' : '#38f2ff', shieldJustBroke ? 68 : 38, 2.2);
       this.sound.playShieldDeflect?.(plPan);
       if (shieldJustBroke) {
-        this.sound.playPlayerHit?.(plPan);
+        this.sound.playPrioritySfx?.(() => this.sound.playPlayerHit?.(plPan), { priority: 2, duck: 0.18 });
         this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚠ SHIELD BROKEN!', '#fb7185', 1.2);
       }
     } else {
       // Critical hull breach: fiery red sparks
       this.particles.spawnSparks(this.player.x, this.player.y, '#ff385c', 18, 300, 3.0);
-      this.sound.playPlayerHit(plPan);
+      this.sound.playPrioritySfx?.(() => this.sound.playPlayerHit(plPan), { priority: 2, duck: 0.18 });
     }
 
     const shortSource = String(sourceName || 'HOSTILE FIRE')
@@ -10862,19 +11063,6 @@ export class Game {
         2.7,
         { queueIfBusy: true }
       );
-    }
-
-    if (this.player.lastRedeemedHp > 0) {
-      const red = this.player.lastRedeemedHp;
-      this.player.lastRedeemedHp = 0;
-      this.particles.spawnPopup(
-        this.player.x,
-        this.player.y - 38,
-        `💚 REDEEMED +${Math.round(red)} HP`,
-        '#42ff9e',
-        1.25
-      );
-      this.particles.spawnSparks(this.player.x, this.player.y, '#42ff9e', 8, 160, 1.5);
     }
 
     if (this.player.hp <= 0) {
@@ -11079,7 +11267,7 @@ export class Game {
     this.particles.spawnExplosion(this.player.x + 12, this.player.y - 10, '#ff385c', 2.0);
     this.particles.spawnExplosion(this.player.x - 14, this.player.y + 8, '#ffd700', 1.8);
     this.renderer.addShake(0, 1, 24);
-    this.sound.playExplosion(2.8);
+    this.sound.playPrioritySfx?.(() => this.sound.playExplosion(2.8), { priority: 3, duck: 0.22 });
 
     const activeDiff = this.difficultyMode || 'normal';
     this.scoresDifficultyTab = activeDiff;

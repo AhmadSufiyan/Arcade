@@ -4346,21 +4346,25 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-mult-pill {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 3px clamp(6px, 1.8vw, 9px);
   border-radius: 999px;
   background: rgba(18, 42, 22, 0.88);
   border: 1px solid rgba(163, 230, 53, 0.72);
   box-shadow: 0 2px 10px rgba(163, 230, 53, 0.22);
   color: #ecfccb;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(8.5px, 2.1vw, 10px);
+  font-size: clamp(8.2px, 2.1vw, 10px);
   font-weight: 900;
   letter-spacing: 0.04em;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .gh-mult-pill.is-2x {
@@ -4370,8 +4374,28 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-mult-pill.is-expiring {
-  border-color: rgba(251, 146, 60, 0.88);
-  color: #fed7aa;
+  background: rgba(68, 14, 20, 0.94);
+  border-color: rgba(255, 56, 92, 0.95);
+  color: #fecdd3;
+  animation: ghChipExpirePulse 0.65s ease-in-out infinite alternate;
+}
+
+.gh-mult-pill.is-rebuy {
+  background: rgba(15, 23, 42, 0.90);
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+}
+
+.gh-mult-pill.is-rebuy.is-affordable {
+  background: rgba(12, 36, 54, 0.92);
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fde68a;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.28);
+}
+
+@keyframes ghChipExpirePulse {
+  from { box-shadow: 0 0 4px rgba(255, 56, 92, 0.35); transform: scale(1); }
+  to { box-shadow: 0 0 12px rgba(255, 56, 92, 0.72); transform: scale(1.04); }
 }
 
 .gh-mult-pill.hidden {

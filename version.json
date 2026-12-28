@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 15,
-  "webVersionName": "1.2.12",
+  "webVersionCode": 16,
+  "webVersionName": "1.2.13",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Per-Wave Identity & Visual Kits across all 50+ Sectors",
-    "Mid-Wave Climax Events, Sector Weather & Elite Title Cards",
-    "Weapon Spread Balance + Act 2-5 Enemy & Boss Durability"
+    "Arcade Polish: Priority Sound Engine & Layered Stingers",
+    "Hard 100% HP Cap (+Scrap Overflow) & Tiered Instant Retry",
+    "Fixed 30s 2X Multi-Fire + In-Run Scrap Rebuy & Single Msg Lane"
   ]
 }

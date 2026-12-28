@@ -77,8 +77,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 15;
-const LOCAL_WEB_VERSION_NAME = '1.2.12';
+const LOCAL_WEB_VERSION_CODE = 16;
+const LOCAL_WEB_VERSION_NAME = '1.2.13';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1247,17 +1247,21 @@ function syncHudUI() {
   if (hdrMultPill && game.player) {
     const dfT = Number(game.player.doubleFireTimer || 0);
     const has2x = dfT > 0;
-    const pwrMult = game.player.powerMultiplier || 1;
-    const liveMult = Math.max(1, 1 + Math.max(0, (game.combo || 1) - 1) * 0.2 + Math.max(0, pwrMult - 1));
-    const showBadge = has2x || pwrMult >= 1.2 || (game.combo || 1) >= 2;
-    const multTxt = has2x ? `2X · ${dfT.toFixed(1)}s` : `${liveMult.toFixed(1)}X`;
-    const expiring = has2x && dfT < 0.85;
-    const multKey = `${showBadge}|${has2x}|${expiring}|${multTxt}`;
+    const isPlayingState = game.state === 'PLAYING';
+    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 400;
+    const showRebuyChip = !has2x && isPlayingState;
+    const showBadge = has2x || showRebuyChip;
+    const multTxt = has2x ? `2X ${Math.ceil(dfT)}s` : `2X · ⬡${rebuyCost}`;
+    const expiring = has2x && dfT <= 5.0;
+    const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
+    const multKey = `${showBadge}|${has2x}|${expiring}|${canAffordRebuy}|${multTxt}`;
     if (_hdrHudCache.multKey !== multKey) {
       _hdrHudCache.multKey = multKey;
       hdrMultPill.classList.toggle('hidden', !showBadge);
       hdrMultPill.classList.toggle('is-2x', has2x);
       hdrMultPill.classList.toggle('is-expiring', expiring);
+      hdrMultPill.classList.toggle('is-rebuy', showRebuyChip);
+      hdrMultPill.classList.toggle('is-affordable', canAffordRebuy);
       if (showBadge) hdrMultPill.textContent = multTxt;
     }
   }
@@ -1579,13 +1583,12 @@ function syncHudUI() {
     }
 
     const hpPct = Math.max(0, Math.min(100, Math.ceil((p.hp / Math.max(1, p.maxHp || 100)) * 100)));
-    const storedVal = Math.max(0, Math.ceil(p.storedHp || 0));
-    const reservePct = Math.max(0, Math.min(100, Math.round((storedVal / Math.max(1, p.maxHp || 100)) * 100)));
+    const reservePct = 0; // Hard HP cap at 100% — no reserve overflow displayed
     const showAbsHp = Boolean(Storage.getShowAbsoluteHp?.() || (game.tempAbsHpTimer || 0) > 0);
     const hpText = showAbsHp
-      ? `${Math.ceil(p.hp || 0)}/${Math.round(p.maxHp || 100)}`
+      ? `${Math.min(Math.round(p.maxHp || 100), Math.ceil(p.hp || 0))}/${Math.round(p.maxHp || 100)}`
       : `${hpPct}%`;
-    const hpBonusText = storedVal > 0 ? `+${storedVal}` : '';
+    const hpBonusText = '';
     const hdrHealthBonusEl = typeof document !== 'undefined' ? document.getElementById('hdrHealthBonus') : null;
     const isLowHp = hpPct < 40;
     const isHullReinf = (game.hullReinforceFlashTimer || 0) > 0;
@@ -2224,6 +2227,7 @@ const bindHdrTrigger = (btn, handler) => {
 bindHdrTrigger(hdrDashBtn, () => game.input.triggerDashAction());
 bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
 bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
+bindHdrTrigger(hdrMultPill, () => game.tryRebuyMultiFire?.());
 bindHdrTrigger(hdrWeaponTypeBtn, () => game.input.triggerWeaponSwitchAction());
 bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());
 
