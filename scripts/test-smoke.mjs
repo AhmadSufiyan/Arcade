@@ -5720,12 +5720,13 @@ game.sound?.dispose?.();
     throw new Error(`Expected SPLITTER elite affix to spawn 2 mini swarmers on kill, got ${tGame.enemies.length}`);
   }
 
-  // Weapon Ascension Overclock
+  // Single-stream primary enforcement (even with legacy spreadTier/overdriveTier, Ascension boosts shot power without spawning extra multi-bullets)
   tGame.player.spreadTier = 4;
   tGame.player.overdriveTier = 3;
+  tGame.player.doubleFireTimer = 0;
   const ascendedShots = tGame.player._buildShotPattern(5);
-  if (!ascendedShots.some((s) => s.isAscended && s.color === '#7df9ff' && (s.pierce || 0) >= 1)) {
-    throw new Error('Expected Weapon Ascension at spreadTier>=4 & overdriveTier>=3 to fire cyan piercing prism lance');
+  if (ascendedShots.length !== 1) {
+    throw new Error(`Expected single primary shot stream when 2X boost is inactive, got ${ascendedShots.length}`);
   }
 
   // 50-Boss Collection Gallery + Direct Practice
@@ -6010,9 +6011,9 @@ game.sound?.dispose?.();
     throw new Error(`Expected new daily mutators in rotation, got ${Array.from(dailyIds).join(', ')}`);
   }
   rGame._applyWaveUpgrade({ id: 'shield_regen_card', title: 'SHIELD REGEN', color: '#42ff9e' }, true);
-  rGame._applyWaveUpgrade({ id: 'dual_shot_base', title: 'TWIN-LINK BARREL', color: '#38f2ff' }, true);
-  if (rGame.player.shieldRegenPerSec <= 0 || rGame.player.extraSpreadShots < 1) {
-    throw new Error('Expected shield_regen_card and dual_shot_base wave upgrades to boost player stats');
+  rGame._applyWaveUpgrade({ id: 'dual_shot_base', title: 'VELOCITY BARREL', color: '#38f2ff' }, true);
+  if (rGame.player.shieldRegenPerSec <= 0 || rGame.player.fireRateMult <= 1.0 || rGame.player._buildShotPattern(0).length !== 1) {
+    throw new Error('Expected shield_regen_card and dual_shot_base wave upgrades to boost stats while staying 1-stream');
   }
 
   // Dense-bullet silhouette & gamepad prompts render cleanly

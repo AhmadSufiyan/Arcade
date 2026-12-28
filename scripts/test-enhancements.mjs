@@ -2229,13 +2229,19 @@ console.log('ENHANCEMENT SUITE PASSED:', {
 }
 
 {
-  // Multi-stream spread concentration falloff & Act 2-5 HP/Boss durability balance checks
+  // Strict single-stream baseline even with spreadTier / Act 2-5 HP/Boss durability balance checks
   const balP = new Player(400, 500);
-  const singleShotDmg = balP._buildShotPattern(0)[0].damage;
-  balP.spreadTier = 4; // 5-way fan
-  const spreadShots = balP._buildShotPattern(0);
-  if (spreadShots.length !== 5 || spreadShots[0].damage >= singleShotDmg) {
-    throw new Error(`Expected 5-stream spread falloff per pellet (< ${singleShotDmg}), got len=${spreadShots.length}, dmg=${spreadShots[0]?.damage}`);
+  balP.spreadTier = 4;
+  balP.extraSpreadShots = 2;
+  balP.perks = ['split_shot'];
+  const spreadShots = balP._buildShotPattern(25);
+  if (spreadShots.length !== 1) {
+    throw new Error(`Expected strictly 1 bullet without bottom 500-scrap 2X boost, got ${spreadShots.length}`);
+  }
+  balP.doubleFireTimer = 30;
+  const boostShots = balP._buildShotPattern(25);
+  if (boostShots.length !== 2) {
+    throw new Error(`Expected 2 bullets when 30s 2X boost is active, got ${boostShots.length}`);
   }
   balP.currentWave = 50;
   if (balP.getWavePowerScale() > 2.50) {
@@ -2301,19 +2307,15 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected meaningful overflow scrap total across 5 full-HP orbs, got ${orbScrapTotal}`);
   }
 
-  // 2. Fixed 30s Multi-Fire + refresh-only cap + expiry callback + Scrap Rebuy
+  // 2. Fixed 30s Multi-Fire ONLY via bottom 500-scrap option + expiry callback (pickups stay 1-stream)
   let expiredSignaled = 0;
   const mfPl = new Player(300, 400);
   mfPl.applyPowerUp('double');
-  if (mfPl.doubleFireTimer !== 30) {
-    throw new Error(`Expected double pickup to set exact 30s window, got ${mfPl.doubleFireTimer}`);
-  }
-  mfPl.doubleFireTimer = 18;
-  mfPl.applyPowerUp('double');
-  if (mfPl.doubleFireTimer !== 30) {
-    throw new Error(`Expected mid-window double pickup to refresh to 30s (never stack above 30), got ${mfPl.doubleFireTimer}`);
+  if (mfPl.doubleFireTimer !== 0) {
+    throw new Error(`Expected double pickup not to auto-enable multi-fire, got ${mfPl.doubleFireTimer}`);
   }
   mfPl.doubleFireTimer = 0.05;
+  mfPl._multiFireWasActive = true;
   mfPl.update(0.1, { moveX: 0, moveY: 0, hasMove: false, fireHeld: false, dashPressed: false, hasTouchTarget: false }, 600, 800, {
     onMultiFireExpire: () => { expiredSignaled += 1; },
   });
@@ -2372,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.19') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.19', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.20') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.20', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.19', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.20', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }

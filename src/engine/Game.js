@@ -37,11 +37,11 @@ export class Game {
   static PERK_CATALOG = [
     {
       id: 'split_shot',
-      title: 'SPLIT SHOT',
-      keyword: '+2 Branching Pellets',
+      title: 'KINETIC SURGE',
+      keyword: '+18% Shot Damage',
       category: 'KINETIC',
-      icon: '⑂',
-      desc: '+2 Branching sub-pellets for swarm control',
+      icon: '🔥',
+      desc: '+18% primary shot damage per hit',
       color: '#38f2ff',
     },
     {
@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.18';
+    this.appUpdateCurrentVersion = '1.2.20';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -576,7 +576,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.20').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -1068,9 +1068,8 @@ export class Game {
       }
     }
     if (isValid && saved.upgrades) {
-      if (typeof saved.upgrades.spreadTier === 'number') {
-        this.player.spreadTier = saved.upgrades.spreadTier;
-      }
+      this.player.spreadTier = 0;
+      this.player.extraSpreadShots = 0;
       if (typeof saved.upgrades.overdriveTier === 'number') {
         this.player.overdriveTier = saved.upgrades.overdriveTier;
       }
@@ -1085,7 +1084,8 @@ export class Game {
       if (typeof sp.maxHp === 'number') this.player.maxHp = Math.max(25, sp.maxHp);
       if (typeof sp.hp === 'number') this.player.hp = Math.max(1, Math.min(this.player.maxHp, sp.hp));
       this.player.storedHp = 0;
-      if (typeof sp.spreadTier === 'number') this.player.spreadTier = sp.spreadTier;
+      this.player.spreadTier = 0;
+      this.player.extraSpreadShots = 0;
       if (typeof sp.overdriveTier === 'number') this.player.overdriveTier = sp.overdriveTier;
       if (typeof sp.powerMultiplier === 'number') this.player.powerMultiplier = sp.powerMultiplier;
       if (typeof sp.bossKillPowerStacks === 'number') this.player.bossKillPowerStacks = sp.bossKillPowerStacks;
@@ -1510,8 +1510,8 @@ export class Game {
       { id: 'shield_leech_card', rarity: 'rare', icon: '🩸', title: 'SHIELD LEECH', desc: '+12 Shield on Elite kill', color: '#ffd700' },
     ],
     offense: [
-      { id: 'split_core', rarity: 'common', icon: '⑂', title: 'SPLIT CORE', desc: '+2 Projectiles per shot', color: '#38f2ff' },
-      { id: 'dual_shot_base', rarity: 'common', icon: '⫽', title: 'TWIN-LINK BARREL', desc: '+1 Dual-Shot Baseline', color: '#38f2ff' },
+      { id: 'split_core', rarity: 'common', icon: '🔥', title: 'KINETIC CORE', desc: '+15% Primary Shot Damage', color: '#38f2ff' },
+      { id: 'dual_shot_base', rarity: 'common', icon: '⚡', title: 'VELOCITY BARREL', desc: '+12% Fire Rate', color: '#38f2ff' },
       { id: 'weapon_overclock', rarity: 'rare', icon: '🔥', title: 'OVERCLOCK', desc: '+18% Damage (2 Waves)', color: '#ffd700' },
       { id: 'overcharge_shot', rarity: 'rare', icon: '☄', title: 'OVERCHARGE BLAST', desc: 'Hold fire for heavy blast', color: '#ffd700' },
       { id: 'rapid_fire', rarity: 'rare', icon: '⚡', title: 'RAPID FIRE', desc: '+25% Rate, +15% Heat', color: '#ffd700' },
@@ -1712,7 +1712,7 @@ export class Game {
     } else if (picked.id === 'shield_regen_card') {
       pl.shieldRegenPerSec = (pl.shieldRegenPerSec || 0) + 2;
     } else if (picked.id === 'dual_shot_base') {
-      pl.extraSpreadShots = Math.min(3, (pl.extraSpreadShots || 0) + 1);
+      pl.fireRateMult = Math.min(2.0, Math.round(((pl.fireRateMult || 1.0) * 1.12) * 100) / 100);
     } else if (picked.id === 'phase_stabilizer') {
       pl.dashCooldownFactor = (pl.dashCooldownFactor || 1.0) * 0.85;
     } else if (picked.id === 'reactive_armor') {
@@ -1737,7 +1737,7 @@ export class Game {
         this.waveManager.tuning.spawnInterval = 1 / this.waveManager.tuning.spawnRate;
       }
     } else if (picked.id === 'split_core') {
-      pl.extraSpreadShots = Math.min(3, (pl.extraSpreadShots || 0) + 2);
+      pl.powerMultiplier = Math.min(2.75, Math.round(((pl.powerMultiplier || 1.0) + 0.15) * 100) / 100);
     } else if (picked.id === 'phase_blade') {
       pl.phaseBladeActive = true;
     } else if (picked.id === 'overcharge_shot') {
@@ -3657,7 +3657,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.20').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }

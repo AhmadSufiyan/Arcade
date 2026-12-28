@@ -1164,9 +1164,9 @@ export class Player {
     const isSeeker = mode === 'seeker';
     const kind = isRail ? 'laser' : isFlak ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
 
-    const baseCount = 1 + this.spreadTier + (this.extraSpreadShots || 0); // 1..7
+    // Single stream by default; multi-bullet (2X) is active ONLY during the 30s bottom 500-scrap boost
     const isDouble = this.doubleFireTimer > 0;
-    const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
+    const bulletCount = isDouble ? 2 : 1;
 
     // Bullet speeds increased by +20% (from 0.9x baseline -> 1.08x) for crisp arcade responsiveness
     let boltSpeed = Math.round((820 + this.overdriveTier * 70) * 1.08);
@@ -1187,7 +1187,7 @@ export class Player {
       spreadStep = 0.105;
     }
 
-    const isAscended = (this.spreadTier || 0) >= 4 && (this.overdriveTier || 0) >= 3;
+    const isAscended = (this.overdriveTier || 0) >= 3 && (Boolean(this.ascensionUnlocked) || (this.spreadTier || 0) >= 4);
     const damage = Math.round(baseDamage * this.powerMultiplier * this.getWavePowerScale() * this.getBossPowerScale() * (isAscended ? 1.08 : 1.0));
     // Multi-stream spread concentration falloff: wide fans clear crowds without multiplying raw DPS 5x
     const multiScale = bulletCount <= 1 ? 1.0 : bulletCount === 2 ? 0.84 : bulletCount === 3 ? 0.76 : bulletCount === 4 ? 0.72 : 0.60;
@@ -1230,46 +1230,15 @@ export class Player {
       }
     }
 
-    // Roguelite Perk: Split Shot adds angled side-pellets
-    if (this.hasPerk('split_shot')) {
-      const splitDmg = Math.max(4, Math.round(damage * 0.38));
-      for (const offset of [-0.28, 0.28]) {
-        const splitAngle = this.angle + offset;
-        shots.push({
-          x: this.x + Math.cos(this.angle) * noseOffset,
-          y: this.y + Math.sin(this.angle) * noseOffset,
-          vx: Math.cos(splitAngle) * (boltSpeed * 0.95),
-          vy: Math.sin(splitAngle) * (boltSpeed * 0.95),
-          angle: splitAngle,
-          damage: splitDmg,
-          kind: 'bullet',
-          isLaser: false,
-        });
-      }
-    }
-
-    // Weapon Ascension Overclock (spreadTier >= 4 && overdriveTier >= 3): adds helical cyan-gold prism lance
-    if (isAscended) {
-      const prismSpeed = Math.round(boltSpeed * 1.16);
-      shots.push({
-        x: this.x + Math.cos(this.angle) * (noseOffset + 4),
-        y: this.y + Math.sin(this.angle) * (noseOffset + 4),
-        vx: Math.cos(this.angle) * prismSpeed,
-        vy: Math.sin(this.angle) * prismSpeed,
-        angle: this.angle,
-        damage: Math.round(damage * 0.85),
-        kind: isRail ? 'laser' : kind,
-        isLaser: isRail,
-        isAscended: true,
-        color: '#7df9ff',
-      });
-    }
-
-    // Apply Piercing Core, Piercing Rounds, Rail Lance, Ascension & Crit Matrix traits
+    // Single stream only: extra damage/pierce perks strengthen primary shots without spawning side bullets
     const hasPierce = this.hasPerk('piercing_core');
     const totalPierce = (hasPierce ? 1 : 0) + (this.extraPierce || 0) + (isAscended ? 1 : 0);
     const hasCrit = this.hasPerk('crit_matrix');
+    const hasKineticBoost = this.hasPerk('split_shot');
     for (const s of shots) {
+      if (hasKineticBoost) {
+        s.damage = Math.round(s.damage * 1.18);
+      }
       if (isAscended) {
         s.isAscended = true;
         if (!s.color) s.color = '#7df9ff';
@@ -1384,11 +1353,7 @@ export class Player {
     const pwrTag = `+${Math.round(pwrGain * 100)}% PWR`;
 
     if (type === 'spread') {
-      if (this.spreadTier < 4) {
-        this.spreadTier += 1;
-        return { label: `SPREAD LV.${this.spreadTier + 1} (${pwrTag})`, bonusScore: 100 };
-      }
-      return { label: `SPREAD MAX (${pwrTag})`, bonusScore: 300 };
+      return { label: `FIREPOWER + (${pwrTag})`, bonusScore: 100 };
     }
     if (type === 'overdrive') {
       if (this.overdriveTier < 4) {
@@ -1423,11 +1388,8 @@ export class Player {
       return { label: `LIFE +${Math.round((100 * r.healed) / Math.max(1, this.maxHp))}% (${pwrTag})`, bonusScore: 150 };
     }
     if (type === 'double') {
-      // Fixed 30s multi-fire window: never stacks past 30s
-      this.doubleFireTimer = Player.MULTI_FIRE_DURATION;
-      this._multiFireWasActive = true;
-      this._multiFireWarnLastSec = 0;
-      return { label: `2X BULLETS · ${Player.MULTI_FIRE_DURATION}s`, bonusScore: 150 };
+      // Multi-fire 2X activates strictly from the bottom 500-scrap boost option (30s)
+      return { label: `POWER SURGE (${pwrTag})`, bonusScore: 150 };
     }
     if (type === 'missile') {
       this.missileTimer = Math.min(16, this.missileTimer + 8.0);

@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 22,
-  "webVersionName": "1.2.19",
+  "webVersionCode": 23,
+  "webVersionName": "1.2.20",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Steady 1.0x Background Speed & Full-Screen Lower-Half Space Fill",
-    "Boss Background Aura From Arrival Until Boss Defeated",
-    "Removed Auto Combo Multi-Fire; Bottom 2X Boost 500 Scrap (30s)"
+    "Single-Stream Primary Fire Across All Pickups, Perks & Modes",
+    "2X Multi-Bullet Boost Only via Bottom 500-Scrap Option (30s)",
+    "Consistent 1.0x Background Speed & Full-Screen Cosmic Lighting"
   ]
 }
