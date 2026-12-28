@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 12,
-  "webVersionName": "1.2.9",
+  "webVersionCode": 14,
+  "webVersionName": "1.2.11",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Redesigned Tactical Pause & Sci-Fi Cockpit Screen Chrome",
-    "Blueprint Ship Cards, Glowing Tabs & Chevron Action CTAs",
-    "1P Wing Tag, Metallic Bottom Weapon Plate & Screen Polish"
+    "QA Fixes: Instant Canvas Start & Pause Modal Hit-Testing",
+    "Simple HUD Mode, Upper Tutorial Slot & Keyboard Priority",
+    "Sector 1 Onboarding Polish, Atom Refill & Anti-Stack Popups"
   ]
 }

@@ -786,7 +786,7 @@ export class ParticleSystem {
 
     // Duration tuned per priority tier (when not explicitly overridden)
     const defaultDur = isCritical ? 1.95 : isMedium ? 1.2 : 0.78;
-    const tunedMaxLife = opts.maxLife ?? defaultDur;
+    let tunedMaxLife = opts.maxLife ?? defaultDur;
 
     // Spatial feedback strip zoning: keep low-priority banner text in dedicated upper strip
     // away from center ship hitbox & enemy approach lanes (leave combat numbers in-world)
@@ -797,6 +797,23 @@ export class ParticleSystem {
       const vw = this.viewportW || 640;
       spawnX = Math.max(96, Math.min(vw - 96, vw * 0.5 + (Math.random() - 0.5) * 90));
       spawnY = Math.max(76, Math.min(116, 86 + (this.popups.active.length % 2) * 18));
+    }
+
+    // M2: Vertical anti-stacking stagger & density fade-out so concurrent popups remain legible
+    for (let s = 0; s < 3; s++) {
+      let clash = false;
+      for (let i = 0; i < this.popups.active.length; i++) {
+        const existing = this.popups.active[i];
+        if (Math.abs(existing.x - spawnX) < 52 && Math.abs(existing.y - spawnY) < 18) {
+          clash = true;
+          break;
+        }
+      }
+      if (!clash) break;
+      spawnY = Math.max(54, spawnY - 18);
+    }
+    if (this.popups.active.length >= 6 && !isCritical) {
+      tunedMaxLife *= 0.72;
     }
 
     // Enforce bounded non-combat concurrency cap (Balanced: 3, Minimal: 2, Full: 6)

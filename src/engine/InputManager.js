@@ -201,6 +201,10 @@ export class InputManager {
         this.keysJustPressed.add(e.code);
       }
       this.keysDown.add(e.code);
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        this._kbdSuppressMouseUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 450;
+        this.useMouseAim = false;
+      }
 
       if (e.code === 'KeyC') {
         this.toggleAimMode();
@@ -244,7 +248,10 @@ export class InputManager {
         const dy = y - this._lastMouseY;
         this.mouseMovedDistance += Math.hypot(dx, dy);
         if (this.mouseMovedDistance > 10 && e.pointerType === 'mouse') {
-          this.useMouseAim = true;
+          const nowMoveMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (nowMoveMs >= (this._kbdSuppressMouseUntil || 0)) {
+            this.useMouseAim = true;
+          }
         }
       }
       this._lastMouseX = x;

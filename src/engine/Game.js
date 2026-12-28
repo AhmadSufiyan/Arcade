@@ -514,6 +514,11 @@ export class Game {
       this.renderer.autoPerfReduced = Boolean(reduced);
       this.background?.setPerformanceMode?.(Boolean(reduced || userLow));
       this.particles?.setPerformanceMode?.(Boolean(reduced || userLow));
+      this.envFx?.setPerformanceMode?.(Boolean(reduced || userLow));
+      this.renderer?.graphics?.updatePerfMetrics?.(this.loop.fps, {
+        autoPerfReduced: Boolean(reduced),
+        vfxTier: this.renderer?.vfxTier || 'HIGH',
+      });
     };
   }
 
@@ -1226,10 +1231,15 @@ export class Game {
       }
     }
     this._syncAudioState();
+    this.renderer?.resize?.();
+    if (this.renderer?.width > 0 && this.renderer?.height > 0) {
+      this.background?.resize?.(this.renderer.width, this.renderer.height);
+      this.particles?.setViewportBounds?.(this.renderer.width, this.renderer.height);
+    }
     this.onHudSync?.();
     if (!startPaused) {
       try {
-        this.renderer?.render?.(this, 60);
+        this.renderer?.render?.(this, this.loop?.fps || 60);
       } catch (_) { }
     }
   }
@@ -3944,10 +3954,12 @@ export class Game {
         this.hudCompactState = nextMode === 'compact' ? 'COMPACT' : 'FULL';
         this.hudForceFullTimer = 0;
         const msgMap = {
+          simple: 'HUD MODE: SIMPLE (CLEAN)',
           compact: 'HUD MODE: COMPACT',
           full: 'HUD MODE: ALWAYS FULL',
         };
-        this.showToast(msgMap[nextMode] || 'HUD MODE: ALWAYS FULL', nextMode === 'full' ? '#38f2ff' : '#94a3b8');
+        const toastColor = nextMode === 'simple' ? '#42ff9e' : nextMode === 'full' ? '#38f2ff' : '#94a3b8';
+        this.showToast(msgMap[nextMode] || 'HUD MODE: ALWAYS FULL', toastColor);
         this.onHudSync?.();
         return;
       }
@@ -6395,6 +6407,11 @@ export class Game {
             atomCooldownMult: dirEval.atomCooldownMult,
             atomChargeBias: dirEval.atomChargeBias,
           });
+          // H4: Ensure early Sectors 1-5 grant 1 Atom safety charge entering a new wave if depleted
+          if (nextWave <= 5 && this.gameMode !== 'daily' && this.gameMode !== 'boss_rush' && (this.player.nukeCount || 0) <= 0) {
+            this.player.nukeCount = 1;
+            this.showToast?.('⚛ SECTOR ATOM RECHARGED READY', '#42ff9e', 1.9, { queueIfBusy: true });
+          }
           const hullGain = this.player?.lastHullReinforceGain || 0;
           if (hullGain > 0) {
             this.hullReinforceFlashTimer = 1.6;
@@ -7866,10 +7883,14 @@ export class Game {
               this.renderer.addTrauma?.(0.20, 0, -1, 'high');
               this.sound.playShieldDeflect?.();
               this.sound.playGraze?.(0);
+              this.particles.spawnShockwave(pl.x, pl.y, '#38f2ff', 58, 2.4);
             }
             if (!pl._dashSurgeNotified) {
               pl._dashSurgeNotified = true;
               this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ PHASE SURGE (+22% ROF)', '#38f2ff', 1.05);
+            } else if (nowCancelMs >= (this._dashPhaseClearBannerAt || 0)) {
+              this._dashPhaseClearBannerAt = nowCancelMs + 950;
+              this.particles.spawnPopup(pl.x, pl.y - 32, '⚡ PHASE CLEAR!', '#42ff9e', 1.08);
             }
             this.particles.spawnSparks(p.x, p.y, '#38f2ff', 7, 180, 1.7);
             this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts}`, '#7df9ff', 0.95);
@@ -8158,6 +8179,10 @@ export class Game {
         if (res.creditsBonus) {
           this.bonusScrapEarned = (this.bonusScrapEarned || 0) + res.creditsBonus;
           this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + res.creditsBonus;
+          if (!this._tipFirstScrapShown && (Storage.getCareerStats?.()?.totalRuns || 0) < 2) {
+            this._tipFirstScrapShown = true;
+            this.showToast?.('⬡ SCRAP EARNED — SPEND IN HANGAR TO UPGRADE YOUR SHIP', '#fbbf24', 2.4, { queueIfBusy: true });
+          }
         }
         this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
         const isEarlyScrapPop = (pu.type === 'coin' || Boolean(res.creditsBonus)) && (this._scrapPopCount || 0) < 3;
@@ -9166,6 +9191,10 @@ export class Game {
         this.showToast?.('⚠ ATOM WASTED — SAVE FOR BOSS BOMBS OR DENSE WAVES!', '#ffbe4d', 2.4);
         this.particles.spawnPopup(this.player.x, this.player.y - 54, '⚠ ATOM WASTED — SAVE FOR BOSSES', '#ffbe4d', 1.05);
       }
+    }
+    if ((this.player.nukeCount || 0) <= 0 && !this._tipAtomZeroShown) {
+      this._tipAtomZeroShown = true;
+      this.showToast?.('⚛ ATOM x0 — DESTROY FOES, GRAB ORBS OR CLEAR WAVE TO RECHARGE', '#38f2ff', 2.6, { queueIfBusy: true });
     }
     this.onHudSync?.();
 

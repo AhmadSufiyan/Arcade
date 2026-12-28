@@ -1156,8 +1156,8 @@ if (
 if (Storage.getHudMode() !== 'full') {
   throw new Error(`Expected default HUD mode to be full, got ${Storage.getHudMode()}`);
 }
-if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'full') {
-  throw new Error('Expected cycleHudMode() to cycle full -> compact -> full');
+if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'simple' || Storage.cycleHudMode() !== 'full') {
+  throw new Error('Expected cycleHudMode() to cycle full -> compact -> simple -> full');
 }
 if (Storage.setHudMode('auto') !== 'full') {
   throw new Error('Expected legacy auto HUD mode to upgrade to full');
@@ -2157,4 +2157,69 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (testP.y > 700 - 54) {
     throw new Error(`Expected Player bottomMargin clamp at height - 54, got y=${testP.y}`);
   }
+}
+
+{
+  // GraphicsPipeline 10-stage verification + auto-disable 7, 8, 10 on frame rate drop
+  const { GraphicsPipeline, HERO_HIGH_POLY_FACETS } = (await loadMod('src/render/GraphicsPipeline.js')).namespace;
+  const gp = new GraphicsPipeline(390, 844);
+  if (!Array.isArray(HERO_HIGH_POLY_FACETS) || HERO_HIGH_POLY_FACETS.length < 6) {
+    throw new Error('Expected pre-computed high-polymesh facets');
+  }
+  const pbr = gp.computePbrShade(0.1, -0.35, 0.93, 0.24, 0.88);
+  if (!(pbr.diffuse > 0 && pbr.specular >= 0 && pbr.fresnel >= 0)) {
+    throw new Error(`Expected valid PBR lighting output, got ${JSON.stringify(pbr)}`);
+  }
+  gp.updatePerfMetrics(60, { autoPerfReduced: false, vfxTier: 'HIGH' });
+  if (!gp.featureFlags.volumetricLight || !gp.featureFlags.planarReflections || !gp.featureFlags.motionBlur ||
+      !gp.featureFlags.highPolymesh || !gp.featureFlags.pbrMaterials || !gp.featureFlags.emissiveBloom ||
+      !gp.featureFlags.gpuInstancing || !gp.featureFlags.nightHdri) {
+    throw new Error(`Expected all 10 graphics features active at 60 FPS, got ${JSON.stringify(gp.featureFlags)}`);
+  }
+  // Simulate frame rate drop on phone -> turns OFF #7 (volumetricLight), #8 (planarReflections), #10 (motionBlur)
+  gp.updatePerfMetrics(36, {});
+  gp.updatePerfMetrics(36, {});
+  if (gp.featureFlags.volumetricLight || gp.featureFlags.planarReflections || gp.featureFlags.motionBlur) {
+    throw new Error(`Expected Volumetric Light (7), Planar Reflections (8), and Motion Blur (10) OFF on FPS drop, got ${JSON.stringify(gp.featureFlags)}`);
+  }
+  if (!gp.featureFlags.highPolymesh || !gp.featureFlags.pbrMaterials || !gp.featureFlags.particleSystem) {
+    throw new Error('Expected core polymesh/PBR/particles to remain active when throttling heavy passes');
+  }
+  // Verify recovery when FPS stabilizes cleanly back at 60
+  for (let i = 0; i < 6; i++) gp.updatePerfMetrics(60, { autoPerfReduced: false });
+  if (!gp.featureFlags.volumetricLight || !gp.featureFlags.planarReflections || !gp.featureFlags.motionBlur) {
+    throw new Error(`Expected heavy passes (7, 8, 10) to recover at stable 60 FPS, got ${JSON.stringify(gp.featureFlags)}`);
+  }
+  // Exercise instance queue + post passes cleanly without errors
+  gp.clearInstances();
+  gp.queueInstance(120, 220, 8, 0.2, 0.9, 1.0, 0.4);
+  gp.renderInstancedLayer(mockCtx);
+  gp.renderPbrHullOverlay(mockCtx, 1.0, '#38f2ff', 0.1, 0.1);
+  gp.renderNightHdriPass(mockCtx, { nebulaPrimary: [0, 180, 216] });
+  gp.renderPostPasses(mockCtx, { state: 'PLAYING', player: { x: 195, y: 500, vx: 220, vy: 0, dashTimer: 0.1 } }, 1.2);
+  console.log('GraphicsPipeline 10-stage + FPS throttle checks passed');
+}
+
+{
+  // QA Report C1-C3, H1-H7, M2-M13 regression checks
+  Storage.setHudMode('full');
+  if (Storage.cycleHudMode() !== 'compact' || Storage.cycleHudMode() !== 'simple' || !Storage.getSimpleHud() || Storage.cycleHudMode() !== 'full') {
+    throw new Error('Expected cycleHudMode() to cycle full -> compact -> simple -> full');
+  }
+  const qaStyle = fs.readFileSync('style.css', 'utf8');
+  const qaMain = fs.readFileSync('src/main.js', 'utf8');
+  const qaGame = fs.readFileSync('src/engine/Game.js', 'utf8');
+  const qaRend = fs.readFileSync('src/render/Renderer.js', 'utf8');
+  if (!qaStyle.includes('.gameplay-header.is-paused-mode') ||
+      !qaStyle.includes('body.simple-hud-ui') ||
+      !qaStyle.includes('.is-spent-pulse') ||
+      !qaMain.includes('is-paused-mode') ||
+      !qaMain.includes('isFirstLaunchGoal') ||
+      !qaGame.includes('Exit run? Progress will be lost.') ||
+      !qaGame.includes('HUD MODE: SIMPLE (CLEAN)') ||
+      !qaGame.includes('PHASE CLEAR!') ||
+      !qaRend.includes('topSafeTut')) {
+    throw new Error('Expected QA report C2/H1/H2/H6/H7/M11/M13 implementations across Game/Renderer/main/style.css');
+  }
+  console.log('Deep QA Report fixes checks passed');
 }

@@ -176,10 +176,10 @@ export class GameLoop {
           this.vfxBudgetScale = nextBudget;
           this.onVfxBudgetChange?.(this.vfxBudgetScale);
         }
-        if (this.fps < 45) {
+        if (this.fps < 48) {
           this._lowFpsStreak += 1;
           this._highFpsStreak = 0;
-          if (!this.autoPerfActive && ((this.fps < 42 && this._lowFpsStreak >= 3) || this._lowFpsStreak >= 5)) {
+          if (!this.autoPerfActive && ((this.fps < 42 && this._lowFpsStreak >= 2) || this._lowFpsStreak >= 3)) {
             this.autoPerfActive = true;
             this.onAutoPerfChange?.(true);
           }

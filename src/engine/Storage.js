@@ -1106,7 +1106,7 @@ export class Storage {
   static getHudMode() {
     try {
       const m = localStorage.getItem(Storage.HUD_MODE_KEY);
-      if (m === 'full' || m === 'compact') return m;
+      if (m === 'full' || m === 'compact' || m === 'simple') return m;
       if (localStorage.getItem(Storage.COMPACT_HUD_KEY) === 'true') return 'compact';
       return 'full';
     } catch {
@@ -1115,7 +1115,7 @@ export class Storage {
   }
 
   static setHudMode(mode = 'full') {
-    const clean = mode === 'compact' ? 'compact' : 'full';
+    const clean = mode === 'compact' ? 'compact' : mode === 'simple' ? 'simple' : 'full';
     try {
       localStorage.setItem(Storage.HUD_MODE_KEY, clean);
       localStorage.setItem(Storage.COMPACT_HUD_KEY, clean === 'compact' ? 'true' : 'false');
@@ -1125,8 +1125,12 @@ export class Storage {
 
   static cycleHudMode() {
     const cur = Storage.getHudMode();
-    const next = cur === 'compact' ? 'full' : 'compact';
+    const next = cur === 'full' ? 'compact' : cur === 'compact' ? 'simple' : 'full';
     return Storage.setHudMode(next);
+  }
+
+  static getSimpleHud() {
+    return Storage.getHudMode() === 'simple';
   }
 
   static getCompactHud() {

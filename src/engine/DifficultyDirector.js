@@ -280,13 +280,14 @@ export class DifficultyDirector {
 
     const lifetimeRuns = Number(perfStats.lifetimeRuns ?? 99);
     const isCadetEarlyWave = w <= 2 && lifetimeRuns < 3;
+    const isSector1Intro = w <= 2 && mode.id !== 'daily' && mode.id !== 'boss_rush';
     const shipPowerFactor = Math.max(1.0, Math.min(1.12, Number(perfStats.shipPowerFactor) || 1.0));
     const skillRating = typeof perfStats.skillRating === 'number' ? Math.max(0, Math.min(1000, perfStats.skillRating)) : 500;
     const skillScale = w >= 6 && mode.id !== 'daily' && mode.id !== 'boss_rush'
       ? clamp(1.0 + ((skillRating - 500) / 500) * 0.08, 0.92, 1.08)
       : 1.0;
-    const cadetEaseSpawn = isCadetEarlyWave ? 0.88 : 1.0;
-    const cadetEaseProj = isCadetEarlyWave ? 0.92 : 1.0;
+    const cadetEaseSpawn = isCadetEarlyWave ? 0.84 : isSector1Intro ? 0.90 : 1.0;
+    const cadetEaseProj = isCadetEarlyWave ? 0.86 : isSector1Intro ? 0.92 : 1.0;
 
     const assistProjMult = mode.id === 'daily'
       ? 1.0

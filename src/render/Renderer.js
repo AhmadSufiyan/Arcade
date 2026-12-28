@@ -1,5 +1,6 @@
 import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
+import { GraphicsPipeline } from './GraphicsPipeline.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
 import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
 import { BOSS_CATALOG_50 } from '../data/bossCatalog50.js';
@@ -102,6 +103,7 @@ export class Renderer {
 
     // Cached gradients for zero-allocation 60-120fps rendering
     this._tracerGrad = null;
+    this.graphics = new GraphicsPipeline(this.width, this.height);
 
     // Brand image logo loaded once for Start Screen / Title Deck
     this._logoImg = null;
@@ -279,6 +281,7 @@ export class Renderer {
     this._hudControlsRectAt = 0;
     this._titleDioramaKey = '';
     this.syncRenderDpr(false, true);
+    this.graphics?.resize?.(this.width, this.height);
     if (this.canvas) {
       this.canvas.style.width = '100%';
       this.canvas.style.height = '100%';
@@ -475,6 +478,12 @@ export class Renderer {
     }
     const mobLowDprState = game.state === 'PLAYING' || game.state === 'PAUSED';
     this.syncRenderDpr(mobLowDprState);
+    this.graphics?.updatePerfMetrics?.(fps, {
+      autoPerfReduced: Boolean(this.autoPerfReduced),
+      vfxTier: this.vfxTier || 'HIGH',
+      reducedMotion: Boolean(Storage.getReducedMotion?.()),
+      batterySaver: Boolean(Storage.getBatterySaver?.()),
+    });
     let ctx = this.ctx;
     if (ctx && typeof ctx.isContextLost === 'function' && ctx.isContextLost() && this.canvas) {
       this.canvas.width = Math.max(1, Math.floor(this.width * (this.dpr || 1)));
@@ -510,6 +519,7 @@ export class Renderer {
         ? (inActiveCombat ? 0.26 : 0.62)
         : (inActiveCombat ? 0.0 : 0.16);
     game.background.render(ctx, nameplateAlpha);
+    this.graphics?.renderNightHdriPass?.(ctx, game.background?.currentTheme);
 
     // 2. Apply Camera look-ahead, boost zoom-out & directional screen shake for world entities
     if (game.camera) {
@@ -824,6 +834,21 @@ export class Renderer {
       topSafePad: 84,
       bottomSafePad: this.width < 640 ? 190 : 94,
     });
+    if (this.graphics && game.state === 'PLAYING') {
+      this.graphics.clearInstances();
+      const projs = game.projectiles?.active || [];
+      const instCap = this.width <= 860 ? 64 : 128;
+      for (let i = 0; i < projs.length && i < instCap; i++) {
+        const pr = projs[i];
+        if (!pr) continue;
+        if (pr.isPlayer) {
+          this.graphics.queueInstance(pr.x, pr.y, (pr.radius || 5) * 2.2, 0.22, 0.95, 1.0, 0.34);
+        } else {
+          this.graphics.queueInstance(pr.x, pr.y, (pr.radius || 5) * 2.0, 1.0, 0.28, 0.45, 0.32);
+        }
+      }
+      this.graphics.renderInstancedLayer(ctx);
+    }
 
     // Aim reticle during active play (world space)
     if (game.state === 'PLAYING') {
@@ -843,6 +868,11 @@ export class Renderer {
     } else {
       ctx.restore();
     }
+    this.graphics?.renderPostPasses?.(
+      ctx,
+      game,
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001
+    );
 
     // ATOM / TSAR brief high-contrast impact pulse (GPU-safe source-over tint; avoids 'saturation' readback stalls on mobile GPUs)
     const rmFlash = Boolean(Storage.getReducedMotion?.());
@@ -2517,6 +2547,7 @@ export class Renderer {
         weaponMod: player.weaponMod || 'standard',
       });
     }
+    this.graphics?.renderPbrHullOverlay?.(ctx, 1.1 * shipScaleRatio, currentSkin.main || '#38f2ff', roll3D, pitch3D);
     ctx.restore();
 
     // Modular separated weapons, glowing cockpit core, rear turbine rings & 5 visible ship upgrade tiers
@@ -3745,6 +3776,23 @@ export class Renderer {
       const color = showEnemyFlash ? flashCol : e.color;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.9;
+
+      // M3: Subtle dark-halo silhouette contrast separation over bright planets/nebulas
+      if (e.type !== 'asteroid') {
+        const hcEnemies = Boolean(Storage.getHighContrastShots?.());
+        const haloR = (e.radius || 16) + (hcEnemies ? 5 : 2);
+        ctx.save();
+        ctx.fillStyle = hcEnemies ? 'rgba(2, 6, 18, 0.72)' : 'rgba(3, 7, 18, 0.44)';
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.fill();
+        if (hcEnemies) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // Ambient alien thruster plasma wake (zero-allocation dual ion plume)
       if (e.type !== 'asteroid') {
@@ -9939,7 +9987,10 @@ export class Renderer {
       ctx.save();
       const tutW = Math.min(this.width - 20, 510);
       const tutX = (this.width - tutW) / 2;
-      const tutY = Math.max(96, this.height - (isMobile ? 212 : 76));
+      // H2: Anchor tutorial banner in safe upper lane below header/boss bar so ship & footer stay 100% clear
+      const topSafeTut = domHud ? Math.max(88, (game._domHeaderHeight || 82) + 10) : 80;
+      const bossClearTut = game.boss && game._bossHudClearanceY ? Math.max(topSafeTut, game._bossHudClearanceY + 10) : topSafeTut;
+      const tutY = Math.min(Math.max(80, this.height * 0.28), bossClearTut);
       ctx.fillStyle = isBombTip ? 'rgba(34, 8, 22, 0.94)' : 'rgba(8, 16, 36, 0.92)';
       ctx.strokeStyle = isBombTip ? '#ffbe4d' : '#38f2ff';
       ctx.lineWidth = 1.6;
@@ -12963,30 +13014,6 @@ export class Renderer {
         ctx.fillStyle = shopHot ? '#42ff9e' : '#93c5fd';
         ctx.font = `900 ${Math.round(ph * 0.48)}px ${UI_FONTS.display}`;
         ctx.fillText('+', px + pw - 12, iy + 0.5);
-      }
-      ctx.restore();
-    };
-
-    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
-      this.buttons.push({ id, x: px, y: py, w: pw, h: ph, hitPad: 16 });
-      const isHov = this.hoveredButtonId === id;
-      const isPr = this.isButtonPressed(id);
-      const isRes = id === 'resume_suspended';
-      const cut = Math.min(14, Math.max(8, Math.floor(ph * 0.34)));
-
-      ctx.save();
-      if (isPr) {
-        ctx.translate(px + pw * 0.5, py + ph * 0.5);
-        ctx.scale(0.968, 0.968);
-        ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
-      }
-      if (typeof ctx.createLinearGradient === 'function') {
-        const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
-        if (isRes) {
-          g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
-          g.addColorStop(1, '#047857');
-        } else {
-          // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
           g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
           g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
           g.addColorStop(1, '#b45309');
@@ -17222,10 +17249,10 @@ export class Renderer {
 
     if (!isUnlocked && typeof Storage.getPilotXp === 'function') {
       const xpRatio = Math.max(0.06, Math.min(1, curXpVal / xpGoal));
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.fillRect(bx + 8, by + h - 3, w - 16, 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(bx + 8, by + h - 4, w - 16, 3);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(bx + 8, by + h - 3, Math.max(4, (w - 16) * xpRatio), 2);
+      ctx.fillRect(bx + 8, by + h - 4, Math.max(5, (w - 16) * xpRatio), 3);
     }
     ctx.restore();
   }
@@ -17620,9 +17647,15 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       }
+      const nextGoalShip = Storage.getNextUnlockGoal?.();
+      const equipLine = hoveredTip
+        ? hoveredTip
+        : nextGoalShip && nextGoalShip.rem > 0
+          ? `✓ ${passives[eq] || passives.cyan}  •  NEXT: ${nextGoalShip.title} (~${nextGoalShip.rem.toLocaleString('en-US')} XP)`
+          : `✓ EQUIPPED: ${passives[eq] || passives.cyan}`;
       if (curY + 14 < a11yY - a11yHdrH) {
         ctx.fillStyle = hoveredTip ? UI_PALETTE.amber : UI_PALETTE.cyanBright;
-        this._drawFittedText(ctx, hoveredTip || `✓ EQUIPPED: ${passives[eq] || passives.cyan}`, rightPaneCx, curY + 6, contentW - 14, {
+        this._drawFittedText(ctx, equipLine, rightPaneCx, curY + 6, contentW - 14, {
           weight: 800,
           maxSize: panelW < 360 ? 9.8 : 10.8,
           fontType: 'body',
@@ -17992,10 +18025,14 @@ export class Renderer {
           ctx.textBaseline = 'middle';
           ctx.font = `600 9.5px ${UI_FONTS.mono}`;
           ctx.fillStyle = UI_PALETTE.textMuted;
+          const gf = this.graphics?.featureFlags;
+          const gfxTag = gf && (!gf.volumetricLight || !gf.planarReflections || !gf.motionBlur)
+            ? 'VOL/REFL/BLUR: AUTO-OFF'
+            : 'VOL/REFL/BLUR: ON';
           ctx.fillText(
             isTitleSettings
-              ? `TELEMETRY: ${this.lastFps ?? 60} FPS • VFX ${curVfx} • ${statusStr}`
-              : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED) • VFX ${curVfx} • ${statusStr}`,
+              ? `TELEMETRY: ${this.lastFps ?? 60} FPS • VFX ${curVfx} • ${gfxTag} • ${statusStr}`
+              : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED) • VFX ${curVfx} • ${gfxTag}`,
             rightPaneCx,
             teleY
           );

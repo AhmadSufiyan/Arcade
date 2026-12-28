@@ -77,8 +77,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 12;
-const LOCAL_WEB_VERSION_NAME = '1.2.9';
+const LOCAL_WEB_VERSION_CODE = 14;
+const LOCAL_WEB_VERSION_NAME = '1.2.11';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1364,15 +1364,17 @@ function syncHudUI() {
     const bodyRed = Boolean(Storage.getReducedMotion?.());
     const bodyLarge = Boolean(Storage.getLargeText?.());
     const bodyCompHud = Boolean(Storage.getCompactHud?.());
+    const bodySimpleHud = Boolean(Storage.getSimpleHud?.());
     const bodyHc = Boolean(Storage.getHighContrastShots?.());
     const bodyCb = Storage.getColorblindMode?.() || 'off';
     const bodyMobFlight = game.state === 'PLAYING' && effectiveTouchVisible;
-    const bodyStateKey = `${bodyRed}|${bodyLarge}|${bodyCompHud}|${bodyHc}|${bodyCb}|${vp.tier}|${vp.isLandscapeShort}|${bodyMobFlight}`;
+    const bodyStateKey = `${bodyRed}|${bodyLarge}|${bodyCompHud}|${bodySimpleHud}|${bodyHc}|${bodyCb}|${vp.tier}|${vp.isLandscapeShort}|${bodyMobFlight}`;
     if (_hdrHudCache.bodyStateKey !== bodyStateKey) {
       _hdrHudCache.bodyStateKey = bodyStateKey;
       document.body.classList.toggle('reduced-motion', bodyRed);
       document.body.classList.toggle('large-text-ui', bodyLarge);
       document.body.classList.toggle('compact-hud-ui', bodyCompHud);
+      document.body.classList.toggle('simple-hud-ui', bodySimpleHud);
       document.body.classList.toggle('high-contrast-ui', bodyHc);
       if (document.body.dataset) {
         document.body.dataset.colorblind = bodyCb;
@@ -1424,6 +1426,11 @@ function syncHudUI() {
       gameplayHeader.classList.toggle('is-playing-mode', isGameplayHudVisible);
       gameplayHeader.classList.toggle('is-menu-mode', !isGameplayHudVisible);
       layoutChanged = true;
+    }
+    const isPausedHdr = game.state === 'PAUSED';
+    if (_hdrHudCache.pausedHdr !== isPausedHdr) {
+      _hdrHudCache.pausedHdr = isPausedHdr;
+      gameplayHeader.classList.toggle('is-paused-mode', isPausedHdr);
     }
     if (_hdrHudCache.compactHud !== isCompactHudActive) {
       _hdrHudCache.compactHud = isCompactHudActive;
@@ -1491,7 +1498,12 @@ function syncHudUI() {
     };
 
     setTxt('score', hdrScoreVal, formatCompactArcadeNumber(curScore));
-    setTxt('best', hdrBestVal, formatCompactArcadeNumber(bestScore));
+    const isFirstLaunchGoal = (Storage.getCareerStats?.()?.totalRuns || 0) === 0 && bestScore === 0;
+    const hdrBestTagEl = hdrBestPill?.querySelector?.('.gh-best-tag');
+    if (hdrBestTagEl) {
+      setTxt('bestTag', hdrBestTagEl, isFirstLaunchGoal ? 'TARGET:' : 'HI-SCORE:');
+    }
+    setTxt('best', hdrBestVal, isFirstLaunchGoal ? '5,000' : formatCompactArcadeNumber(bestScore));
     const comboVal = Math.max(1, game.combo || 1);
     const comboActive = comboVal > 1 && (game.comboTimer || 0) > 0;
     const comboStr = comboActive ? `x${comboVal} COMBO` : 'READY';
@@ -1645,6 +1657,21 @@ function syncHudUI() {
       hdrAtomBtn.classList.toggle('atom-safe-counter', atomSafeHdr);
     }
 
+    const pulseChargeBadge = (el, type) => {
+      if (!el?.classList) return;
+      el.classList.remove('is-spent-pulse', 'is-ready-pulse');
+      el.classList.add(type === 'ready' ? 'is-ready-pulse' : 'is-spent-pulse');
+      if (typeof setTimeout === 'function') {
+        setTimeout(() => el.classList?.remove('is-spent-pulse', 'is-ready-pulse'), 460);
+      }
+    };
+    if (typeof _hdrHudCache.prevAtomCnt === 'number' && _hdrHudCache.prevAtomCnt !== atomCnt) {
+      const pType = atomCnt < _hdrHudCache.prevAtomCnt ? 'spent' : 'ready';
+      pulseChargeBadge(hdrAtomBtn, pType);
+      pulseChargeBadge(btnMobileAtom, pType);
+    }
+    _hdrHudCache.prevAtomCnt = atomCnt;
+
     const tsarCnt = p.tsarBombaCount || 0;
     const tsarTarget = p.getTsarChargeTarget?.(curWave) || 100;
     const tsarKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
@@ -1658,6 +1685,12 @@ function syncHudUI() {
       hdrTsarBtn.classList.toggle('is-empty-locked', (game.tsarEmptyFlashTimer || 0) > 0);
       hdrTsarBtn.classList.toggle('is-boss-alert', tsarCnt > 0 && hasActiveBossBomb);
     }
+    if (typeof _hdrHudCache.prevTsarCnt === 'number' && _hdrHudCache.prevTsarCnt !== tsarCnt) {
+      const tType = tsarCnt < _hdrHudCache.prevTsarCnt ? 'spent' : 'ready';
+      pulseChargeBadge(hdrTsarBtn, tType);
+      pulseChargeBadge(btnMobileTsar, tType);
+    }
+    _hdrHudCache.prevTsarCnt = tsarCnt;
   }
 }
 
