@@ -2357,12 +2357,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.17') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.17', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.18') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.18', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.17', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.18', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2398,7 +2398,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected World 3 accent '#c084fc', got ${JSON.stringify(secAcc)}`);
   }
 
-  // Verify narrow mobile & landscape responsive bounds on Campaign, Hangar & Pause screens
+  // Verify narrow mobile & landscape responsive bounds across all Title subscreens, Pause & Game Over
   const origG5Ctx = g5.renderer.ctx;
   const fullG5Ctx = new Proxy(origG5Ctx, {
     get(target, prop) {
@@ -2406,17 +2406,17 @@ console.log('ENHANCEMENT SUITE PASSED:', {
       return () => {};
     },
   });
-  for (const [mw, mh] of [[320, 568], [390, 844], [640, 360]]) {
+  for (const [mw, mh] of [[320, 568], [390, 844], [640, 360], [844, 390]]) {
     g5.renderer.width = mw;
     g5.renderer.height = mh;
     g5.state = 'TITLE';
-    for (const sub of ['campaign', 'hangar']) {
+    for (const sub of [null, 'campaign', 'hangar', 'badges', 'bounties', 'scores']) {
       g5.titleSubscreen = sub;
       g5.renderer.buttons = [];
       g5.renderer._renderTitleOverlay(fullG5Ctx, g5);
       for (const b of g5.renderer.buttons) {
         if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
-          throw new Error(`Responsive overflow on ${sub} @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+          throw new Error(`Responsive overflow on ${sub || 'TITLE'} @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
         }
       }
     }
@@ -2429,6 +2429,20 @@ console.log('ENHANCEMENT SUITE PASSED:', {
         throw new Error(`Responsive overflow on PAUSED @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
       }
     }
+    g5.state = 'GAME_OVER';
+    g5.renderer.buttons = [];
+    g5.renderer._renderGameOverOverlay(fullG5Ctx, g5);
+    for (const b of g5.renderer.buttons) {
+      if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
+        throw new Error(`Responsive overflow on GAME_OVER @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+      }
+    }
+  }
+  Storage.addScrap(250);
+  Storage.setReducedMotion(true);
+  Storage.resetAllSettings();
+  if (Storage.getReducedMotion() !== false || Storage.getScrap() < 250) {
+    throw new Error('Expected Storage.resetAllSettings() to reset settings while preserving Scrap progress');
   }
 
   // 5. Footer 2X Bullets Option, GAME_OVER Instant Retry Button, Sound Polish & Overlap Guards

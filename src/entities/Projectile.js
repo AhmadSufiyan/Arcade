@@ -53,6 +53,9 @@ export function initProjectile(p, opts) {
   p._isRefracted = Boolean(opts._isRefracted);
   p.pierce = opts.pierce ?? 0;
   p.isCrit = Boolean(opts.isCrit);
+  p.waveAmp = opts.waveAmp ?? 0;
+  p.waveFreq = opts.waveFreq ?? 0;
+  p.wavePhase = opts.wavePhase ?? 0;
   p._flowSparked = false;
 }
 
@@ -92,6 +95,13 @@ export function updateProjectile(p, dt, width, height, enemies = null, boss = nu
 
   p.x += p.vx * effDt;
   p.y += p.vy * effDt;
+  if (p.waveAmp && p.waveFreq) {
+    const elapsed = Math.max(0, (p.maxLife || 2.2) - p.life);
+    const waveVel = Math.cos(elapsed * p.waveFreq + (p.wavePhase || 0)) * p.waveAmp;
+    const perpA = (p.angle || 0) + Math.PI * 0.5;
+    p.x += Math.cos(perpA) * waveVel * effDt;
+    p.y += Math.sin(perpA) * waveVel * effDt;
+  }
   p.life -= effDt;
   const pad = 64;
   if (

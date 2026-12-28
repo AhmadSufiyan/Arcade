@@ -7280,6 +7280,23 @@ export class Renderer {
           ctx.lineTo(p.x - hr, p.y);
           ctx.closePath();
           ctx.stroke();
+          if (p.kind === 'homing_enemy' && (Math.abs(p.vx || 0) + Math.abs(p.vy || 0)) > 10) {
+            const ang = Math.atan2(p.vy || 0, p.vx || 0);
+            ctx.globalAlpha = 0.28;
+            ctx.strokeStyle = '#d8b4fe';
+            ctx.lineWidth = 1.25;
+            if (typeof ctx.setLineDash === 'function') ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.quadraticCurveTo(
+              p.x + Math.cos(ang) * 24,
+              p.y + Math.sin(ang) * 24,
+              p.x + Math.cos(ang + 0.16) * 44,
+              p.y + Math.sin(ang + 0.16) * 44
+            );
+            ctx.stroke();
+            if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+          }
           ctx.restore();
         } else if (isFastThreat) {
           ctx.save();
@@ -13954,7 +13971,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14332,7 +14349,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17517,7 +17534,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Elevated Sci-Fi Crowned Marquee Header + Diagonal Hazard Shoulder Ears
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -18213,6 +18230,7 @@ export class Renderer {
         { id: 'cycle_assist_dmg', label: assistDmgText, color: assist.damageTakenMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.damageTakenMult < 0.99 ? 'active' : 'off' },
         { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
         { id: 'toggle_autopick', label: autoPickText, color: autoPick ? UI_PALETTE.cyan : UI_PALETTE.amber, variant: 'active' },
+        { id: 'reset_all_settings', label: '↺ RESET SETTINGS', color: UI_PALETTE.amber, variant: 'secondary' },
         { id: 'report_feedback', label: 'REPORT BUG / FEEDBACK', color: UI_PALETTE.amber, variant: 'off' },
       ];
       const avItems = [
@@ -18249,18 +18267,20 @@ export class Renderer {
           const statusStr = `${isOfflineNow ? 'OFFLINE' : 'ONLINE'} · ${isStandalonePwa ? 'PWA INSTALLED' : 'WEB'}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = `600 9.5px ${UI_FONTS.mono}`;
           ctx.fillStyle = UI_PALETTE.textMuted;
           const gf = this.graphics?.featureFlags;
           const gfxTag = gf && (!gf.volumetricLight || !gf.planarReflections || !gf.motionBlur)
             ? 'VOL/REFL/BLUR: AUTO-OFF'
             : 'VOL/REFL/BLUR: ON';
-          ctx.fillText(
+          this._drawFittedText(
+            ctx,
             isTitleSettings
               ? `TELEMETRY: ${this.lastFps ?? 60} FPS • VFX ${curVfx} • ${gfxTag} • ${statusStr}`
               : `TELEMETRY: ${this.lastFps ?? 60} FPS (PAUSED) • VFX ${curVfx} • ${gfxTag}`,
             rightPaneCx,
-            teleY
+            teleY,
+            Math.max(120, contentW - 12),
+            { weight: 600, maxSize: 9.2, minSize: 6.2, fontType: 'mono' }
           );
         }
       }

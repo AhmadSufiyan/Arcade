@@ -1898,6 +1898,16 @@ body.large-text-ui .exit-confirm-card {
   background: rgba(16, 48, 40, 0.55);
 }
 
+@keyframes htpPadCelebrate {
+  0% { box-shadow: 0 0 0 0 rgba(66, 255, 158, 0.65); transform: scale(0.98); }
+  50% { box-shadow: 0 0 18px 4px rgba(66, 255, 158, 0.45); transform: scale(1.02); }
+  100% { box-shadow: 0 0 0 0 rgba(66, 255, 158, 0); transform: scale(1); }
+}
+
+.htp-practice-pad.is-celebrate {
+  animation: htpPadCelebrate 0.6s ease-out;
+}
+
 .htp-pad-top {
   display: flex;
   align-items: center;
@@ -2469,6 +2479,10 @@ body.large-text-ui .exit-confirm-card {
 @media (max-width: 440px) {
   body.mobile-in-flight #btnMute {
     display: none !important;
+  }
+  .htp-practice-strip {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
 }
 

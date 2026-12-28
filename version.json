@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 20,
-  "webVersionName": "1.2.17",
+  "webVersionCode": 21,
+  "webVersionName": "1.2.18",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Asphalt-Tier Death Dissolve & Every-3rd-Wave Power-Up Weather",
-    "Sector COMMS Typewriter Log, XP Progress & Spatial Hazard Audio",
-    "Auto-Update Modal Reliability, No-Cache Manifest & Mobile Fixes"
+    "Homing Predictive Arcs, Wave Projectiles & Collectible Sparkles",
+    "Settings Reset-to-Default & Celebratory How-To Practice Pads",
+    "Full Mobile Responsiveness Across All Screens & Subscreens"
   ]
 }

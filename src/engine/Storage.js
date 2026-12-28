@@ -1303,6 +1303,25 @@ export class Storage {
     Storage.resetTouchLayout();
   }
 
+  /**
+   * Resets user settings (Audio, Controls, VFX, Accessibility) to factory defaults
+   * while preserving campaign progress, unlocks, scrap balance, and high scores.
+   */
+  static resetAllSettings() {
+    Storage.saveAudioPrefs?.(false, 0.75, 1.0, 1.0);
+    Storage.resetTouchControls();
+    Storage.setVfxTier?.('MED');
+    Storage.setAdaptiveVfx?.(true);
+    Storage.setBatterySaver?.(false);
+    Storage.setReducedMotion?.(false);
+    Storage.setLargeText?.(false);
+    Storage.setHighContrastShots?.(false);
+    Storage.setColorblindMode?.('off');
+    Storage.setAssistPrefs?.({ enemyProjSpeedMult: 1.0, damageTakenMult: 1.0, visualAudioCues: false });
+    Storage.setJuiceLevel?.('minimal');
+    Storage.setCleanUiMode?.(false);
+  }
+
   static getJoystickMode() {
     try {
       return localStorage.getItem(Storage.JOYSTICK_MODE_KEY) === 'floating' ? 'floating' : 'fixed';

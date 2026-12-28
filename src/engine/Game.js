@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.17';
+    this.appUpdateCurrentVersion = '1.2.18';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -576,7 +576,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3659,7 +3659,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.17').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.18').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4362,6 +4362,28 @@ export class Game {
         this.input.setOneThumbMode?.(false);
         this.sound.playUiClick?.();
         this.showToast('HUD CONTROLS RESET TO DEFAULTS', '#42ff9e');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'reset_all_settings') {
+        Storage.resetAllSettings?.();
+        this.sound?.setMuted?.(false);
+        this.sound?.setVolume?.(0.75);
+        this.sound?.setSfxVolume?.(1.0);
+        this.sound?.setMusicVolume?.(1.0);
+        this.sound?.setHapticsEnabled?.(true);
+        this.input.joystickSensitivity = 1.15;
+        this.input.joystickDeadzone = 5;
+        this.input.joystickMode = 'fixed';
+        this.input.setDashInputMode?.('tap');
+        this.input.setOneThumbMode?.(false);
+        if (this.loop) this.loop.reducedMotion = false;
+        this.renderer?.setVfxTier?.('MED');
+        this.particles?.setJuiceLevel?.('minimal');
+        this.particles?.setCleanUiMode?.(false);
+        this.sound.playUiClick?.();
+        this.showToast('↺ ALL SETTINGS RESET TO DEFAULT', '#42ff9e', 2.2);
         this.onHudSync?.();
         return;
       }
@@ -8562,6 +8584,7 @@ export class Game {
           }
         }
         this.particles.spawnShockwave(pu.x, pu.y, cfg.color, 54, 2.5);
+        this.particles.spawnSparks?.(pu.x, pu.y, cfg.color || '#38f2ff', 6, 175, 1.9);
         const isEarlyScrapPop = (pu.type === 'coin' || Boolean(res.creditsBonus)) && (this._scrapPopCount || 0) < 3;
         if (isEarlyScrapPop) {
           this._scrapPopCount = (this._scrapPopCount || 0) + 1;
