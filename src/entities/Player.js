@@ -16,7 +16,7 @@ export class Player {
   static ATOM_MIN_COOLDOWN = 18;
   static TSAR_BASE_CHARGES = 1;
   static MULTI_FIRE_DURATION = 30;
-  static MULTI_FIRE_REBUY_COST = 400;
+  static MULTI_FIRE_REBUY_COST = 500;
 
   constructor(x, y, skin = 'cyan') {
     this.skin = skin;
@@ -516,10 +516,9 @@ export class Player {
       this.powerMultiplier = Math.max(this.powerMultiplier, 1.4);
       this.fireRateMult = 0.8;
     } else if (this.hangarWeapon === 'twin_linked') {
-      this.spreadTier = Math.max(1, this.spreadTier);
-      this.powerMultiplier = Math.max(0.88, this.powerMultiplier * 0.88);
+      this.fireRateMult = 1.15;
     } else if (this.hangarWeapon === 'spread_shot') {
-      this.spreadTier = Math.max(2, this.spreadTier);
+      this.powerMultiplier = Math.max(this.powerMultiplier, 1.18);
     } else if (this.hangarWeapon === 'rail_lance') {
       this.powerMultiplier = Math.max(this.powerMultiplier, 1.55);
       this.fireRateMult = 0.72;
@@ -1165,13 +1164,7 @@ export class Player {
     const isSeeker = mode === 'seeker';
     const kind = isRail ? 'laser' : isFlak ? 'shotgun' : isSeeker ? 'seeker' : 'bullet';
 
-    let baseCount = 1 + this.spreadTier + (this.extraSpreadShots || 0); // 1..7
-    if (combo >= 20) {
-      baseCount += 2;
-    } else if (combo >= 10) {
-      baseCount += 1;
-    }
-
+    const baseCount = 1 + this.spreadTier + (this.extraSpreadShots || 0); // 1..7
     const isDouble = this.doubleFireTimer > 0;
     const bulletCount = Math.min(5, isDouble ? baseCount * 2 : baseCount);
 

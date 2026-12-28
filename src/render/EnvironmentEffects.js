@@ -461,43 +461,44 @@ export class EnvironmentEffects {
     }
     ctx.restore();
 
-    // Boss atmospheric darkening & dramatic rim vignette
+    // Boss background effect: luminous pulsing combat aura & perimeter surge from Boss Arrival until Boss Killed
     if (this.bossFactor > 0.02) {
       ctx.save();
-      ctx.fillStyle = `rgba(3, 4, 10, ${0.34 * this.bossFactor})`;
+      const rimPulse = 0.72 + 0.28 * Math.sin(this.lightPhase * 3.4);
+      const bc = this.bossAccent;
+      ctx.fillStyle = `rgba(${bc[0]}, ${bc[1]}, ${bc[2]}, ${(0.075 * this.bossFactor * rimPulse).toFixed(3)})`;
       ctx.fillRect(0, 0, this.width, this.height);
 
       if (typeof ctx.createRadialGradient === 'function') {
-        const rimPulse = 0.72 + 0.28 * Math.sin(this.lightPhase * 3.4);
-        const bc = this.bossAccent;
         const bVig = ctx.createRadialGradient(
           this.width * 0.5,
-          this.height * 0.48,
-          Math.min(this.width, this.height) * 0.22,
+          this.height * 0.5,
+          Math.min(this.width, this.height) * 0.20,
           this.width * 0.5,
           this.height * 0.5,
-          Math.max(this.width, this.height) * 0.78
+          Math.max(this.width, this.height) * 0.80
         );
         bVig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        bVig.addColorStop(1, `rgba(${bc[0]}, ${bc[1]}, ${bc[2]}, ${0.22 * this.bossFactor * rimPulse})`);
+        bVig.addColorStop(0.65, `rgba(${bc[0]}, ${bc[1]}, ${bc[2]}, ${(0.14 * this.bossFactor * rimPulse).toFixed(3)})`);
+        bVig.addColorStop(1, `rgba(${bc[0]}, ${bc[1]}, ${bc[2]}, ${(0.28 * this.bossFactor * rimPulse).toFixed(3)})`);
         ctx.fillStyle = bVig;
         ctx.fillRect(0, 0, this.width, this.height);
       }
       ctx.restore();
     } else if (typeof ctx.createRadialGradient === 'function') {
-      // Dark cinematic vignette + subtle sector edge tint for crisp mid-field projectile contrast
+      // Symmetrical atmospheric vignette preserving full upper & lower half brightness
       const v = theme.vignette;
       const vigGrad = ctx.createRadialGradient(
         this.width * 0.5,
-        this.height * 0.48,
-        Math.min(this.width, this.height) * 0.28,
+        this.height * 0.5,
+        Math.min(this.width, this.height) * 0.30,
         this.width * 0.5,
         this.height * 0.5,
-        Math.max(this.width, this.height) * 0.80
+        Math.max(this.width, this.height) * 0.85
       );
       vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vigGrad.addColorStop(0.72, `rgba(${Math.round(v[0])}, ${Math.round(v[1])}, ${Math.round(v[2])}, 0.06)`);
-      vigGrad.addColorStop(1, 'rgba(2, 6, 16, 0.46)');
+      vigGrad.addColorStop(0.75, `rgba(${Math.round(v[0])}, ${Math.round(v[1])}, ${Math.round(v[2])}, 0.06)`);
+      vigGrad.addColorStop(1, 'rgba(2, 6, 16, 0.26)');
       ctx.fillStyle = vigGrad;
       ctx.fillRect(0, 0, this.width, this.height);
     }

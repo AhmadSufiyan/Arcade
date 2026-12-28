@@ -2338,8 +2338,23 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   localStorage.setItem(Storage.SCRAP_KEY, '0');
   Storage.addScrap(1200);
-  if (!g5.tryRebuyMultiFire() || g5.player.doubleFireTimer !== 30 || Storage.getScrap() !== 800) {
-    throw new Error(`Expected tryRebuyMultiFire to spend 400 scrap and grant 30s 2X, got rem=${Storage.getScrap()}, timer=${g5.player.doubleFireTimer}`);
+  if (!g5.tryRebuyMultiFire() || g5.player.doubleFireTimer !== 30 || Storage.getScrap() !== 700) {
+    throw new Error(`Expected tryRebuyMultiFire to spend 500 scrap and grant 30s 2X, got rem=${Storage.getScrap()}, timer=${g5.player.doubleFireTimer}`);
+  }
+  const cleanP = new Player(200, 400);
+  cleanP.applyHangarLoadout({ weapon: 'twin_linked' });
+  const comboShots = cleanP._buildShotPattern(25) || [];
+  if (comboShots.length !== 1) {
+    throw new Error(`Expected combo/start bullet count without 2X option to stay 1, got ${comboShots.length}`);
+  }
+  g5.player.dashTimer = 0.2;
+  g5._fixedUpdate(0.016);
+  if (Math.abs((g5.background?.targetFlightSpeed ?? 1) - 1.0) > 0.05) {
+    throw new Error(`Expected steady 1.0x background speed during play, got ${g5.background?.targetFlightSpeed}`);
+  }
+  g5._spawnWaveEntry({ type: 'boss' }, 390, 844);
+  if (!g5.boss || g5.background?.effects?.bossActive !== true) {
+    throw new Error('Expected boss background effect (bossActive=true) to activate immediately on boss arrival');
   }
   // Message bus priority preemption + GAME_OVER exclusion
   g5._activeMsg = null;
@@ -2357,12 +2372,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.18') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.18', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.19') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.19', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.18', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.19', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }

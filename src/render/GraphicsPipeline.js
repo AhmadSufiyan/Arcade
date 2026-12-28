@@ -519,26 +519,32 @@ export class GraphicsPipeline {
   }
 
   /**
-   * #4 Night HDRI Zenith & Horizon Environment Tone Pass.
+   * #4 Full-Viewport Night HDRI Environment Tone Pass (seamless across upper & lower halves).
    */
   renderNightHdriPass(ctx, theme) {
     if (!this.featureFlags.nightHdri) return;
     if (this._textures.nightHdriStrip && typeof ctx.drawImage === 'function') {
+      const halfH = Math.ceil(this.height * 0.5);
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = this.width <= 860 ? 0.12 : 0.16;
-      ctx.drawImage(this._textures.nightHdriStrip, 0, 0, this.width, Math.min(this.height * 0.48, 360));
+      ctx.globalAlpha = this.width <= 860 ? 0.13 : 0.17;
+      ctx.drawImage(this._textures.nightHdriStrip, 0, 0, this.width, halfH);
+      // Mirror vertically into the lower half so both halves match seamlessly with zero blackout band
+      ctx.translate(0, this.height);
+      ctx.scale(1, -1);
+      ctx.drawImage(this._textures.nightHdriStrip, 0, 0, this.width, halfH);
       ctx.restore();
       return;
     }
     if (typeof ctx.createLinearGradient === 'function') {
       const p = theme?.nebulaPrimary || [56, 189, 248];
-      const hg = ctx.createLinearGradient(0, 0, 0, this.height * 0.42);
+      const hg = ctx.createLinearGradient(0, 0, 0, this.height);
       hg.addColorStop(0, `rgba(${Math.round(p[0])}, ${Math.round(p[1])}, ${Math.round(p[2])}, 0.09)`);
-      hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      hg.addColorStop(0.5, `rgba(${Math.round(p[0])}, ${Math.round(p[1])}, ${Math.round(p[2])}, 0.04)`);
+      hg.addColorStop(1, `rgba(${Math.round(p[0])}, ${Math.round(p[1])}, ${Math.round(p[2])}, 0.09)`);
       ctx.save();
       ctx.fillStyle = hg;
-      ctx.fillRect(0, 0, this.width, this.height * 0.42);
+      ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
   }

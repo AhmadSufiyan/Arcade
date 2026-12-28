@@ -116,7 +116,6 @@ export class SpaceBackground {
     if (identity) {
       this.effects.setWaveIdentity?.(identity);
     }
-    this.triggerWarpSurge(0.95);
   }
 
   setWaveIdentity(identity) {
@@ -159,7 +158,7 @@ export class SpaceBackground {
     this.flightSpeed += (this.targetFlightSpeed - this.flightSpeed) * Math.min(1, 3.6 * dt);
     const fs = this.flightSpeed;
 
-    const baseCruise = (165 + this.warpFactor * 680) * fs;
+    const baseCruise = (165 + this.warpFactor * 160) * fs;
     const targetVelX = -shipVx * 0.55;
     const targetVelY = Math.max(125 * fs, baseCruise - shipVy * 0.38);
 

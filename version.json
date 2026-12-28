@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 21,
-  "webVersionName": "1.2.18",
+  "webVersionCode": 22,
+  "webVersionName": "1.2.19",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Homing Predictive Arcs, Wave Projectiles & Collectible Sparkles",
-    "Settings Reset-to-Default & Celebratory How-To Practice Pads",
-    "Full Mobile Responsiveness Across All Screens & Subscreens"
+    "Steady 1.0x Background Speed & Full-Screen Lower-Half Space Fill",
+    "Boss Background Aura From Arrival Until Boss Defeated",
+    "Removed Auto Combo Multi-Fire; Bottom 2X Boost 500 Scrap (30s)"
   ]
 }

@@ -118,30 +118,31 @@ export class NebulaRenderer {
 
     const bg = this.currentTheme.bg;
     if (typeof bctx.createLinearGradient === 'function') {
-      const sky = bctx.createLinearGradient(0, 0, tw * 0.35, th);
-      sky.addColorStop(0, this._rgb([Math.max(2, bg[0] - 2), Math.max(3, bg[1] - 2), Math.max(6, bg[2] + 4)], 1));
-      sky.addColorStop(0.55, this._rgb(bg, 1));
-      sky.addColorStop(1, this._rgb([bg[0] + 6, bg[1] + 5, bg[2] + 14], 1));
+      const sky = bctx.createLinearGradient(0, 0, 0, th);
+      sky.addColorStop(0, this._rgb([bg[0] + 4, bg[1] + 5, bg[2] + 10], 1));
+      sky.addColorStop(0.5, this._rgb(bg, 1));
+      sky.addColorStop(1, this._rgb([bg[0] + 4, bg[1] + 5, bg[2] + 10], 1));
       bctx.fillStyle = sky;
     } else {
       bctx.fillStyle = this._rgb(bg, 1);
     }
     bctx.fillRect(0, 0, tw, th);
 
-    // Subtle deep atmospheric band
+    // Symmetrical atmospheric nebula glow covering both upper and lower halves evenly
     if (typeof bctx.createRadialGradient === 'function') {
-      const haze = bctx.createRadialGradient(
-        tw * 0.52,
-        th * 0.36,
-        0,
-        tw * 0.52,
-        th * 0.36,
-        Math.max(tw, th) * 0.72
-      );
-      haze.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.22));
-      haze.addColorStop(0.5, this._rgb(this.currentTheme.nebulaSecondary, 0.11));
-      haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      bctx.fillStyle = haze;
+      const rad = Math.max(tw, th) * 0.72;
+      const hazeTop = bctx.createRadialGradient(tw * 0.52, th * 0.30, 0, tw * 0.52, th * 0.30, rad);
+      hazeTop.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.21));
+      hazeTop.addColorStop(0.55, this._rgb(this.currentTheme.nebulaSecondary, 0.11));
+      hazeTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bctx.fillStyle = hazeTop;
+      bctx.fillRect(0, 0, tw, th);
+
+      const hazeBot = bctx.createRadialGradient(tw * 0.48, th * 0.72, 0, tw * 0.48, th * 0.72, rad);
+      hazeBot.addColorStop(0, this._rgb(this.currentTheme.nebulaPrimary, 0.21));
+      hazeBot.addColorStop(0.55, this._rgb(this.currentTheme.nebulaSecondary, 0.11));
+      hazeBot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bctx.fillStyle = hazeBot;
       bctx.fillRect(0, 0, tw, th);
     }
   }

@@ -80,8 +80,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 21;
-const LOCAL_WEB_VERSION_NAME = '1.2.18';
+const LOCAL_WEB_VERSION_CODE = 22;
+const LOCAL_WEB_VERSION_NAME = '1.2.19';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1309,7 +1309,7 @@ function syncHudUI() {
     const dfT = Number(game.player.doubleFireTimer || 0);
     const has2x = dfT > 0;
     const isPlayingState = game.state === 'PLAYING';
-    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 400;
+    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 500;
     const showRebuyChip = !has2x && isPlayingState;
     const showBadge = has2x || showRebuyChip;
     const multTxt = has2x ? `2X ${Math.ceil(dfT)}s` : `2X · ⬡${rebuyCost}`;
@@ -1330,7 +1330,7 @@ function syncHudUI() {
     const dfT = Number(game.player.doubleFireTimer || 0);
     const has2x = dfT > 0;
     const isPlayingState = game.state === 'PLAYING' && !game.waveChoiceOffer;
-    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 400;
+    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 500;
     const showRebuyChip = !has2x && isPlayingState;
     const showFtr2x = has2x || showRebuyChip;
     const ftr2xTxt = has2x ? `BOOST: 2X • ${Math.ceil(dfT)}s` : `BOOST: 2X • ⬡${rebuyCost}`;

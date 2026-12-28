@@ -1344,9 +1344,8 @@ export class Game {
     return (Math.floor(w / 10) + 1) * 1000;
   }
 
-  getMultiFireRebuyCost(wave = this.waveManager?.wave || 1) {
-    const w = Math.max(1, Math.floor(Number(wave) || 1));
-    return 400 + Math.floor((w - 1) / 10) * 50;
+  getMultiFireRebuyCost(_wave = this.waveManager?.wave || 1) {
+    return Player.MULTI_FIRE_REBUY_COST || 500;
   }
 
   tryRebuyMultiFire() {
@@ -2629,7 +2628,6 @@ export class Game {
     this._waveCompletionTriggeredForWave = wNum;
 
     this.triggerWaveCompletionFlash(wNum);
-    this.background?.triggerWarpSurge?.(1.4);
     this.renderer.addShake(0, 1, 12);
     Storage.recordDailyBountyProgress?.('waves', 1);
     this.camera?.addShake?.(0.45);
@@ -2949,7 +2947,7 @@ export class Game {
       (this.player.hp / (this.player.maxHp || 100)) < 0.40
     );
     this._lastMusicLowHp = lowHp;
-    const bossOnScreen = this.state === 'PLAYING' && Boolean(this.boss);
+    const bossOnScreen = this.state === 'PLAYING' && Boolean(this.boss || (this.bossArrivalTimer || 0) > 0);
     this.background?.setBossMode?.(bossOnScreen, this.boss?.accentColor || null);
     const activeWave = this.waveManager?.wave || 1;
     const activeWorld =
@@ -5674,12 +5672,7 @@ export class Game {
       }
     }
 
-    // Spawn a 2X Double Fire bonus pickup every 22 seconds
-    this.doubleBonusTimer -= worldDt;
-    if (this.doubleBonusTimer <= 0) {
-      this.doubleBonusTimer += this.doubleBonusInterval;
-      this._spawnDoubleFireBonus(w, h);
-    }
+    // 2X Double Fire is player-activated from the bottom option for 500 scrap (30s) rather than auto-spawned every 22s.
 
     // Player update
     const isDrafting = this.state === 'PERK_DRAFT' || Boolean(this.waveChoiceOffer);
@@ -6143,7 +6136,7 @@ export class Game {
         },
         onMultiFireExpire: () => {
           this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('multi_fire_expire'), { priority: 1 });
-          const cost = this.getMultiFireRebuyCost?.(this.waveManager?.wave || 1) || 400;
+          const cost = this.getMultiFireRebuyCost?.(this.waveManager?.wave || 1) || 500;
           this.showToast?.(`2X EXPIRED — TAP 2X (⬡${cost}) TO REBUY`, '#ff9f1c', 1.9, { urgent: true });
           this.onHudSync?.();
         },
@@ -7297,18 +7290,8 @@ export class Game {
     // Resolve Collisions
     this._resolveCollisions();
 
-    // Update Camera, GalaxyBackground, Procedural ThrusterAudio, Particles & Shake
-    const isOverdriveSurge = this.player.isHyperOverdrive || (this.player.overchargeTimer || 0) > 0;
-    const isBoosting = this.player.dashTimer > 0 || isOverdriveSurge || Boolean(this.waveManager.waveClearedData);
-    let targetFlightSpeed = 1.15 + Math.min(0.4, ((this.waveManager.wave || 1) - 1) * 0.045);
-    if (this.combo >= 5) targetFlightSpeed += 0.2;
-    if (this.tsarBomba) {
-      targetFlightSpeed = 0.5;
-    } else if (isBoosting) {
-      targetFlightSpeed = 1.9;
-    } else if (this.boss || (this.enemies && this.enemies.length >= 8)) {
-      targetFlightSpeed = Math.max(targetFlightSpeed, 1.4);
-    }
+    // Update Camera, GalaxyBackground (steady normal cruise speed), Procedural ThrusterAudio, Particles & Shake
+    const targetFlightSpeed = this.tsarBomba ? 0.5 : 1.0;
     this.background.setFlightSpeed?.(targetFlightSpeed);
 
     this.camera?.update(
@@ -7325,7 +7308,7 @@ export class Game {
     );
     const camLeadX = this.camera ? this.camera.lookOffsetX * 1.5 : 0;
     const camLeadY = this.camera ? this.camera.lookOffsetY * 1.5 : 0;
-    this.background.update(worldDt, this.player.vx + camLeadX, this.player.vy + camLeadY, isBoosting);
+    this.background.update(worldDt, this.player.vx + camLeadX, this.player.vy + camLeadY, false);
 
     if (this.thrusterAudio) {
       if (this.sound.ctx && !this.thrusterAudio.isInitialized) {
@@ -7696,6 +7679,8 @@ export class Game {
       );
       this.boss.syncArenaBounds?.(w, h, bossHudClear);
       this.bossArrivalTimer = 5.5; // 5-6 seconds of cinematic slow motion for player focus fire
+      this.background?.setBossMode?.(true, this.boss?.accentColor || null);
+      this._syncAudioState();
       this.bossAttemptsThisRun = (this.bossAttemptsThisRun || 0) + 1;
       this.atomSlowMoTimer = Math.max(this.atomSlowMoTimer || 0, 0.32);
       this.comboEdgeGlow = { timer: 0.85, maxTimer: 0.85, color: '#ff385c', intensity: 0.95 };
@@ -9262,7 +9247,7 @@ export class Game {
       Storage.addScrap?.(120);
       this._awardPoints(600, gc.x, gc.y);
       this.addStylePoints?.(20);
-      this.powerUps.push(new PowerUp(gc.x - 16, gc.y, 'double'));
+      this.powerUps.push(new PowerUp(gc.x - 16, gc.y, 'overdrive'));
       this.powerUps.push(new PowerUp(gc.x + 16, gc.y, 'coin'));
       this.goldenCourier = null;
       return true;
@@ -10762,7 +10747,7 @@ export class Game {
     const canHoldMoreAtom = this._canSpawnAtomDrop(bossWave);
     this.powerUps.push(new PowerUp(b.x - 28, b.y, canHoldMoreAtom ? 'bomb' : 'overdrive'));
     const secondaryType = PowerUp.TYPES[(b.tier + 1) % PowerUp.TYPES.length];
-    this.powerUps.push(new PowerUp(b.x + 28, b.y, secondaryType === 'bomb' ? 'double' : secondaryType));
+    this.powerUps.push(new PowerUp(b.x + 28, b.y, secondaryType === 'bomb' || secondaryType === 'double' ? 'overdrive' : secondaryType));
   }
 
   addTsarChargeProgress(kills = 1, opts = {}) {
