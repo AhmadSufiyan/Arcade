@@ -312,17 +312,22 @@
         </div>
       </div>
 
-      <button id="touchWeaponSwitchBtn" class="footer-weapon-btn" type="button" title="Switch Weapon" aria-label="Switch Weapon">
-        <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
-        </svg>
-        <span class="fw-chevron" aria-hidden="true">◀</span>
-        <span id="touchWeaponSwitchLabel" class="footer-weapon-label">TYPE A</span>
-        <span class="fw-chevron" aria-hidden="true">▶</span>
-        <span class="ftr-wpn-progress" aria-hidden="true">
-          <span id="touchWeaponLvlFill" class="ftr-wpn-progress-fill"></span>
-        </span>
-      </button>
+      <div class="footer-bullet-dock" role="group" aria-label="Bullet Options">
+        <button id="touchWeaponSwitchBtn" class="footer-weapon-btn" type="button" title="Switch Weapon" aria-label="Switch Weapon">
+          <svg class="fw-ico-bullet" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l3.2 5.2v9.8a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.2L12 3z" fill="currentColor" />
+          </svg>
+          <span class="fw-chevron" aria-hidden="true">◀</span>
+          <span id="touchWeaponSwitchLabel" class="footer-weapon-label">TYPE A</span>
+          <span class="fw-chevron" aria-hidden="true">▶</span>
+          <span class="ftr-wpn-progress" aria-hidden="true">
+            <span id="touchWeaponLvlFill" class="ftr-wpn-progress-fill"></span>
+          </span>
+        </button>
+        <button id="footerMultiFireBtn" class="footer-multifire-btn" type="button" title="Activate 30s 2X Multi-Bullet Firing with Scrap" aria-label="Activate 30s 2X Multi-Bullet Firing">
+          <span id="footerMultiFireLabel">2X · ⬡400</span>
+        </button>
+      </div>
 
       <div class="footer-rail-scrap" aria-hidden="true">
         <span class="ftr-rail-lbl">SCRAP</span>

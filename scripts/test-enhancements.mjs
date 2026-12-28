@@ -2321,7 +2321,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // 3. Wave-Tiered Instant Retry Cost & Message Bus + Rebuy Integration
   const { Game: TestGameCls } = (await loadMod('src/engine/Game.js')).namespace;
   const { InputManager: TestInpCls } = (await loadMod('src/engine/InputManager.js')).namespace;
-  const dummyCanvas = { width: 390, height: 844, style: {}, getContext: () => ({ save(){},restore(){},clearRect(){},fillRect(){},strokeRect(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},ellipse(){},fill(){},stroke(){},clip(){},translate(){},scale(){},rotate(){},fillText(){},strokeText(){},measureText:()=>({width:30}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),setLineDash(){},roundRect(){},drawImage(){},setTransform(){},resetTransform(){} }), addEventListener(){}, getBoundingClientRect:()=>({left:0,top:0,width:390,height:844}) };
+  const dummyCanvas = { width: 390, height: 844, style: {}, getContext: () => ({ save(){},restore(){},clearRect(){},fillRect(){},strokeRect(){},rect(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},ellipse(){},fill(){},stroke(){},clip(){},translate(){},scale(){},rotate(){},fillText(){},strokeText(){},measureText:()=>({width:30}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),setLineDash(){},roundRect(){},drawImage(){},setTransform(){},resetTransform(){} }), addEventListener(){}, getBoundingClientRect:()=>({left:0,top:0,width:390,height:844}) };
   const dummyInp = new TestInpCls(dummyCanvas, () => {});
   const g5 = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
   if (g5.getInstantRetryCost(7) !== 1000 || g5.getInstantRetryCost(14) !== 2000 || g5.getInstantRetryCost(25) !== 3000) {
@@ -2364,6 +2364,41 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   if (!mainActSrc.includes('clearCache(true)') || !mainActSrc.includes('setServerBasePath(reloadPath)')) {
     throw new Error('Expected MainActivity.java to clear WebView cache before switching OTA bundle path');
+  }
+
+  // 5. Footer 2X Bullets Option, GAME_OVER Instant Retry Button, Sound Polish & Overlap Guards
+  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.resolve('style.css'), 'utf8');
+  const sndSrc = fs.readFileSync(path.resolve('src/audio/SoundEngine.js'), 'utf8');
+  const renSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+  if (!htmlSrc.includes('footerMultiFireBtn') || !htmlSrc.includes('footer-bullet-dock') || !cssSrc.includes('.footer-multifire-btn')) {
+    throw new Error('Expected footer bullet options to include #footerMultiFireBtn inside .footer-bullet-dock');
+  }
+  if (!mainEntrySrc.includes('bindHdrTrigger(footerMultiFireBtn, () => game.tryRebuyMultiFire?.())')) {
+    throw new Error('Expected src/main.js to bind #footerMultiFireBtn to game.tryRebuyMultiFire()');
+  }
+  if (!sndSrc.includes('arcadeSparkle') || !sndSrc.includes('multi_fire_activate')) {
+    throw new Error('Expected SoundEngine to include arcadeSparkle master EQ and multi_fire_activate stinger');
+  }
+  if (renSrc.includes('RESERVE LIFE') || !renSrc.includes('bannerClearTut')) {
+    throw new Error('Expected Renderer to eliminate RESERVE LIFE label and enforce bannerClearTut non-overlap lane');
+  }
+  const goTestGame = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
+  goTestGame.startGame(false);
+  goTestGame.waveManager.wave = 14;
+  goTestGame.state = 'GAME_OVER';
+  goTestGame.enteringInitials = false;
+  goTestGame.renderer.width = 390;
+  goTestGame.renderer.height = 844;
+  goTestGame.renderer.buttons = [];
+  goTestGame.renderer._renderGameOverOverlay(goTestGame.renderer.ctx, goTestGame);
+  if (!goTestGame.renderer.buttons.some((b) => b.id === 'instant_retry')) {
+    throw new Error('Expected GAME_OVER overlay to expose wave-tiered instant_retry button');
+  }
+  goTestGame.player.doubleFireTimer = 30;
+  goTestGame.player.resetWaveOrdnance(15);
+  if (goTestGame.player.doubleFireTimer !== 30) {
+    throw new Error(`Expected 30s multi-fire timer to persist continuously across wave transition, got ${goTestGame.player.doubleFireTimer}`);
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

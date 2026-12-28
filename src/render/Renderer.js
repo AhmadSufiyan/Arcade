@@ -8589,8 +8589,8 @@ export class Renderer {
 
     // Heart-Shaped Health Meter Row inside Survival Capsule
     if (!domHud) {
-      const reserveTag = player.storedHp > 0 ? `+${Math.ceil(player.storedHp)}` : '';
-      const lifeLabel = `${hpPct}%${reserveTag ? ` ${reserveTag}` : ''}`;
+      const cappedHpPct = Math.max(0, Math.min(100, hpPct));
+      const lifeLabel = `${cappedHpPct}%`;
       const isDamagedFlash = (player.hitFlash || 0) > 0;
       const lifeProg = player.getLifeProgression?.(waveManager?.wave || 1) || { hearts: 5, armorLevel: 0 };
       this._drawHeartHealthMeter(ctx, tlX + tlPadX, tlY + 4, gaugeW, gaugeH, hpRatio, lifeLabel, lowShield, lowPulse, isDamagedFlash, lifeProg.hearts, lifeProg.armorLevel);
@@ -9765,7 +9765,8 @@ export class Renderer {
       const ceW = Math.min(this.width - 24, isMobile ? 256 : 332);
       const ceH = isMobile ? 28 : 30;
       const ceX = Math.floor((this.width - ceW) / 2);
-      const ceY = Math.max(76, (game._domHeaderHeight || 68) + 8);
+      const ceBossFloor = game.boss && game._bossHudClearanceY ? game._bossHudClearanceY + 10 : 0;
+      const ceY = Math.max(76, (game._domHeaderHeight || 68) + 8, ceBossFloor);
       ctx.save();
       ctx.globalAlpha = ceFade;
       ctx.fillStyle = 'rgba(6, 12, 28, 0.88)';
@@ -9785,7 +9786,7 @@ export class Renderer {
     }
 
     // Elite Title Card Animation (scale-in badge + accent ring, yields to Wave/Boss banners)
-    if (game.eliteHerald && (game.eliteHerald.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !(game.boss && game.bossArrivalTimer > 0) && !waveManager.activeClimaxEvent) {
+    if (game.eliteHerald && (game.eliteHerald.timer || 0) > 0 && (waveManager.bannerTimer || 0) <= 0 && !(game.boss && game.bossArrivalTimer > 0) && !waveManager.activeClimaxEvent && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0)) {
       const eh = game.eliteHerald;
       const eElap = Math.max(0, (eh.maxTimer || 2.3) - eh.timer);
       const scaleIn = Math.min(1, eElap / 0.18);
@@ -9793,7 +9794,8 @@ export class Renderer {
       const eW = Math.min(this.width - 32, isMobile ? 236 : 300);
       const eH = 26;
       const eX = Math.floor((this.width - eW) * 0.5);
-      const eY = Math.max(76, (game._domHeaderHeight || 68) + 8);
+      const eBossFloor = game.boss && game._bossHudClearanceY ? game._bossHudClearanceY + 10 : 0;
+      const eY = Math.max(76, (game._domHeaderHeight || 68) + 8, eBossFloor);
       ctx.save();
       ctx.globalAlpha = eAlpha;
       ctx.translate(this.width * 0.5, eY + eH * 0.5);
@@ -9814,7 +9816,7 @@ export class Renderer {
     }
 
     // Mid-Wave Sudden Pressure Spike Alert Banner
-    if (waveManager.pressureSpikeAlert > 0 && !waveManager.activeClimaxEvent) {
+    if (waveManager.pressureSpikeAlert > 0 && !waveManager.activeClimaxEvent && (waveManager.bannerTimer || 0) <= 0 && !game.waveCompleteBanner && !(game._doomsdayBannerTimer > 0) && !(game.activeToast?.timer > 0) && !(game.arcadeCallout?.timer > 0)) {
       const spikeAlpha = Math.min(1, waveManager.pressureSpikeAlert * 1.5);
       ctx.save();
       ctx.globalAlpha = spikeAlpha;
@@ -9831,7 +9833,7 @@ export class Renderer {
     }
 
     // Non-blocking Arcade Micro-Callout Ribbon (Launch, New Hi-Score, Weapon Max, Boss Down)
-    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && game.state !== 'GAME_OVER' && !(waveManager?.bannerTimer > 0) && !(game.activeToast?.timer > 0) && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0)) {
+    if (game.arcadeCallout && (game.arcadeCallout.timer || 0) > 0 && game.state !== 'GAME_OVER' && !(waveManager?.bannerTimer > 0) && !(game.activeToast?.timer > 0) && !game.waveCompleteBanner && !(game.boss && game.bossArrivalTimer > 0) && !(game._doomsdayBannerTimer > 0) && !(waveManager?.activeClimaxEvent?.timer > 0) && !(game.eliteHerald?.timer > 0)) {
       const ac = game.arcadeCallout;
       const acMax = Math.max(0.2, ac.maxTimer || 1.6);
       const acElapsed = acMax - ac.timer;
@@ -10027,7 +10029,7 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = d.bossEliminated ? UI_PALETTE.amber : '#42ff9e';
       const isHpFull = player.hp >= player.maxHp;
-      const bonusText = isHpFull ? `+${d.healBonus} RESERVE LIFE` : `+${d.healBonus} HP REPAIR`;
+      const bonusText = isHpFull ? 'HULL 100% MAX' : `+${d.healBonus} HP REPAIR`;
       const topLine = d.bossEliminated
         ? `BOSS ENEMY ELIMINATED  //  LEVEL ${d.wave} CLEARED`
         : `WAVE ${d.wave} CLEARED  //  ${bonusText}`;
@@ -10057,15 +10059,29 @@ export class Renderer {
 
     // Contextual Interactive Tutorial / First-Time Bomb Callout Pill (margin-pinned & dismissible)
     const hudTipText = game.activeCombatTip || ((!game.tutorialCompleted || game.atomTutorialActive) ? game.activeTutorialHint : null);
-    if (hudTipText) {
+    if (hudTipText && !game.waveCompleteBanner) {
       const isBombTip = Boolean(game.activeCombatTip);
       ctx.save();
       const tutW = Math.min(this.width - 20, 510);
       const tutX = (this.width - tutW) / 2;
-      // H2: Anchor tutorial banner in safe upper lane below header/boss bar so ship & footer stay 100% clear
+      // H2: Anchor tutorial banner in safe upper lane cleanly below header, boss bar, and any active banner/toast
       const topSafeTut = domHud ? Math.max(88, (game._domHeaderHeight || 82) + 10) : 80;
       const bossClearTut = game.boss && game._bossHudClearanceY ? Math.max(topSafeTut, game._bossHudClearanceY + 10) : topSafeTut;
-      const tutY = Math.min(Math.max(80, this.height * 0.28), bossClearTut);
+      let bannerClearTut = bossClearTut;
+      if ((waveManager?.bannerTimer || 0) > 0) {
+        const wRibbonH = waveManager.anomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
+        bannerClearTut = Math.max(bannerClearTut, Math.floor(this.height * 0.28) + wRibbonH + 10);
+      }
+      if ((game._doomsdayBannerTimer || 0) > 0) {
+        bannerClearTut = Math.max(bannerClearTut, Math.floor(this.height * 0.34) + 38);
+      }
+      if ((waveManager?.activeClimaxEvent?.timer || 0) > 0 || (game.eliteHerald?.timer || 0) > 0) {
+        bannerClearTut = Math.max(bannerClearTut, Math.max(76, (game._domHeaderHeight || 68) + 8) + 38);
+      }
+      if ((game.activeToast?.timer || 0) > 0 || (game.arcadeCallout?.timer || 0) > 0) {
+        bannerClearTut = Math.max(bannerClearTut, Math.floor(this.height * 0.22) + 46);
+      }
+      const tutY = Math.min(Math.max(80, this.height - 150), bannerClearTut);
       ctx.fillStyle = isBombTip ? 'rgba(34, 8, 22, 0.94)' : 'rgba(8, 16, 36, 0.92)';
       ctx.strokeStyle = isBombTip ? '#ffbe4d' : '#38f2ff';
       ctx.lineWidth = 1.6;
@@ -19132,6 +19148,23 @@ export class Renderer {
         { variant: 'off', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
       );
       curY += subH + (isShort ? 6 : 8);
+      if (!game.isPracticeMode && curY + 25 < topY + panelH - 18) {
+        const goRetryWave = Math.max(1, game.waveManager?.wave || game.campaignLevel || 1);
+        const goRetryCost = game.getInstantRetryCost?.(goRetryWave) || 1000;
+        const canAffordGoRetry = (Storage.getScrap?.() || 0) >= goRetryCost;
+        this._drawButton(
+          ctx,
+          'instant_retry',
+          cx - Math.floor(subW * 0.49),
+          curY,
+          Math.floor(subW * 0.98),
+          isShort ? 22 : 25,
+          `⚡ INSTANT RETRY W${goRetryWave} · ${goRetryCost.toLocaleString()} ⬡`,
+          canAffordGoRetry ? UI_PALETTE.cyan : '#fb7185',
+          { variant: canAffordGoRetry ? 'active' : 'secondary', fontSize: 8.8, radius: 8, hitPad: 10 }
+        );
+        curY += isShort ? 25 : 28;
+      }
       if (!game.isPracticeMode && !isShort && curY + 24 < topY + panelH - 18) {
         this._drawButton(
           ctx,
@@ -20881,7 +20914,7 @@ export class Renderer {
 
   _renderToast(ctx, game) {
     if (game.state === 'GAME_OVER') return;
-    if (game.state === 'PLAYING' && (game.waveManager?.bannerTimer || 0) > 0) return;
+    if (game.state === 'PLAYING' && ((game.waveManager?.bannerTimer || 0) > 0 || game.waveCompleteBanner || (game._doomsdayBannerTimer || 0) > 0 || (game.waveManager?.activeClimaxEvent?.timer || 0) > 0 || (game.eliteHerald?.timer || 0) > 0 || (game.boss && game.bossArrivalTimer > 0))) return;
     const toast = game.activeToast;
     if (!toast || toast.timer <= 0) return;
 

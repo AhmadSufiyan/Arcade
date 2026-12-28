@@ -1363,7 +1363,7 @@ export class Game {
     this.player.doubleFireTimer = Player.MULTI_FIRE_DURATION || 30;
     this.player._multiFireWasActive = true;
     this.player._multiFireWarnLastSec = 0;
-    this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('weapon_max'), { priority: 1 });
+    this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('multi_fire_activate'), { priority: 1 });
     this.showToast?.(`2X BULLETS · 30s (−⬡ ${cost})`, '#ffe638', 1.8, { urgent: true });
     this.onHudSync?.();
     return true;

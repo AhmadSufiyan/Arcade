@@ -60,6 +60,8 @@ const hdrWeaponTypeTag = document.getElementById('hdrWeaponTypeTag');
 const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
 const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
 const touchWeaponLvlFill = document.getElementById('touchWeaponLvlFill');
+const footerMultiFireBtn = document.getElementById('footerMultiFireBtn');
+const footerMultiFireLabel = document.getElementById('footerMultiFireLabel');
 const ftrLevelFill = document.getElementById('ftrLevelFill');
 const ftrScrapVal = document.getElementById('ftrScrapVal');
 const _hdrHudCache = Object.create(null);
@@ -1315,6 +1317,27 @@ function syncHudUI() {
       if (showBadge) hdrMultPill.textContent = multTxt;
     }
   }
+  if (footerMultiFireBtn && game.player) {
+    const dfT = Number(game.player.doubleFireTimer || 0);
+    const has2x = dfT > 0;
+    const isPlayingState = game.state === 'PLAYING';
+    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 400;
+    const showRebuyChip = !has2x && isPlayingState;
+    const showFtr2x = has2x || showRebuyChip;
+    const ftr2xTxt = has2x ? `⚡ 2X · ${Math.ceil(dfT)}s` : `⚡ 2X · ⬡${rebuyCost}`;
+    const expiring = has2x && dfT <= 5.0;
+    const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
+    const ftrKey = `${showFtr2x}|${has2x}|${expiring}|${canAffordRebuy}|${ftr2xTxt}`;
+    if (_hdrHudCache.ftr2xKey !== ftrKey) {
+      _hdrHudCache.ftr2xKey = ftrKey;
+      footerMultiFireBtn.classList.toggle('hidden', !showFtr2x);
+      footerMultiFireBtn.classList.toggle('is-2x', has2x);
+      footerMultiFireBtn.classList.toggle('is-expiring', expiring);
+      footerMultiFireBtn.classList.toggle('is-rebuy', showRebuyChip);
+      footerMultiFireBtn.classList.toggle('is-affordable', canAffordRebuy);
+      if (footerMultiFireLabel && showFtr2x) footerMultiFireLabel.textContent = ftr2xTxt;
+    }
+  }
   if (mobileDoubleFireBadge && _hdrHudCache.dbHidden !== true) {
     _hdrHudCache.dbHidden = true;
     mobileDoubleFireBadge.classList.add('hidden');
@@ -2282,6 +2305,7 @@ bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }
 bindHdrTrigger(hdrMultPill, () => game.tryRebuyMultiFire?.());
 bindHdrTrigger(hdrWeaponTypeBtn, () => game.input.triggerWeaponSwitchAction());
 bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());
+bindHdrTrigger(footerMultiFireBtn, () => game.tryRebuyMultiFire?.());
 
 if (btnMute) {
   btnMute.addEventListener('click', () => {

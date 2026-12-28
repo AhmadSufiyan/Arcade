@@ -677,6 +677,8 @@ export class Player {
     } else {
       this._perkRegenTimer = 0;
     }
+    this.storedHp = 0;
+    if (this.hp > this.maxHp) this.hp = this.maxHp;
 
     if (this.forceLaserOnly) {
       this.weaponMode = 'laser';

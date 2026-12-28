@@ -67,13 +67,21 @@ export class SoundEngine {
       };
 
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -18;
-      this.compressor.knee.value = 16;
-      this.compressor.ratio.value = 8;
+      this.compressor.threshold.value = -16;
+      this.compressor.knee.value = 14;
+      this.compressor.ratio.value = 6.5;
       this.compressor.attack.value = 0.002;
-      this.compressor.release.value = 0.14;
+      this.compressor.release.value = 0.12;
 
       this.masterGain = this.ctx.createGain();
+      this.arcadeSparkle = typeof this.ctx.createBiquadFilter === 'function' ? this.ctx.createBiquadFilter() : null;
+      if (this.arcadeSparkle && this.arcadeSparkle.gain) {
+        this.arcadeSparkle.type = 'highshelf';
+        if (this.arcadeSparkle.frequency) this.arcadeSparkle.frequency.value = 3800;
+        this.arcadeSparkle.gain.value = 2.2;
+      } else {
+        this.arcadeSparkle = null;
+      }
       this.musicGain = this.ctx.createGain();
       this.musicFilter = this.ctx.createBiquadFilter();
       this.musicFilter.type = 'lowpass';
@@ -81,7 +89,12 @@ export class SoundEngine {
       this.musicFilter.Q.value = 0.85;
       this._applyGain();
 
-      this.masterGain.connect(this.compressor);
+      if (this.arcadeSparkle) {
+        this.masterGain.connect(this.arcadeSparkle);
+        this.arcadeSparkle.connect(this.compressor);
+      } else {
+        this.masterGain.connect(this.compressor);
+      }
       this.musicGain.connect(this.musicFilter);
       this.musicFilter.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
@@ -2570,30 +2583,44 @@ export class SoundEngine {
         return;
       }
 
-      // Hull hit: crisp transient + lower meaty thud
+      // Hull hit: crisp transient + meaty arcade sub punch + combo shimmer on streaks
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(860 * jitter, t);
-      osc.frequency.exponentialRampToValueAtTime(280 * comboPitch, t + 0.038);
-      gain.gain.setValueAtTime(0.08, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+      osc.frequency.setValueAtTime(920 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(270 * comboPitch, t + 0.038);
+      gain.gain.setValueAtTime(0.088, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.044);
       osc.connect(gain);
       this._connectSfx(gain, pan);
       osc.start(t);
-      osc.stop(t + 0.048);
+      osc.stop(t + 0.05);
 
       const body = this.ctx.createOscillator();
       const bGain = this.ctx.createGain();
       body.type = 'sine';
-      body.frequency.setValueAtTime(175 * jitter, t);
-      body.frequency.exponentialRampToValueAtTime(62, t + 0.036);
-      bGain.gain.setValueAtTime(0.085, t);
-      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+      body.frequency.setValueAtTime(195 * jitter, t);
+      body.frequency.exponentialRampToValueAtTime(55, t + 0.04);
+      bGain.gain.setValueAtTime(0.095, t);
+      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.044);
       body.connect(bGain);
       this._connectSfx(bGain, pan);
       body.start(t);
-      body.stop(t + 0.044);
+      body.stop(t + 0.048);
+
+      if ((combo || 1) >= 5) {
+        const snap = this.ctx.createOscillator();
+        const sGain = this.ctx.createGain();
+        snap.type = 'sine';
+        snap.frequency.setValueAtTime(1560 * comboPitch, t);
+        snap.frequency.exponentialRampToValueAtTime(2080 * comboPitch, t + 0.025);
+        sGain.gain.setValueAtTime(0.032, t);
+        sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+        snap.connect(sGain);
+        this._connectSfx(sGain, pan);
+        snap.start(t);
+        snap.stop(t + 0.032);
+      }
     } catch (_) {}
   }
 
@@ -2944,15 +2971,16 @@ export class SoundEngine {
     if (this.muted || !this.ctx || !this.masterGain) return;
     try {
       const presets = {
-        weapon_max:        { type: 'square',   notes: [523.25, 659.25, 783.99, 1046.5], step: 0.065, gain: 0.075 },
-        multi_fire_expire: { type: 'sine',     notes: [466.16, 311.13], step: 0.095, gain: 0.062 },
-        shield_recovered:  { type: 'sine',     notes: [440, 587.33, 880], step: 0.06, gain: 0.075 },
-        warning:           { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.068 },
-        challenge_perfect: { type: 'triangle', notes: [587.33, 739.99, 880, 1174.66, 1479.98], step: 0.065, gain: 0.09 },
-        launch:            { type: 'triangle', notes: [392.0, 523.25, 659.25, 783.99], step: 0.055, gain: 0.085 },
-        new_record:        { type: 'triangle', notes: [659.25, 783.99, 987.77, 1318.51, 1567.98], step: 0.058, gain: 0.095 },
-        stage_clear:       { type: 'triangle', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.06, gain: 0.085 },
-        perfect_wave:      { type: 'sine',     notes: [659.25, 880.0, 1046.5, 1318.51, 1567.98], step: 0.055, gain: 0.095 },
+        weapon_max:          { type: 'square',   notes: [523.25, 659.25, 783.99, 1046.5], step: 0.065, gain: 0.075, shimmer: true },
+        multi_fire_activate: { type: 'sawtooth', notes: [440.0, 554.37, 659.25, 880.0], step: 0.052, gain: 0.072, shimmer: true },
+        multi_fire_expire:   { type: 'sine',     notes: [466.16, 311.13], step: 0.095, gain: 0.062 },
+        shield_recovered:    { type: 'sine',     notes: [440, 587.33, 880], step: 0.06, gain: 0.075 },
+        warning:             { type: 'sawtooth', notes: [311.13, 233.08, 311.13], step: 0.085, gain: 0.068 },
+        challenge_perfect:   { type: 'triangle', notes: [587.33, 739.99, 880, 1174.66, 1479.98], step: 0.065, gain: 0.09, shimmer: true },
+        launch:              { type: 'triangle', notes: [392.0, 523.25, 659.25, 783.99], step: 0.055, gain: 0.085, shimmer: true },
+        new_record:          { type: 'triangle', notes: [659.25, 783.99, 987.77, 1318.51, 1567.98], step: 0.058, gain: 0.095, shimmer: true },
+        stage_clear:         { type: 'triangle', notes: [523.25, 659.25, 783.99, 1046.5], step: 0.06, gain: 0.085, shimmer: true },
+        perfect_wave:        { type: 'sine',     notes: [659.25, 880.0, 1046.5, 1318.51, 1567.98], step: 0.055, gain: 0.095, shimmer: true },
       };
       const cfg = presets[kind] || presets.weapon_max;
       const gScale = Math.max(0.2, Math.min(1.25, Number(gainScale) || 1.0));
@@ -2969,6 +2997,19 @@ export class SoundEngine {
         g.connect(this.masterGain);
         osc.start(st);
         osc.stop(st + Math.min(0.20, cfg.step * 1.55));
+
+        if (cfg.shimmer && idx === cfg.notes.length - 1) {
+          const oct = this.ctx.createOscillator();
+          const og = this.ctx.createGain();
+          oct.type = 'sine';
+          oct.frequency.setValueAtTime(freq * 2, st);
+          og.gain.setValueAtTime(Math.min(0.06, cfg.gain * 0.55 * gScale), st);
+          og.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
+          oct.connect(og);
+          og.connect(this.masterGain);
+          oct.start(st);
+          oct.stop(st + 0.26);
+        }
       });
     } catch (_) {}
   }
