@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 26,
-  "webVersionName": "1.2.23",
+  "webVersionCode": 27,
+  "webVersionName": "1.2.24",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Unified Font System & Minimum Readable Typography Across All Screens",
-    "Global --ui-text-scale Accessibility Support, Bolder CTAs & Pause Hierarchy",
-    "How-To Practice Pad Spark Feedback, Ambient Menu Fly-By & Responsive HUD"
+    "Floating 3-Panel Glass Header with Diagonal-Striped Hazard Alert Banner",
+    "Connected Weapon & 2X Boost Footer Pill with Glowing ATOM/TSAR Circles",
+    "Mobile-First Safe-Area Padding & Responsive Breakpoints (<=480, 481-768, >=769)"
   ]
 }

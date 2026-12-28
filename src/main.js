@@ -34,6 +34,8 @@ const hdrSectorVal = document.getElementById('hdrSectorVal');
 const hdrWaveVal = document.getElementById('hdrWaveVal');
 const hdrWaveFill = document.getElementById('hdrWaveFill');
 const hdrCreditsVal = document.getElementById('hdrCreditsVal');
+const hdrAlertBanner = document.getElementById('hdrAlertBanner');
+const hdrAlertText = document.getElementById('hdrAlertText');
 const hdrHealthBox = document.getElementById('hdrHealthBox');
 const hdrReserveFill = document.getElementById('hdrReserveFill');
 const hdrHealthFill = document.getElementById('hdrHealthFill');
@@ -80,8 +82,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 26;
-const LOCAL_WEB_VERSION_NAME = '1.2.23';
+const LOCAL_WEB_VERSION_CODE = 27;
+const LOCAL_WEB_VERSION_NAME = '1.2.24';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1352,7 +1354,7 @@ function syncHudUI() {
     const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 500;
     const showRebuyChip = !has2x && isPlayingState;
     const showFtr2x = has2x || showRebuyChip;
-    const ftr2xTxt = has2x ? `BOOST: 2X • ${Math.ceil(dfT)}s` : `BOOST: 2X • ⬡${rebuyCost}`;
+    const ftr2xTxt = has2x ? `BOOST: 2X • ${Math.ceil(dfT)}s` : `BOOST: 2X • ${rebuyCost}`;
     const expiring = has2x && dfT <= 5.0;
     const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
     const ftrKey = `${showFtr2x}|${has2x}|${expiring}|${canAffordRebuy}|${ftr2xTxt}`;
@@ -1583,6 +1585,10 @@ function syncHudUI() {
     }
   } else {
     game._domHudActive = false;
+    if (hdrAlertBanner && _hdrHudCache.alertKey !== 'false|') {
+      _hdrHudCache.alertKey = 'false|';
+      hdrAlertBanner.classList.add('hidden');
+    }
   }
 
   if (isGameplayHudVisible && gameplayHeader && game.player) {
@@ -1632,7 +1638,7 @@ function syncHudUI() {
       : game.gameMode === 'campaign'
         ? 'SECTOR'
         : `${String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ')} •`;
-    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `W${String(curWave).padStart(2, '0')}`;
+    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
     const isBoss = Boolean(wm?.isBossWave || game.boss);
     const remQuota = wm?.currentWaveQuota > 0
@@ -1649,6 +1655,21 @@ function syncHudUI() {
     setTxt('sectorVal', hdrSectorVal, sectorStr);
     setTxt('waveVal', hdrWaveVal, waveSub);
     setWidth('waveFill', hdrWaveFill, waveProg * 100);
+    if (hdrAlertBanner && hdrAlertText) {
+      const wc = game.wingmanComms;
+      const hasWc = Boolean(wc && (wc.timer || 0) > 0 && wc.text);
+      const alertStr = hasActiveBossBomb
+        ? 'BOSS BOMB INBOUND — FIRE ATOM TO INTERCEPT!'
+        : (hasWc ? String(wc.text) : '');
+      const showAlert = Boolean(alertStr);
+      const alertKey = `${showAlert}|${alertStr}`;
+      if (_hdrHudCache.alertKey !== alertKey) {
+        _hdrHudCache.alertKey = alertKey;
+        hdrAlertBanner.classList.toggle('hidden', !showAlert);
+        if (showAlert) hdrAlertText.textContent = alertStr;
+        _hdrHudCache.needHdrMeasure = true;
+      }
+    }
     const waveAccentCol = isBoss ? '#ff385c' : (wm?.identity?.accentColor || '#38f2ff');
     if (gameplayHeader?.style && _hdrHudCache.waveAccent !== waveAccentCol) {
       _hdrHudCache.waveAccent = waveAccentCol;

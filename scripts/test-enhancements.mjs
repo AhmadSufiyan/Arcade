@@ -150,7 +150,7 @@ for (const skin of ['cyan', 'crimson', 'gold', 'void']) {
     throw new Error(`Invalid hero-${skin}.png metadata: ${pngW}x${pngH}, colorType=${colorType}`);
   }
 }
-const noop = () => {};
+const noop = () => { };
 const mockCtx = {
   save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, transform: noop, setTransform: noop,
   beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
@@ -312,7 +312,7 @@ const scoutEnemy = new Enemy('scout', 480, 140, 2, { difficultyParams: dpLow });
 const seenScoutStates = new Set();
 let scoutTelegraphs = 0;
 for (let i = 0; i < 95; i++) {
-  scoutEnemy.update(0.05, 480, 520, 960, 640, () => {}, () => { scoutTelegraphs += 1; });
+  scoutEnemy.update(0.05, 480, 520, 960, 640, () => { }, () => { scoutTelegraphs += 1; });
   seenScoutStates.add(scoutEnemy.state);
 }
 if (!seenScoutStates.has('strafe') || !seenScoutStates.has('telegraph_dive') || !seenScoutStates.has('dive') || scoutTelegraphs < 1) {
@@ -322,7 +322,7 @@ if (!seenScoutStates.has('strafe') || !seenScoutStates.has('telegraph_dive') || 
 const swarmerEnemy = new Enemy('swarmer', 300, 140, 2, { difficultyParams: dpHigh });
 const seenSwarmerStates = new Set();
 for (let i = 0; i < 60; i++) {
-  swarmerEnemy.update(0.05, 480, 420, 960, 640, () => {}, () => {});
+  swarmerEnemy.update(0.05, 480, 420, 960, 640, () => { }, () => { });
   seenSwarmerStates.add(swarmerEnemy.state);
 }
 if (!seenSwarmerStates.has('drift') || !seenSwarmerStates.has('encircle')) {
@@ -332,7 +332,7 @@ if (!seenSwarmerStates.has('drift') || !seenSwarmerStates.has('encircle')) {
 const shieldedEnemy = new Enemy('shielded', 480, 100, 2, { difficultyParams: dpLow });
 let shieldTelegraphed = false;
 shieldedEnemy.fireTimer = 0.35;
-shieldedEnemy.update(0.05, 480, 500, 960, 640, () => {}, () => { shieldTelegraphed = true; });
+shieldedEnemy.update(0.05, 480, 500, 960, 640, () => { }, () => { shieldTelegraphed = true; });
 if (shieldedEnemy.behavior !== 'keep_distance' || !shieldedEnemy.isTelegraphing || !shieldTelegraphed) {
   throw new Error(`Shielded keep_distance / startTelegraph failed: behavior=${shieldedEnemy.behavior}, tele=${shieldedEnemy.isTelegraphing}`);
 }
@@ -506,7 +506,7 @@ if (!orbAttractor || orbAttractor.cost > 1500 || !heavyCannon || heavyCannon.cos
 
 // 18. Softened Early ATOM Penalty (W1-4 Free of Lockout), Boss Bomb Primer & Breather
 const { Game } = (await loadMod('src/engine/Game.js')).namespace;
-const atomGame = new Game({ renderer: testRenderer, input: { update() {}, wasPressed() { return false; }, wasBombPressed() { return false; }, wasTsarPressed() { return false; }, wasWeaponSwitchPressed() { return false; }, resetRunStartInput() {} }, sound: { playAtomShieldActivate() {}, playAtomCharge() {}, playNukeLaunch() {}, playUiClick() {}, playTelegraphWarning() {}, playAtomReady() {}, playExplosion() {}, playComboChime() {}, setMusicState() {}, setHapticsEnabled() {}, setMonoAudio() {} }, onHudSync() {} });
+const atomGame = new Game({ renderer: testRenderer, input: { update() { }, wasPressed() { return false; }, wasBombPressed() { return false; }, wasTsarPressed() { return false; }, wasWeaponSwitchPressed() { return false; }, resetRunStartInput() { } }, sound: { playAtomShieldActivate() { }, playAtomCharge() { }, playNukeLaunch() { }, playUiClick() { }, playTelegraphWarning() { }, playAtomReady() { }, playExplosion() { }, playComboChime() { }, setMusicState() { }, setHapticsEnabled() { }, setMonoAudio() { } }, onHudSync() { } });
 atomGame.startGame(false);
 atomGame.state = 'PLAYING';
 atomGame._usedAtomUsefully = true;
@@ -535,11 +535,11 @@ if (atomGame.waveManager._spawnTimer > 0.3) {
 }
 const surgePlayer = new Player(200, 300);
 surgePlayer.fireTimer = 0;
-surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() {} });
+surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() { } });
 const baseInterval = surgePlayer.fireTimer;
 surgePlayer.dashSurgeTimer = 2.5;
 surgePlayer.fireTimer = 0;
-surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() {} });
+surgePlayer.update(0.016, { moveX: 0, moveY: 0, fireHeld: true, hasAim: false, hasTouchTarget: false }, 600, 800, { onShoot() { } });
 const surgeInterval = surgePlayer.fireTimer;
 if (!(surgeInterval < baseInterval * 0.86)) {
   throw new Error(`Expected dashSurgeTimer to accelerate fire rate, got base=${baseInterval}, surge=${surgeInterval}`);
@@ -601,7 +601,7 @@ if (hullHitRes.shieldDeflected || hitstopFoe.hitFlashColor !== '#ff6b4a') {
   throw new Error(`Expected hull hit flash #ff6b4a, got ${hitstopFoe.hitFlashColor}`);
 }
 hitstopFoe.hitstopTimer = 0.08;
-hitstopFoe.update(0.04, 260, 600, 600, 800, () => {});
+hitstopFoe.update(0.04, 260, 600, 600, 800, () => { });
 if (hitstopFoe.y !== startYHitstop || Math.abs(hitstopFoe.hitstopTimer - 0.04) > 0.001) {
   throw new Error(`Expected per-entity hitstop to freeze enemy movement, y=${hitstopFoe.y}, rem=${hitstopFoe.hitstopTimer}`);
 }
@@ -675,7 +675,7 @@ hitstopFoe.applyHitstop(0.25);
 if (hitstopFoe.hitstopTimer > 0.1201) {
   throw new Error(`Expected applyHitstop capped at 120ms, got ${hitstopFoe.hitstopTimer}`);
 }
-hitstopFoe.update(0.15, 260, 600, 600, 800, () => {});
+hitstopFoe.update(0.15, 260, 600, 600, 800, () => { });
 hitstopFoe.applyHitstop(0.08);
 if (hitstopFoe.hitstopTimer !== 0) {
   throw new Error('Expected hitstop anti-lockout cooldown to prevent immediate re-freeze');
@@ -894,7 +894,7 @@ const kb1 = Storage.cycleKeyPreset();
 if (!kb0?.id || !kb1?.id || kb0.id === kb1.id) {
   throw new Error(`Expected Storage.cycleKeyPreset() to rotate key presets, got ${kb0?.id} -> ${kb1?.id}`);
 }
-const kbInput = new InputManager(null, () => {});
+const kbInput = new InputManager(null, () => { });
 kbInput.setKeyBindings(kb1);
 kbInput.keysJustPressed.add(kb1.dash);
 if (!kbInput.wasDashPressed()) {
@@ -1099,11 +1099,11 @@ const tapBufCanvas = {
   clientHeight: 844,
   tabIndex: -1,
   style: {},
-  addEventListener: () => {},
+  addEventListener: () => { },
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
-  setPointerCapture: () => {},
+  setPointerCapture: () => { },
 };
-const tapBufInput = new InputManager(tapBufCanvas, () => {});
+const tapBufInput = new InputManager(tapBufCanvas, () => { });
 if (typeof tapBufInput.notifyUiTap !== 'function' || !uxInputSrc.includes('_lastUiTapAt')) {
   throw new Error('Expected InputManager.notifyUiTap() UI-to-dash suppression buffer');
 }
@@ -1558,12 +1558,12 @@ testRenderer.width = 412;
 testRenderer.height = 915;
 atomGame.state = 'TITLE';
 atomGame.titleSubscreen = null;
-const gradMock46 = () => ({ addColorStop: () => {} });
+const gradMock46 = () => ({ addColorStop: () => { } });
 const spyMenu46 = new Proxy({
   measureText: (s) => ({ width: String(s || '').length * 6 }),
   createRadialGradient: gradMock46,
   createLinearGradient: gradMock46,
-}, { get: (t, k) => (k in t ? t[k] : () => {}) });
+}, { get: (t, k) => (k in t ? t[k] : () => { }) });
 testRenderer.buttons = [];
 testRenderer._renderTitleOverlay(spyMenu46, atomGame);
 const bHangar412 = testRenderer.buttons.find((b) => b.id === 'open_hangar');
@@ -1686,7 +1686,7 @@ atomGame.titleIdleTimer = 15.0;
 const origWasPause49 = atomGame.input.wasPausePressed;
 const origEndTick49 = atomGame.input.endTick;
 atomGame.input.wasPausePressed = () => false;
-atomGame.input.endTick = () => {};
+atomGame.input.endTick = () => { };
 try {
   atomGame._fixedUpdate(0.016);
 } finally {
@@ -1758,7 +1758,7 @@ const clickRenderedBtn51 = (btnId, renderFn) => {
   const origMg51 = atomGame.sound?.playMachineGun;
   if (atomGame.player) atomGame.player.autoFire = false;
   if (atomGame.sound && typeof atomGame.sound.playMachineGun !== 'function') {
-    atomGame.sound.playMachineGun = () => {};
+    atomGame.sound.playMachineGun = () => { };
   }
   atomGame.input = kbInput;
   kbInput.autoFire = false;
@@ -1825,12 +1825,12 @@ if (
 // 52. Mobile Call-Resume & Normal-Play Performance Hardening Checks
 const { GameLoop: GL52 } = (await loadMod('src/engine/GameLoop.js')).namespace;
 let loop52BudgetDrops = 0;
-const gl52 = new GL52(() => {}, () => {});
+const gl52 = new GL52(() => { }, () => { });
 gl52.onVfxBudgetChange = () => { loop52BudgetDrops += 1; };
 const origRaf52 = globalThis.requestAnimationFrame;
 const origCaf52 = globalThis.cancelAnimationFrame;
 globalThis.requestAnimationFrame = () => 1;
-globalThis.cancelAnimationFrame = () => {};
+globalThis.cancelAnimationFrame = () => { };
 try {
   gl52._running = true;
   gl52._lastTime = 1000;
@@ -1985,7 +1985,7 @@ atomGame.notifyRenderIssue = () => { renderIssues56 += 1; };
 atomGame.startGame(false, false, false);
 healthyCalled56 = 0;
 renderIssues56 = 0;
-console.error = () => {};
+console.error = () => { };
 atomGame.background.render = () => { throw new Error('simulated_world_fault'); };
 try {
   const ok56 = testRenderer.render(atomGame, 60);
@@ -2082,12 +2082,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // Multi-viewport responsive Canvas + CSS regression checks
   const styleText = fs.readFileSync('style.css', 'utf8');
   if (!styleText.includes('.hud-controls .top-icon-btn:not(.top-pause-btn)') ||
-      !styleText.includes('.gameplay-header:not(.is-playing-mode) .top-pause-btn') ||
-      !/\.touch-customizer-card\s*\{\s*max-height:/m.test(styleText)) {
+    !styleText.includes('.gameplay-header:not(.is-playing-mode) .top-pause-btn') ||
+    !/\.touch-customizer-card\s*\{\s*max-height:/m.test(styleText)) {
     throw new Error('Expected responsive scoped pause button and scrollable touch customizer rules in style.css');
   }
   if (/\.mobile-action-cluster\s*\{\s*bottom:\s*calc\(22px/m.test(styleText) ||
-      /\.left-control-deck\s*\{\s*bottom:\s*max\(26px/m.test(styleText)) {
+    /\.left-control-deck\s*\{\s*bottom:\s*max\(26px/m.test(styleText)) {
     throw new Error('Legacy fixed bottom override on touch deck/cluster must not remain in style.css');
   }
   const respRenderer = new Renderer({ getContext: () => mockCtx, width: 390, height: 844, style: {} });
@@ -2149,11 +2149,11 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const mainText = fs.readFileSync('src/main.js', 'utf8');
   const playerText = fs.readFileSync('src/entities/Player.js', 'utf8');
   if (!hudHtml.includes('id="hdrMultPill"') ||
-      !hudHtml.includes('touch-top-edge-toggles') ||
-      !hudHtml.includes('id="touchWeaponLvlFill"') ||
-      !styleText.includes('minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr)') ||
-      !mainText.includes('formatCompactArcadeNumber') ||
-      !playerText.includes('bottomMargin')) {
+    !hudHtml.includes('touch-top-edge-toggles') ||
+    !hudHtml.includes('id="touchWeaponLvlFill"') ||
+    !styleText.includes('minmax(0, 0.98fr) minmax(0, 1.18fr) minmax(0, 0.98fr)') ||
+    !mainText.includes('formatCompactArcadeNumber') ||
+    !playerText.includes('bottomMargin')) {
     throw new Error('Expected consolidated header/edge toggles, compact number formatter, slim footer progress bar, and ship bottomMargin');
   }
   const testP = new Player(200, 700, 'cyan');
@@ -2176,8 +2176,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   gp.updatePerfMetrics(60, { autoPerfReduced: false, vfxTier: 'HIGH' });
   if (!gp.featureFlags.volumetricLight || !gp.featureFlags.planarReflections || !gp.featureFlags.motionBlur ||
-      !gp.featureFlags.highPolymesh || !gp.featureFlags.pbrMaterials || !gp.featureFlags.emissiveBloom ||
-      !gp.featureFlags.gpuInstancing || !gp.featureFlags.nightHdri) {
+    !gp.featureFlags.highPolymesh || !gp.featureFlags.pbrMaterials || !gp.featureFlags.emissiveBloom ||
+    !gp.featureFlags.gpuInstancing || !gp.featureFlags.nightHdri) {
     throw new Error(`Expected all 10 graphics features active at 60 FPS, got ${JSON.stringify(gp.featureFlags)}`);
   }
   // Simulate frame rate drop on phone -> turns OFF #7 (volumetricLight), #8 (planarReflections), #10 (motionBlur)
@@ -2215,14 +2215,14 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const qaGame = fs.readFileSync('src/engine/Game.js', 'utf8');
   const qaRend = fs.readFileSync('src/render/Renderer.js', 'utf8');
   if (!qaStyle.includes('.gameplay-header.is-paused-mode') ||
-      !qaStyle.includes('body.simple-hud-ui') ||
-      !qaStyle.includes('.is-spent-pulse') ||
-      !qaMain.includes('is-paused-mode') ||
-      !qaMain.includes('isFirstLaunchGoal') ||
-      !qaGame.includes('Exit run? Progress will be lost.') ||
-      !qaGame.includes('HUD MODE: SIMPLE (CLEAN)') ||
-      !qaGame.includes('PHASE CLEAR!') ||
-      !qaRend.includes('topSafeTut')) {
+    !qaStyle.includes('body.simple-hud-ui') ||
+    !qaStyle.includes('.is-spent-pulse') ||
+    !qaMain.includes('is-paused-mode') ||
+    !qaMain.includes('isFirstLaunchGoal') ||
+    !qaGame.includes('Exit run? Progress will be lost.') ||
+    !qaGame.includes('HUD MODE: SIMPLE (CLEAN)') ||
+    !qaGame.includes('PHASE CLEAR!') ||
+    !qaRend.includes('topSafeTut')) {
     throw new Error('Expected QA report C2/H1/H2/H6/H7/M11/M13 implementations across Game/Renderer/main/style.css');
   }
   console.log('Deep QA Report fixes checks passed');
@@ -2278,7 +2278,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   wmClimax.bannerTimer = 0;
   wmClimax._spawnQueue = [];
   wmClimax.waveTimer = 9.0;
-  wmClimax.update(0.1, 1, false, () => {}, () => {});
+  wmClimax.update(0.1, 1, false, () => { }, () => { });
   if (!wmClimax.climaxTriggered || wmClimax.pendingClimaxEvent?.id !== 'pincer_surge' || !wmClimax.activeClimaxEvent) {
     throw new Error('Expected WaveManager to trigger mid-wave Climax Event + pendingClimaxEvent for Wave 2');
   }
@@ -2289,7 +2289,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // Arcade-Polished Fixes Acceptance Tests (Sound, Hard HP Cap, Tiered Instant Retry, Msg Bus, Fixed 30s 2X + Rebuy)
   const { SoundEngine: SfxClass } = (await loadMod('src/audio/SoundEngine.js')).namespace;
   const sfxCheck = new SfxClass();
-  sfxCheck.playPrioritySfx(() => {}, { priority: 2, duck: 0.18 });
+  sfxCheck.playPrioritySfx(() => { }, { priority: 2, duck: 0.18 });
   sfxCheck.playArcadeStinger('multi_fire_expire');
 
   // 1. Hard HP Cap: 5 health orbs at 100% stay capped at 100%, storedHp === 0, no HELD text
@@ -2326,8 +2326,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // 3. Wave-Tiered Instant Retry Cost & Message Bus + Rebuy Integration
   const { Game: TestGameCls } = (await loadMod('src/engine/Game.js')).namespace;
   const { InputManager: TestInpCls } = (await loadMod('src/engine/InputManager.js')).namespace;
-  const dummyCanvas = { width: 390, height: 844, style: {}, getContext: () => ({ save(){},restore(){},clearRect(){},fillRect(){},strokeRect(){},rect(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},ellipse(){},fill(){},stroke(){},clip(){},translate(){},scale(){},rotate(){},fillText(){},strokeText(){},measureText:()=>({width:30}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),setLineDash(){},roundRect(){},drawImage(){},setTransform(){},resetTransform(){} }), addEventListener(){}, getBoundingClientRect:()=>({left:0,top:0,width:390,height:844}) };
-  const dummyInp = new TestInpCls(dummyCanvas, () => {});
+  const dummyCanvas = { width: 390, height: 844, style: {}, getContext: () => ({ save() { }, restore() { }, clearRect() { }, fillRect() { }, strokeRect() { }, rect() { }, beginPath() { }, closePath() { }, moveTo() { }, lineTo() { }, arc() { }, ellipse() { }, fill() { }, stroke() { }, clip() { }, translate() { }, scale() { }, rotate() { }, fillText() { }, strokeText() { }, measureText: () => ({ width: 30 }), createLinearGradient: () => ({ addColorStop() { } }), createRadialGradient: () => ({ addColorStop() { } }), setLineDash() { }, roundRect() { }, drawImage() { }, setTransform() { }, resetTransform() { } }), addEventListener() { }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }) };
+  const dummyInp = new TestInpCls(dummyCanvas, () => { });
   const g5 = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
   if (g5.getInstantRetryCost(7) !== 1000 || g5.getInstantRetryCost(14) !== 2000 || g5.getInstantRetryCost(25) !== 3000) {
     throw new Error('Expected wave-tiered Instant Retry costs (W7=1000, W14=2000, W25=3000)');
@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.23') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.23', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.24') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.24', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.23', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.24', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2406,7 +2406,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   wmWeather.setRunConfig?.('normal', 'campaign');
   wmWeather.startWave(3);
   wmWeather.waveTimer = 5.2;
-  wmWeather.update(0.016, 2, false, () => {}, () => {});
+  wmWeather.update(0.016, 2, false, () => { }, () => { });
   if (!wmWeather.activeWeather || !wmWeather.activeWeather.id) {
     throw new Error('Expected every 3rd non-boss wave after 5s to activate Power-Up Weather');
   }
@@ -2420,7 +2420,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const fullG5Ctx = new Proxy(origG5Ctx, {
     get(target, prop) {
       if (prop in target) return target[prop];
-      return () => {};
+      return () => { };
     },
   });
   for (const [mw, mh] of [[320, 568], [390, 844], [640, 360], [844, 390]]) {
@@ -2525,7 +2525,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const fitCtx = new Proxy({
     measureText: (s) => ({ width: String(s || '').length * 8 }),
     fillText: (str, x, y, mw) => fittedCalls.push({ str: String(str), x, y, mw }),
-  }, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
   sharpnessRend._drawFittedText(fitCtx, 'VERY_LONG_CONTAINER_TEXT_THAT_WOULD_BLUR', 100.4, 50.6, 80, { maxSize: 12, minSize: 7 });
   if (!fittedCalls[0] || fittedCalls[0].mw !== 80 || !fittedCalls[0].str.endsWith('…') || fittedCalls[0].x !== 100 || fittedCalls[0].y !== 51) {
     throw new Error(`Expected pixel-snapped ellipsis truncation without fillText maxW distortion, got ${JSON.stringify(fittedCalls[0])}`);
@@ -2547,11 +2547,24 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected duplicate toggle_haptics removed from Pause Audio/VFX tab');
   }
   // 7. Font & UI Enhancement Spec Verification (--ui-text-scale, Unified Fonts, Practice Sparks, Title Ambient Fly-By)
-  if (!cssSrc.includes('--ui-text-scale:') || !cssSrc.includes('@keyframes htpSparkBurst') || cssSrc.includes('ui-monospace, SFMono-Regular, Menlo')) {
+  if (!cssSrc.includes('--ui-text-scale:') || !cssSrc.includes('@keyframes htpSparkBurst') || cssSrc.includes('ui-monospace, SFMono-Regular')) {
     throw new Error('Expected CSS --ui-text-scale, htpSparkBurst, and unified --ad-font-mono across style.css');
   }
   if (!renSrc.includes('_drawTitleAmbientFlyby') || !mainEntrySrc.includes('spawnPracticeSparks')) {
     throw new Error('Expected Title ambient fly-by and How-To practice pad spark feedback');
+  }
+  // 8. Header & Footer Cyber-HUD Redesign Spec Verification (Tokens, Alert Banner, Breakpoints, Connected Footer)
+  if (
+    !cssSrc.includes('--hud-bg:') ||
+    !cssSrc.includes('--hud-border:') ||
+    !cssSrc.includes('--hud-glow:') ||
+    !cssSrc.includes('--alert-stripe:') ||
+    !cssSrc.includes('.gh-alert-banner') ||
+    !cssSrc.includes('@media (max-width: 480px)') ||
+    !cssSrc.includes('@media (min-width: 481px) and (max-width: 768px)') ||
+    !htmlSrc.includes('id="hdrAlertBanner"')
+  ) {
+    throw new Error('Expected Header & Footer Cyber-HUD design tokens, alert banner, and responsive breakpoints');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }
