@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 17,
-  "webVersionName": "1.2.14",
+  "webVersionCode": 18,
+  "webVersionName": "1.2.15",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Arcade Sound Design + Footer 2X Scrap Rebuy (30s)",
-    "GAME_OVER Same-Wave Instant Retry + Zero Overlap HUD",
-    "Commercial UI/UX Motion & Mobile Responsive Pass"
+    "Redesigned Cyan Cockpit Header & Dual-Module Footer Bar",
+    "Gameplay-Only Header & Footer Visibility Across All Screens",
+    "Responsive Sizing for Narrow Mobile, Landscape & Desktop"
   ]
 }

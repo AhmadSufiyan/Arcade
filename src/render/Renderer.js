@@ -10587,7 +10587,7 @@ export class Renderer {
     }
 
     // Bottom-Center Minimal Floating Glass Weapon Pill (desktop fallback when DOM footer dock is inactive)
-    if ((game.state === 'PLAYING' || game.state === 'PAUSED') && !game._touchFooterActive) {
+    if (game.state === 'PLAYING' && !game.waveChoiceOffer && !game._touchFooterActive) {
       ctx.save();
       const isTouchEnv = this._isTouchPlatform();
       const touchReserve = isMobile ? (this.width < 380 ? 224 : 246) : (this.width < 760 ? 290 : 340);
@@ -13885,7 +13885,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.14').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14263,7 +14263,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.14').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17420,7 +17420,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Elevated Sci-Fi Crowned Marquee Header + Diagonal Hazard Shoulder Ears
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.14').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.15').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

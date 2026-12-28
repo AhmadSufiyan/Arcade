@@ -1882,6 +1882,9 @@ atomGame.player.hp = 100;
 atomGame.player.dashCharges = 2;
 atomGame.waveManager.wave = 1;
 atomGame.activeToast = null;
+atomGame.arcadeCallout = null;
+atomGame._activeMsg = null;
+atomGame._msgQueue = [];
 atomGame._toastQueue = [];
 atomGame._firstHitDashHintShown = false;
 atomGame._damagePlayer(10, 0, 1, 'SCOUT FIRE');
@@ -2354,8 +2357,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.14') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.14', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.15') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.15', got '${g5.appUpdateCurrentVersion}'`);
   }
   const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
@@ -2405,6 +2408,9 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   if (!cssSrc.includes('--motion-micro:') || !cssSrc.includes('--motion-ui:') || !renSrc.includes("game.state === 'PAUSED'")) {
     throw new Error('Expected standardized motion tokens in style.css and PAUSED toast/banner exclusivity in Renderer.js');
+  }
+  if (!htmlSrc.includes('footerWeaponDetail') || !mainEntrySrc.includes('game.state === \'PLAYING\' && !game.waveChoiceOffer && !game.appUpdateModalOpen')) {
+    throw new Error('Expected redesigned footer weapon detail and strict gameplay-only Header/Footer gating');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

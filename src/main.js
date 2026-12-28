@@ -59,6 +59,7 @@ const hdrWeaponAmt = document.getElementById('hdrWeaponAmt');
 const hdrWeaponTypeTag = document.getElementById('hdrWeaponTypeTag');
 const touchWeaponSwitchBtn = document.getElementById('touchWeaponSwitchBtn');
 const touchWeaponSwitchLabel = document.getElementById('touchWeaponSwitchLabel');
+const footerWeaponDetail = document.getElementById('footerWeaponDetail');
 const touchWeaponLvlFill = document.getElementById('touchWeaponLvlFill');
 const footerMultiFireBtn = document.getElementById('footerMultiFireBtn');
 const footerMultiFireLabel = document.getElementById('footerMultiFireLabel');
@@ -1320,11 +1321,11 @@ function syncHudUI() {
   if (footerMultiFireBtn && game.player) {
     const dfT = Number(game.player.doubleFireTimer || 0);
     const has2x = dfT > 0;
-    const isPlayingState = game.state === 'PLAYING';
+    const isPlayingState = game.state === 'PLAYING' && !game.waveChoiceOffer;
     const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 400;
     const showRebuyChip = !has2x && isPlayingState;
     const showFtr2x = has2x || showRebuyChip;
-    const ftr2xTxt = has2x ? `⚡ 2X · ${Math.ceil(dfT)}s` : `⚡ 2X · ⬡${rebuyCost}`;
+    const ftr2xTxt = has2x ? `BOOST: 2X • ${Math.ceil(dfT)}s` : `BOOST: 2X • ⬡${rebuyCost}`;
     const expiring = has2x && dfT <= 5.0;
     const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
     const ftrKey = `${showFtr2x}|${has2x}|${expiring}|${canAffordRebuy}|${ftr2xTxt}`;
@@ -1375,17 +1376,25 @@ function syncHudUI() {
       btnMobileDash.classList.add('hidden');
     }
     const hasRealTouchFooter = Boolean(touchOverlay && touchOverlay.id === 'touchOverlay');
-    const showUnifiedFooter = hasRealTouchFooter && game.state === 'PLAYING' && !game.waveChoiceOffer;
+    const isActiveGameplay = game.state === 'PLAYING' && !game.waveChoiceOffer && !game.appUpdateModalOpen;
+    const showUnifiedFooter = hasRealTouchFooter && isActiveGameplay;
     const showTouchPad = effectiveTouchVisible || touchCustomizerOpen;
     game._touchFooterActive = showUnifiedFooter;
     if (hasRealTouchFooter && touchWeaponSwitchBtn && game.player) {
       const wKey = game.player.laserTimer > 0 ? 'laser' : (game.player.weaponMode || 'bullet');
       const wTypeTags = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
+      const wNamesFtr = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
+      const pwrCodeFtr = String(Math.round((game.player.powerMultiplier || 1) * 100)).padStart(3, '0');
       const wLv = Math.min(5, Math.max(1, 1 + (game.player.spreadTier || 0) + (game.player.overdriveTier || 0)));
       const wTxt = wTypeTags[wKey] || 'TYPE A';
+      const wDetTxt = `${pwrCodeFtr} / ${wNamesFtr[wKey] || 'BULLET'}`;
       if (touchWeaponSwitchLabel && _hdrHudCache.wTxt !== wTxt) {
         _hdrHudCache.wTxt = wTxt;
         touchWeaponSwitchLabel.textContent = wTxt;
+      }
+      if (footerWeaponDetail && _hdrHudCache.wDetTxt !== wDetTxt) {
+        _hdrHudCache.wDetTxt = wDetTxt;
+        footerWeaponDetail.textContent = wDetTxt;
       }
       const wLvPct = `${Math.round((wLv / 5) * 100)}%`;
       if (touchWeaponLvlFill?.style && _hdrHudCache.wLvPct !== wLvPct) {
@@ -1490,10 +1499,10 @@ function syncHudUI() {
     crtOverlay.classList.toggle('is-cabinet', crtMode === 'cabinet');
   }
 
-  // Sync Futuristic 2-Row CSS Grid Gameplay Header (only re-measure bounding box when visibility/layout changes)
+  // Sync Futuristic Swept-Wing Gameplay Header ONLY during active gameplay (hidden on Menu, Pause, Draft, Hangar, Game Over)
   const hasRealDomHeader = Boolean(gameplayHeader && gameplayHeader.id === 'gameplayHeader');
-  const isGameplayHudVisible = hasRealDomHeader && (game.state === 'PLAYING' || game.state === 'PAUSED');
-  const isCompactHudActive = Boolean(isGameplayHudVisible && game.state === 'PLAYING' && game.hudCompactState === 'COMPACT');
+  const isGameplayHudVisible = hasRealDomHeader && game.state === 'PLAYING' && !game.waveChoiceOffer && !game.appUpdateModalOpen;
+  const isCompactHudActive = Boolean(isGameplayHudVisible && game.hudCompactState === 'COMPACT');
   const isLowLifeHud = Boolean(isGameplayHudVisible && game.hudLowLifeKeepVisible);
   const isShieldBreakHud = Boolean(isGameplayHudVisible && (game.shieldBreakFlashTimer || 0) > 0);
   if (hasRealDomHeader) {
@@ -1592,10 +1601,10 @@ function syncHudUI() {
     }
 
     const modeTag = game.isPracticeMode
-      ? 'PRACTICE'
+      ? 'PRACTICE •'
       : game.gameMode === 'campaign'
         ? 'SECTOR'
-        : String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ');
+        : `${String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ')} •`;
     const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `W${String(curWave).padStart(2, '0')}`;
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
     const isBoss = Boolean(wm?.isBossWave || game.boss);
@@ -1607,7 +1616,7 @@ function syncHudUI() {
       : remQuota > 0 && remQuota <= 5
         ? `${remQuota} LEFT!`
         : remQuota > 0
-          ? `${remQuota} LEFT · ${Math.round(waveProg * 100)}%`
+          ? `${remQuota} LEFT (${Math.round(waveProg * 100)}%)`
           : `${Math.round(waveProg * 100)}% CLEAR`;
     setTxt('modeTag', hdrModeTag, modeTag);
     setTxt('sectorVal', hdrSectorVal, sectorStr);
