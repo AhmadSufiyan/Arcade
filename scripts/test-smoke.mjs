@@ -3995,13 +3995,19 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
   game.renderer.vfxTier = 'HIGH';
   game.renderer.autoPerfReduced = false;
   game.renderer.syncRenderDpr(false, true);
-  if (game.renderer.dpr !== 1.5) {
-    throw new Error(`Expected crisp 1.5x Menu Retina DPR on mobile menu, got ${game.renderer.dpr}`);
+  if (game.renderer.dpr !== 2.0) {
+    throw new Error(`Expected crisp 2.0x Menu Retina DPR on mobile menu, got ${game.renderer.dpr}`);
   }
   game.renderer.syncRenderDpr(true, true);
-  if (game.renderer.dpr !== 1.0) {
-    throw new Error(`Expected 1.0x Combat DPR on mobile during active play, got ${game.renderer.dpr}`);
+  if (game.renderer.dpr !== 1.5) {
+    throw new Error(`Expected crisp 1.5x Combat DPR on HIGH mobile, got ${game.renderer.dpr}`);
   }
+  game.renderer.autoPerfReduced = true;
+  game.renderer.syncRenderDpr(true, true);
+  if (game.renderer.dpr !== 1.0) {
+    throw new Error(`Expected 1.0x Combat DPR fallback on throttled mobile, got ${game.renderer.dpr}`);
+  }
+  game.renderer.autoPerfReduced = false;
   globalThis.devicePixelRatio = prevDpr;
 
   game.renderer._letterboxFrac = 0;

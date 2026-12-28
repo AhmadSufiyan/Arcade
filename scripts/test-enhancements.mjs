@@ -1007,9 +1007,9 @@ if (!orbAttr || orbAttr.cost !== 850 || !heavyCan || heavyCan.cost !== 1650) {
 if (
   !uxInputSrc.includes('_lastTapWasDrag') ||
   !uxGameJsSrc.includes('⚠ SHIELD BROKEN!') ||
-  !rendererSrcForDeepDive.includes('🎮 ADJUST TOUCH CONTROLS')
+  !rendererSrcForDeepDive.includes('🎮 TOUCH HUD')
 ) {
-  throw new Error('Expected stationary double-tap guard, shield-break feedback, and Game Over touch customizer shortcut');
+  throw new Error('Expected stationary double-tap guard, shield-break feedback, and Pause Controls touch customizer shortcut');
 }
 
 // 31. Hardware Tier Auto-Detect, Battery/Thermal VFX Saver, Move-Cooldown Dash Guard & Expanded Debug HUD
@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.21') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.21', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.22') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.22', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.21', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.22', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2508,6 +2508,43 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   const psSrcAudit = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
   if (!psSrcAudit.includes('_lastLowPopupAt') || !psSrcAudit.includes('notifyCalloutActive') || !psSrcAudit.includes('hudTextScale')) {
     throw new Error('Expected ParticleSystem low-priority throttle, callout suppression window, and accessibility scaling');
+  }
+  // 6. UI Sharpness, Text Ellipsis Guard & Duplicate Control Removal Verification
+  const prevWinDpr = globalThis.window?.devicePixelRatio;
+  if (globalThis.window) globalThis.window.devicePixelRatio = 2;
+  const sharpnessRend = new Renderer(dummyCanvas);
+  sharpnessRend.width = 390;
+  sharpnessRend.height = 844;
+  sharpnessRend.syncRenderDpr(false, true);
+  if (sharpnessRend.dpr < 1.9) {
+    throw new Error(`Expected crisp Retina UI DPR >= 1.9 on 2x device, got ${sharpnessRend.dpr}`);
+  }
+  if (globalThis.window && prevWinDpr !== undefined) globalThis.window.devicePixelRatio = prevWinDpr;
+
+  const fittedCalls = [];
+  const fitCtx = new Proxy({
+    measureText: (s) => ({ width: String(s || '').length * 8 }),
+    fillText: (str, x, y, mw) => fittedCalls.push({ str: String(str), x, y, mw }),
+  }, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  sharpnessRend._drawFittedText(fitCtx, 'VERY_LONG_CONTAINER_TEXT_THAT_WOULD_BLUR', 100.4, 50.6, 80, { maxSize: 12, minSize: 7 });
+  if (!fittedCalls[0] || fittedCalls[0].mw !== 80 || !fittedCalls[0].str.endsWith('…') || fittedCalls[0].x !== 100 || fittedCalls[0].y !== 51) {
+    throw new Error(`Expected pixel-snapped ellipsis truncation without fillText maxW distortion, got ${JSON.stringify(fittedCalls[0])}`);
+  }
+
+  g5.state = 'PAUSED';
+  g5.pauseTab = 'loadout';
+  g5.renderer.buttons = [];
+  g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
+  const loBtns = new Set(g5.renderer.buttons.map((b) => b.id));
+  if (loBtns.has('toggle_autofire') || loBtns.has('toggle_reduced_motion') || loBtns.has('open_touch_customizer')) {
+    throw new Error('Expected duplicate controls removed from Pause Loadout tab');
+  }
+  g5.pauseTab = 'audiovfx';
+  g5.renderer.buttons = [];
+  g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
+  const avBtns = new Set(g5.renderer.buttons.map((b) => b.id));
+  if (avBtns.has('toggle_haptics')) {
+    throw new Error('Expected duplicate toggle_haptics removed from Pause Audio/VFX tab');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

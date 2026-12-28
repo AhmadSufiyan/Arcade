@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 24,
-  "webVersionName": "1.2.21",
+  "webVersionCode": 25,
+  "webVersionName": "1.2.22",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Redesigned Tactical Pause & Associated Screens in Sleek Cyan Cockpit UI",
-    "Unified Pilot/Score Strip, Segmented Tabs & Inline Loadout Pill Badges",
-    "Full Mobile Portrait & Landscape Responsiveness Across All Screens"
+    "Crisp Retina DPR & Pixel-Snapped Non-Blurred Text Rendering Across Mobile",
+    "Strict Container Text Fitting Across Pause, Hangar, Campaign, Codex & Scores",
+    "Decluttered Pause, Menu & Game Over Controls (Removed Duplicate Options)"
   ]
 }

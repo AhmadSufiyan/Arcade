@@ -108,6 +108,9 @@ body {
   color: var(--text-primary);
   font-family: var(--ad-font-body);
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
   touch-action: none;
 }
@@ -1008,6 +1011,9 @@ body.large-text-ui .exit-confirm-card {
   gap: 4px;
   height: calc(var(--bay-h) + 2px);
   min-width: clamp(92px, 25vw, 140px);
+  max-width: min(46vw, 180px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 clamp(8px, 2.2vw, 13px);
   border-radius: 6px;
   clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
@@ -3885,12 +3891,11 @@ body.simple-hud-ui .touch-top-edge-toggles {
 }
 
 .gameplay-header.is-playing-mode.is-compact-hud .gh-row1-frame {
-  padding: 3px 6px 4px;
+  padding: 2px 6px 3px;
 }
 
 .gameplay-header.is-playing-mode.is-compact-hud {
-  opacity: 0.92;
-  transform: scaleY(0.95);
+  opacity: 0.94;
 }
 
 .gameplay-header.is-playing-mode.is-compact-hud .gh-expand-btn {
@@ -4876,27 +4881,27 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
     padding: 4px 3px 5px;
   }
   .gh-vital-label {
-    font-size: 6.9px;
+    font-size: 7.5px;
   }
   .gh-score-num {
     font-size: clamp(12.5px, 3.8vw, 15.5px);
   }
   .gh-best-pill {
-    padding: 1px 4px;
-    font-size: 5.8px;
+    padding: 1px 5px;
+    font-size: 7.0px;
   }
   .gh-label-cyan {
-    font-size: 6.2px;
+    font-size: 7.2px;
   }
   .gh-sector-num {
-    font-size: 8.6px;
+    font-size: 8.8px;
   }
   .gh-wave-sub {
-    font-size: 5.9px;
+    font-size: 7.0px;
   }
   .gh-scrap-lbl,
   .gh-credits-num {
-    font-size: 6.2px;
+    font-size: 7.2px;
   }
   .touch-overlay {
     --deck-pad-x: 6px;
@@ -4952,7 +4957,7 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
   .gh-best-pill,
   .gh-combo-delta {
     padding: 1px 4px;
-    font-size: 5.6px;
+    font-size: 6.8px;
   }
 }
 

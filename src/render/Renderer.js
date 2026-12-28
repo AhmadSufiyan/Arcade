@@ -256,7 +256,7 @@ export class Renderer {
     if (rot !== 0) ctx.rotate(rot);
     if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in ctx) {
-      ctx.imageSmoothingQuality = (this.width <= 860 || this._isTouchPlatform()) ? 'low' : 'medium';
+      ctx.imageSmoothingQuality = (this.vfxTier === 'HIGH' && !this.autoPerfReduced) ? 'high' : 'medium';
     }
     ctx.drawImage(srcImg, -dw * 0.5, -dh * 0.5, dw, dh);
     if (isFlashing && flashAlphaScale > 0) {
@@ -292,13 +292,16 @@ export class Renderer {
     const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const isMobileDevice = this.width <= 860 || this._isTouchPlatform();
     let targetDpr = 1.0;
-    if ((this.vfxTier || 'HIGH') === 'LOW' || this.autoPerfReduced) {
-      targetDpr = 1.0;
-    } else if (isMobileDevice) {
-      // Crisp 1.5x Retina UI on mobile menus; drop to 1.0x in active combat for 60fps fill-rate
+    if (this.autoPerfReduced) {
+      // Keep Pause/Menu text sharp even when combat auto-throttles FPS
       targetDpr = isCombat ? 1.0 : Math.min(rawDpr, 1.5);
+    } else if ((this.vfxTier || 'HIGH') === 'LOW') {
+      targetDpr = isCombat ? 1.0 : Math.min(rawDpr, 1.5);
+    } else if (isMobileDevice) {
+      // Crisp Retina rendering on both mobile menus (up to 2.0x) and combat HUD (up to 1.5x)
+      targetDpr = isCombat ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2.0);
     } else if (this.vfxTier === 'MED') {
-      targetDpr = Math.min(rawDpr, 1.5);
+      targetDpr = Math.min(rawDpr, 1.75);
     } else {
       targetDpr = Math.min(rawDpr, 2.0);
     }
@@ -329,17 +332,7 @@ export class Renderer {
 
   setVfxTier(tier) {
     this.vfxTier = tier;
-    if (tier === 'LOW') {
-      this.dpr = 1.0;
-    } else if (tier === 'MED') {
-      this.dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.4) : 1;
-    } else {
-      this.dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2.0) : 1;
-    }
-    if (this.canvas) {
-      this.canvas.width = Math.floor(this.width * this.dpr);
-      this.canvas.height = Math.floor(this.height * this.dpr);
-    }
+    this.syncRenderDpr(Boolean(this._lastDprCombat), true);
   }
 
   /**
@@ -9165,10 +9158,13 @@ export class Renderer {
       if (atomEvoHud.tier >= 2) {
         ctx.save();
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
         ctx.font = `800 7.2px ${UI_FONTS.mono}`;
         ctx.fillStyle = player.nukeCount >= (player.atomMaxCharges || 2) ? '#ffd700' : '#7df9ff';
-        ctx.fillText(`${atomEvoHud.short} (${player.nukeCount}/${player.atomMaxCharges || 2})`, clusterRightX - wUsed / 2, row2Y + 17);
+        this._drawFittedText(ctx, `${atomEvoHud.short} (${player.nukeCount}/${player.atomMaxCharges || 2})`, clusterRightX - wUsed / 2, row2Y + 17, wUsed + 24, {
+          weight: 800,
+          maxSize: 7.4,
+          fontType: 'mono',
+        });
         ctx.restore();
       }
       clusterRightX -= wUsed + 6;
@@ -9229,23 +9225,29 @@ export class Renderer {
 
       this._drawWeaponCoreEmblem(ctx, tsarX + 18, row2Y - 0.5, 7.8, 'tsar', tsarPulse, isReadyTsar);
 
-      ctx.font = `900 ${isReadyTsar ? 10.2 : 9.6}px ${UI_FONTS.display}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = !isReadyTsar ? '#fca5a5' : hasActiveBossBomb ? '#fef08a' : '#fecaca';
       const tsarLbl = isReadyTsar
         ? (hasActiveBossBomb ? 'COUNTER [T]!' : `TSAR x${tsarCount} [T]`)
         : `TSAR ${tsarKills}/${tsarTarget}`;
-      ctx.fillText(tsarLbl, tsarX + 29, row2Y);
+      this._drawFittedText(ctx, tsarLbl, tsarX + 29, row2Y, tsarW - 34, {
+        weight: 900,
+        maxSize: isReadyTsar ? 10.2 : 9.6,
+        fontType: 'display',
+      });
       ctx.restore();
 
       if (tsarEvoHud.tier >= 2) {
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `800 7.2px ${UI_FONTS.mono}`;
         ctx.fillStyle = isReadyTsar ? '#fca5a5' : '#94a3b8';
-        ctx.fillText(tsarEvoHud.name, tsarX + tsarW / 2, row2Y + tsarH / 2 + 7);
+        this._drawFittedText(ctx, tsarEvoHud.name, tsarX + tsarW / 2, row2Y + tsarH / 2 + 7, tsarW + 16, {
+          weight: 800,
+          maxSize: 7.4,
+          fontType: 'mono',
+        });
         ctx.restore();
       }
 
@@ -12601,8 +12603,12 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f8fafc';
-      ctx.font = `900 ${Math.max(9.2, Math.round(hexR * 0.30))}px ${UI_FONTS.display}`;
-      ctx.fillText(it.label, hx, py + ph * 0.52);
+      this._drawFittedText(ctx, it.label, hx, py + ph * 0.52, pw - 8, {
+        weight: 900,
+        maxSize: Math.max(9.0, Math.round(hexR * 0.30)),
+        minSize: 7.0,
+        fontType: 'display',
+      });
 
       // Clear READY badge pill on top rim of hex medallion (M2)
       const bW = Math.max(38, hexR * 1.15);
@@ -12617,8 +12623,12 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#bae6fd';
-      ctx.font = `800 6.6px ${UI_FONTS.mono}`;
-      ctx.fillText('AVAILABLE', hx, by + bH * 0.52);
+      this._drawFittedText(ctx, 'AVAILABLE', hx, by + bH * 0.52, bW - 6, {
+        weight: 800,
+        maxSize: 6.8,
+        minSize: 5.8,
+        fontType: 'mono',
+      });
 
       ctx.restore();
     }
@@ -13811,14 +13821,13 @@ export class Renderer {
       const colX = Math.floor(cx - colW * 0.5);
       const compact = this.height < 640;
 
-      // Upper-Right Sky Quick Audio & Settings Icons on tall portrait
+      // Upper-Right Quick Audio Icon (and native Update chip) on tall portrait (Settings lives cleanly in grid below)
       if (tallPortrait) {
         const qY = safeTopBase;
         if (game.isNativeApp && game.appUpdateAvailable) {
-          this._drawButton(ctx, 'update_sog', colX + colW - 128, qY, 72, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+          this._drawButton(ctx, 'update_sog', colX + colW - 102, qY, 72, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
         }
-        this._drawButton(ctx, 'toggle_sfx', colX + colW - 50, qY, 22, 20, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6 });
-        this._drawButton(ctx, 'open_settings', colX + colW - 24, qY, 22, 20, '⚙', '#94a3b8', { variant: 'secondary', fontSize: 10.5, radius: 6 });
+        this._drawButton(ctx, 'toggle_sfx', colX + colW - 24, qY, 24, 20, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6, hitPad: 12 });
       } else if (game.isNativeApp && game.appUpdateAvailable) {
         this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
       }
@@ -13849,8 +13858,11 @@ export class Renderer {
         ctx.save();
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-        ctx.font = `700 7.6px ${UI_FONTS.mono}`;
-        ctx.fillText(`SECTOR ${String(game.campaignLevel || 1).padStart(2, '0')} • ${curMode.toUpperCase()}`, colX + colW - 2, safeTop + topH + 8);
+        this._drawFittedText(ctx, `SECTOR ${String(game.campaignLevel || 1).padStart(2, '0')} • ${curMode.toUpperCase()}`, colX + colW - 2, safeTop + topH + 8, colW - 8, {
+          weight: 700,
+          maxSize: 7.8,
+          fontType: 'mono',
+        });
         ctx.restore();
       }
 
@@ -13886,15 +13898,6 @@ export class Renderer {
       }
 
       // Secondary row below PLAY: Mode / Difficulty / Loadout Slot chips + 1-line divider label
-      const pModeDescs = {
-        standard: '50 SECTORS ACROSS 5 COSMIC WORLDS',
-        campaign: '50 SECTORS ACROSS 5 COSMIC WORLDS',
-        survival: 'ENDURANCE CLOCK · REPAIR BEACONS EVERY 45S',
-        endless: 'SCALING VOID SWARM (+25% SCORE)',
-        boss_rush: 'BACK-TO-BACK SECTOR BOSSES (+50% SCORE)',
-        daily: 'SEEDED DAILY MUTATOR CHALLENGE',
-      };
-      const pCurDesc = pModeDescs[curMode] || pModeDescs.standard;
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
       const mpH = compact ? 36 : 38;
@@ -13956,22 +13959,28 @@ export class Renderer {
 
       ctx.save();
       ctx.textAlign = 'center';
-      ctx.font = `italic 700 9.5px ${UI_FONTS.display}`;
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText('DEFEND THE GALAXY', cx, footY);
+      this._drawFittedText(ctx, 'DEFEND THE GALAXY', cx, footY, Math.min(130, colW * 0.52), {
+        weight: 700,
+        maxSize: 9.5,
+        fontType: 'display',
+      });
+      const lineGapHalf = Math.min(72, Math.floor(colW * 0.25));
       ctx.strokeStyle = 'rgba(56, 232, 255, 0.52)';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(colX, footY);
-      ctx.lineTo(cx - 72, footY);
-      ctx.moveTo(cx + 72, footY);
-      ctx.lineTo(colX + colW, footY);
+      if (colX < cx - lineGapHalf - 4) {
+        ctx.moveTo(colX, footY);
+        ctx.lineTo(cx - lineGapHalf, footY);
+        ctx.moveTo(cx + lineGapHalf, footY);
+        ctx.lineTo(colX + colW, footY);
+      }
       ctx.stroke();
       ctx.restore();
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.21').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14349,7 +14358,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.21').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -14882,21 +14891,20 @@ export class Renderer {
     const infoY = tabY + tabH + (isTinyH ? 4 : 7);
     const infoH = isTinyH ? 22 : 26;
     const shipBtnW = Math.min(200, Math.floor(innerW * (panelW < 380 ? 0.48 : 0.36)));
+    const infoTextMaxW = Math.max(90, innerW - shipBtnW - 12);
+    const infoTitleStr = panelW >= 540
+      ? `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30  •  ${worldMeta.subtitle}`
+      : `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30`;
     ctx.textAlign = 'left';
     ctx.fillStyle = worldMeta.accent;
     this._drawFittedText(
       ctx,
-      `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30`,
+      infoTitleStr,
       innerX,
       infoY + infoH / 2,
-      Math.max(90, innerW - shipBtnW - 8),
-      { weight: 800, maxSize: isTinyH || panelW < 380 ? 10.6 : 13, fontType: 'display' }
+      infoTextMaxW,
+      { weight: 800, maxSize: isTinyH || panelW < 380 ? 10.6 : 12.6, fontType: 'display' }
     );
-    if (panelW >= 540) {
-      ctx.font = `600 10.5px ${UI_FONTS.body}`;
-      ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.fillText(`  •  ${worldMeta.subtitle}`, innerX + 240, infoY + infoH / 2);
-    }
     this._drawButton(ctx, 'cycle_ship', leftX + panelW - 12 - shipBtnW, infoY, shipBtnW, infoH, `SHIP: ${shipCfg.name}`, shipCfg.accent || UI_PALETTE.cyan, {
       variant: 'active',
       fontSize: isTinyH || panelW < 380 ? 8.8 : 9.8,
@@ -15018,28 +15026,31 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.fillStyle = isUnlocked ? UI_PALETTE.textMain : '#64748b';
-      ctx.font = `800 ${cellH < 44 ? 12.5 : 15.5}px ${UI_FONTS.mono}`;
       const numY = cy0 + cellH * (cellH < 44 ? 0.36 : 0.38);
-      ctx.fillText(`L${lvlNum}`, cx0 + cw / 2, numY);
+      this._drawFittedText(ctx, `L${lvlNum}`, cx0 + cw / 2, numY, cw - 6, {
+        weight: 800,
+        maxSize: cellH < 44 ? 12.5 : 15.0,
+        fontType: 'mono',
+      });
 
-      ctx.font = `700 ${cellH < 44 ? 8.5 : 9.8}px ${UI_FONTS.display}`;
+      const subCellOpts = { weight: 700, maxSize: cellH < 44 ? 8.4 : 9.6, minSize: 6.4, fontType: 'display' };
       if (!isUnlocked) {
         ctx.fillStyle = '#64748b';
-        ctx.fillText('🔒 LOCKED', cx0 + cw / 2, cy0 + cellH * 0.72);
+        this._drawFittedText(ctx, '🔒 LOCKED', cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else if (isPracticeWindow) {
         ctx.fillStyle = isBoss ? '#f472b6' : '#7df9ff';
-        ctx.fillText(isBoss ? '☠ PRACTICE' : 'PRACTICE', cx0 + cw / 2, cy0 + cellH * 0.72);
+        this._drawFittedText(ctx, isBoss ? '☠ PRACTICE' : 'PRACTICE', cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else if (isDone) {
         const lvlStars = Math.max(1, Math.min(3, Number(levelStars[String(lvlNum)] || 1)));
         const starsTxt = `${'★'.repeat(lvlStars)}${'☆'.repeat(3 - lvlStars)}`;
         ctx.fillStyle = lvlStars >= 3 ? '#fbbf24' : UI_PALETTE.emerald;
-        ctx.fillText(isBoss ? `☠ ${starsTxt}` : starsTxt, cx0 + cw / 2, cy0 + cellH * 0.72);
+        this._drawFittedText(ctx, isBoss ? `☠ ${starsTxt}` : starsTxt, cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else if (isBoss) {
         ctx.fillStyle = '#f472b6';
-        ctx.fillText('☠ BOSS', cx0 + cw / 2, cy0 + cellH * 0.72);
+        this._drawFittedText(ctx, '☠ BOSS', cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else {
         ctx.fillStyle = worldMeta.accent;
-        ctx.fillText('READY', cx0 + cw / 2, cy0 + cellH * 0.72);
+        this._drawFittedText(ctx, 'READY', cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       }
 
       // Surface 4 Campaign Mastery Medal pips (Clear, No-Dmg, Fast, Bomb-Defuse) on unlocked cards + hover tooltip
@@ -15257,9 +15268,12 @@ export class Renderer {
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `800 ${isTinyH ? 10.5 : 12.5}px ${UI_FONTS.display}`;
       ctx.fillStyle = UI_PALETTE.cyanBright;
-      ctx.fillText('Hostile Craft (Tap to Inspect)', innerX + 12, contentTop + 15);
+      this._drawFittedText(ctx, 'Hostile Craft (Tap to Inspect)', innerX + 12, contentTop + 15, leftBoxW - 24, {
+        weight: 800,
+        maxSize: isTinyH ? 10.5 : 12.2,
+        fontType: 'display',
+      });
 
       const showcaseEnemies = CODEX_ENTRIES.filter((e) => e.category === 'enemy');
       const eSlotW = leftBoxW / showcaseEnemies.length;
@@ -15288,11 +15302,19 @@ export class Renderer {
         const kills = getKills(it);
         ctx.textAlign = 'center';
         ctx.fillStyle = isSel ? UI_PALETTE.cyanBright : UI_PALETTE.textMain;
-        ctx.font = `700 ${leftBoxW < 300 ? 8.2 : 10}px ${UI_FONTS.display}`;
-        ctx.fillText(it.name, sx, Math.min(contentTop + leftBoxH - 18, eSpriteY + 26 * eScale + 12));
+        this._drawFittedText(ctx, it.name, sx, Math.min(contentTop + leftBoxH - 18, eSpriteY + 26 * eScale + 12), Math.max(30, slotW - 4), {
+          weight: 700,
+          maxSize: leftBoxW < 300 ? 8.2 : 9.8,
+          minSize: 6.4,
+          fontType: 'display',
+        });
         ctx.fillStyle = kills > 0 ? UI_PALETTE.emerald : UI_PALETTE.textMuted;
-        ctx.font = `700 ${leftBoxW < 300 ? 7.2 : 8.4}px ${UI_FONTS.mono}`;
-        ctx.fillText(`${kills} KILLED`, sx, Math.min(contentTop + leftBoxH - 7, eSpriteY + 26 * eScale + 23));
+        this._drawFittedText(ctx, `${kills} KILLED`, sx, Math.min(contentTop + leftBoxH - 7, eSpriteY + 26 * eScale + 23), Math.max(30, slotW - 4), {
+          weight: 700,
+          maxSize: leftBoxW < 300 ? 7.2 : 8.4,
+          minSize: 6.0,
+          fontType: 'mono',
+        });
       }
 
       // Right Card: Bosses (5 Unique)
@@ -15305,9 +15327,12 @@ export class Renderer {
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `800 ${isTinyH ? 10.5 : 12.5}px ${UI_FONTS.display}`;
       ctx.fillStyle = UI_PALETTE.amber;
-      ctx.fillText('Sector Bosses (Tap for Weak-Point Intel)', rightBoxX + 12, rightBoxY + 15);
+      this._drawFittedText(ctx, 'Sector Bosses (Tap for Weak-Point Intel)', rightBoxX + 12, rightBoxY + 15, rightBoxW - 24, {
+        weight: 800,
+        maxSize: isTinyH ? 10.5 : 12.2,
+        fontType: 'display',
+      });
 
       const showcaseBosses = CODEX_ENTRIES.filter((e) => e.category === 'boss');
       const bSlotW = rightBoxW / showcaseBosses.length;
@@ -15336,11 +15361,19 @@ export class Renderer {
         const bKills = getKills(b);
         ctx.textAlign = 'center';
         ctx.fillStyle = isSel ? UI_PALETTE.amber : UI_PALETTE.textMain;
-        ctx.font = `700 ${rightBoxW < 360 ? 7.6 : 9.4}px ${UI_FONTS.display}`;
-        ctx.fillText(b.name, bx, Math.min(rightBoxY + rightBoxH - 18, bSpriteY + 26 * bScale + 12));
+        this._drawFittedText(ctx, b.name, bx, Math.min(rightBoxY + rightBoxH - 18, bSpriteY + 26 * bScale + 12), Math.max(28, slotW - 4), {
+          weight: 700,
+          maxSize: rightBoxW < 360 ? 7.6 : 9.2,
+          minSize: 6.2,
+          fontType: 'display',
+        });
         ctx.fillStyle = bKills > 0 ? UI_PALETTE.emerald : UI_PALETTE.textMuted;
-        ctx.font = `700 ${rightBoxW < 360 ? 7.0 : 8.2}px ${UI_FONTS.mono}`;
-        ctx.fillText(`${bKills} DEFEATED`, bx, Math.min(rightBoxY + rightBoxH - 7, bSpriteY + 26 * bScale + 23));
+        this._drawFittedText(ctx, `${bKills} DEFEATED`, bx, Math.min(rightBoxY + rightBoxH - 7, bSpriteY + 26 * bScale + 23), Math.max(28, slotW - 4), {
+          weight: 700,
+          maxSize: rightBoxW < 360 ? 7.0 : 8.2,
+          minSize: 5.8,
+          fontType: 'mono',
+        });
       }
 
       // Bottom Tactical Intel Dossier Strip
@@ -15534,8 +15567,14 @@ export class Renderer {
         );
 
         ctx.fillStyle = isUnlocked ? cardCol : '#475569';
-        ctx.font = `700 ${isTinyH ? 7.5 : 8.4}px ${UI_FONTS.mono}`;
-        ctx.fillText(`T${b.tier} • W${b.unlockWave} • P${b.phases}${kills > 0 ? ` • ${kills}K` : ''}`, bx + 34, by + 25);
+        this._drawFittedText(
+          ctx,
+          `T${b.tier} • W${b.unlockWave} • P${b.phases}${kills > 0 ? ` • ${kills}K` : ''}`,
+          bx + 34,
+          by + 25,
+          cW - 42,
+          { weight: 700, maxSize: isTinyH ? 7.5 : 8.4, minSize: 6.2, fontType: 'mono' }
+        );
 
         if (cH >= 64) {
           ctx.fillStyle = isUnlocked ? '#cbd5e1' : '#475569';
@@ -15567,8 +15606,11 @@ export class Renderer {
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#64748b';
-          ctx.font = `700 8px ${UI_FONTS.mono}`;
-          ctx.fillText(`LOCKED // W${b.unlockWave}`, bx + cW - 10, by + cH - btnH / 2 - 4);
+          this._drawFittedText(ctx, `LOCKED // W${b.unlockWave}`, bx + cW - 10, by + cH - btnH / 2 - 4, cW - 20, {
+            weight: 700,
+            maxSize: 8.0,
+            fontType: 'mono',
+          });
         }
       });
 
@@ -15592,9 +15634,15 @@ export class Renderer {
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.font = `700 ${isTinyH || panelW < 380 ? 9.5 : 11}px ${UI_FONTS.display}`;
     ctx.fillStyle = UI_PALETTE.emerald;
-    ctx.fillText(`${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString('en-IN')} XP`, innerX + 10, xpY + (isTinyH ? 10 : 13));
+    this._drawFittedText(
+      ctx,
+      `${rank.badge} ${rank.name}  •  ${(rank.currentXp || 0).toLocaleString('en-IN')} XP`,
+      innerX + 10,
+      xpY + (isTinyH ? 10 : 13),
+      Math.max(40, xpBoxW - 18),
+      { weight: 700, maxSize: isTinyH || panelW < 380 ? 9.5 : 10.8, fontType: 'display' }
+    );
     if (!isTinyH) {
       const barW = xpBoxW - 20;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
@@ -15734,9 +15782,12 @@ export class Renderer {
       }
       if (bodyH - (tY - bodyTop + trailRowH) >= 24) {
         ctx.textAlign = 'center';
-        ctx.font = `600 9.5px ${UI_FONTS.body}`;
         ctx.fillStyle = UI_PALETTE.textMuted;
-        ctx.fillText(`Blueprints & Codex Unlocked: ${tokenSet.size}  •  Equip modules inside Ship Hangar`, cx, footY - 12);
+        this._drawFittedText(ctx, `Blueprints & Codex Unlocked: ${tokenSet.size}  •  Equip modules inside Ship Hangar`, cx, footY - 12, innerW - 16, {
+          weight: 600,
+          maxSize: 9.2,
+          fontType: 'body',
+        });
       }
     }
     } else if (activeBadgesTab === 'bounties') {
@@ -16463,9 +16514,13 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
         ctx.textAlign = 'center';
-        ctx.font = `700 8.5px ${UI_FONTS.display}`;
         ctx.fillStyle = slotPr ? '#ffffff' : sl.col;
-        ctx.fillText(sl.label, sx + slotW / 2, slotY + 11.5);
+        this._drawFittedText(ctx, sl.label, sx + slotW / 2, slotY + 11.5, slotW - 6, {
+          weight: 700,
+          maxSize: 8.5,
+          minSize: 6.4,
+          fontType: 'display',
+        });
       }
 
       // Center Bottom: Module Card Grid (2-3 columns) + Empty Slot Guidance
@@ -16579,10 +16634,14 @@ export class Renderer {
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = `800 8.8px ${UI_FONTS.mono}`;
         if (isStoreTab) {
           ctx.fillStyle = isEq ? '#86efac' : (mod.accent || UI_PALETTE.amber);
-          ctx.fillText(isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+          this._drawFittedText(ctx, isEq ? '✓ ACTIVE' : (mod.priceLabel || 'UNLOCK'), pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 10, {
+            weight: 800,
+            maxSize: 8.8,
+            minSize: 6.6,
+            fontType: 'mono',
+          });
         } else {
           ctx.fillStyle = isEq ? '#86efac' : isUnl ? (isSel ? '#ffffff' : UI_PALETTE.cyanBright) : UI_PALETTE.amber;
           const cadetRecId = Storage.getCadetPickModuleId?.() || 'orb_attractor';
@@ -16594,11 +16653,16 @@ export class Renderer {
               : isUnl
                 ? 'EQUIP'
                 : mod.id === cadetRecId
-                  ? `★ CADET PICK · ⬡${mod.cost.toLocaleString('en-IN')} (~${runsNeed}R)`
+                  ? `★ CADET · ⬡${mod.cost.toLocaleString('en-IN')}`
                   : isNextTarget
-                    ? `★ NEXT · ⬡${mod.cost.toLocaleString('en-IN')} (~${runsNeed}R)`
+                    ? `★ NEXT · ⬡${mod.cost.toLocaleString('en-IN')}`
                     : `🔒 ⬡ ${mod.cost.toLocaleString('en-IN')}`;
-          ctx.fillText(cardBadge, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+          this._drawFittedText(ctx, cardBadge, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 10, {
+            weight: 800,
+            maxSize: 8.6,
+            minSize: 6.6,
+            fontType: 'mono',
+          });
         }
         ctx.restore();
       }
@@ -16716,8 +16780,9 @@ export class Renderer {
           nextDescY += 20;
         }
 
-        // Wrap flavor text cleanly without intruding on bottom action button
+        // Wrap flavor text using real measured pixel width cleanly without intruding on bottom action button
         const maxFlavY = bodyTop + bodyH - (isStoreTab || game.hangarReplacePassivePrompt === detailMod.id ? 88 : 54);
+        const maxFlavW = Math.max(80, detailW - 24);
         ctx.textAlign = 'center';
         ctx.fillStyle = UI_PALETTE.textMuted;
         ctx.font = `500 9.0px ${UI_FONTS.body}`;
@@ -16726,15 +16791,19 @@ export class Renderer {
         let ly = nextDescY + 4;
         for (const wd of words) {
           if (ly > maxFlavY) break;
-          if ((line + ' ' + wd).trim().length > 26) {
-            ctx.fillText(line.trim(), detailX + detailW / 2, ly);
+          const testLine = (line + ' ' + wd).trim();
+          const testW = typeof ctx.measureText === 'function' ? ctx.measureText(testLine).width : testLine.length * 5.2;
+          if (testW > maxFlavW && line) {
+            ctx.fillText(line.trim(), Math.round(detailX + detailW / 2), Math.round(ly));
             ly += 13;
             line = wd;
           } else {
-            line = (line + ' ' + wd).trim();
+            line = testLine;
           }
         }
-        if (line && ly <= maxFlavY) ctx.fillText(line, detailX + detailW / 2, ly);
+        if (line && ly <= maxFlavY) {
+          this._drawFittedText(ctx, line, detailX + detailW / 2, ly, maxFlavW, { weight: 500, maxSize: 9.0, fontType: 'body' });
+        }
 
         if (game.hangarReplacePassivePrompt === detailMod.id) {
           ctx.fillStyle = UI_PALETTE.amber;
@@ -17354,14 +17423,14 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Miniature Astra-X7 Hero Sprite centered in upper card zone
+    // Miniature Astra-X7 Hero Sprite centered cleanly in upper card zone (clear of text below & pills above)
     ctx.save();
     const shipCx = bx + w / 2;
-    const shipCy = by + Math.round(h * 0.35);
+    const shipCy = by + Math.round(h * 0.30);
     ctx.translate(shipCx, shipCy);
     if (!isUnlocked) ctx.globalAlpha = 0.45;
-    const miniScale = Math.min(0.60, Math.max(0.40, h / 96));
-    const cardSpriteSpan = Math.min(w * 0.52, h * 0.54);
+    const miniScale = Math.min(0.52, Math.max(0.36, h / 108));
+    const cardSpriteSpan = Math.min(w * 0.44, h * 0.42);
     if (!this._drawCombatSprite(ctx, `hero-${s.key || 'cyan'}`, 0, 0, cardSpriteSpan, cardSpriteSpan, -Math.PI * 0.14, false)) {
       this._drawArmoredFighter(ctx, s.palette.main, s.palette, miniScale, false, { roll: 0.24, pitch: 0.14 });
     }
@@ -17372,12 +17441,12 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     const titleLabel = isUnlocked ? s.name : `🔒 ${s.name}`;
     ctx.fillStyle = titleCol;
-    this._drawFittedText(ctx, titleLabel, bx + w / 2, by + h - (h < 50 ? 18 : 20), w - 10, {
+    this._drawFittedText(ctx, titleLabel, bx + w / 2, by + h - (h < 50 ? 18 : 20), w - 12, {
       weight: 900,
-      maxSize: h < 50 ? 9.8 : 11.2,
+      maxSize: h < 50 ? 9.6 : 11.0,
       minSize: 7.4,
       fontType: 'display',
-      tracking: '0.6px',
+      tracking: '0.5px',
     });
 
     const curXpVal = typeof Storage.getPilotXp === 'function' ? (Storage.getPilotXp() || 0) : 0;
@@ -17387,22 +17456,24 @@ export class Renderer {
     const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))}/${fmtK(xpGoal)} XP`;
     const subText = isUnlocked ? s.trait : (w >= 130 ? `${lockProgText} · ${s.unlockReq}` : lockProgText);
     ctx.fillStyle = subCol;
-    this._drawFittedText(ctx, subText, bx + w / 2, by + h - (h < 50 ? 7.5 : 8.5), w - 10, {
+    this._drawFittedText(ctx, subText, bx + w / 2, by + h - (h < 50 ? 7.5 : 8.5), w - 12, {
       weight: 700,
       maxSize: h < 50 ? 7.4 : 8.2,
-      minSize: 6.2,
+      minSize: 6.6,
       fontType: 'mono',
     });
 
     if (!isUnlocked && w >= 86 && h >= 44) {
+      const lockBadgeW = Math.min(36, Math.floor(w * 0.34));
       ctx.fillStyle = 'rgba(251, 191, 36, 0.20)';
-      this._drawRoundedRect(ctx, bx + w - 44, by + 5, 38, 12, 4);
+      this._drawRoundedRect(ctx, bx + w - lockBadgeW - 5, by + 5, lockBadgeW, 12, 4);
       ctx.fill();
       ctx.fillStyle = '#fde68a';
       ctx.textAlign = 'center';
-      this._drawFittedText(ctx, 'LOCKED', bx + w - 25, by + 11.2, 34, {
+      this._drawFittedText(ctx, 'LOCKED', bx + w - lockBadgeW * 0.5 - 5, by + 11.2, lockBadgeW - 4, {
         weight: 800,
         maxSize: 6.6,
+        minSize: 5.8,
         fontType: 'mono',
       });
     }
@@ -17457,7 +17528,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.21').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.22').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17594,8 +17665,7 @@ export class Renderer {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.font = `800 8px ${UI_FONTS.mono}`;
-      ctx.fillText('CATEGORIES', railX + 10, railTop + 12);
+      this._drawFittedText(ctx, 'CATEGORIES', railX + 10, railTop + 12, railW - 20, { weight: 800, maxSize: 8.2, fontType: 'mono' });
       ctx.restore();
 
       for (let i = 0; i < tabs.length; i++) {
@@ -17629,17 +17699,18 @@ export class Renderer {
         ctx.stroke();
         ctx.textAlign = 'left';
         ctx.fillStyle = UI_PALETTE.cyanBright;
-        ctx.font = `800 8px ${UI_FONTS.mono}`;
-        ctx.fillText('SYSTEM STATUS', railX + 15, teleBoxY + 12);
+        this._drawFittedText(ctx, 'SYSTEM STATUS', railX + 15, teleBoxY + 12, railW - 28, { weight: 800, maxSize: 8.2, fontType: 'mono' });
         ctx.fillStyle = UI_PALETTE.textSub;
-        ctx.font = `700 8.5px ${UI_FONTS.mono}`;
-        ctx.fillText(
+        this._drawFittedText(
+          ctx,
           isTitleSettings ? `${this.lastFps ?? 60} FPS • VFX ${curVfxLbl}` : `PAUSED (${this.lastFps ?? 60}) • ${curVfxLbl}`,
           railX + 15,
-          teleBoxY + 25
+          teleBoxY + 25,
+          railW - 28,
+          { weight: 700, maxSize: 8.5, fontType: 'mono' }
         );
         ctx.fillStyle = UI_PALETTE.amber;
-        ctx.fillText(`BEST: WAVE ${career.highestWave || 1}`, railX + 15, teleBoxY + 38);
+        this._drawFittedText(ctx, `BEST: WAVE ${career.highestWave || 1}`, railX + 15, teleBoxY + 38, railW - 28, { weight: 700, maxSize: 8.5, fontType: 'mono' });
         if (showGoal) {
           ctx.fillStyle = nextGoal.color || '#38f2ff';
           this._drawFittedText(ctx, `NEXT: ${nextGoal.title}`, railX + 15, teleBoxY + 50, railW - 28, {
@@ -17663,8 +17734,7 @@ export class Renderer {
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = UI_PALETTE.cyanBright;
-      ctx.font = `800 9.5px ${UI_FONTS.mono}`;
-      ctx.fillText(secTitles[activeTab] || 'SETTINGS', contentX, curY + 8);
+      this._drawFittedText(ctx, secTitles[activeTab] || 'SETTINGS', contentX, curY + 8, contentW - 8, { weight: 800, maxSize: 9.5, fontType: 'mono' });
       ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
       ctx.fillRect(contentX, curY + 16, contentW, 1.2);
       ctx.restore();
@@ -17798,14 +17868,11 @@ export class Renderer {
       };
       const hoveredTip = hoverTips[this.hoveredButtonId];
       const eq = game.player.skin || 'cyan';
-      // Framed COMBAT SYSTEMS & TELEMETRY Box
-      const showQuickA11yInLoadout = bodyAvail >= 165;
-      const a11yBarH = showQuickA11yInLoadout ? 24 : 0;
-      const a11yHdrH = showQuickA11yInLoadout ? 12 : 0;
+      // Framed COMBAT SYSTEMS & TELEMETRY Box (all accessibility/touch toggles consolidated cleanly in Controls & Audio/VFX tabs)
       const teleStartY = curY - 3;
       const safeBtnY = Math.min(bodyMaxY - rowH, Math.max(curY + 42, bodyMaxY - rowH - 2));
-      const a11yY = safeBtnY - (showQuickA11yInLoadout ? a11yBarH + 4 : 0);
-      const teleBoxH = Math.max(24, a11yY - a11yHdrH - teleStartY - 4);
+      const teleBottomY = safeBtnY - 6;
+      const teleBoxH = Math.max(24, teleBottomY - teleStartY);
       if (teleBoxH >= 28) {
         ctx.save();
         ctx.fillStyle = 'rgba(7, 17, 36, 0.88)';
@@ -17819,26 +17886,28 @@ export class Renderer {
       const equipSplit = String(passives[eq] || passives.cyan).split('•');
       const equipName = (equipSplit[0] || eq.toUpperCase()).trim().toUpperCase();
       const equipTrait = (equipSplit[1] || 'Balanced').trim();
-      if (curY + 14 < a11yY - a11yHdrH) {
+      if (curY + 14 < teleBottomY) {
         if (hoveredTip) {
+          ctx.textAlign = 'center';
           ctx.fillStyle = UI_PALETTE.amber;
-          this._drawFittedText(ctx, hoveredTip, rightPaneCx, curY + 6, contentW - 14, {
+          this._drawFittedText(ctx, hoveredTip, rightPaneCx, curY + 6, contentW - 16, {
             weight: 800,
-            maxSize: panelW < 360 ? 9.4 : 10.4,
+            maxSize: panelW < 360 ? 9.2 : 10.2,
             fontType: 'body',
           });
-        } else if (contentW >= 290) {
+        } else if (contentW >= 270) {
           const leftLabel = `✓ EQUIPPED: ${equipName}`;
-          const badgeW = Math.min(Math.floor(contentW * 0.54), Math.max(96, equipTrait.length * 5.6 + 16));
-          const leftW = contentW - badgeW - 18;
-          ctx.textAlign = 'right';
+          const padIn = 10;
+          const badgeW = Math.min(Math.floor(contentW * 0.48), Math.max(88, equipTrait.length * 5.4 + 16));
+          const leftMaxW = Math.max(60, contentW - padIn * 2 - badgeW - 8);
+          ctx.textAlign = 'left';
           ctx.fillStyle = '#e2e8f0';
-          this._drawFittedText(ctx, leftLabel, rightPaneCx - badgeW * 0.45 + 6, curY + 6, leftW, {
+          this._drawFittedText(ctx, leftLabel, contentX + padIn, curY + 6, leftMaxW, {
             weight: 800,
-            maxSize: 9.8,
+            maxSize: 9.6,
             fontType: 'display',
           });
-          const bxPill = Math.round(rightPaneCx - badgeW * 0.45 + 12);
+          const bxPill = Math.round(contentX + contentW - padIn - badgeW);
           ctx.save();
           ctx.fillStyle = 'rgba(20, 83, 98, 0.55)';
           ctx.strokeStyle = 'rgba(67, 234, 255, 0.45)';
@@ -17856,14 +17925,15 @@ export class Renderer {
           });
           ctx.restore();
         } else {
+          ctx.textAlign = 'center';
           ctx.fillStyle = UI_PALETTE.cyanBright;
           this._drawFittedText(ctx, `✓ ${equipName} • ${equipTrait}`, rightPaneCx, curY + 6, contentW - 14, {
             weight: 800,
-            maxSize: 9.2,
+            maxSize: 9.0,
             fontType: 'body',
           });
         }
-        curY += 16;
+        curY += 17;
       }
 
       const synNames = [];
@@ -17877,117 +17947,73 @@ export class Renderer {
       const tsarTarget = game.player.getTsarChargeTarget?.(curW) || 100;
       const tsarKills = Math.max(0, Math.min(tsarTarget, game.tsarChargeKills || 0));
       const tsarMeter = tsarCnt > 0 ? `☢ TSAR: x${tsarCnt}` : `☢ TSAR: ${tsarKills}/${tsarTarget}`;
-      if (curY + 9 < a11yY) {
+      if (curY + 10 < teleBottomY) {
+        ctx.textAlign = 'center';
         ctx.fillStyle = UI_PALETTE.textSub;
         this._drawFittedText(
           ctx,
           `WEAPON: ${wMode}  •  ⚛ ATOM: ${atomCnt}  •  ${tsarMeter}`,
           rightPaneCx,
-          curY + 3,
-          contentW - 14,
-          { weight: 700, maxSize: panelW < 360 ? 8.0 : 8.6, fontType: 'mono' }
+          curY + 4,
+          contentW - 16,
+          { weight: 700, maxSize: panelW < 360 ? 8.2 : 9.0, fontType: 'mono' }
         );
-        curY += 11;
+        curY += 13;
       }
 
-      if (curY + 9 < a11yY) {
+      if (curY + 10 < teleBottomY) {
+        ctx.textAlign = 'center';
         ctx.fillStyle = synNames.length > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber;
         const secLine = synNames.length > 0
           ? `PWR: ${pwrPct}%${bossTag}  •  SYNERGY: ${synNames.join(' ')}`
           : `PWR: ${pwrPct}%${bossTag}  •  PERKS: ${perksList}`;
-        this._drawFittedText(ctx, secLine, rightPaneCx, curY + 3, contentW - 14, {
+        this._drawFittedText(ctx, secLine, rightPaneCx, curY + 4, contentW - 16, {
           weight: 700,
-          maxSize: panelW < 360 ? 8.0 : 8.6,
+          maxSize: panelW < 360 ? 8.2 : 9.0,
           fontType: 'mono',
         });
-        curY += 11;
+        curY += 13;
       }
 
-      if (!isTitleSettings && curY + 11 < a11yY) {
+      if (!isTitleSettings && curY + 11 < teleBottomY) {
         const shotsFired = game.shotsFiredThisRun || 0;
         const accPct = shotsFired > 0 ? Math.min(100, Math.round(((game.shotsHitThisRun || 0) / shotsFired) * 100)) : 100;
         const dashCnt = game.dashUsesThisRun || 0;
         const dmgTaken = Math.round(game.damageTakenThisRun || 0);
+        ctx.textAlign = 'center';
         ctx.fillStyle = UI_PALETTE.cyan;
         this._drawFittedText(
           ctx,
           `RUN TELEMETRY: ACC ${accPct}%  •  DASHES: ${dashCnt}  •  DMG: ${dmgTaken}`,
           rightPaneCx,
           curY + 4,
-          contentW - 14,
-          { weight: 700, maxSize: panelW < 360 ? 7.8 : 8.5, fontType: 'mono' }
+          contentW - 16,
+          { weight: 700, maxSize: panelW < 360 ? 8.0 : 8.8, fontType: 'mono' }
         );
-        curY += 12;
+        curY += 13;
       }
 
       const lastDeath = !isTitleSettings ? Storage.getLastDeathInfo?.() : null;
-      if (lastDeath?.tip && curY + 11 < a11yY) {
+      if (lastDeath?.tip && curY + 12 < teleBottomY) {
         ctx.save();
         ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
-        ctx.fillRect(contentX + 10, curY - 1, contentW - 20, 1.2);
+        ctx.fillRect(contentX + 10, curY, contentW - 20, 1.2);
         ctx.restore();
+        ctx.textAlign = 'center';
         ctx.fillStyle = UI_PALETTE.amber;
-        this._drawFittedText(ctx, `TACTICAL INTEL: ${lastDeath.tip}`, rightPaneCx, curY + 6, contentW - 14, {
+        this._drawFittedText(ctx, `TACTICAL INTEL: ${lastDeath.tip}`, rightPaneCx, curY + 8, contentW - 16, {
           weight: 600,
-          maxSize: panelW < 360 ? 7.6 : 8.3,
+          maxSize: panelW < 360 ? 7.8 : 8.6,
           fontType: 'body',
         });
-        curY += 14;
       }
 
-      if (showQuickA11yInLoadout) {
-        const rMotion = Boolean(Storage.getReducedMotion?.());
-        const lText = Boolean(Storage.getLargeText?.());
-        const msgMode = String(Storage.getJuiceLevel?.() || 'minimal').toUpperCase();
-        const aGap = 4;
-        const aW = Math.floor((contentW - aGap * 2) / 3);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.fillStyle = UI_PALETTE.textMuted;
-        ctx.font = `800 7.8px ${UI_FONTS.mono}`;
-        ctx.fillText('ACCESSIBILITY & FEEDBACK', contentX + 2, a11yY - 6);
-        ctx.restore();
-        this._drawButton(ctx, 'toggle_reduced_motion', contentX, a11yY, aW, a11yBarH, rMotion ? 'MOTION: LOW' : 'MOTION: STD', rMotion ? UI_PALETTE.cyan : '#64748b', {
-          variant: rMotion ? 'active' : 'off',
-          fontSize: 7.8,
-          radius: 7,
-        });
-        this._drawButton(ctx, 'toggle_text_scale', contentX + aW + aGap, a11yY, aW, a11yBarH, lText ? 'TEXT: LARGE' : 'TEXT: STD', lText ? UI_PALETTE.emerald : '#64748b', {
-          variant: lText ? 'active' : 'off',
-          fontSize: 7.8,
-          radius: 7,
-        });
-        this._drawButton(ctx, 'cycle_juice_level', contentX + (aW + aGap) * 2, a11yY, contentW - (aW + aGap) * 2, a11yBarH, `MSG: ${msgMode}`, msgMode === 'OFF' ? '#64748b' : UI_PALETTE.amber, {
-          variant: msgMode === 'OFF' ? 'off' : 'active',
-          fontSize: 7.8,
-          radius: 7,
-        });
-      }
-
-      // Color-coded Arcade Controls Row (Green GUN | Blue AUTO-FIRE | Amber TOUCH HUD)
-      if (isTouchEnv || isTitleSettings) {
-        const triBtnGap = 5;
-        const triBtnW = Math.floor((contentW - triBtnGap * 2) / 3);
-        const triBtnWLast = contentW - triBtnW * 2 - triBtnGap * 2;
-        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, triBtnW, rowH, gunText, '#4ade80', { variant: 'solid_green', fontSize: 8.5, radius: 9 });
-        this._drawButton(ctx, 'toggle_autofire', contentX + triBtnW + triBtnGap, safeBtnY, triBtnW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38bdf8' : '#64748b', {
-          variant: autoFireLoadoutOn ? 'solid_blue' : 'off',
-          fontSize: 8.5,
-          radius: 9,
-        });
-        this._drawButton(ctx, 'open_touch_customizer', contentX + (triBtnW + triBtnGap) * 2, safeBtnY, triBtnWLast, rowH, '🎮 TOUCH HUD', '#fbbf24', {
-          variant: 'solid_amber',
-          fontSize: 8.5,
-          radius: 9,
-        });
-      } else {
-        const halfW = Math.floor((contentW - 6) / 2);
-        this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, halfW, rowH, gunText, '#4ade80', { variant: 'solid_green', radius: 9 });
-        this._drawButton(ctx, 'toggle_autofire', contentX + halfW + 6, safeBtnY, halfW, rowH, autoFireLoadoutText, autoFireLoadoutOn ? '#38bdf8' : '#64748b', {
-          variant: autoFireLoadoutOn ? 'solid_blue' : 'off',
-          radius: 9,
-        });
-      }
+      // Single crisp Primary Weapon Switcher inside Loadout (Auto-Fire & Touch HUD live cleanly in Controls)
+      this._drawButton(ctx, 'toggle_gun', contentX, safeBtnY, contentW, rowH, gunText, '#4ade80', {
+        variant: 'solid_green',
+        fontSize: 10.2,
+        radius: 9,
+      });
     } else if (activeTab === 'controls') {
       const tiltOn = Boolean(game.input.tiltEnabled);
       const tiltText = tiltOn ? 'TILT: ON' : 'TILT: OFF';
@@ -18035,7 +18061,7 @@ export class Renderer {
       const quickCtrlItems = [
         ...(isTouchEnv
           ? [
-            { id: 'open_touch_customizer', label: 'CUSTOMIZE LAYOUT', color: UI_PALETTE.amber, variant: 'gold' },
+            { id: 'open_touch_customizer', label: '🎮 TOUCH HUD', color: UI_PALETTE.amber, variant: 'gold' },
             { id: 'cycle_btn_size', label: btnSizeText, color: UI_PALETTE.cyan, variant: 'active' },
           ]
           : [{ id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' }]),
@@ -18059,7 +18085,6 @@ export class Renderer {
           : []),
         { id: 'toggle_move_guide', label: guideText, color: guideVisible ? UI_PALETTE.cyan : '#64748b', variant: guideVisible ? 'active' : 'off' },
         { id: 'reset_hud_controls', label: '↺ RESET CONTROLS', color: UI_PALETTE.amber, variant: 'secondary' },
-        { id: 'open_howto', label: isTouchEnv ? 'CONTROLS GUIDE' : 'CONTROLS GUIDE [?]', color: UI_PALETTE.emerald, variant: 'active' },
       ];
       const advCtrlItems = [
         { id: 'toggle_one_thumb', label: oneThumbText, color: oneThumbOn ? UI_PALETTE.emerald : '#64748b', variant: oneThumbOn ? 'active' : 'off' },
@@ -18194,7 +18219,6 @@ export class Renderer {
         { id: 'toggle_show_fps', label: showFps ? 'FPS HUD: ON' : 'FPS HUD: OFF', color: showFps ? UI_PALETTE.emerald : '#64748b', variant: showFps ? 'active' : 'off' },
         { id: 'toggle_menu_ability_preview', label: showMenuAb ? 'MENU ABILITIES: ON' : 'MENU ABILITIES: OFF', color: showMenuAb ? UI_PALETTE.cyan : '#64748b', variant: showMenuAb ? 'active' : 'off' },
         { id: 'cycle_colorblind', label: cbText, color: cbMode !== 'off' ? UI_PALETTE.cyan : '#64748b', variant: cbMode !== 'off' ? 'active' : 'off' },
-        { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.cyan : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         { id: 'cycle_assist_proj', label: assistProjText, color: assist.enemyProjSpeedMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.enemyProjSpeedMult < 0.99 ? 'active' : 'off' },
         { id: 'cycle_assist_dmg', label: assistDmgText, color: assist.damageTakenMult < 0.99 ? UI_PALETTE.emerald : '#94a3b8', variant: assist.damageTakenMult < 0.99 ? 'active' : 'off' },
         { id: 'toggle_visual_cues', label: cuePillsText, color: assist.visualAudioCues ? UI_PALETTE.cyan : '#64748b', variant: assist.visualAudioCues ? 'active' : 'off' },
@@ -18827,9 +18851,9 @@ export class Renderer {
       : ((game.deathSeqMax || 0) > 0 ? Math.min(1, (game.scrapCountAnimTimer || 0) / 0.85) : 1);
     const shownScrap = Math.round((game.lastScrapEarned || 0) * scrapProg);
     const hasReplay = !isShort && Array.isArray(game.deathReplayFrames) && game.deathReplayFrames.length >= 2;
-    const replayW = hasReplay ? Math.min(82, Math.floor((panelW - 32) * 0.22)) : 0;
-    const statRowW = panelW - 28 - (hasReplay ? replayW + 6 : 0);
-    const statGap = 6;
+    const replayW = hasReplay ? Math.min(panelW < 360 ? 54 : 82, Math.floor((panelW - 32) * 0.20)) : 0;
+    const statRowW = panelW - 28 - (hasReplay ? replayW + 5 : 0);
+    const statGap = panelW < 360 ? 4 : 6;
     const statCellW = Math.floor((statRowW - statGap) / 2);
     const statCellH = isShort ? 20 : (hasReplay ? 36 : 24);
     const statX0 = cx - (panelW - 28) / 2;
@@ -18848,19 +18872,22 @@ export class Renderer {
     const shownAcc = Math.round(accPct * Math.min(1, Math.max(0.2, (tallyRatio - 0.1) * 1.5)));
     const shownGraze = Math.round((game.nearMissCount || 0) * Math.min(1, Math.max(0.2, (tallyRatio - 0.2) * 1.5)));
     const dashCount = game.dashUsesThisRun || 0;
+    const isCompactGoCard = statCellW < 168 || panelW < 440;
     const goCards = [
       {
         label: shownScrap > 0
           ? `KILLS:${shownKills} • +⬡${shownScrap.toLocaleString('en-IN')}`
           : `KILLS:${shownKills}${bombTag}`,
         sub: hasReplay
-          ? `ATOM:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) · ACC:${shownAcc}%`
+          ? (isCompactGoCard ? `ATOM:${atomDisc.grade} • ACC:${shownAcc}%` : `ATOM:${atomDisc.grade} (${atomDisc.used}U/${atomDisc.neutralized}B) · ACC:${shownAcc}%`)
           : `ACC:${shownAcc}% · DASH:${dashCount}`,
         col: shownScrap > 0 ? UI_PALETTE.amber : UI_PALETTE.cyan,
       },
       {
-        label: `NEAR MISS: ${shownGraze}  •  DMG: ${game.damageTakenThisRun || 0}`,
-        sub: hasReplay
+        label: isCompactGoCard
+          ? `GRAZE:${shownGraze} • DMG:${game.damageTakenThisRun || 0}`
+          : `NEAR MISS: ${shownGraze}  •  DMG: ${game.damageTakenThisRun || 0}`,
+        sub: hasReplay && !isCompactGoCard
           ? `DASH:${dashCount} · BEST COMBO: x${game.maxCombo || 1}`
           : `BEST COMBO: x${game.maxCombo || 1}`,
         col: UI_PALETTE.cyan,
@@ -18878,19 +18905,21 @@ export class Renderer {
       ctx.stroke();
       this._drawCornerBrackets(ctx, sx + 2, statY0 + 2, statCellW - 4, statCellH - 4, 5, _hexToRgba(gc.col, 0.72), 1.1);
       ctx.fillStyle = gc.col;
+      const subTextMaxW = statCellW - (isCompactGoCard ? 6 : 8);
       this._drawFittedText(
         ctx,
         gc.label,
         sx + statCellW / 2,
         statY0 + (gc.sub ? statCellH * 0.34 : statCellH * 0.5 + 0.5),
-        statCellW - 8,
-        { weight: 700, maxSize: isShort ? 8.6 : 9.4, fontType: 'mono' }
+        subTextMaxW,
+        { weight: 700, maxSize: isShort ? 8.6 : 9.4, minSize: 6.4, fontType: 'mono' }
       );
       if (gc.sub) {
         ctx.fillStyle = UI_PALETTE.emerald;
-        this._drawFittedText(ctx, gc.sub, sx + statCellW / 2, statY0 + statCellH * 0.72, statCellW - 8, {
+        this._drawFittedText(ctx, gc.sub, sx + statCellW / 2, statY0 + statCellH * 0.72, subTextMaxW, {
           weight: 700,
-          maxSize: 8.2,
+          maxSize: isCompactGoCard ? 8.6 : 8.4,
+          minSize: 6.2,
           fontType: 'display',
         });
       }
@@ -19195,45 +19224,48 @@ export class Renderer {
       ctx.restore();
       curY += retryH + (isShort ? 8 : 10);
 
-      const subW = Math.min(264, ctaW - 12);
+      const subW = panelW < 360 ? ctaW : Math.min(284, ctaW - 8);
       const subGap = 6;
-      const triW = Math.floor((subW - subGap * 2) / 3);
+      const shareW = Math.floor((subW - subGap * 2) * 0.29);
+      const hangarW = Math.floor((subW - subGap * 2) * 0.43);
+      const menuWGo = subW - shareW - hangarW - subGap * 2;
       const subH = isTouchEnv ? (isShort ? 30 : 34) : (isShort ? 28 : 31);
       const subX0 = cx - subW / 2;
+      const compactGoBtns = isTouchEnv || isNarrow;
       this._drawButton(
         ctx,
         'shareIntel',
         subX0,
         curY,
-        triW,
+        shareW,
         subH,
-        isTouchEnv ? 'SHARE' : 'SHARE SCORE',
+        compactGoBtns ? 'SHARE' : 'SHARE SCORE',
         UI_PALETTE.cyan,
-        { variant: 'active', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
+        { variant: 'active', fontSize: compactGoBtns ? 9.0 : 10, radius: 8 }
       );
       this._drawButton(
         ctx,
         'go_hangar',
-        subX0 + triW + subGap,
+        subX0 + shareW + subGap,
         curY,
-        triW,
+        hangarW,
         subH,
         goAffordable > 0
-          ? (isTouchEnv ? `HANGAR (${goAffordable}★)` : `HANGAR (${goAffordable}★) [H]`)
-          : (isTouchEnv ? 'HANGAR' : 'HANGAR [H]'),
+          ? (compactGoBtns ? `HANGAR (${goAffordable}★)` : `HANGAR (${goAffordable}★) [H]`)
+          : (compactGoBtns ? 'HANGAR' : 'HANGAR [H]'),
         goAffordable > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
-        { variant: 'active', fontSize: isTouchEnv ? 9.0 : 9.6, radius: 8 }
+        { variant: 'active', fontSize: compactGoBtns ? 9.0 : 9.6, radius: 8 }
       );
       this._drawButton(
         ctx,
         'title',
-        subX0 + (triW + subGap) * 2,
+        subX0 + shareW + hangarW + subGap * 2,
         curY,
-        subW - (triW + subGap) * 2,
+        menuWGo,
         subH,
         'MENU',
         '#64748b',
-        { variant: 'off', fontSize: isTouchEnv ? 9.4 : 10, radius: 8 }
+        { variant: 'off', fontSize: compactGoBtns ? 9.0 : 10, radius: 8 }
       );
       curY += subH + (isShort ? 6 : 8);
       if (!game.isPracticeMode && curY + 25 < topY + panelH - 18) {
@@ -19266,20 +19298,6 @@ export class Renderer {
           { variant: 'secondary', fontSize: 8.2, radius: 8, hitPad: 10 }
         );
         curY += 26;
-      }
-      if (isTouchEnv && !isShort && curY + 26 < topY + panelH - 18) {
-        this._drawButton(
-          ctx,
-          'open_touch_customizer',
-          cx - Math.floor(subW * 0.45),
-          curY,
-          Math.floor(subW * 0.9),
-          24,
-          '🎮 ADJUST TOUCH CONTROLS',
-          UI_PALETTE.amber,
-          { variant: 'secondary', fontSize: 8.4, radius: 8 }
-        );
-        curY += 28;
       }
     }
 
@@ -19332,7 +19350,7 @@ export class Renderer {
       ctx.textAlign = 'right';
       ctx.fillStyle = unlockGoal.ready ? '#42ff9e' : unlockGoal.color;
       const pctInt = Math.round((unlockGoal.pct || 0) * 100);
-      const rightGoalTxt = unlockGoal.ready ? 'BUY IN HANGAR →' : `${pctInt}% · ${unlockGoal.sub}`;
+      const rightGoalTxt = unlockGoal.ready ? (barW < 320 ? 'HANGAR →' : 'BUY IN HANGAR →') : `${pctInt}% · ${unlockGoal.sub}`;
       this._drawFittedText(ctx, rightGoalTxt, barX + barW - 8, curY + 8, barW * 0.36, { weight: 800, maxSize: 8.2, fontType: 'mono' });
       ctx.restore();
       curY += barH + (isShort ? 5 : 8);
@@ -19346,19 +19364,27 @@ export class Renderer {
       });
     }
 
-    // 5. Mobile tap hint with subtle flanking lines
+    // 5. Mobile tap hint with responsive flanking lines
     ctx.save();
-    ctx.font = `700 9.5px ${UI_FONTS.mono}`;
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(panelX + 24, topY + panelH - 10);
-    ctx.lineTo(cx - 88, topY + panelH - 10);
-    ctx.moveTo(cx + 88, topY + panelH - 10);
-    ctx.lineTo(panelX + panelW - 24, topY + panelH - 10);
-    ctx.stroke();
+    const tapHintMaxW = Math.max(120, panelW - 56);
+    this._drawFittedText(ctx, 'TAP ANYWHERE TO PLAY AGAIN', cx, topY + panelH - 10, tapHintMaxW, {
+      weight: 700,
+      maxSize: 9.2,
+      fontType: 'mono',
+    });
+    const flankGap = Math.min(88, Math.floor(panelW * 0.30));
+    if (panelX + 20 < cx - flankGap - 4) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(panelX + 20, topY + panelH - 10);
+      ctx.lineTo(cx - flankGap, topY + panelH - 10);
+      ctx.moveTo(cx + flankGap, topY + panelH - 10);
+      ctx.lineTo(panelX + panelW - 20, topY + panelH - 10);
+      ctx.stroke();
+    }
     ctx.restore();
 
     // Expanded Interactive Kill-Cam Replay Modal (toggled by tapping mini-replay box)
@@ -19563,18 +19589,33 @@ export class Renderer {
       }
       const rowCol = rankColors[i] || UI_PALETTE.textSub;
       const rankTag = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+      const rowMaxFont = isCompact ? 10.2 : 11.2;
+      const leftColW = Math.max(44, Math.floor(tableW * 0.34));
+      const midColW = Math.max(54, Math.floor(tableW * 0.38));
+      const rightColW = Math.max(32, Math.floor(tableW * 0.22));
       ctx.fillStyle = rowCol;
       ctx.textAlign = 'left';
-      ctx.font = `700 ${isCompact ? 10.5 : 11.5}px ${UI_FONTS.mono}`;
-      ctx.fillText(`${rankTag} ${String(entry.initials || 'ACE').padEnd(3, ' ')}`, tableX + 10, y + 0.5);
+      this._drawFittedText(ctx, `${rankTag} ${String(entry.initials || 'ACE').padEnd(3, ' ')}`, tableX + 10, y + 0.5, leftColW, {
+        weight: 700,
+        maxSize: rowMaxFont,
+        fontType: 'mono',
+      });
 
       ctx.textAlign = 'center';
       ctx.fillStyle = rowCol;
-      ctx.fillText(Number(entry.score || 0).toLocaleString('en-IN'), cx + 10, y + 0.5);
+      this._drawFittedText(ctx, Number(entry.score || 0).toLocaleString('en-IN'), cx + 8, y + 0.5, midColW, {
+        weight: 700,
+        maxSize: rowMaxFont,
+        fontType: 'mono',
+      });
 
       ctx.textAlign = 'right';
       ctx.fillStyle = UI_PALETTE.textMuted;
-      ctx.fillText(`W${entry.wave || 1}`, tableX + tableW - 10, y + 0.5);
+      this._drawFittedText(ctx, `W${entry.wave || 1}`, tableX + tableW - 10, y + 0.5, rightColW, {
+        weight: 700,
+        maxSize: rowMaxFont,
+        fontType: 'mono',
+      });
     }
     ctx.textAlign = 'center';
   }
@@ -20336,40 +20377,67 @@ export class Renderer {
     {
       weight = 700,
       maxSize = 12,
-      minSize = 6.2,
+      minSize = 6.8,
       fontType = 'display',
       fontFamily = null,
       tracking = null,
       textShadow = null,
     } = {}
   ) {
-    const str = String(text ?? '');
+    let str = String(text ?? '');
     const safeMaxW = Math.max(16, Number(maxWidth) || 100);
     const resolvedFamily = fontFamily || UI_FONTS[fontType] || UI_FONTS.display;
-    const effectiveTracking = tracking || (fontType === 'display' && weight >= 800 ? '0.65px' : null);
+    const effectiveTracking = tracking || (fontType === 'display' && weight >= 800 ? '0.45px' : null);
     const hasLetterSpacing = typeof ctx.letterSpacing === 'string';
     if (hasLetterSpacing && effectiveTracking) {
       ctx.letterSpacing = effectiveTracking;
     }
-    const largeScale = Storage.getLargeText?.() ? 1.24 : 1.0;
-    const isMobScreen = this.width <= 460 || this._isTouchPlatform();
-    const effectiveMinSize = Math.max(minSize, largeScale > 1 ? 10.5 : isMobScreen ? 8.4 : minSize);
-    let size = maxSize * largeScale;
+    const largeScale = Storage.getLargeText?.() ? 1.22 : 1.0;
+    const effectiveMinSize = Math.max(minSize, largeScale > 1 ? 9.5 : 7.0);
+    const startSize = Math.max(effectiveMinSize, Math.round(maxSize * largeScale * 10) / 10);
+    let size = startSize;
     ctx.font = `${weight} ${size}px ${resolvedFamily}`;
     if (typeof ctx.measureText === 'function') {
       const measured = ctx.measureText(str).width;
       if (measured > safeMaxW && measured > 0) {
         size = Math.max(effectiveMinSize, Math.floor(size * (safeMaxW / measured) * 10) / 10);
         ctx.font = `${weight} ${size}px ${resolvedFamily}`;
+        const afterShrinkW = ctx.measureText(str).width;
+        const isFontAwareMeasure = afterShrinkW < measured * 0.99;
+        const estAtMinW = isFontAwareMeasure ? afterShrinkW : measured * (size / Math.max(1, startSize));
+        // Avoid horizontal fillText compression blur when text still exceeds container at minSize
+        if (estAtMinW > safeMaxW && str.length > 3) {
+          let lo = 1;
+          let hi = str.length;
+          let best = str.slice(0, 1) + '…';
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const cand = `${str.slice(0, mid).trimEnd()}…`;
+            const rawCandW = ctx.measureText(cand).width;
+            const candW = isFontAwareMeasure ? rawCandW : rawCandW * (size / Math.max(1, startSize));
+            if (candW <= safeMaxW) {
+              best = cand;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          str = best;
+        }
       }
     }
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const prevBlur = ctx.shadowBlur || 0;
+    if (prevBlur > 0) ctx.shadowBlur = 0;
     if (textShadow) {
       const prevStyle = ctx.fillStyle;
       ctx.fillStyle = textShadow;
-      ctx.fillText(str, x, y + 1.25, safeMaxW);
+      ctx.fillText(str, rx, ry + 1, safeMaxW);
       ctx.fillStyle = prevStyle;
     }
-    ctx.fillText(str, x, y, safeMaxW);
+    ctx.fillText(str, rx, ry, safeMaxW);
+    if (prevBlur > 0) ctx.shadowBlur = prevBlur;
     if (hasLetterSpacing && effectiveTracking) {
       ctx.letterSpacing = '0px';
     }
