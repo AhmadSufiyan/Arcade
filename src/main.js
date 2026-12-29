@@ -23,6 +23,8 @@ const btnHudExpand = document.getElementById('btnHudExpand');
 const btnMute = document.getElementById('btnMute');
 const btnFullscreen = document.getElementById('btnFullscreen');
 const gameplayHeader = document.getElementById('gameplayHeader');
+const domA11yDock = document.getElementById('domA11yDock');
+const leftEdgeToggles = document.getElementById('leftEdgeToggles');
 const crtOverlay = document.getElementById('crtOverlay');
 const hdrBestPill = gameplayHeader?.querySelector?.('.gh-best-pill') || null;
 const hdrScoreVal = document.getElementById('hdrScoreVal');
@@ -83,8 +85,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 31;
-const LOCAL_WEB_VERSION_NAME = '1.2.28';
+const LOCAL_WEB_VERSION_CODE = 32;
+const LOCAL_WEB_VERSION_NAME = '1.2.29';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1389,26 +1391,9 @@ function syncHudUI() {
       }
     }
   }
-  if (hdrMultPill && game.player) {
-    const dfT = Number(game.player.doubleFireTimer || 0);
-    const has2x = dfT > 0;
-    const isPlayingState = game.state === 'PLAYING';
-    const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 500;
-    const showRebuyChip = !has2x && isPlayingState;
-    const showBadge = has2x || showRebuyChip;
-    const multTxt = has2x ? `2X ${Math.ceil(dfT)}s` : `2X · ⬡${rebuyCost}`;
-    const expiring = has2x && dfT <= 5.0;
-    const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
-    const multKey = `${showBadge}|${has2x}|${expiring}|${canAffordRebuy}|${multTxt}`;
-    if (_hdrHudCache.multKey !== multKey) {
-      _hdrHudCache.multKey = multKey;
-      hdrMultPill.classList.toggle('hidden', !showBadge);
-      hdrMultPill.classList.toggle('is-2x', has2x);
-      hdrMultPill.classList.toggle('is-expiring', expiring);
-      hdrMultPill.classList.toggle('is-rebuy', showRebuyChip);
-      hdrMultPill.classList.toggle('is-affordable', canAffordRebuy);
-      if (showBadge) hdrMultPill.textContent = multTxt;
-    }
+  if (hdrMultPill && _hdrHudCache.multHidden !== true) {
+    _hdrHudCache.multHidden = true;
+    hdrMultPill.classList.add('hidden');
   }
   if (footerMultiFireBtn && game.player) {
     const dfT = Number(game.player.doubleFireTimer || 0);
@@ -1417,7 +1402,7 @@ function syncHudUI() {
     const rebuyCost = game.getMultiFireRebuyCost?.(game.waveManager?.wave || 1) || 500;
     const showRebuyChip = !has2x && isPlayingState;
     const showFtr2x = has2x || showRebuyChip;
-    const ftr2xTxt = has2x ? `BOOST: 2X • ${Math.ceil(dfT)}s` : `BOOST: 2X • ${rebuyCost}`;
+    const ftr2xTxt = has2x ? `2X ${Math.ceil(dfT)}s` : `2X · ⬡${rebuyCost}`;
     const expiring = has2x && dfT <= 5.0;
     const canAffordRebuy = showRebuyChip && (Storage.getScrap?.() || 0) >= rebuyCost;
     const ftrKey = `${showFtr2x}|${has2x}|${expiring}|${canAffordRebuy}|${ftr2xTxt}`;
@@ -1518,8 +1503,22 @@ function syncHudUI() {
       showTouchPad &&
       game.state === 'PLAYING' &&
       !game.waveChoiceOffer &&
-      (Storage.getCareerStats?.()?.totalRuns || 0) < 3 &&
-      (game.elapsedRunTime || 0) < 35;
+      (Storage.getCareerStats?.()?.totalRuns || 0) === 0 &&
+      (game.moveGestureHintTimer || 0) > 0;
+    if (leftEdgeToggles && _hdrHudCache.edgeHidden !== true) {
+      _hdrHudCache.edgeHidden = true;
+      leftEdgeToggles.classList.add('hidden');
+      leftEdgeToggles.setAttribute?.('aria-hidden', 'true');
+    }
+    if (domA11yDock) {
+      const a11yMenuActive = game.state === 'TITLE' && !game.titleSubscreen && !game.titleModeSelectOpen && !game.titleQuickLoadoutOpen && !game.appUpdateModalOpen;
+      if (_hdrHudCache.a11yMenuActive !== a11yMenuActive) {
+        _hdrHudCache.a11yMenuActive = a11yMenuActive;
+        domA11yDock.classList.toggle('hidden', !a11yMenuActive);
+        domA11yDock.setAttribute?.('aria-hidden', String(!a11yMenuActive));
+        if ('inert' in domA11yDock) domA11yDock.inert = !a11yMenuActive;
+      }
+    }
     const overlayStateKey = `${Boolean(game.cinematicDimActive)}|${Boolean(showGhostGuide)}|${!showTouchPad}|${!showUnifiedFooter && !touchCustomizerOpen}|${game.state !== 'PLAYING' && !touchCustomizerOpen}`;
     if (_hdrHudCache.overlayStateKey !== overlayStateKey) {
       _hdrHudCache.overlayStateKey = overlayStateKey;
@@ -1702,19 +1701,13 @@ function syncHudUI() {
       : game.gameMode === 'campaign'
         ? 'SECTOR'
         : `${String(game.gameMode || 'ENDLESS').toUpperCase().replace('_', ' ')} •`;
-    const sectorStr = game.gameMode === 'campaign' ? `${curWave} / 50` : `WAVE ${String(curWave).padStart(2, '0')}`;
+    const waveStr = `W${String(curWave).padStart(2, '0')}`;
+    const sectorStr = game.gameMode === 'campaign'
+      ? (vp.w <= 480 ? waveStr : `S${Math.ceil(curWave / 10)} • ${waveStr}`)
+      : (vp.w > 768 && game.gameMode === 'endless' ? `ENDLESS ${waveStr}` : waveStr);
     const waveProg = wm?.getWaveProgress ? wm.getWaveProgress(game.enemies?.length || 0, game.boss || null) : 0;
     const isBoss = Boolean(wm?.isBossWave || game.boss);
-    const remQuota = wm?.currentWaveQuota > 0
-      ? Math.max(0, wm.currentWaveQuota - (wm.currentWaveKills || 0))
-      : (game.enemies?.length || 0);
-    const waveSub = isBoss
-      ? `WAVE ${String(curWave).padStart(2, '0')} • BOSS`
-      : remQuota > 0 && remQuota <= 5
-        ? `${remQuota} LEFT!`
-        : remQuota > 0
-          ? `${remQuota} LEFT (${Math.round(waveProg * 100)}%)`
-          : `${Math.round(waveProg * 100)}% CLEAR`;
+    const waveSub = isBoss ? `${waveStr} • BOSS` : '';
     setTxt('modeTag', hdrModeTag, modeTag);
     setTxt('sectorVal', hdrSectorVal, sectorStr);
     setTxt('waveVal', hdrWaveVal, waveSub);

@@ -78,6 +78,11 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #0c1d3d 0%, #050b1c 58%, #02050e 100%);
+}
+
+#gameCanvas {
+  background: radial-gradient(ellipse at 50% 35%, #0c1d3d 0%, #050b1c 58%, #02050e 100%);
 }
 
 .error-toast {
@@ -5303,6 +5308,221 @@ body.reduced-motion *::after {
 
 .gameplay-header.is-playing-mode.is-shield-break .gh-shield-box {
   animation: ghLowHpPulse 0.35s ease-in-out infinite alternate;
+}
+
+/* ============================================================================
+   F1–F8 COMMERCIAL MOBILE & DESKTOP COMBAT CHROME OVERRIDES
+   - Slim single-row header (<= 12-14% height): HP/Shield | Score+Combo? | Wave + >=44px Pause
+   - No Hi-Score, Scrap, Weapon, 2X, or AUTO/SPEED clutter on active playfield
+   - Zero overlap footer dock: Stick left | Weapon+2X bottom center | ATOM/TSAR right above dock
+   ============================================================================ */
+
+/* F1 / H1 / H2 / H3 / M2 / F6: Hide meta & prose inside active gameplay header */
+.gameplay-header.is-playing-mode {
+  padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
+  padding-left: max(10px, env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(10px, env(safe-area-inset-right, 0px)) !important;
+  gap: 0 !important;
+}
+
+.gameplay-header.is-playing-mode .gh-row1-frame {
+  min-height: clamp(46px, 7vh, 58px) !important;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) minmax(0, 0.92fr) !important;
+  gap: 8px !important;
+  align-items: center !important;
+}
+
+.gameplay-header.is-playing-mode .gh-best-pill,
+.gameplay-header.is-playing-mode .gh-credits-pill,
+.gameplay-header.is-playing-mode .gh-label-cyan,
+.gameplay-header.is-playing-mode .gh-wave-sub,
+.gameplay-header.is-playing-mode .gh-row2,
+.gameplay-header.is-playing-mode .gh-oneup-tag {
+  display: none !important;
+}
+
+.gameplay-header.is-playing-mode .gh-vitals-box,
+.gameplay-header.is-playing-mode .gh-score-center,
+.gameplay-header.is-playing-mode .gh-sector-right-box {
+  padding: 5px 8px !important;
+  min-height: 44px;
+  border-radius: 12px !important;
+}
+
+.gameplay-header.is-playing-mode .gh-vitals-box {
+  gap: 4px !important;
+}
+
+.gameplay-header.is-playing-mode .gh-vital-row {
+  grid-template-columns: 14px minmax(0, 1fr) !important;
+  gap: 4px !important;
+}
+
+.gameplay-header.is-playing-mode .gh-ico-heart,
+.gameplay-header.is-playing-mode .gh-ico-shield {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.gameplay-header.is-playing-mode .gh-vital-label {
+  font-size: calc(clamp(9.6px, 2.4vw, 11.2px) * var(--ui-text-scale)) !important;
+}
+
+.gameplay-header.is-playing-mode .gh-score-center {
+  justify-content: center;
+  gap: 2px;
+}
+
+.gameplay-header.is-playing-mode .gh-score-num {
+  font-size: calc(clamp(16px, 4.6vw, 23px) * var(--ui-text-scale) * var(--hud-font-boost)) !important;
+  line-height: 1.05 !important;
+}
+
+.gameplay-header.is-playing-mode .gh-combo-delta {
+  margin-top: 1px !important;
+  padding: 1px 7px !important;
+  font-size: calc(clamp(9px, 2.1vw, 10.5px) * var(--ui-text-scale)) !important;
+}
+
+.gameplay-header.is-playing-mode .gh-right-top {
+  gap: 6px !important;
+}
+
+.gameplay-header.is-playing-mode .gh-sector-box.is-boss-wave .gh-sector-num,
+.gameplay-header.is-playing-mode .gh-sector-box.is-boss-wave .gh-wave-track {
+  display: block !important;
+}
+
+.gameplay-header.is-playing-mode .gh-sector-num {
+  font-size: calc(clamp(11px, 2.8vw, 13.5px) * var(--ui-text-scale)) !important;
+}
+
+/* H7 / F8: Pause hit target always >= 44x44px in top-right corner */
+.gameplay-header.is-playing-mode .top-pause-btn {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  flex-shrink: 0 !important;
+}
+
+.gameplay-header.is-playing-mode .top-pause-btn::after {
+  inset: -4px !important;
+}
+
+/* F2 / C2: Remove AUTO / SPEED strip from active combat HUD */
+.touch-top-edge-toggles {
+  display: none !important;
+}
+
+/* F9 / H5: Tutorial guide handled cleanly via auto-dismiss + skip canvas banner, not duplicate CSS strip */
+.touch-overlay.first-run-ghost::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* F3 / C3 / F8 / M1 / M7: Zero-overlap Footer Dock + >=44px targets + Safe Area Insets */
+.touch-overlay {
+  --bay-h: 44px;
+  --deck-row-b: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 12px);
+  --act-size: clamp(50px, 13.5vw, 58px);
+  --joy-size: clamp(88px, 23vw, 108px);
+}
+
+.footer-bottom-rail {
+  min-height: calc(var(--bay-h) + max(12px, env(safe-area-inset-bottom, 0px))) !important;
+  padding-left: max(12px, env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.footer-bullet-dock {
+  max-width: calc(100vw - 24px) !important;
+  height: 44px !important;
+  min-height: 44px !important;
+}
+
+.footer-weapon-btn {
+  min-width: clamp(112px, 34vw, 198px) !important;
+  max-width: calc(100vw - 148px) !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  padding: 0 clamp(8px, 2.2vw, 14px) !important;
+}
+
+.footer-multifire-btn {
+  min-width: clamp(84px, 23vw, 128px) !important;
+  max-width: min(40vw, 152px) !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  padding: 0 clamp(8px, 2.2vw, 14px) !important;
+}
+
+.left-control-deck {
+  bottom: var(--deck-row-b) !important;
+}
+
+.mobile-action-cluster {
+  bottom: var(--deck-row-b) !important;
+  gap: clamp(8px, 2vw, 12px) !important;
+}
+
+.mobile-action-cluster .mobile-atom-btn,
+.mobile-action-cluster .mobile-tsar-btn,
+.mobile-action-cluster.autofire-hidden .mobile-atom-btn,
+.mobile-action-cluster.autofire-hidden .mobile-tsar-btn {
+  width: var(--act-size) !important;
+  height: var(--act-size) !important;
+  min-width: 48px !important;
+  min-height: 48px !important;
+}
+
+.touch-overlay.controls-touch-off .mobile-action-cluster {
+  bottom: var(--deck-row-b) !important;
+}
+
+/* M5: Crisp single badge count without visual noise on ability rings */
+.mobile-atom-btn .mobile-btn-sub,
+.mobile-tsar-btn .mobile-btn-sub {
+  font-size: clamp(8.2px, 2.1vw, 9.5px) !important;
+  line-height: 1 !important;
+}
+
+@media (max-width: 379px) {
+  .gameplay-header.is-playing-mode .gh-row1-frame {
+    gap: 5px !important;
+  }
+  .gameplay-header.is-playing-mode .gh-vitals-box,
+  .gameplay-header.is-playing-mode .gh-score-center,
+  .gameplay-header.is-playing-mode .gh-sector-right-box {
+    padding: 4px 6px !important;
+  }
+  .footer-weapon-detail {
+    display: none !important;
+  }
+  .fw-sep,
+  .fw-pwr-ico {
+    display: none !important;
+  }
+  .footer-weapon-btn {
+    min-width: 92px !important;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .touch-overlay {
+    --bay-h: 44px;
+    --deck-row-b: calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 10px);
+    --act-size: 48px;
+    --joy-size: 86px;
+  }
+  .footer-bottom-rail {
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .gameplay-header.is-playing-mode .top-pause-btn {
+    width: 44px !important;
+    height: 44px !important;
+  }
 }
 
 .gh-best-pill.is-new-record {

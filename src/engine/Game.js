@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.28';
+    this.appUpdateCurrentVersion = '1.2.29';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -579,7 +579,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -941,7 +941,8 @@ export class Game {
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : ((Storage.getCareerStats?.()?.totalRuns || 0) >= 2 ? 6.0 : 12.0);
     const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
-    this.moveGestureHintTimer = (hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
+    const isFirstCareerRun = (Storage.getCareerStats?.()?.totalRuns || 0) === 0;
+    this.moveGestureHintTimer = (!isFirstCareerRun || hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
 
     if (typeof document !== 'undefined' && document.activeElement && document.activeElement !== this.input?.canvas) {
@@ -1377,11 +1378,12 @@ export class Game {
 
   showToast(text, color = '#ffd700', duration = 1.6, { urgent = false, queueIfBusy = false } = {}) {
     if (!text) return;
-    if (this.state === 'GAME_OVER') return;
+    if (this.state === 'GAME_OVER' || this.state === 'PAUSED') return;
+    const tunedDur = urgent ? Math.min(2.0, duration) : Math.min(1.2, duration);
     this.pushMessage({
       text,
       color,
-      duration,
+      duration: tunedDur,
       priority: urgent ? 2 : (queueIfBusy ? 0 : 1),
       kind: 'toast',
       queueIfBusy,
@@ -1390,7 +1392,7 @@ export class Game {
 
   showArcadeCallout(title, color = '#38f2ff', sub = '', duration = 1.65) {
     if (!title) return;
-    if (this.state === 'GAME_OVER') return;
+    if (this.state === 'GAME_OVER' || this.state === 'PAUSED') return;
     this.particles?.notifyCalloutActive?.(0.45);
     const isUrgentCallout = /EXPIRED|OFFLINE|CRITICAL|WARNING/i.test(String(title));
     this.pushMessage({
@@ -2135,6 +2137,12 @@ export class Game {
     this.state = 'PAUSED';
     this.pauseScrollY = 0;
     this._abandonConfirmUntil = 0;
+    // F5 / F10: Clear active combat banners/toasts so paused sheet stays clean
+    this._activeMsg = null;
+    this._msgQueue = [];
+    this.activeToast = null;
+    this.arcadeCallout = null;
+    this.wingmanComms = null;
     if (!this._hasPickedPauseTabThisRun && (Storage.getCareerStats?.()?.totalRuns || 0) < 2) {
       this.pauseTab = 'controls';
       this.pauseSimpleMode = true;
@@ -2175,6 +2183,10 @@ export class Game {
     this.resumeCountdownTimer = hasLiveCombat ? 1.45 : 0;
     if (hasLiveCombat && this.player) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.5);
+    }
+    if (this._pendingSpeedBoostArm) {
+      this._pendingSpeedBoostArm = false;
+      this.triggerSpeedBoost?.();
     }
     this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.sound?.resume?.();
@@ -2991,9 +3003,11 @@ export class Game {
       } else {
         this.input.updateMotion?.(dt);
       }
-      if (this.state === 'GAME_OVER') {
+      if (this.state === 'GAME_OVER' || this.state === 'PAUSED') {
         this.activeToast = null;
         this.arcadeCallout = null;
+        this._activeMsg = null;
+        this._msgQueue = [];
       } else {
         const waveAnnounceBlocking = this.state === 'PLAYING' && (this.waveManager?.bannerTimer || 0) > 0;
         if (this._activeMsg && !waveAnnounceBlocking) {
@@ -3665,7 +3679,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4220,6 +4234,24 @@ export class Game {
 
       if (hitId === 'toggle_autofire') {
         this.toggleAutoFire();
+        return;
+      }
+
+      if (hitId === 'toggle_speed_boost') {
+        if (this.state === 'PAUSED') {
+          if (this.gameMode === 'daily' || this.gameMode === 'boss_rush') {
+            this.announceA11y('Speed overdrive disabled in competitive mode');
+          } else if ((this.tacticalSpeedBoostTimer || 0) > 0 || (this.tacticalSpeedCooldown || 0) > 0) {
+            this.announceA11y('Speed overdrive recharging or already active');
+          } else {
+            this._pendingSpeedBoostArm = !this._pendingSpeedBoostArm;
+            this.sound?.playUiClick?.();
+            this.announceA11y(this._pendingSpeedBoostArm ? 'Speed overdrive armed for resume' : 'Speed overdrive disarmed');
+            this.onHudSync?.();
+          }
+        } else {
+          this.triggerSpeedBoost();
+        }
         return;
       }
 
@@ -5808,11 +5840,17 @@ export class Game {
       this.onHudSync?.();
     } else if (this.moveGestureHintTimer > 0) {
       const gestureElapsed = Math.max(0, (this.moveGestureMaxTimer || 6.5) - this.moveGestureHintTimer);
-      const canFastFade = gestureElapsed >= 1.8 && (move.hasMove || touch.hasTouchTarget);
-      const gestureDecay = canFastFade ? playerDt * 3.5 : playerDt;
-      this.moveGestureHintTimer = Math.max(0, this.moveGestureHintTimer - gestureDecay);
-      if (this.moveGestureHintTimer === 0) {
+      if ((move.hasMove || touch.hasTouchTarget) && gestureElapsed >= 0.45) {
+        this.moveGestureHintTimer = 0;
         this.onHudSync?.();
+      } else if ((this.dashUsesThisRun || 0) > 0) {
+        this.moveGestureHintTimer = 0;
+        this.onHudSync?.();
+      } else {
+        this.moveGestureHintTimer = Math.max(0, this.moveGestureHintTimer - playerDt);
+        if (this.moveGestureHintTimer === 0) {
+          this.onHudSync?.();
+        }
       }
     }
 

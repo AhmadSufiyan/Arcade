@@ -902,28 +902,29 @@ export class ParticleSystem {
       tunedMaxLife *= 0.72;
     }
 
-    // Enforce bounded non-combat concurrency cap (mobile tightened cleanly to prevent crowding)
+    // Enforce strict F5 concurrency cap (<= 2 ship-local / non-combat floats; oldest fades/recycles first)
     const isCompactViewport = (this.viewportW || 640) <= 560;
-    const baseNonCombat = this.juiceLevel === 'full' ? 6 : this.juiceLevel === 'minimal' ? 2 : 3;
-    const maxNonCombat = isCompactViewport ? Math.min(2, baseNonCombat) : baseNonCombat;
+    const maxNonCombat = 2;
     if (!isCombatText) {
       let liveNonCombat = 0;
       let oldestLowIdx = -1;
+      let oldestAnyIdx = -1;
       for (let i = 0; i < this.popups.active.length; i++) {
         const p = this.popups.active[i];
         if (!p.isCombatText) {
           liveNonCombat += 1;
+          if (oldestAnyIdx < 0 || p.life < this.popups.active[oldestAnyIdx].life) {
+            oldestAnyIdx = i;
+          }
           if (!p.critical && (oldestLowIdx < 0 || p.life < this.popups.active[oldestLowIdx].life)) {
             oldestLowIdx = i;
           }
         }
       }
       if (liveNonCombat >= maxNonCombat) {
-        if (!isCritical && (opts.compactVfx || oldestLowIdx < 0)) {
-          return;
-        }
-        if (oldestLowIdx >= 0) {
-          const recycled = this.popups.active[oldestLowIdx];
+        const replaceIdx = oldestLowIdx >= 0 ? oldestLowIdx : oldestAnyIdx;
+        if (replaceIdx >= 0) {
+          const recycled = this.popups.active[replaceIdx];
           recycled.x = spawnX;
           recycled.y = spawnY;
           recycled.vx = opts.vx ?? 0;

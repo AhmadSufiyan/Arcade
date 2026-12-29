@@ -1656,7 +1656,7 @@ if (
   !qaRendSrc.includes('primaryPlayLabel') ||
   !particle50Src.includes('nonCriticalDrawn >= drawCap') ||
   !planet50Src.includes('Number(nameplateAlpha) || 0) <= 0.04') ||
-  !waveMgr50Src.includes('2.8 : 2.5')
+  (!waveMgr50Src.includes('2.25 : 1.85') && !waveMgr50Src.includes('2.8 : 2.5'))
 ) {
   throw new Error('Expected Round 2 Audit fixes across Game, Renderer, ParticleSystem, PlanetRenderer, and WaveManager');
 }
@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.28') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.28', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.29') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.29', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.28', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.29', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2640,8 +2640,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   narrowTitleRend.height = 560;
   const ctaOverflow = [];
   const ctaCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => {} }),
-    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => { } }),
+    createRadialGradient: () => ({ addColorStop: () => { } }),
     measureText: (s) => ({ width: String(s || '').length * 9 }),
     fillText: (str, x, y, mw) => {
       ctaOverflow.push({ str: String(str), x, mw });
@@ -2654,5 +2654,56 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (!hasCtaFit) {
     throw new Error('Expected Title CTA labels to enforce container maxWidth fitting & clipping');
   }
+  // Verify F1–F10 Slim Mobile Combat HUD, Single 2X Footer, Pop Cap <= 2, Pause Meta & Safe Areas
+  if (
+    !cssSrc.includes('.gameplay-header.is-playing-mode .gh-best-pill') ||
+    !cssSrc.includes('.touch-top-edge-toggles') ||
+    !cssSrc.includes('env(safe-area-inset-top') ||
+    !cssSrc.includes('env(safe-area-inset-bottom') ||
+    !cssSrc.includes('--deck-row-b: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 12px)')
+  ) {
+    throw new Error('Expected F1/F2/F3/F8 slim header, hidden AUTO/SPEED strip, safe-area insets & zero-overlap footer dock CSS');
+  }
+  if (!mainEntrySrc.includes('domA11yDock') || !mainEntrySrc.includes('a11yMenuActive')) {
+    throw new Error('Expected H8 menu accessibility dock gating while in-run');
+  }
+  // F5: Non-combat floating pop cap <= 2 and Pause clears message bus cleanly
+  g5.particles.popups.active = [];
+  g5.particles.spawnPopup(180, 300, '⚡ NEAR MISS! +150', '#ffbe4d', 1.1);
+  g5.particles.spawnPopup(180, 280, '⚡ CLOSE!', '#fde047', 1.0);
+  g5.particles.spawnPopup(180, 260, '+⬡35 SALVAGE', '#fbbf24', 1.0);
+  const nonCombatCount = g5.particles.popups.active.filter((p) => !p.isCombatText).length;
+  if (nonCombatCount > 2) {
+    throw new Error(`Expected <= 2 non-combat floating pops per F5, got ${nonCombatCount}`);
+  }
+  g5.state = 'PLAYING';
+  g5.showToast('TEST BANNER', '#38f2ff', 1.5);
+  g5.pauseGame();
+  if (g5.activeToast !== null || g5.arcadeCallout !== null || g5._activeMsg !== null) {
+    throw new Error('Expected pauseGame() to clear active combat toasts/banners per F5/F10');
+  }
+  // F10: Pause overlay renders relocated HI-SCORE & SCRAP meta + Speed toggle cleanly across mobile & desktop
+  const pauseStrs = [];
+  const pauseCtx = new Proxy({
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    measureText: (s) => ({ width: String(s || '').length * 7 }),
+    fillText: (str) => { pauseStrs.push(String(str)); },
+  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+  narrowTitleRend.width = 375;
+  narrowTitleRend.height = 812;
+  g5.pauseTab = 'controls';
+  g5.pauseSimpleMode = false;
+  narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
+  const hasPauseMeta = pauseStrs.some((s) => s.includes('HI-SCORE:') && s.includes('SCRAP:'));
+  const hasPauseSpeed = pauseStrs.some((s) => s.includes('SPEED:'));
+  if (!hasPauseMeta || !hasPauseSpeed) {
+    throw new Error(`Expected Pause panel to expose HI-SCORE, SCRAP & SPEED control, got=${pauseStrs.slice(0, 12).join(' | ')}`);
+  }
+  g5.waveManager.startWave(1, 0, {});
+  if ((g5.waveManager.bannerTimer || 0) > 2.0) {
+    throw new Error(`Expected wave start bannerTimer <= 2.0s per F6/H4, got ${g5.waveManager.bannerTimer}`);
+  }
+  console.log('F1-F10 mobile/web HUD, footer dock, message bus & Pause meta checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

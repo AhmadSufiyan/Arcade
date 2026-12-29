@@ -1,14 +1,14 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 31,
-  "webVersionName": "1.2.28",
+  "webVersionCode": 32,
+  "webVersionName": "1.2.29",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Fixed Title Twin-CTA & Daily Op Pill Text Overflow Across All Viewport Widths",
-    "Auto-Scaled & Clipped Chamfered Button Typography for Mobile & Desktop"
+    "Slim Single-Row Combat Header & Zero-Overlap Footer Dock for All Mobile & Web Screens",
+    "Unified Priority Message Bus, Pause Meta/Controls Sheet & First-Run Tutorial Lifecycle"
   ]
 }

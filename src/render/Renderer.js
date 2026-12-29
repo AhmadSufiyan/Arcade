@@ -9122,8 +9122,8 @@ export class Renderer {
       this._drawKillProgressBar(ctx, game, killBarCenterX, killBarY, killBarW, isMobile);
     }
 
-    // Compact Left-Side Synergy & Escort Drone Badges tucked below Survival Capsule
-    if (game.state === 'PLAYING' && ((game.activeSynergies?.size || 0) > 0 || (player.wingmanDrones || 0) > 0)) {
+    // Compact Synergy & Escort Badges: canvas fallback only (in DOM HUD mode perks live in Pause/Toasts per F5)
+    if (!domHud && game.state === 'PLAYING' && ((game.activeSynergies?.size || 0) > 0 || (player.wingmanDrones || 0) > 0)) {
       const chips = [];
       if ((player.wingmanDrones || 0) > 0) {
         chips.push({ text: `🛸×${player.wingmanDrones}`, col: '#38bdf8' });
@@ -9211,7 +9211,7 @@ export class Renderer {
       }
       this._lastRenderedStyleRank = styleInfo.rank;
     }
-    if (game.state === 'PLAYING' && styleInfo && styleInfo.rank !== 'D' && floatPillCount < maxFloatPills && (!isMobile || clusterRightX - tlRightEdge >= 58)) {
+    if (!domHud && game.state === 'PLAYING' && styleInfo && styleInfo.rank !== 'D' && floatPillCount < maxFloatPills && (!isMobile || clusterRightX - tlRightEdge >= 58)) {
       ctx.save();
       if (styleInfo.rank === 'SSS' || styleInfo.rank === 'SS') {
         this._applyGlow(ctx, styleInfo.color, 10);
@@ -9620,7 +9620,7 @@ export class Renderer {
     const row2Height = rightRowUsed ? 22 : 0;
     const killBarBottomOffset = !domHud && !killBarOnTopRow && waveManager?.currentWaveQuota > 0 && game.gameMode !== 'boss_rush' ? 20 : 0;
 
-    if (!domHud && game.state === 'PLAYING' && game.wingmanComms && game.wingmanComms.timer > 0) {
+    if (!domHud && game.state === 'PLAYING' && game.wingmanComms && game.wingmanComms.timer > 0 && !(waveManager?.bannerTimer > 0) && !game.waveCompleteBanner && !(game.activeToast?.timer > 0) && !(game.arcadeCallout?.timer > 0)) {
       const wc = game.wingmanComms;
       const wAlpha = Math.min(1, wc.timer / 0.35);
       const commY = game.boss
@@ -10051,19 +10051,20 @@ export class Renderer {
       const seqObjAlpha = Math.max(0, Math.min(1, (elapsed - 0.42) / 0.24));
       const seqExtraAlpha = Math.max(0, Math.min(1, (elapsed - 0.92) / 0.26));
 
-      // Threat Title & Quota Callout
+      // Threat Title & Quota Callout (compact 1-line briefing on mobile; full intel in Pause log)
       const waveTitle = waveManager.waveConfigName || waveManager.getWaveShortLabel();
       const bannerSub = waveManager.announcementText || waveManager.getWaveSubtitle();
       const quotaTag = isBossW
         ? (waveManager.currentBossConfig?.name || 'BOSS TARGET')
         : `QUOTA ${waveManager.currentWaveQuota || 30}`;
+      const subText = isMobile ? `${waveTitle} • ${quotaTag}` : `${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`;
       if (seqObjAlpha > 0.02) {
         ctx.save();
         ctx.globalAlpha = alpha * seqObjAlpha;
         ctx.fillStyle = subCol;
-        this._drawFittedText(ctx, `${waveTitle}  //  ${bannerSub}  •  ${quotaTag}`, cx, by + (hasAnomaly ? 42 : 45), ribbonW - 24, {
+        this._drawFittedText(ctx, subText, cx, by + (hasAnomaly ? 42 : 45), ribbonW - 24, {
           weight: 800,
-          maxSize: isMobile ? 9 : 11,
+          maxSize: isMobile ? 9.4 : 11,
         });
         ctx.restore();
       }
@@ -11507,28 +11508,16 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Subtle docked "DON'T SHOW" dismiss pill at top-right of the guide card
-    const hideW = isMobile ? 84 : 92;
-    const hideH = 18;
+    // Subtle docked "SKIP ✕" dismiss pill (>= 44px touch target via hitPad)
+    const hideW = isMobile ? 74 : 84;
+    const hideH = 22;
     const hideX = cardX + cardW - hideW - 6;
-    const hideY = Math.max(4, cardY - hideH + 3);
-    const hideHov = this.hoveredButtonId === 'dismiss_move_gesture';
-    const hidePressed = this.isButtonPressed('dismiss_move_gesture');
-    this.buttons.push({ id: 'dismiss_move_gesture', x: hideX, y: hideY, w: hideW, h: hideH });
-    ctx.fillStyle = hidePressed || hideHov ? 'rgba(30, 58, 108, 0.98)' : 'rgba(9, 19, 42, 0.96)';
-    ctx.strokeStyle = hideHov ? '#bae6fd' : 'rgba(148, 163, 184, 0.55)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, hideX, hideY, hideW, hideH, 9);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = hideHov ? '#ffffff' : '#cbd5e1';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    this._drawFittedText(ctx, "✕ DON'T SHOW", hideX + hideW / 2, hideY + hideH / 2 + 0.5, hideW - 8, {
-      weight: 800,
-      maxSize: 8.2,
-      fontType: 'mono',
+    const hideY = Math.max(4, cardY - hideH + 4);
+    this._drawButton(ctx, 'dismiss_move_gesture', hideX, hideY, hideW, hideH, 'SKIP ✕', '#94a3b8', {
+      variant: 'secondary',
+      fontSize: 8.5,
+      radius: 9,
+      hitPad: 14,
     });
 
     // Left mini animated virtual joystick emblem
@@ -14380,7 +14369,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14758,7 +14747,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17928,7 +17917,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17949,10 +17938,12 @@ export class Renderer {
     const career = Storage.getCareerStats?.() || { totalRuns: 0, totalKills: 0, highestWave: 1 };
     const rank = Storage.getPilotRank?.() || { rank: 1, name: 'CADET', badge: '⭐', currentXp: 0 };
     const daily = Storage.getDailyChallenge?.();
+    const totalScrapPause = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));
+    const hiScorePause = Math.max(Math.round(game.score || 0), game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
 
     let curY = marqBottomY + (isLandscapeShort ? 7 : 9);
     if (!isLandscapeShort) {
-      // Unified 2-line Pilot + Score Telemetry Strip Card matching reference mockup
+      // Unified 2-line Pilot + Relocated Meta Telemetry Strip Card (Wave · Score · Hi-Score · Scrap)
       const stripW = Math.min(panelW - 24, 456);
       const stripH = 30;
       const stripX = Math.round(cx - stripW / 2);
@@ -17968,16 +17959,16 @@ export class Renderer {
       ctx.fillStyle = '#e2e8f0';
       this._drawFittedText(
         ctx,
-        `PILOT: ${rank.name} (Lv.${rank.rank || 1})  •  XP: ${rank.currentXp.toLocaleString('en-IN')}  •  BEST: W${career.highestWave || 1}`,
+        `PILOT: ${rank.name}  •  HI-SCORE: ${hiScorePause.toLocaleString('en-IN')}  •  SCRAP: ⬡${totalScrapPause.toLocaleString('en-IN')}`,
         cx,
         curY + 9,
         stripW - 14,
-        { weight: 700, maxSize: panelW < 350 ? 7.8 : 8.8, fontType: 'mono' }
+        { weight: 700, maxSize: panelW < 350 ? 7.6 : 8.6, fontType: 'mono' }
       );
       ctx.fillStyle = UI_PALETTE.cyanBright;
       this._drawFittedText(
         ctx,
-        `SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}`,
+        `W${game.waveManager.wave} (${game.waveManager.getWaveShortLabel()})  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
         cx,
         curY + 21,
         stripW - 14,
@@ -18004,11 +17995,11 @@ export class Renderer {
       ctx.fillStyle = UI_PALETTE.textMain;
       this._drawFittedText(
         ctx,
-        `SCORE: ${game.score.toLocaleString('en-IN')}  •  W${game.waveManager.wave}: ${game.waveManager.getWaveShortLabel()}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+        `W${game.waveManager.wave}  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  HI: ${hiScorePause.toLocaleString('en-IN')}  •  SCRAP: ⬡${totalScrapPause.toLocaleString('en-IN')}`,
         cx,
         curY + 3,
         panelW - 24,
-        { weight: 700, maxSize: 9.4, fontType: 'mono' }
+        { weight: 700, maxSize: 9.2, fontType: 'mono' }
       );
       curY += 13;
     }
@@ -18017,7 +18008,7 @@ export class Renderer {
     let contentW = panelW - 32;
     let rightPaneCx = cx;
 
-    // Simplified default Pause view for newcomers (Auto-Fire + Aim + How to Play + Advanced toggle - H2)
+    // Simplified default Pause view for newcomers (Auto-Fire + Speed + Aim + How to Play + Advanced toggle)
     if (!isTitleSettings && game.pauseSimpleMode) {
       const simW = Math.min(panelW - 36, 340);
       const simX = cx - simW / 2;
@@ -18025,14 +18016,22 @@ export class Renderer {
       const simH = isShort ? 30 : 36;
       const simGap = isShort ? 7 : 10;
       const autoFireSim = Boolean(game.input.autoFire);
-      const aimSim = game.input.aimMode === 'classic' ? 'CLASSIC' : '360°';
+      const spdRemSim = Math.max(0, game.tacticalSpeedBoostTimer || 0);
+      const spdCdSim = Math.max(0, game.tacticalSpeedCooldown || 0);
+      const spdLblSim = spdRemSim > 0
+        ? `SPEED: 1.35X (${Math.ceil(spdRemSim)}s)`
+        : spdCdSim > 0
+          ? `SPEED: CD ${Math.ceil(spdCdSim)}s`
+          : game._pendingSpeedBoostArm
+            ? 'SPEED: ARMED'
+            : 'SPEED: 1.0X ▶';
       const halfSimW = Math.floor((simW - simGap) / 2);
 
       this._drawButton(ctx, 'toggle_autofire', simX, simY, halfSimW, simH, autoFireSim ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF', autoFireSim ? UI_PALETTE.emerald : '#64748b', {
         variant: autoFireSim ? 'active' : 'off', fontSize: 10, radius: 8, hitPad: 12,
       });
-      this._drawButton(ctx, 'toggle_aim_mode', simX + halfSimW + simGap, simY, simW - halfSimW - simGap, simH, `AIM: ${aimSim}`, UI_PALETTE.cyan, {
-        variant: 'active', fontSize: 10, radius: 8, hitPad: 12,
+      this._drawButton(ctx, 'toggle_speed_boost', simX + halfSimW + simGap, simY, simW - halfSimW - simGap, simH, spdLblSim, (spdRemSim > 0 || game._pendingSpeedBoostArm) ? UI_PALETTE.emerald : UI_PALETTE.cyan, {
+        variant: (spdRemSim > 0 || game._pendingSpeedBoostArm) ? 'active' : 'secondary', fontSize: 9.8, radius: 8, hitPad: 12,
       });
       this._drawButton(ctx, 'open_howto', simX, simY + simH + simGap, simW, simH, '❓ HOW TO PLAY & ABILITIES', UI_PALETTE.cyan, {
         variant: 'secondary', fontSize: 9.8, radius: 8, hitPad: 12,
@@ -18265,6 +18264,7 @@ export class Renderer {
         skin_void: 'Void Phantom: +20% Dash distance with faster phase cooldown.',
         toggle_gun: 'Swap primary weapon core between Rapid Vulcan and Piercing Laser.',
         toggle_autofire: 'Toggle continuous automatic cannon engagement.',
+        toggle_speed_boost: 'Activate or arm 6s Thruster Overdrive (1.35x flight speed).',
       };
       const hoveredTip = hoverTips[this.hoveredButtonId];
       const eq = game.player.skin || 'cyan';
@@ -18462,6 +18462,18 @@ export class Renderer {
       const twoFingerOn = Storage.getTwoFingerAtom?.() ?? true;
       const twoFingerText = `2-FINGER ATOM: ${twoFingerOn ? 'ON' : 'OFF'}`;
       const advOpen = Boolean(game.pauseAdvancedOpen);
+      const spdRemCtrl = Math.max(0, game.tacticalSpeedBoostTimer || 0);
+      const spdCdCtrl = Math.max(0, game.tacticalSpeedCooldown || 0);
+      const spdLockedCtrl = game.gameMode === 'daily' || game.gameMode === 'boss_rush';
+      const speedTextCtrl = spdLockedCtrl
+        ? 'SPEED: LOCKED'
+        : spdRemCtrl > 0
+          ? `SPEED: 1.35X (${Math.ceil(spdRemCtrl)}s)`
+          : spdCdCtrl > 0
+            ? `SPEED: CD ${Math.ceil(spdCdCtrl)}s`
+            : game._pendingSpeedBoostArm
+              ? 'SPEED: ARMED'
+              : 'SPEED: 1.0X';
       const quickCtrlItems = [
         ...(isTouchEnv
           ? [
@@ -18470,6 +18482,9 @@ export class Renderer {
           ]
           : [{ id: 'open_touch_customizer', label: 'CUSTOMIZE STICK POS', color: UI_PALETTE.amber, variant: 'active' }]),
         { id: 'toggle_autofire', label: autoFireText, color: autoFireOn ? UI_PALETTE.emerald : '#64748b', variant: autoFireOn ? 'active' : 'off' },
+        ...(!isTitleSettings
+          ? [{ id: 'toggle_speed_boost', label: speedTextCtrl, color: spdLockedCtrl ? '#64748b' : (spdRemCtrl > 0 || game._pendingSpeedBoostArm) ? UI_PALETTE.emerald : UI_PALETTE.cyan, variant: spdLockedCtrl ? 'off' : (spdRemCtrl > 0 || game._pendingSpeedBoostArm) ? 'active' : 'secondary' }]
+          : []),
         { id: 'toggle_aim_mode', label: aimText, color: UI_PALETTE.cyan, variant: 'active' },
         { id: 'toggle_hand', label: handText, color: curHand === 'mirrored' ? UI_PALETTE.cyan : '#94a3b8', variant: curHand === 'mirrored' ? 'active' : 'off' },
         { id: 'toggle_compact', label: compactText, color: compactOn ? UI_PALETTE.cyan : '#64748b', variant: compactOn ? 'active' : 'off' },
@@ -18523,8 +18538,8 @@ export class Renderer {
 
       this._renderPauseButtonGrid(ctx, ctrlItems, contentX, curY, contentW, bodyAvail, {
         isLandscapeShort,
-        rowGap: panelH < 300 ? 4 : 6,
-        minBtnH: 22,
+        rowGap: panelW <= 340 || panelH < 300 ? 4 : 6,
+        minBtnH: panelW <= 340 ? 19 : 22,
         maxBtnH: isLandscapeShort ? 26 : 32,
         tightFont: true,
         scrollY: game.pauseScrollY || 0,
