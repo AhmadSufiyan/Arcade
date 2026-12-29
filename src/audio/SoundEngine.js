@@ -220,6 +220,24 @@ export class SoundEngine {
     }
   }
 
+  /**
+   * Smoothly duck background music during superweapon detonations (ATOM / TSAR)
+   * so explosive arcade SFX punch through clearly on phone speakers.
+   */
+  duckMusic(durationSec = 1.25, floorFactor = 0.25) {
+    if (!this.ctx || !this.musicGain || this.muted) return;
+    const baseGain = this.volume * this.musicVolume * 0.7;
+    if (baseGain <= 0.001) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.25, Math.min(3.0, Number(durationSec) || 1.25));
+    const ducked = Math.max(0.01, baseGain * Math.max(0.1, Math.min(0.85, Number(floorFactor) || 0.25)));
+    try {
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(ducked, now, 0.03);
+      this.musicGain.gain.setTargetAtTime(baseGain, now + dur * 0.45, dur * 0.35);
+    } catch (_) { }
+  }
+
   setMonoAudio(enabled) {
     this.monoAudio = Boolean(enabled);
     try {

@@ -83,8 +83,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 29;
-const LOCAL_WEB_VERSION_NAME = '1.2.26';
+const LOCAL_WEB_VERSION_CODE = 30;
+const LOCAL_WEB_VERSION_NAME = '1.2.27';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -462,6 +462,8 @@ const tcSens = document.getElementById('tcSens');
 const tcSensVal = document.getElementById('tcSensVal');
 const tcDeadzone = document.getElementById('tcDeadzone');
 const tcDeadzoneVal = document.getElementById('tcDeadzoneVal');
+const tcTwoFingerAtom = document.getElementById('tcTwoFingerAtom');
+const btnTcOrientLock = document.getElementById('btnTcOrientLock');
 const tcCurveCanvas = document.getElementById('tcCurveCanvas');
 const tcCurveMeta = document.getElementById('tcCurveMeta');
 const btnResetTouchLayout = document.getElementById('btnResetTouchLayout');
@@ -471,8 +473,54 @@ const btnDoneTouchLayout = document.getElementById('btnDoneTouchLayout');
 const tiltPrefs = Storage.getTiltPrefs();
 input.tiltEnabled = tiltPrefs.enabled;
 input.setTiltSensitivity(tiltPrefs.sensitivity);
+input.setTwoFingerAtom?.(Storage.getTwoFingerAtom?.() ?? true);
 if (tiltSensSlider) tiltSensSlider.value = String(tiltPrefs.sensitivity);
 if (tiltSensValue) tiltSensValue.textContent = `${tiltPrefs.sensitivity.toFixed(1)}x`;
+
+// Screen Orientation Lock (Android Native Bridge + Web Screen Orientation API)
+const applyOrientationLock = (mode = Storage.getOrientationLock?.() || 'auto') => {
+  const clean = mode === 'landscape' || mode === 'portrait' ? mode : 'auto';
+  try {
+    window.__AETHER_NATIVE__?.setOrientationLock?.(clean);
+  } catch (_) { }
+  try {
+    const ori = typeof screen !== 'undefined' ? screen.orientation : null;
+    if (ori) {
+      if (clean === 'auto') {
+        ori.unlock?.();
+      } else {
+        ori.lock?.(clean === 'landscape' ? 'landscape-primary' : 'portrait-primary')?.catch?.(() => { });
+      }
+    }
+  } catch (_) { }
+};
+applyOrientationLock(Storage.getOrientationLock?.() || 'auto');
+
+// Web PWA Screen Wake Lock during active combat (Android App uses FLAG_KEEP_SCREEN_ON natively)
+let _activeWakeLock = null;
+const syncWebWakeLock = async (shouldKeepAwake) => {
+  if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) return;
+  try {
+    if (shouldKeepAwake && typeof document !== 'undefined' && !document.hidden) {
+      if (!_activeWakeLock || _activeWakeLock.released) {
+        _activeWakeLock = await navigator.wakeLock.request('screen');
+      }
+    } else if (!shouldKeepAwake && _activeWakeLock) {
+      const ref = _activeWakeLock;
+      _activeWakeLock = null;
+      await ref.release?.();
+    }
+  } catch (_) { }
+};
+if (typeof document !== 'undefined') {
+  document.addEventListener?.('visibilitychange', () => {
+    if (!document.hidden && game?.state === 'PLAYING' && !game?.waveChoiceOffer) {
+      syncWebWakeLock(true);
+    } else if (document.hidden && _activeWakeLock) {
+      syncWebWakeLock(false);
+    }
+  });
+}
 
 // Restore control handedness, button scale, and reduced-motion preferences
 const handedness = Storage.getHandedness?.() || 'normal';
@@ -817,6 +865,8 @@ function syncTouchCustomizerInputs() {
   const dzIdx = Math.max(0, DEADZONE_STEPS.indexOf(dz));
   if (tcDeadzone) tcDeadzone.value = String(dzIdx);
   if (tcDeadzoneVal) tcDeadzoneVal.textContent = `${dz}px`;
+  if (tcTwoFingerAtom) tcTwoFingerAtom.checked = Storage.getTwoFingerAtom?.() ?? true;
+  if (btnTcOrientLock) btnTcOrientLock.textContent = (Storage.getOrientationLock?.() || 'auto').toUpperCase();
   applyTouchLayoutToOverlay(touchOverlay, layout);
   drawStickCurvePreview();
 }
@@ -902,6 +952,18 @@ tcDeadzone?.addEventListener('input', () => {
   Storage.setJoystickDeadzone?.(dz);
   input.setJoystickDeadzone?.(dz);
   syncTouchCustomizerInputs();
+});
+tcTwoFingerAtom?.addEventListener('change', () => {
+  const on = Boolean(tcTwoFingerAtom.checked);
+  Storage.setTwoFingerAtom?.(on);
+  input.setTwoFingerAtom?.(on);
+  game?.showToast?.(`2-FINGER ATOM TAP: ${on ? 'ON' : 'OFF'}`, on ? '#42ff9e' : '#94a3b8');
+});
+btnTcOrientLock?.addEventListener('click', () => {
+  const next = Storage.cycleOrientationLock?.() || 'auto';
+  applyOrientationLock(next);
+  syncTouchCustomizerInputs();
+  game?.showToast?.(`SCREEN ORIENTATION: ${next.toUpperCase()}`, '#38f2ff');
 });
 btnResetTouchLayout?.addEventListener('click', () => {
   Storage.resetTouchLayout(Storage.getCurrentOrientationKey());
@@ -1541,6 +1603,7 @@ function syncHudUI() {
       _hdrHudCache.visible = isGameplayHudVisible;
       gameplayHeader.classList.toggle('is-playing-mode', isGameplayHudVisible);
       gameplayHeader.classList.toggle('is-menu-mode', !isGameplayHudVisible);
+      syncWebWakeLock(isGameplayHudVisible);
       layoutChanged = true;
     }
     const isPausedHdr = game.state === 'PAUSED';
@@ -2095,6 +2158,7 @@ game = new Game({
   },
   onTriggerAppUpdate: triggerAppUpdate,
   onCheckAppUpdate: () => checkServerVersionManifest(true),
+  onSetOrientationLock: applyOrientationLock,
   isNativeApp: isNativeAppPlatform(),
   isDomModalOpen,
   onCloseDomModals: closeDomModals,

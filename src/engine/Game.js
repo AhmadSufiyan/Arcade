@@ -113,6 +113,7 @@ export class Game {
     onFirstSectorCleared,
     onTriggerAppUpdate,
     onCheckAppUpdate,
+    onSetOrientationLock,
     isNativeApp = false,
     isDomModalOpen,
     onCloseDomModals,
@@ -130,13 +131,15 @@ export class Game {
     this.onFirstSectorCleared = onFirstSectorCleared;
     this.onTriggerAppUpdate = onTriggerAppUpdate;
     this.onCheckAppUpdate = onCheckAppUpdate;
+    this.onSetOrientationLock = onSetOrientationLock;
+    this.resumeCountdownTimer = 0;
     this.isNativeApp = Boolean(isNativeApp);
     this.onScreenReaderAnnounce = onScreenReaderAnnounce;
     this._lastSrAnnouncement = '';
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.26';
+    this.appUpdateCurrentVersion = '1.2.27';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -576,7 +579,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -2168,6 +2171,11 @@ export class Game {
     this.input?.resetRunStartInput?.();
     this.input?.canvas?.focus?.({ preventScroll: true });
     this.sectorTransitionTimer = Math.max(this.sectorTransitionTimer || 0, 0.40);
+    const hasLiveCombat = Boolean((this.enemies?.length || 0) > 0 || this.boss || (this.projectiles?.active?.length || 0) > 0);
+    this.resumeCountdownTimer = hasLiveCombat ? 1.45 : 0;
+    if (hasLiveCombat && this.player) {
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 1.5);
+    }
     this._lastHealthyRenderAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.sound?.resume?.();
     this.loop?.setBackgrounded?.(false);
@@ -3657,7 +3665,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4328,6 +4336,24 @@ export class Game {
         const nextOff = Storage.cycleTouchOffset?.() || 'std';
         this.sound?.playUiClick?.();
         this.onScreenReaderAnnounce?.(`Touch position ${nextOff}.`);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'cycle_orientation_lock') {
+        const nextOrient = Storage.cycleOrientationLock?.() || 'auto';
+        this.onSetOrientationLock?.(nextOrient);
+        this.sound?.playUiClick?.();
+        this.showToast(`SCREEN ORIENTATION: ${nextOrient.toUpperCase()}`, '#38f2ff');
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'toggle_two_finger_atom') {
+        const nextTwo = Storage.toggleTwoFingerAtom?.();
+        this.input?.setTwoFingerAtom?.(nextTwo);
+        this.sound?.playUiClick?.();
+        this.showToast(`2-FINGER ATOM TAP: ${nextTwo ? 'ON' : 'OFF'}`, nextTwo ? '#42ff9e' : '#94a3b8');
         this.onHudSync?.();
         return;
       }
@@ -5596,6 +5622,10 @@ export class Game {
       timeScale = this.dashTutorialActive ? 0.55 : 0.65;
     } else if ((this.lastStandTimer || 0) > 0) {
       timeScale = 0.25;
+    }
+    if (this.resumeCountdownTimer > 0) {
+      this.resumeCountdownTimer = Math.max(0, this.resumeCountdownTimer - dt);
+      timeScale = Math.min(timeScale, this.resumeCountdownTimer > 0.35 ? 0.16 : 0.65);
     }
     const worldDt = dt * timeScale;
     const playerDt = dt;
@@ -9770,6 +9800,7 @@ export class Game {
     this.player.activateAtomShield(trigShieldDur);
     this.flashScreen('#38f2ff', 0.16, 0.24);
     this.triggerHaptic?.([30, 18, 40]);
+    this.sound.duckMusic?.(1.15, 0.25);
     this.sound.playAtomShieldActivate?.();
     this.sound.playAtomicBomb?.(0);
 
@@ -9887,6 +9918,7 @@ export class Game {
     this.player._bombBayOpen = true;
     this.player._tsarLaunchFlash = 0.50;
     this.tsarImpactBannerTimer = Math.max(this.tsarImpactBannerTimer || 0, 1.9);
+    this.sound.duckMusic?.(1.85, 0.18);
     this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
 

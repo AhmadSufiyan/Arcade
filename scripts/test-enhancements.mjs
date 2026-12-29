@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.26') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.26', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.27') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.27', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.26', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.27', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2585,7 +2585,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     ae.actionTimer = 0.01;
     ae.state = 'telegraph';
     ae.stateTimer = 0.01;
-    ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => {});
+    ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => { });
   }
   const firedArchs = new Set(newArchShots.map((s) => s.archType));
   for (const reqArch of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
@@ -2613,5 +2613,26 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected getTouchTarget bottomMargin=54 clamp, got targetY=${clampedTouch.targetY}`);
   }
   dummyInp.touchDragging = false;
+
+  // 10. Mobile Gamers Experience Suite (Resume Countdown, Orientation Lock, Two-Finger Atom, Ducking, Wake Lock, Sprite Cache)
+  if (Storage.getOrientationLock() !== 'auto' || Storage.cycleOrientationLock() !== 'landscape' || Storage.cycleOrientationLock() !== 'portrait' || Storage.cycleOrientationLock() !== 'auto') {
+    throw new Error('Expected orientation lock preference cycle auto -> landscape -> portrait -> auto');
+  }
+  if (Storage.getTwoFingerAtom() !== true || Storage.toggleTwoFingerAtom() !== false || Storage.toggleTwoFingerAtom() !== true) {
+    throw new Error('Expected two-finger Atom gesture toggle in Storage');
+  }
+  if (typeof sfxCheck?.duckMusic !== 'function' || typeof g5.renderer._getProceduralArchetypeSprite !== 'function') {
+    throw new Error('Expected SoundEngine.duckMusic and Renderer._getProceduralArchetypeSprite helpers');
+  }
+  if (!mainEntrySrc.includes('wakeLock') || !mainActSrc.includes('setOrientationLock')) {
+    throw new Error('Expected Web Wake Lock API and Android setOrientationLock native bridge');
+  }
+  g5.state = 'PLAYING';
+  g5.enemies.push(new Enemy('scout', 200, 120, 2));
+  g5.pauseGame();
+  g5.resumeGame();
+  if ((g5.resumeCountdownTimer || 0) <= 0 || (g5.player.invulnTimer || 0) <= 0) {
+    throw new Error(`Expected protective resumeCountdownTimer & invuln grace when unpausing active combat, got cd=${g5.resumeCountdownTimer}`);
+  }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

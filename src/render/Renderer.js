@@ -291,6 +291,17 @@ export class Renderer {
   syncRenderDpr(isCombat = false, forceBufferUpdate = false) {
     const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const isMobileDevice = this.width <= 860 || this._isTouchPlatform();
+    if (typeof this._dynamicDprMult !== 'number') this._dynamicDprMult = 1.0;
+    const liveFps = this.lastFps ?? 60;
+    if (isCombat && isMobileDevice) {
+      if (liveFps < 50) {
+        this._dynamicDprMult = Math.max(0.78, this._dynamicDprMult - 0.04);
+      } else if (liveFps >= 56 && this._dynamicDprMult < 1.0) {
+        this._dynamicDprMult = Math.min(1.0, this._dynamicDprMult + 0.02);
+      }
+    } else if (!isCombat) {
+      this._dynamicDprMult = 1.0;
+    }
     let targetDpr = 1.0;
     if (this.autoPerfReduced) {
       // Keep Pause/Menu text sharp even when combat auto-throttles FPS
@@ -298,8 +309,8 @@ export class Renderer {
     } else if ((this.vfxTier || 'HIGH') === 'LOW') {
       targetDpr = isCombat ? 1.0 : Math.min(rawDpr, 1.5);
     } else if (isMobileDevice) {
-      // Crisp Retina rendering on both mobile menus (up to 2.0x) and combat HUD (up to 1.5x)
-      targetDpr = isCombat ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2.0);
+      // Crisp Retina rendering on both mobile menus (up to 2.0x) and dynamic DPR scaling during heavy combat
+      targetDpr = isCombat ? Math.max(1.0, Math.min(rawDpr, 1.5) * this._dynamicDprMult) : Math.min(rawDpr, 2.0);
     } else if (this.vfxTier === 'MED') {
       targetDpr = Math.min(rawDpr, 1.75);
     } else {
@@ -1393,6 +1404,28 @@ export class Renderer {
       } finally {
         ctx.restore();
       }
+    }
+
+    if (game.state === 'PLAYING' && (game.resumeCountdownTimer || 0) > 0) {
+      const rem = game.resumeCountdownTimer;
+      const lbl = rem > 0.9 ? 'RESUMING · 2' : rem > 0.35 ? 'RESUMING · 1' : 'ENGAGE!';
+      const col = rem > 0.35 ? '#38f2ff' : '#42ff9e';
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 12, 28, 0.86)';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      this._drawRoundedRect(ctx, this.width * 0.5 - 92, this.height * 0.42 - 20, 184, 40, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = col;
+      this._drawFittedText(ctx, lbl, this.width * 0.5, this.height * 0.42, 164, {
+        weight: 900,
+        maxSize: 16,
+        fontType: 'display',
+      });
+      ctx.restore();
     }
 
     // Always render active Toast banner, Hover Tooltips & Tap Ripples on top (unless Showcase Update Modal holds focus)
@@ -3590,6 +3623,65 @@ export class Renderer {
     ctx.restore();
   }
 
+  _getProceduralArchetypeSprite(type) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    if (!this._procArchetypeCache) this._procArchetypeCache = new Map();
+    if (this._procArchetypeCache.has(type)) return this._procArchetypeCache.get(type);
+    try {
+      const sz = 68;
+      const c = document.createElement('canvas');
+      c.width = sz;
+      c.height = sz;
+      const sctx = c.getContext('2d');
+      if (!sctx) return null;
+      sctx.translate(sz * 0.5, sz * 0.5);
+      if (type === 'fractal_mite') {
+        sctx.fillStyle = 'rgba(8, 46, 36, 0.92)';
+        sctx.beginPath();
+        sctx.moveTo(14, 0); sctx.lineTo(0, -10); sctx.lineTo(-12, 0); sctx.lineTo(0, 10);
+        sctx.closePath(); sctx.fill();
+        sctx.strokeStyle = '#34d399'; sctx.lineWidth = 1.9; sctx.stroke();
+        sctx.fillStyle = '#a7f3d0'; sctx.beginPath(); sctx.arc(0, 0, 3.2, 0, Math.PI * 2); sctx.fill();
+      } else if (type === 'rail_battery') {
+        sctx.fillStyle = 'rgba(48, 10, 22, 0.94)';
+        sctx.beginPath();
+        sctx.moveTo(22, -4); sctx.lineTo(22, 4); sctx.lineTo(-10, 13); sctx.lineTo(-16, 0); sctx.lineTo(-10, -13);
+        sctx.closePath(); sctx.fill();
+        sctx.strokeStyle = '#f43f5e'; sctx.lineWidth = 2.1; sctx.stroke();
+        sctx.fillStyle = '#fda4af'; sctx.fillRect(4, -2, 16, 4);
+      } else if (type === 'swarm_queen') {
+        sctx.fillStyle = 'rgba(54, 10, 42, 0.92)';
+        sctx.beginPath();
+        sctx.moveTo(20, 0); sctx.lineTo(4, -17); sctx.lineTo(-16, -11); sctx.lineTo(-11, 0); sctx.lineTo(-16, 11); sctx.lineTo(4, 17);
+        sctx.closePath(); sctx.fill();
+        sctx.strokeStyle = '#ec4899'; sctx.lineWidth = 2.2; sctx.stroke();
+        for (const side of [-10, 10]) {
+          sctx.fillStyle = '#f9a8d4'; sctx.beginPath(); sctx.arc(-4, side, 3.6, 0, Math.PI * 2); sctx.fill();
+        }
+      } else if (type === 'solar_flare') {
+        sctx.fillStyle = 'rgba(58, 22, 6, 0.94)';
+        sctx.beginPath();
+        sctx.moveTo(19, 0); sctx.lineTo(2, -13); sctx.lineTo(-16, -9); sctx.lineTo(-9, 0); sctx.lineTo(-16, 9); sctx.lineTo(2, 13);
+        sctx.closePath(); sctx.fill();
+        sctx.strokeStyle = '#fb923c'; sctx.lineWidth = 2.1; sctx.stroke();
+        sctx.fillStyle = '#fde047'; sctx.beginPath(); sctx.arc(2, 0, 4.2, 0, Math.PI * 2); sctx.fill();
+      } else if (type === 'aegis_pair') {
+        sctx.fillStyle = 'rgba(12, 34, 68, 0.94)';
+        sctx.beginPath();
+        sctx.moveTo(18, -8); sctx.lineTo(18, 8); sctx.lineTo(-12, 14); sctx.lineTo(-16, 0); sctx.lineTo(-12, -14);
+        sctx.closePath(); sctx.fill();
+        sctx.strokeStyle = '#60a5fa'; sctx.lineWidth = 2.1; sctx.stroke();
+      } else {
+        this._procArchetypeCache.set(type, null);
+        return null;
+      }
+      this._procArchetypeCache.set(type, c);
+      return c;
+    } catch (_) {
+      return null;
+    }
+  }
+
   _renderEnemies(ctx, enemies, isFinalStretch = false) {
     // Draw energy tethers linking active Aegis Pair units
     const aegisUnits = enemies.filter((u) => u && u.type === 'aegis_pair' && u.hp > 0);
@@ -4351,6 +4443,16 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
         ctx.fill();
+      } else if (['fractal_mite', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair'].includes(e.type) && !showEnemyFlash && this._getProceduralArchetypeSprite(e.type)) {
+        const cachedArch = this._getProceduralArchetypeSprite(e.type);
+        ctx.drawImage(cachedArch, -cachedArch.width * 0.5, -cachedArch.height * 0.5);
+        if (e.type === 'aegis_pair') {
+          ctx.strokeStyle = '#93c5fd';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(2, 0, (e.radius || 18) + 4, -Math.PI * 0.4, Math.PI * 0.4);
+          ctx.stroke();
+        }
       } else if (e.type === 'rail_battery') {
         // Crimson heavy railgun turret platform
         ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(48, 10, 22, 0.94)';
@@ -14244,7 +14346,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14622,7 +14724,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17792,7 +17894,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -18321,6 +18423,10 @@ export class Renderer {
 
       const portraitFitMode = Storage.getPortraitFitMode?.() || 'optimized';
       const portraitFitText = `VIEW: ${portraitFitMode === 'optimized' ? 'PORTRAIT OPT' : 'WIDE ARENA'}`;
+      const orientLock = Storage.getOrientationLock?.() || 'auto';
+      const orientText = `SCREEN: ${orientLock.toUpperCase()}`;
+      const twoFingerOn = Storage.getTwoFingerAtom?.() ?? true;
+      const twoFingerText = `2-FINGER ATOM: ${twoFingerOn ? 'ON' : 'OFF'}`;
       const advOpen = Boolean(game.pauseAdvancedOpen);
       const quickCtrlItems = [
         ...(isTouchEnv
@@ -18360,6 +18466,10 @@ export class Renderer {
         { id: 'toggle_dash_mode', label: dashModeText, color: dashMode !== 'tap' ? UI_PALETTE.cyan : '#64748b', variant: dashMode !== 'tap' ? 'active' : 'off' },
         { id: 'toggle_abs_hp', label: absHpText, color: absHpOn ? UI_PALETTE.emerald : '#64748b', variant: absHpOn ? 'active' : 'off' },
         { id: 'cycle_touch_offset', label: touchOffText, color: UI_PALETTE.cyan, variant: 'active' },
+        { id: 'cycle_orientation_lock', label: orientText, color: orientLock !== 'auto' ? UI_PALETTE.cyan : '#64748b', variant: orientLock !== 'auto' ? 'active' : 'off' },
+        ...(isTouchEnv
+          ? [{ id: 'toggle_two_finger_atom', label: twoFingerText, color: twoFingerOn ? UI_PALETTE.emerald : '#64748b', variant: twoFingerOn ? 'active' : 'off' }]
+          : []),
         { id: 'toggle_haptics', label: hapticsText, color: hapticsOn ? UI_PALETTE.emerald : '#64748b', variant: hapticsOn ? 'active' : 'off' },
         ...(!isTouchEnv || game.input?.keyboardSessionDetected
           ? [{ id: 'cycle_key_preset', label: `KEYS: ${(Storage.getKeyBindings?.()?.label || 'WASD + SHIFT')}`, color: UI_PALETTE.cyan, variant: 'active' }]

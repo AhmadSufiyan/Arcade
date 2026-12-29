@@ -124,6 +124,8 @@ export class InputManager {
     this.joystickMode = Storage.getJoystickMode?.() || 'fixed';
     this.dashInputMode = Storage.getDashInputMode?.() || 'tap';
     this.oneThumbMode = Boolean(Storage.getOneThumbMode?.());
+    this.twoFingerAtom = Storage.getTwoFingerAtom?.() ?? true;
+    this._lastTwoFingerAtomAt = 0;
     this.touchDashHeld = false;
 
     // Direct touch-to-move / drag tracking state
@@ -390,6 +392,17 @@ export class InputManager {
     };
     window.addEventListener('touchend', clearTouch, { passive: true });
     window.addEventListener('touchcancel', clearTouch, { passive: true });
+
+    // Optional Two-Finger Tap -> ATOM shortcut during one-handed or two-thumb touch steering
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (this.twoFingerAtom && e.touches && e.touches.length >= 2) {
+        const nowTap = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (nowTap - (this._lastTwoFingerAtomAt || 0) >= 450 && nowTap - (this._lastUiTapAt || 0) >= 240) {
+          this._lastTwoFingerAtomAt = nowTap;
+          this.bombJustTriggered = true;
+        }
+      }
+    }, { passive: true });
 
     // Prevent pull-to-refresh and back navigation swipes during gameplay
     window.addEventListener(
@@ -1290,6 +1303,10 @@ export class InputManager {
   setOneThumbMode(enabled) {
     this.oneThumbMode = Boolean(enabled);
     if (this.oneThumbMode) this.autoFire = true;
+  }
+
+  setTwoFingerAtom(enabled) {
+    this.twoFingerAtom = Boolean(enabled);
   }
 
   _bindDeviceOrientation() {

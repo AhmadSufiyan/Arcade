@@ -3,6 +3,7 @@ package com.soldierofgalaxy.sog;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -342,6 +343,19 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void triggerOtaUpdate(String otaUrl, int webVersionCode, String mirrorUrl) {
             runOnUiThread(() -> startInAppOtaUpdate(otaUrl, webVersionCode, mirrorUrl));
+        }
+
+        @JavascriptInterface
+        public void setOrientationLock(String mode) {
+            runOnUiThread(() -> {
+                if ("landscape".equalsIgnoreCase(mode)) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                } else if ("portrait".equalsIgnoreCase(mode)) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                }
+            });
         }
     }
 

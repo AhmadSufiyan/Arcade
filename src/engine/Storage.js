@@ -188,6 +188,8 @@ export class Storage {
   static LAST_PILOT_TAG_KEY = 'sog_last_pilot_tag_v1';
   static SEEN_PATCH_NOTES_KEY = 'sog_seen_patch_notes_v1';
   static DAILY_DISMISSED_DAY_KEY = 'sog_daily_dismissed_day_v1';
+  static ORIENTATION_LOCK_KEY = 'sog_orientation_lock_v1';
+  static TWO_FINGER_ATOM_KEY = 'sog_two_finger_atom_v1';
   static SEEN_SETTINGS_TIP_KEY = 'sog_seen_settings_tip_v1';
   static DAILY_SCORES_KEY = 'sog_daily_scores_v1';
   static XP_KEY = 'aether_drift_pilot_xp_v1';
@@ -3668,5 +3670,48 @@ export class Storage {
     const cur = Storage.getCrtMode();
     const next = order[(order.indexOf(cur) + 1) % order.length];
     return Storage.setCrtMode(next);
+  }
+
+  static getOrientationLock() {
+    try {
+      const val = localStorage.getItem(Storage.ORIENTATION_LOCK_KEY);
+      if (val === 'landscape' || val === 'portrait') return val;
+    } catch (_) { }
+    return 'auto';
+  }
+
+  static setOrientationLock(mode) {
+    const clean = mode === 'landscape' || mode === 'portrait' ? mode : 'auto';
+    try {
+      localStorage.setItem(Storage.ORIENTATION_LOCK_KEY, clean);
+    } catch (_) { }
+    return clean;
+  }
+
+  static cycleOrientationLock() {
+    const order = ['auto', 'landscape', 'portrait'];
+    const cur = Storage.getOrientationLock();
+    return Storage.setOrientationLock(order[(order.indexOf(cur) + 1) % order.length]);
+  }
+
+  static getTwoFingerAtom() {
+    try {
+      const raw = localStorage.getItem(Storage.TWO_FINGER_ATOM_KEY);
+      return raw === null ? true : raw === 'true';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static setTwoFingerAtom(enabled) {
+    const val = Boolean(enabled);
+    try {
+      localStorage.setItem(Storage.TWO_FINGER_ATOM_KEY, String(val));
+    } catch (_) { }
+    return val;
+  }
+
+  static toggleTwoFingerAtom() {
+    return Storage.setTwoFingerAtom(!Storage.getTwoFingerAtom());
   }
 }
