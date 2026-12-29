@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.25';
+    this.appUpdateCurrentVersion = '1.2.26';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -576,7 +576,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3657,7 +3657,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -10393,6 +10393,29 @@ export class Game {
           phase: Math.random() * Math.PI,
         });
         this.enemies.push(mini);
+      }
+    }
+
+    // Fractal Mite archetype spawns 3 crystalline micro-bolts in 120-deg arcs on death
+    if ((e.detonatesMicroArcs || 0) > 0 && !this.mushroomBlast && !this.tsarBomba && !waveAlreadyClearing) {
+      const arcs = e.detonatesMicroArcs || 3;
+      const baseRot = e.age || 0;
+      for (let m = 0; m < arcs; m++) {
+        const ang = baseRot + (m / arcs) * Math.PI * 2;
+        const spd = e.boltSpeed || 165;
+        const p = this.projectiles.acquire();
+        initProjectile(p, {
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          isPlayer: false,
+          damage: e.boltDamage || 10,
+          color: '#34d399',
+          kind: 'crystal',
+          radius: 4.5,
+          maxLife: 2.4,
+        });
       }
     }
 

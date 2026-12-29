@@ -83,8 +83,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 28;
-const LOCAL_WEB_VERSION_NAME = '1.2.25';
+const LOCAL_WEB_VERSION_CODE = 29;
+const LOCAL_WEB_VERSION_NAME = '1.2.26';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',

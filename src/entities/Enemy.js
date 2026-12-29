@@ -53,6 +53,8 @@ export class Enemy {
       swarm_drone: 'swarmer',
       nemesis: 'artillery',
       shield_carrier: 'shielded',
+      mirror_phantom: 'mirror_drone',
+      phase_rider: 'phase_enemy',
     };
     const origRole = type;
     type = aliasMap[type] || type;
@@ -349,6 +351,44 @@ export class Enemy {
       this.fireTimer = 1.8 + Math.random() * 0.5;
       this.boltSpeed = Math.min(310, Math.round(162 * projMult));
       this.ringRot = 0;
+    } else if (type === 'fractal_mite') {
+      this.radius = 12;
+      this.maxHp = Math.round(baseHP * 0.65);
+      this.hp = this.maxHp;
+      this.score = 135;
+      this.contactDamage = Math.round(baseDMG * 1.15);
+      this.boltDamage = Math.round(baseDMG * 0.95);
+      this.color = '#34d399';
+      this.speed = Math.min(285, Math.round(152 * spdMult));
+      this.detonatesMicroArcs = 3;
+      this.boltSpeed = Math.min(310, Math.round(165 * projMult));
+    } else if (type === 'solar_flare') {
+      this.radius = 18;
+      this.maxHp = Math.round(baseHP * 1.45);
+      this.hp = this.maxHp;
+      this.score = 340;
+      this.contactDamage = Math.round(baseDMG * 1.55);
+      this.boltDamage = Math.round(baseDMG * 1.35);
+      this.color = '#fb923c';
+      this.speed = Math.min(235, Math.round(122 * spdMult));
+      this.actionTimer = 1.55;
+      this.fireCooldown = 2.3;
+      this.fireTimer = 1.6;
+      this.boltSpeed = Math.min(330, Math.round(175 * projMult));
+    } else if (type === 'aegis_pair') {
+      this.radius = 19;
+      this.maxHp = Math.round(baseHP * 1.5);
+      this.hp = this.maxHp;
+      this.shieldHp = Math.round(baseHP * 0.95);
+      this.shieldMaxHp = this.shieldHp;
+      this.score = 365;
+      this.contactDamage = Math.round(baseDMG * 1.45);
+      this.boltDamage = Math.round(baseDMG * 1.3);
+      this.color = '#60a5fa';
+      this.speed = Math.min(185, Math.round(92 * spdMult));
+      this.fireCooldown = 2.1;
+      this.fireTimer = 1.4 + Math.random() * 0.5;
+      this.boltSpeed = Math.min(350, Math.round(190 * projMult));
     } else {
       // Orbiters
       this.radius = 16;
@@ -1197,6 +1237,96 @@ export class Enemy {
             waveFreq: 3.4,
             wavePhase: k * 0.4,
             maxLife: 3.6,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'fractal_mite') {
+      const weave = Math.sin(this.age * 5.2 + (this.flankSide || 1)) * 68;
+      this.vx = dirX * this.speed + (-dirY) * weave;
+      this.vy = dirY * this.speed + dirX * weave;
+      this.x = Math.max(18, Math.min(width - 18, this.x + this.vx * dt));
+      this.y = Math.max(24, Math.min(height - 36, this.y + this.vy * dt));
+      this.angle = Math.atan2(this.vy, this.vx);
+      return;
+    }
+
+    if (this.type === 'solar_flare') {
+      const tangX = -dirY * (this.flankSide || 1);
+      const tangY = dirX * (this.flankSide || 1);
+      this.vx = dirX * this.speed * 0.72 + tangX * 56;
+      this.vy = dirY * this.speed * 0.72 + tangY * 56;
+      this.x = Math.max(26, Math.min(width - 26, this.x + this.vx * dt));
+      this.y = Math.max(36, Math.min(height * 0.72, this.y + this.vy * dt));
+      this.angle = Math.atan2(this.vy, this.vx);
+      this.actionTimer -= dt;
+      if (this.actionTimer <= 0) {
+        this.actionTimer = 1.85;
+        onFire({
+          isDangerZone: true,
+          x: this.x,
+          y: this.y,
+          radius: 44,
+          delay: 1.25,
+          damage: this.boltDamage || 16,
+          color: '#fb923c',
+        });
+      }
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = this.fireCooldown || 2.3;
+        const aimA = Math.atan2(dy, dx);
+        for (const off of [-0.14, 0.14]) {
+          const sa = aimA + off;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 4),
+            y: this.y + Math.sin(sa) * (this.radius + 4),
+            vx: Math.cos(sa) * (this.boltSpeed || 175),
+            vy: Math.sin(sa) * (this.boltSpeed || 175),
+            isPlayer: false,
+            damage: this.boltDamage || 14,
+            color: '#fb923c',
+            kind: 'plasma',
+            radius: 5.0,
+            maxLife: 3.0,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'aegis_pair') {
+      const targetDist = 235;
+      const moveSpd = dist > targetDist ? this.speed * 0.85 : -this.speed * 0.45;
+      const strafe = Math.sin(this.age * 2.1) * 52 * (this.flankSide || 1);
+      this.vx = dirX * moveSpd + (-dirY) * strafe;
+      this.vy = dirY * moveSpd + dirX * strafe;
+      this.x = Math.max(28, Math.min(width - 28, this.x + this.vx * dt));
+      this.y = Math.max(40, Math.min(height * 0.62, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.fireTimer -= dt;
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.55, onTelegraph);
+      this.preFireWarn = nowWarn;
+      if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
+        this.fireTimer = this.fireCooldown || 2.1;
+        const aimA = Math.atan2(dy, dx);
+        for (const off of [-0.22, 0.22]) {
+          const sa = aimA + off;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 4),
+            y: this.y + Math.sin(sa) * (this.radius + 4),
+            vx: Math.cos(sa) * (this.boltSpeed || 190),
+            vy: Math.sin(sa) * (this.boltSpeed || 190),
+            isPlayer: false,
+            damage: this.boltDamage || 14,
+            color: '#60a5fa',
+            kind: 'plasma',
+            radius: 5.2,
+            maxLife: 3.1,
           });
         }
       }

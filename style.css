@@ -538,10 +538,10 @@ body.large-text-ui .exit-confirm-card {
   --deck-safe-b: env(safe-area-inset-bottom, 0px);
   --bay-h: clamp(44px, 6vw, 48px);
   --deck-row-b: calc(max(8px, var(--deck-safe-b)) + var(--bay-h) + 14px);
-  --joy-size: clamp(86px, 22vw, 112px);
-  --knob-size: clamp(40px, 10vw, 52px);
-  --act-size: clamp(56px, 14.5vw, 60px);
-  --fire-size: clamp(58px, 15vw, 68px);
+  --joy-size: clamp(96px, 24vw, 114px);
+  --knob-size: clamp(44px, 11vw, 54px);
+  --act-size: clamp(64px, 15.5vw, 68px);
+  --fire-size: clamp(62px, 16vw, 72px);
   opacity: var(--touch-opacity);
   transition: opacity 0.2s ease;
 }
@@ -5174,41 +5174,82 @@ body[data-hud-scale="large"] .gameplay-header.is-playing-mode {
 
 @media (max-height: 500px) and (orientation: landscape) {
   .gameplay-header.is-playing-mode {
-    max-width: min(740px, calc(100vw - 14px));
+    max-width: min(860px, 100vw);
+    padding-top: max(4px, env(safe-area-inset-top, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    gap: 2px;
   }
   .gh-row1-frame {
-    gap: 2px 5px;
-    padding: 2px 8px 4px;
+    min-height: 46px;
+    gap: 6px;
+    padding: 0;
   }
-  .gh-score-center {
-    padding: 2px 4px 4px;
+  .gh-vitals-box,
+  .gh-score-center,
+  .gh-sector-right-box {
+    padding: 4px 8px;
+    border-radius: 10px;
+  }
+  .gh-vitals-box {
+    gap: 3px;
+  }
+  .gh-vital-label,
+  .gh-label-cyan,
+  .gh-sector-num,
+  .gh-credits-num,
+  .gh-scrap-lbl {
+    font-size: calc(10.5px * var(--ui-text-scale));
   }
   .gh-score-num {
-    font-size: 14px;
+    font-size: calc(16px * var(--ui-text-scale));
   }
   .gh-best-pill {
-    padding: 1px 5px;
-    font-size: 7px;
+    padding: 0 5px;
+    font-size: 10px;
+    margin-bottom: 1px;
+  }
+  .gh-wave-sub {
+    display: none;
+  }
+  .touch-top-edge-toggles {
+    top: calc(var(--hud-row1-bottom, 54px) + 4px);
+    gap: 6px;
+  }
+  .touch-top-edge-toggles .mobile-sat-btn {
+    height: 26px;
+    min-height: 26px !important;
+    padding: 0 9px;
+  }
+  .gh-alert-banner {
+    margin-top: 28px;
+    padding: 3px 10px;
+    font-size: 11px;
   }
   .touch-overlay {
-    --bay-h: 26px;
-    --deck-row-b: calc(var(--deck-safe-b) + var(--bay-h) + 8px);
-    --joy-size: 84px;
-    --knob-size: 38px;
-    --act-size: 46px;
-    --fire-size: 56px;
+    --bay-h: 40px;
+    --deck-row-b: calc(max(6px, var(--deck-safe-b)) + var(--bay-h) + 8px);
+    --joy-size: 98px;
+    --knob-size: 44px;
+    --act-size: 64px;
+    --fire-size: 66px;
   }
-  .footer-bullet-dock {
-    gap: 6px;
+  .footer-bottom-rail {
+    min-height: 52px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+  .footer-weapon-btn,
+  .footer-multifire-btn {
+    min-height: 40px;
+    height: 40px;
+    font-size: 10.5px;
   }
   .footer-weapon-btn {
     width: auto;
-    min-width: clamp(128px, 28vw, 196px);
-    font-size: 9px;
+    min-width: clamp(132px, 28vw, 196px);
   }
   .footer-multifire-btn {
-    min-width: clamp(86px, 20vw, 120px);
-    font-size: 8.6px;
+    min-width: clamp(92px, 20vw, 128px);
   }
 }
 

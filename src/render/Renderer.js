@@ -2083,8 +2083,22 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 2. Low-HP Hull Alert Halo only when critical (<= 30% HP) — keeps steady ship silhouette clutter-free
+      // 2. Low-HP Hull Alert Halo & Edge Crack Damage Silhouettes (keeps crisp arrow core)
       const hpRatio = Math.max(0, Math.min(1, player.hp / (player.maxHp || 100)));
+      if (hpRatio <= 0.45) {
+        ctx.save();
+        const crackAlpha = hpRatio <= 0.25 ? 0.85 : 0.55;
+        ctx.strokeStyle = `rgba(255, 59, 92, ${crackAlpha})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(player.x - 10, player.y + 4);
+        ctx.lineTo(player.x - 3, player.y - 2);
+        ctx.lineTo(player.x + 2, player.y + 5);
+        ctx.moveTo(player.x + 9, player.y + 3);
+        ctx.lineTo(player.x + 3, player.y - 4);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (hpRatio <= 0.30) {
         const pulseAlpha = 0.28 + 0.52 * ((Math.sin(Date.now() * 0.014) + 1) * 0.5);
         const lowHpR = Math.round(heroSpriteSpan * 0.49);
@@ -3577,6 +3591,24 @@ export class Renderer {
   }
 
   _renderEnemies(ctx, enemies, isFinalStretch = false) {
+    // Draw energy tethers linking active Aegis Pair units
+    const aegisUnits = enemies.filter((u) => u && u.type === 'aegis_pair' && u.hp > 0);
+    if (aegisUnits.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(96, 165, 250, 0.62)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([8, 5]);
+      for (let i = 0; i + 1 < aegisUnits.length; i += 2) {
+        const a = aegisUnits[i];
+        const b = aegisUnits[i + 1];
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     for (const e of enemies) {
       if (isFinalStretch && e.type !== 'asteroid') {
         const fPulse = 0.5 + 0.5 * Math.sin((performance.now ? performance.now() : Date.now()) * 0.012 + (e.x || 0) * 0.05);
@@ -4356,6 +4388,60 @@ export class Renderer {
           ctx.arc(-4, side, 3.6, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (e.type === 'fractal_mite') {
+        // Crystalline emerald diamond shard
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(8, 46, 36, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(0, -10);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(0, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'solar_flare') {
+        // Flame-swept solar raider
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(58, 22, 6, 0.94)';
+        ctx.beginPath();
+        ctx.moveTo(19, 0);
+        ctx.lineTo(2, -13);
+        ctx.lineTo(-16, -9);
+        ctx.lineTo(-9, 0);
+        ctx.lineTo(-16, 9);
+        ctx.lineTo(2, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(2, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'aegis_pair') {
+        // Paired broad-plate cyan-blue escort with twin shield pylons
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(12, 34, 68, 0.94)';
+        ctx.beginPath();
+        ctx.moveTo(18, -8);
+        ctx.lineTo(18, 8);
+        ctx.lineTo(-12, 14);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-12, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+        ctx.strokeStyle = '#93c5fd';
+        ctx.beginPath();
+        ctx.arc(2, 0, (e.radius || 18) + 4, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.stroke();
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -14158,7 +14244,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14536,7 +14622,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17706,7 +17792,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.26').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -18303,7 +18389,8 @@ export class Renderer {
     } else {
       // AUDIO / VFX Tab
       const curVfx = Storage.getVfxTier?.() || 'MED';
-      const perfText = `VFX: ${curVfx}`;
+      const presetMap = { LOW: 'PERFORMANCE', MED: 'BALANCED', ULTRA: 'QUALITY' };
+      const perfText = `GFX: ${presetMap[curVfx] || 'BALANCED'}`;
       const vfxActive = curVfx !== 'LOW';
       const adaptiveOn = Storage.getAdaptiveVfx?.() !== false;
       const adaptiveText = adaptiveOn ? 'ADAPTIVE VFX: ON' : 'ADAPTIVE VFX: OFF';

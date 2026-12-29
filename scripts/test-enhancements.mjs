@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.25') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.25', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.26') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.26', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.25', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.26', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2571,13 +2571,16 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     !htmlSrc.includes('id="hdrHealthGhost"') ||
     !cssSrc.includes('.gh-health-ghost') ||
     !cssSrc.includes('@keyframes modalSpringEnter') ||
-    !renSrc.includes('getDirectorTacticalComment')
+    !cssSrc.includes('--joy-size: clamp(96px') ||
+    !cssSrc.includes('--act-size: clamp(64px') ||
+    !renSrc.includes('getDirectorTacticalComment') ||
+    !renSrc.includes('presetMap')
   ) {
-    throw new Error('Expected Asphalt HP damage ghost bar, spring modal animations, and Director tactical comments');
+    throw new Error('Expected Asphalt HP damage ghost bar, 96px/64px touch defaults, presets, and Director tactical comments');
   }
   const newArchShots = [];
-  for (const archType of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen']) {
-    const ae = new Enemy(archType, 200, 140, 12);
+  for (const archType of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
+    const ae = new Enemy(archType, 200, 140, 18);
     ae.fireTimer = 0.01;
     ae.actionTimer = 0.01;
     ae.state = 'telegraph';
@@ -2585,8 +2588,14 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => {});
   }
   const firedArchs = new Set(newArchShots.map((s) => s.archType));
-  if (!firedArchs.has('pulse_beacon') || !firedArchs.has('gravity_anchor') || !firedArchs.has('rail_battery') || !firedArchs.has('swarm_queen')) {
-    throw new Error(`Expected all 4 new archetypes to emit attacks, got ${JSON.stringify([...firedArchs])}`);
+  for (const reqArch of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
+    if (!firedArchs.has(reqArch)) {
+      throw new Error(`Expected new archetype "${reqArch}" to emit attacks, got ${JSON.stringify([...firedArchs])}`);
+    }
+  }
+  const fmTest = new Enemy('fractal_mite', 200, 140, 5);
+  if ((fmTest.detonatesMicroArcs || 0) !== 3) {
+    throw new Error(`Expected fractal_mite detonatesMicroArcs=3, got ${fmTest.detonatesMicroArcs}`);
   }
   const wmDirCheck = g5.waveManager;
   if (typeof wmDirCheck?.getDirectorTacticalComment !== 'function' || !wmDirCheck.getDirectorTacticalComment({ accuracy: 85 })) {

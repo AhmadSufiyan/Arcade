@@ -1,15 +1,15 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 28,
-  "webVersionName": "1.2.25",
+  "webVersionCode": 29,
+  "webVersionName": "1.2.26",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Silky Ship Hand-Gesture Steering, Coalesced Touch Tracking & Bottom-Margin Sync",
-    "Wave Freshness: Pulse Beacon, Gravity Anchor, Rail Battery & Swarm Queen + Elite VFX",
-    "Asphalt UI Polish: Trailing HP Damage Ghost Bar, Director Comments & Full Modal Responsiveness"
+    "Added Fractal Mite, Solar Flare & Aegis Pair Archetypes + Energy Tethers",
+    "Compact Short-Landscape HUD (<=88px) & 96px Stick / 64px Special Defaults on Phones",
+    "Settings Graphics Presets (Performance / Balanced / Quality) & Low-HP Hull Cracks"
   ]
 }
