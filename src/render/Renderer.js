@@ -13632,16 +13632,36 @@ export class Renderer {
         }
       }
 
-      // White Play triangle icon + bold italic label
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      const fSize = Math.min(20, Math.max(12, Math.floor(ph * 0.44)));
+      // White Play triangle icon + bold italic label (strictly fitted & clipped inside chamfered bounds)
+      const maxInnerW = Math.max(44, pw - cut * 1.35 - 12);
+      let fSize = Math.min(20, Math.max(10.5, Math.floor(ph * 0.44)));
+      let renderLbl = String(labelTxt || '');
       ctx.font = `italic 900 ${fSize}px ${UI_FONTS.display}`;
-      const triSize = fSize * 0.42;
-      const lblW = typeof ctx.measureText === 'function' ? ctx.measureText(labelTxt).width : labelTxt.length * fSize * 0.6;
-      const totalSpan = triSize * 2 + 10 + lblW;
-      const triCx = px + pw * 0.5 - totalSpan * 0.5 + triSize;
+      let triSize = fSize * 0.40;
+      let triGap = Math.max(5, Math.round(fSize * 0.42));
+      let lblW = typeof ctx.measureText === 'function' ? ctx.measureText(renderLbl).width : renderLbl.length * fSize * 0.6;
+      while (fSize > 9.6 && (triSize * 2 + triGap + lblW) > maxInnerW) {
+        fSize = Math.max(9.6, +(fSize - 0.8).toFixed(1));
+        ctx.font = `italic 900 ${fSize}px ${UI_FONTS.display}`;
+        triSize = fSize * 0.40;
+        triGap = Math.max(4, Math.round(fSize * 0.40));
+        lblW = typeof ctx.measureText === 'function' ? ctx.measureText(renderLbl).width : renderLbl.length * fSize * 0.6;
+      }
+      const maxLblW = Math.max(24, maxInnerW - triSize * 2 - triGap);
+      if (typeof ctx.measureText === 'function' && lblW > maxLblW && renderLbl.length > 3) {
+        while (renderLbl.length > 3 && ctx.measureText(`${renderLbl}…`).width > maxLblW) {
+          renderLbl = renderLbl.slice(0, -1).trimEnd();
+        }
+        renderLbl = `${renderLbl}…`;
+        lblW = ctx.measureText(renderLbl).width;
+      }
+      const totalSpan = triSize * 2 + triGap + lblW;
+      const triCx = Math.max(px + cut * 0.7 + triSize + 2, px + pw * 0.5 - totalSpan * 0.5 + triSize);
       const cyMid = py + ph * 0.5;
+      ctx.save();
+      this._drawChamferRect(ctx, px + 2, py + 2, pw - 4, ph - 4, Math.max(4, cut - 1));
+      ctx.clip();
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.moveTo(triCx - triSize * 0.7, cyMid - triSize);
       ctx.lineTo(triCx + triSize * 1.1, cyMid);
@@ -13650,7 +13670,9 @@ export class Renderer {
       ctx.fill();
 
       ctx.textAlign = 'left';
-      ctx.fillText(labelTxt, triCx + triSize + 10, cyMid + 1);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(renderLbl, triCx + triSize + triGap, cyMid + 1, maxLblW);
+      ctx.restore();
       ctx.restore();
     };
 
@@ -13678,6 +13700,7 @@ export class Renderer {
       const coinW = 116;
 
       let cursorX = topRightClearX;
+      let leftmostRightPillX = topRightClearX;
       const placePillRight = (w) => {
         cursorX -= w;
         const x = cursorX;
@@ -13687,6 +13710,7 @@ export class Renderer {
 
       const showTopInstallChip = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && (Storage.shouldShowInstallChip?.() ?? !Storage.isInstallBannerDismissed?.()));
       const howX = placePillRight(howW);
+      leftmostRightPillX = Math.min(leftmostRightPillX, howX);
       const isFreshUserH1 = !Storage.hasSeenTouchOverlay?.() && (career.totalRuns || 0) === 0;
       this._drawButton(ctx, 'open_howto', howX, pillY, howW, pillH, '? HOW TO', UI_PALETTE.emerald, {
         variant: 'active',
@@ -13708,6 +13732,7 @@ export class Renderer {
 
       if (game.isNativeApp && game.appUpdateAvailable) {
         const updX = placePillRight(92);
+        leftmostRightPillX = Math.min(leftmostRightPillX, updX);
         this._drawButton(ctx, 'update_sog', updX, pillY, 92, pillH, '⬆ UPDATE', UI_PALETTE.emerald, {
           variant: 'active',
           fontSize: 9.8,
@@ -13719,6 +13744,7 @@ export class Renderer {
 
       if (showTopInstallChip) {
         const instIconX = placePillRight(34);
+        leftmostRightPillX = Math.min(leftmostRightPillX, instIconX);
         this._drawButton(ctx, 'install_pwa', instIconX, pillY, 34, pillH, '📲', UI_PALETTE.cyan, {
           variant: 'active',
           fontSize: 13,
@@ -13729,9 +13755,11 @@ export class Renderer {
       }
 
       const crownX = placePillRight(crownW);
+      leftmostRightPillX = Math.min(leftmostRightPillX, crownX);
       drawTopPill('open_scores', crownX, pillY, crownW, pillH, 'crown', '', UI_PALETTE.amber, false);
 
       const bouX = placePillRight(bouW);
+      leftmostRightPillX = Math.min(leftmostRightPillX, bouX);
       drawTopPill(
         'open_bounties',
         bouX,
@@ -13748,10 +13776,12 @@ export class Renderer {
       }
 
       const troX = placePillRight(troW);
+      leftmostRightPillX = Math.min(leftmostRightPillX, troX);
       drawTopPill('open_campaign', troX, pillY, troW, pillH, 'trophy', `${completedCount} / 50`, UI_PALETTE.amber, false);
 
       const cryX = placePillRight(cryW);
       if (this.width >= 1060 && cryX > 22 + pilotW + 170) {
+        leftmostRightPillX = Math.min(leftmostRightPillX, cryX);
         drawTopPill('open_hangar', cryX, pillY, cryW, pillH, 'crystal', `${unlockedModCount}/${Math.max(1, totalModCount)}`, '#a855f7', true);
       } else {
         cursorX += cryW + pillGap;
@@ -13762,6 +13792,7 @@ export class Renderer {
         ? `${scrap.toLocaleString('en-IN')} CR`
         : scrap.toLocaleString('en-IN');
       if (coinX > 22 + pilotW + 12) {
+        leftmostRightPillX = Math.min(leftmostRightPillX, coinX);
         drawTopPill('open_store', coinX, pillY, coinW, pillH, 'coin', coinLbl, '#fbbf24', true);
       }
       // Show clear sub-labels under top currency/gem/trophy icons during first 3 sessions on wide viewports (H5)
@@ -13787,9 +13818,10 @@ export class Renderer {
       const totalRunsCareer = career.totalRuns || 0;
       const unlockedShipCount = (Storage.getUnlockedSkins?.() || []).filter((sk) => sk.unlocked).length || 1;
       const dailyDismissed = Boolean(Storage.getDailyBannerDismissedToday?.());
-      if (dailyToday && !dailyDismissed && coinX - (22 + pilotW + 14) >= 232) {
+      const dailyAvailW = leftmostRightPillX - (22 + pilotW + 20);
+      if (dailyToday && !dailyDismissed && dailyAvailW >= 224) {
         const dismissW = 20;
-        const fullDailyW = Math.min(280, coinX - (22 + pilotW + 24));
+        const fullDailyW = Math.min(280, dailyAvailW);
         const bannerW = Math.max(168, fullDailyW - dismissW - 4);
         const bannerX = 22 + pilotW + 12;
         const dailyText = `⚡ DAILY OP: ${dailyToday.name} (+25% SCRAP)`;
@@ -13803,12 +13835,14 @@ export class Renderer {
         this._drawRoundedRect(ctx, bannerX, pillY, bannerW, pillH, 9);
         ctx.fill();
         ctx.stroke();
+        ctx.clip();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#e9d5ff';
-        this._drawFittedText(ctx, dailyText, bannerX + bannerW / 2, pillY + pillH / 2 + 0.5, bannerW - 14, {
+        this._drawFittedText(ctx, dailyText, bannerX + bannerW / 2, pillY + pillH / 2 + 0.5, bannerW - 18, {
           weight: 700,
           maxSize: 8.6,
+          minSize: 6.5,
           fontType: 'mono',
         });
         ctx.restore();
@@ -13820,7 +13854,7 @@ export class Renderer {
           hitPad: 10,
         });
         this._setTooltip('dismiss_daily_banner', 'Hide Daily Op banner for today.');
-      } else if (dailyToday && dailyDismissed && coinX > 22 + pilotW + 48) {
+      } else if (dailyToday && (dailyDismissed || dailyAvailW >= 42) && dailyAvailW >= 42) {
         const dMiniX = 22 + pilotW + 10;
         this._drawButton(ctx, 'title_daily_quick', dMiniX, pillY, 32, pillH, '⚡', '#c084fc', {
           variant: 'secondary',
@@ -13833,7 +13867,7 @@ export class Renderer {
 
       // 2. Left Column: Hero Wordmark + Mode Chips + PLAY CTA + 4 Stacked Menu Items + Tagline
       const leftX = Math.min(44, Math.max(24, Math.floor(this.width * 0.03)));
-      const menuW = Math.min(288, Math.max(236, Math.floor(this.width * 0.25)));
+      const menuW = Math.min(312, Math.max(256, Math.floor(this.width * 0.28)));
       const bodyTop = topSafe + topH + 14;
       const availColH = this.height - bodyTop - 22;
 
@@ -14346,7 +14380,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14724,7 +14758,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17894,7 +17928,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.27').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.28').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

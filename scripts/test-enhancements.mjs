@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.27') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.27', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.28') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.28', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.27', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.28', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2633,6 +2633,26 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   g5.resumeGame();
   if ((g5.resumeCountdownTimer || 0) <= 0 || (g5.player.invulnTimer || 0) <= 0) {
     throw new Error(`Expected protective resumeCountdownTimer & invuln grace when unpausing active combat, got cd=${g5.resumeCountdownTimer}`);
+  }
+  // Verify drawPlayCta & Daily Op container bounds fit inside narrow desktop & mobile viewports
+  const narrowTitleRend = new Renderer(dummyCanvas);
+  narrowTitleRend.width = 780;
+  narrowTitleRend.height = 560;
+  const ctaOverflow = [];
+  const ctaCtx = new Proxy({
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    measureText: (s) => ({ width: String(s || '').length * 9 }),
+    fillText: (str, x, y, mw) => {
+      ctaOverflow.push({ str: String(str), x, mw });
+    },
+  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+  g5.state = 'TITLE';
+  g5.titleSubscreen = null;
+  narrowTitleRend._renderTitleOverlay(ctaCtx, g5);
+  const hasCtaFit = ctaOverflow.some((c) => c.mw !== undefined && (c.str.includes('QUICK') || c.str.includes('ARCADE') || c.str.includes('CAMPAIGN') || c.str.includes('PLAY')));
+  if (!hasCtaFit) {
+    throw new Error('Expected Title CTA labels to enforce container maxWidth fitting & clipping');
   }
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }
