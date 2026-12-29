@@ -292,6 +292,63 @@ export class Enemy {
       this.color = '#fb923c';
       this.speed = Math.min(220, Math.round(115 * spdMult));
       this.actionTimer = 1.9;
+    } else if (type === 'pulse_beacon') {
+      this.radius = 19;
+      this.maxHp = Math.round(baseHP * 1.45);
+      this.hp = this.maxHp;
+      this.score = 310;
+      this.contactDamage = Math.round(baseDMG * 1.4);
+      this.boltDamage = Math.round(baseDMG * 1.2);
+      this.color = '#22d3ee';
+      this.speed = Math.min(115, Math.round(58 * spdMult));
+      this.fireCooldown = 2.4;
+      this.fireTimer = 1.6 + Math.random() * 0.5;
+      this.boltSpeed = Math.min(310, Math.round(158 * projMult));
+      this.ringRot = 0;
+    } else if (type === 'gravity_anchor') {
+      this.radius = 21;
+      this.maxHp = Math.round(baseHP * 1.65);
+      this.hp = this.maxHp;
+      this.score = 360;
+      this.contactDamage = Math.round(baseDMG * 1.55);
+      this.boltDamage = Math.round(baseDMG * 1.3);
+      this.color = '#a855f7';
+      this.speed = Math.min(125, Math.round(64 * spdMult));
+      this.gravityPullRadius = 220;
+      this.gravityPullForce = 34;
+      this.fireCooldown = 2.8;
+      this.fireTimer = 1.8 + Math.random() * 0.5;
+      this.boltSpeed = Math.min(260, Math.round(142 * projMult));
+    } else if (type === 'rail_battery') {
+      this.radius = 20;
+      this.maxHp = Math.round(baseHP * 1.5);
+      this.hp = this.maxHp;
+      this.score = 350;
+      this.contactDamage = Math.round(baseDMG * 1.55);
+      this.boltDamage = Math.round(baseDMG * 1.85);
+      this.color = '#f43f5e';
+      this.speed = Math.min(140, Math.round(70 * spdMult));
+      this.preferredDist = 310;
+      this.state = 'approach';
+      this.stateTimer = 1.1 + Math.random() * 0.4;
+      this.telegraphDuration = 0.85;
+      this.aimAngle = 0;
+      this.railShotStep = 0;
+      this.boltSpeed = Math.min(820, Math.round(620 * projMult));
+    } else if (type === 'swarm_queen') {
+      this.radius = 22;
+      this.maxHp = Math.round(baseHP * 1.75);
+      this.hp = this.maxHp;
+      this.score = 410;
+      this.contactDamage = Math.round(baseDMG * 1.5);
+      this.boltDamage = Math.round(baseDMG * 1.25);
+      this.color = '#ec4899';
+      this.speed = Math.min(145, Math.round(74 * spdMult));
+      this.actionTimer = 3.2;
+      this.fireCooldown = 2.5;
+      this.fireTimer = 1.8 + Math.random() * 0.5;
+      this.boltSpeed = Math.min(310, Math.round(162 * projMult));
+      this.ringRot = 0;
     } else {
       // Orbiters
       this.radius = 16;
@@ -964,6 +1021,184 @@ export class Enemy {
           damage: this.boltDamage || 16,
           color: '#fb923c',
         });
+      }
+      return;
+    }
+
+    if (this.type === 'pulse_beacon') {
+      this.ringRot = (this.ringRot || 0) + dt * 1.2;
+      const targetY = Math.min(height * 0.34, 175);
+      const errY = targetY - this.y;
+      this.vx = Math.sin(this.age * 1.6) * 28;
+      this.vy = Math.abs(errY) > 12 ? Math.sign(errY) * this.speed : 0;
+      this.x = Math.max(30, Math.min(width - 30, this.x + this.vx * dt));
+      this.y = Math.max(36, Math.min(height * 0.52, this.y + this.vy * dt));
+      this.angle = this.ringRot;
+      this.fireTimer -= dt;
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.65;
+      if (nowWarn && !this.preFireWarn) this.startTelegraph('ring', 0.65, onTelegraph);
+      this.preFireWarn = nowWarn;
+      if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
+        this.fireTimer = this.fireCooldown || 2.4;
+        this._cycleCount = (this._cycleCount || 0) + 1;
+        const spokes = 8;
+        const offsetHalf = (this._cycleCount % 2) * (Math.PI / spokes);
+        const spd = this.boltSpeed || 158;
+        for (let s = 0; s < spokes; s++) {
+          const ang = this.ringRot + offsetHalf + (s / spokes) * Math.PI * 2;
+          onFire({
+            x: this.x + Math.cos(ang) * (this.radius + 4),
+            y: this.y + Math.sin(ang) * (this.radius + 4),
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            isPlayer: false,
+            damage: this.boltDamage || 12,
+            color: '#22d3ee',
+            kind: 'orb',
+            radius: 5.2,
+            maxLife: 3.8,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'gravity_anchor') {
+      const targetDist = 250;
+      const moveSpd = dist > targetDist ? this.speed * 0.72 : -this.speed * 0.35;
+      this.vx = dirX * moveSpd + Math.cos(this.age * 1.4) * 26;
+      this.vy = dirY * moveSpd;
+      this.x = Math.max(32, Math.min(width - 32, this.x + this.vx * dt));
+      this.y = Math.max(42, Math.min(height * 0.56, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.fireTimer -= dt;
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.6;
+      if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.6, onTelegraph);
+      this.preFireWarn = nowWarn;
+      if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
+        this.fireTimer = this.fireCooldown || 2.8;
+        const baseA = Math.atan2(dy, dx);
+        const spd = this.boltSpeed || 142;
+        for (const spread of [-0.36, 0, 0.36]) {
+          const sa = baseA + spread;
+          onFire({
+            x: this.x + Math.cos(sa) * (this.radius + 5),
+            y: this.y + Math.sin(sa) * (this.radius + 5),
+            vx: Math.cos(sa) * spd,
+            vy: Math.sin(sa) * spd,
+            isPlayer: false,
+            damage: this.boltDamage || 14,
+            color: '#c084fc',
+            kind: 'homing_enemy',
+            homingDelay: 0.12,
+            homingWindow: 1.2,
+            homingTurnRate: 1.65,
+            radius: 6.0,
+            maxLife: 4.0,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'rail_battery') {
+      const targetDist = this.preferredDist || 310;
+      const distError = dist - targetDist;
+      if (this.state === 'approach' || this.state === 'cooldown') {
+        const moveSpd = distError > 24 ? this.speed : distError < -24 ? -this.speed * 0.6 : 0;
+        this.vx = dirX * moveSpd;
+        this.vy = dirY * moveSpd;
+        this.x = Math.max(30, Math.min(width - 30, this.x + this.vx * dt));
+        this.y = Math.max(40, Math.min(height * 0.58, this.y + this.vy * dt));
+        this.angle = Math.atan2(dy, dx);
+        this.stateTimer -= dt;
+        if (this.state === 'approach' && this.stateTimer <= 0 && this.y > 42) {
+          this.state = 'telegraph';
+          this.stateTimer = this.telegraphDuration || 0.85;
+          this.aimAngle = Math.atan2(dy, dx);
+          this.vx = 0;
+          this.vy = 0;
+          onTelegraph?.(this);
+        } else if (this.state === 'cooldown' && this.stateTimer <= 0) {
+          this.state = 'approach';
+          this.stateTimer = 1.15;
+        }
+      } else if (this.state === 'telegraph') {
+        this.stateTimer -= dt;
+        if (this.stateTimer > 0.36) {
+          this.aimAngle = Math.atan2(dy, dx);
+        }
+        this.angle = this.aimAngle;
+        this.vx = 0;
+        this.vy = 0;
+        if (this.stateTimer <= 0) {
+          this.railShotStep = ((this.railShotStep || 0) + 1) % 3;
+          const stepOffset = (this.railShotStep - 1) * 0.26; // ~15 deg rotation step
+          for (const fanOff of [-0.14, 0, 0.14]) {
+            const ra = this.aimAngle + stepOffset + fanOff;
+            onFire({
+              x: this.x + Math.cos(ra) * (this.radius + 6),
+              y: this.y + Math.sin(ra) * (this.radius + 6),
+              vx: Math.cos(ra) * (this.boltSpeed || 620),
+              vy: Math.sin(ra) * (this.boltSpeed || 620),
+              isPlayer: false,
+              damage: this.boltDamage || 22,
+              color: '#f43f5e',
+              kind: 'rail',
+              radius: 5.5,
+              maxLife: 2.8,
+            });
+          }
+          this.state = 'cooldown';
+          this.stateTimer = 1.75;
+        }
+      }
+      return;
+    }
+
+    if (this.type === 'swarm_queen') {
+      this.ringRot = (this.ringRot || 0) + dt * 1.4;
+      const targetY = Math.min(height * 0.28, 150);
+      this.vx = Math.cos(this.age * 1.2) * this.speed * 0.85;
+      this.vy = (targetY - this.y) * 1.4;
+      this.x = Math.max(36, Math.min(width - 36, this.x + this.vx * dt));
+      this.y = Math.max(42, Math.min(height * 0.48, this.y + this.vy * dt));
+      this.angle = Math.atan2(dy, dx);
+      this.actionTimer -= dt;
+      if (this.actionTimer <= 0) {
+        this.actionTimer = 4.0;
+        onFire({ isSummonDrone: true, x: this.x - 16, y: this.y + 16 });
+        onFire({ isSummonDrone: true, x: this.x + 16, y: this.y + 16 });
+      }
+      this.fireTimer -= dt;
+      const nowWarn = this.fireTimer > 0 && this.fireTimer <= 0.55;
+      if (nowWarn && !this.preFireWarn) this.startTelegraph('burst', 0.55, onTelegraph);
+      this.preFireWarn = nowWarn;
+      if (this.fireTimer <= 0) {
+        this.preFireWarn = false;
+        this.fireTimer = this.fireCooldown || 2.5;
+        const petals = 8;
+        const spd = this.boltSpeed || 162;
+        for (let k = 0; k < petals; k++) {
+          const pa = this.ringRot + (k / petals) * Math.PI * 2;
+          onFire({
+            x: this.x + Math.cos(pa) * (this.radius + 4),
+            y: this.y + Math.sin(pa) * (this.radius + 4),
+            vx: Math.cos(pa) * spd,
+            vy: Math.sin(pa) * spd,
+            isPlayer: false,
+            damage: this.boltDamage || 13,
+            color: '#f472b6',
+            kind: 'plasma',
+            radius: 5.0,
+            waveAmp: 44,
+            waveFreq: 3.4,
+            wavePhase: k * 0.4,
+            maxLife: 3.6,
+          });
+        }
       }
       return;
     }

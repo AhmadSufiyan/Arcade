@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.24') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.24', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.25') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.25', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.24', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.25', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2566,5 +2566,43 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   ) {
     throw new Error('Expected Header & Footer Cyber-HUD design tokens, alert banner, and responsive breakpoints');
   }
+  // 9. Consolidated Design Document & Gesture Steering Verification
+  if (
+    !htmlSrc.includes('id="hdrHealthGhost"') ||
+    !cssSrc.includes('.gh-health-ghost') ||
+    !cssSrc.includes('@keyframes modalSpringEnter') ||
+    !renSrc.includes('getDirectorTacticalComment')
+  ) {
+    throw new Error('Expected Asphalt HP damage ghost bar, spring modal animations, and Director tactical comments');
+  }
+  const newArchShots = [];
+  for (const archType of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen']) {
+    const ae = new Enemy(archType, 200, 140, 12);
+    ae.fireTimer = 0.01;
+    ae.actionTimer = 0.01;
+    ae.state = 'telegraph';
+    ae.stateTimer = 0.01;
+    ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => {});
+  }
+  const firedArchs = new Set(newArchShots.map((s) => s.archType));
+  if (!firedArchs.has('pulse_beacon') || !firedArchs.has('gravity_anchor') || !firedArchs.has('rail_battery') || !firedArchs.has('swarm_queen')) {
+    throw new Error(`Expected all 4 new archetypes to emit attacks, got ${JSON.stringify([...firedArchs])}`);
+  }
+  const wmDirCheck = g5.waveManager;
+  if (typeof wmDirCheck?.getDirectorTacticalComment !== 'function' || !wmDirCheck.getDirectorTacticalComment({ accuracy: 85 })) {
+    throw new Error('Expected WaveManager.getDirectorTacticalComment() to return tactical commentary');
+  }
+  dummyInp.touchDragging = true;
+  dummyInp.isTouchDrag = true;
+  dummyInp.touchStartClientX = 180;
+  dummyInp.touchStartClientY = 400;
+  dummyInp.touchCurrentClientX = 180;
+  dummyInp.touchCurrentClientY = 820;
+  dummyInp._touchNeedsAnchor = true;
+  const clampedTouch = dummyInp.getTouchTarget(180, 620, 400, 700, 54);
+  if (clampedTouch.targetY > 700 - 54) {
+    throw new Error(`Expected getTouchTarget bottomMargin=54 clamp, got targetY=${clampedTouch.targetY}`);
+  }
+  dummyInp.touchDragging = false;
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

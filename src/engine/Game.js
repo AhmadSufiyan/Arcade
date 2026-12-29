@@ -136,7 +136,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.24';
+    this.appUpdateCurrentVersion = '1.2.25';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -576,7 +576,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.24').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3657,7 +3657,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.24').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -5678,7 +5678,7 @@ export class Game {
     const isDrafting = this.state === 'PERK_DRAFT' || Boolean(this.waveChoiceOffer);
     const move = isDrafting ? { moveX: 0, moveY: 0, hasMove: false } : this.input.getMoveVector();
     const aim = isDrafting ? { aimAngle: this.player.angle, fireHeld: false, hasAim: false } : this.input.getAimState(this.player.x, this.player.y);
-    const touch = isDrafting ? { hasTouchTarget: false } : this.input.getTouchTarget(this.player.x, this.player.y, w, h);
+    const touch = isDrafting ? { hasTouchTarget: false } : this.input.getTouchTarget(this.player.x, this.player.y, w, h, this._touchFooterActive ? 54 : 42);
 
     if (isDrafting) {
       this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 0.2);
@@ -7013,6 +7013,18 @@ export class Game {
     }
     const isEarlyWave1Fairness = this.waveManager.wave === 1 && (this.wave1Elapsed || 0) < 40;
     for (const e of this.enemies) {
+      if (e.type === 'gravity_anchor' && e.hp > 0 && this.player && this.player.dashTimer <= 0) {
+        const gDx = e.x - this.player.x;
+        const gDy = e.y - this.player.y;
+        const gDistSq = gDx * gDx + gDy * gDy;
+        const gRad = e.gravityPullRadius || 220;
+        if (gDistSq > 1600 && gDistSq < gRad * gRad) {
+          const gDist = Math.sqrt(gDistSq);
+          const pull = (e.gravityPullForce || 34) * (1 - gDist / gRad) * worldDt;
+          this.player.x += (gDx / gDist) * pull;
+          this.player.y += (gDy / gDist) * pull;
+        }
+      }
       let unitDt = isEarlyWave1Fairness ? enemyDt * 0.78 : enemyDt;
       if (e.type !== 'commander' && commanders.length > 0) {
         for (const cmd of commanders) {

@@ -242,7 +242,9 @@ export class InputManager {
     };
 
     this.canvas.addEventListener('pointermove', (e) => {
-      const { x, y } = mapPointerToCanvas(e);
+      const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+      const sample = coalesced && coalesced.length > 0 ? coalesced[coalesced.length - 1] : e;
+      const { x, y } = mapPointerToCanvas(sample);
       if (this._lastMouseX !== null) {
         const dx = x - this._lastMouseX;
         const dy = y - this._lastMouseY;
@@ -260,13 +262,13 @@ export class InputManager {
       this.mouseY = y;
 
       if (this.touchDragging && (this.touchPointerId === null || e.pointerId === this.touchPointerId)) {
-        this.touchCurrentClientX = e.clientX;
-        this.touchCurrentClientY = e.clientY;
-        const dragDelta = Math.hypot(e.clientX - (this._tapDownX || e.clientX), e.clientY - (this._tapDownY || e.clientY));
-        if (dragDelta > 4) {
+        this.touchCurrentClientX = sample.clientX;
+        this.touchCurrentClientY = sample.clientY;
+        const dragDelta = Math.hypot(sample.clientX - (this._tapDownX || sample.clientX), sample.clientY - (this._tapDownY || sample.clientY));
+        if (dragDelta > 3) {
           this._lastMoveInputAt = performance.now();
         }
-        if (dragDelta > 16) {
+        if (dragDelta > 18) {
           this._lastTapWasDrag = true;
         }
       }
@@ -376,6 +378,7 @@ export class InputManager {
 
     window.addEventListener('pointerup', endPointer);
     window.addEventListener('pointercancel', endPointer);
+    this.canvas.addEventListener('lostpointercapture', endPointer);
 
     const clearTouch = (e) => {
       if (!e.touches || e.touches.length === 0) {
@@ -496,6 +499,8 @@ export class InputManager {
         floatOrigin = null;
         this.touchMoveX = 0;
         this.touchMoveY = 0;
+        this._rawTouchMoveX = 0;
+        this._rawTouchMoveY = 0;
         this.touchMoveActive = false;
         moveWrap?.classList?.remove('is-moving');
         if (moveZone.style) moveZone.style.transform = '';
@@ -540,9 +545,13 @@ export class InputManager {
         }
 
         const mag = resp.mag;
-        const lerp = 0.55;
-        this.touchMoveX = this.touchMoveX * (1 - lerp) + (dx / dist) * mag * lerp;
-        this.touchMoveY = this.touchMoveY * (1 - lerp) + (dy / dist) * mag * lerp;
+        const targetX = (dx / dist) * mag;
+        const targetY = (dy / dist) * mag;
+        this._rawTouchMoveX = targetX;
+        this._rawTouchMoveY = targetY;
+        const lerp = 0.72;
+        this.touchMoveX = this.touchMoveX * (1 - lerp) + targetX * lerp;
+        this.touchMoveY = this.touchMoveY * (1 - lerp) + targetY * lerp;
         this.touchMoveActive = true;
         this._lastMoveInputAt = performance.now();
         moveWrap?.classList?.add('is-moving');
@@ -576,7 +585,9 @@ export class InputManager {
         if (e.pointerId === movePointerId) {
           e.preventDefault();
           e.stopPropagation();
-          updateMoveStick(e.clientX, e.clientY);
+          const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+          const sample = coalesced && coalesced.length > 0 ? coalesced[coalesced.length - 1] : e;
+          updateMoveStick(sample.clientX, sample.clientY);
         }
       });
 
@@ -782,7 +793,7 @@ export class InputManager {
    * @param {number} [height]
    * @returns {{ hasTouchTarget: boolean, targetX: number, targetY: number }}
    */
-  getTouchTarget(playerX, playerY, width = null, height = null) {
+  getTouchTarget(playerX, playerY, width = null, height = null, bottomMargin = 24) {
     if (!this.touchDragging) {
       this._touchNeedsAnchor = false;
       return { hasTouchTarget: false, targetX: playerX, targetY: playerY };
@@ -794,8 +805,18 @@ export class InputManager {
       this._touchNeedsAnchor = false;
     }
 
-    const deltaX = this.touchCurrentClientX - this.touchStartClientX;
-    const deltaY = this.touchCurrentClientY - this.touchStartClientY;
+    let scaleX = 1;
+    let scaleY = 1;
+    if (this.canvas && typeof this.canvas.getBoundingClientRect === 'function') {
+      const rect = this.canvas.getBoundingClientRect();
+      const cssW = this.canvas.clientWidth || rect.width || 0;
+      const cssH = this.canvas.clientHeight || rect.height || 0;
+      if (rect.width > 0 && cssW > 0) scaleX = cssW / rect.width;
+      if (rect.height > 0 && cssH > 0) scaleY = cssH / rect.height;
+    }
+
+    const deltaX = (this.touchCurrentClientX - this.touchStartClientX) * scaleX;
+    const deltaY = (this.touchCurrentClientY - this.touchStartClientY) * scaleY;
 
     let targetX = this.touchPlayerStartX + deltaX;
     // Thumb Occlusion fix: ship sits 68px above the touch point on mobile screens
@@ -806,15 +827,16 @@ export class InputManager {
     // so reversing finger direction immediately responds and triggers responsive U-turns
     if (width && height) {
       const margin = 24;
+      const bMargin = Math.max(margin, Number(bottomMargin) || margin);
       const clampedX = Math.max(margin, Math.min(width - margin, targetX));
-      const clampedY = Math.max(margin, Math.min(height - margin, targetY));
+      const clampedY = Math.max(margin, Math.min(height - bMargin, targetY));
 
       if (clampedX !== targetX) {
-        this.touchStartClientX += targetX - clampedX;
+        this.touchStartClientX += (targetX - clampedX) / Math.max(0.1, scaleX);
         targetX = clampedX;
       }
       if (clampedY !== targetY) {
-        this.touchStartClientY += targetY - clampedY;
+        this.touchStartClientY += (targetY - clampedY) / Math.max(0.1, scaleY);
         targetY = clampedY;
       }
     }
@@ -1363,6 +1385,11 @@ export class InputManager {
   update(dt) {
     if (this.dashBufferTimer > 0) {
       this.dashBufferTimer = Math.max(0, this.dashBufferTimer - dt);
+    }
+    if (this.touchMoveActive && typeof this._rawTouchMoveX === 'number' && typeof this._rawTouchMoveY === 'number') {
+      const stickBlend = 1 - Math.exp(-32 * Math.min(0.05, dt || 0.016));
+      this.touchMoveX += (this._rawTouchMoveX - this.touchMoveX) * stickBlend;
+      this.touchMoveY += (this._rawTouchMoveY - this.touchMoveY) * stickBlend;
     }
     this.pollGamepad();
     this.updateMotion(dt);

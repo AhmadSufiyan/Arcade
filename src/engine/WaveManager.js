@@ -215,6 +215,7 @@ export class WaveManager {
   replayLastWaveSeed() {
     if (this.lastWaveSeed == null) return null;
     const seed = this.lastWaveSeed;
+    this._recentCardIds = Array.isArray(this._prevRecentCardIds) ? [...this._prevRecentCardIds] : [];
     this.adaptiveDirector.forcedSeed = seed;
     this.startWave(this.wave || 1);
     return seed;
@@ -504,18 +505,27 @@ export class WaveManager {
     }
 
     // Build hybrid procedural encounter-card wave metadata + live DifficultyParams
+    if (!Array.isArray(this._recentCardIds)) this._recentCardIds = [];
+    this._prevRecentCardIds = [...this._recentCardIds];
     const adaptiveReq = this.adaptiveDirector.getWaveRequest(
       this.stage?.stage || 1,
       waveNumber,
       {
         isBossWave: this.isBossWave,
+        recentCardIds: this._recentCardIds.slice(-10),
         seed: this.gameMode === 'daily' && this._dailyRng ? Math.floor(this._dailyRng() * 0xffffffff) : undefined,
       }
     );
-    const cardPlan = generateWave(adaptiveReq);
+    const cardPlan = generateWave({ ...adaptiveReq, recentCardIds: this._recentCardIds.slice(-10) });
     this.lastWavePlan = cardPlan;
     this.lastWaveSeed = cardPlan.seed;
     this.selectedCards = cardPlan.selectedCards || [];
+    for (const sc of this.selectedCards) {
+      if (sc?.id) this._recentCardIds.push(sc.id);
+    }
+    if (this._recentCardIds.length > 14) {
+      this._recentCardIds = this._recentCardIds.slice(-14);
+    }
     this.lastDifficultyParams = adaptiveReq.difficultyParams;
 
     // Campaign 50-level authored progression (strictly bounded by ThreatBudget)
@@ -581,6 +591,12 @@ export class WaveManager {
           this._spawnQueue.push({ ...cSpawn, difficultyParams: adaptiveReq.difficultyParams });
         }
       }
+      if (!tableSpec.isBreather && waveNumber >= 5) {
+        const freshUnit = waveNumber === 5 ? 'pulse_beacon' : waveNumber === 7 ? 'gravity_anchor' : waveNumber === 10 ? 'rail_battery' : null;
+        if (freshUnit) {
+          this._spawnQueue.push({ type: freshUnit, count: 1, delay: 1.0, difficultyParams: adaptiveReq.difficultyParams });
+        }
+      }
       return;
     }
 
@@ -593,6 +609,19 @@ export class WaveManager {
       for (let i = 0; i < maxLen; i++) {
         if (i < cardSpawns.length) blended.push({ ...cardSpawns[i], difficultyParams: adaptiveReq.difficultyParams });
         if (i < directorQueue.length) blended.push({ ...directorQueue[i], difficultyParams: adaptiveReq.difficultyParams });
+      }
+      if (!tableSpec.isBreather && waveNumber >= 5 && !blended.some((b) => ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen'].includes(b.type))) {
+        const poolTypes = ['pulse_beacon'];
+        if (waveNumber >= 7) poolTypes.push('gravity_anchor');
+        if (waveNumber >= 10) poolTypes.push('rail_battery');
+        if (waveNumber >= 12) poolTypes.push('swarm_queen');
+        const pickedFresh = poolTypes[(waveNumber + (this.stage?.stage || 1)) % poolTypes.length];
+        blended.splice(Math.min(2, blended.length), 0, {
+          type: pickedFresh,
+          count: 1,
+          delay: 0.95,
+          difficultyParams: adaptiveReq.difficultyParams,
+        });
       }
       this._spawnQueue = ThreatBudget.trimQueueToBudget(
         blended,
@@ -611,6 +640,25 @@ export class WaveManager {
         this._spawnQueue.push({ ...cSpawn, difficultyParams: adaptiveReq.difficultyParams });
       }
     }
+  }
+
+  /**
+   * Short tactical director insight for Wave Clear / Run Results screens.
+   */
+  getDirectorTacticalComment(metrics = {}) {
+    const aggr = Number(this.adaptiveDirector?.aggression || 0);
+    const accuracy = Number(metrics.accuracy ?? 100);
+    const wave = Math.max(1, Number(this.wave) || 1);
+    if (aggr >= 0.35) {
+      return `DIRECTOR: HIGH PRECISION COMBAT — ESCALATING W${wave + 1} PATTERNS`;
+    }
+    if (aggr <= -0.25) {
+      return 'DIRECTOR: BREATHER SUPPLY LANE GRANTED — STABILIZE SHIELD';
+    }
+    if (accuracy >= 75) {
+      return 'DIRECTOR: CLEAN EVASION VECTOR — MIXING FLANK & RING SALVOS';
+    }
+    return `DIRECTOR: SECTOR ${this.stage?.stage || 1} THREAT CALIBRATED FOR WAVE ${wave + 1}`;
   }
 
   /**

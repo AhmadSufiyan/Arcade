@@ -849,9 +849,11 @@ export class Player {
       const dy = input.touchTargetY - this.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 0.8) {
-        const maxFollowSpeed = 920 * focusSpeedMult;
-        const speed = Math.min(dist / Math.max(0.016, dt), maxFollowSpeed);
+      if (dist > 0.35) {
+        const maxFollowSpeed = 1180 * focusSpeedMult;
+        const speed = dist <= 1.4
+          ? dist / Math.max(0.016, dt)
+          : Math.min(maxFollowSpeed, dist * 34);
         this.vx = (dx / dist) * speed;
         this.vy = (dy / dist) * speed;
         this.thrustIntensity = Math.min(1, speed / 360);

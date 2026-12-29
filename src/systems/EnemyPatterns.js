@@ -18,12 +18,16 @@ export const ENEMY_THREAT_COSTS = {
   splitter: 3.2,
   mirror_drone: 3.2,
   repair_drone: 3.4,
+  pulse_beacon: 3.6,
   bomber: 3.5,
   burner: 3.6,
+  gravity_anchor: 4.0,
   sniper: 3.8,
   phantom: 3.8,
   phase_enemy: 4.1,
+  rail_battery: 4.2,
   mine_layer: 4.2,
+  swarm_queen: 4.4,
   commander: 4.6,
   heavy: 4.8,
   juggernaut: 4.8,
@@ -66,17 +70,17 @@ const DIRECTOR_WAVE_THEMES = [
   ],
   // Theme 3: Thermal Artillery Siege
   (w) => [
-    { type: 'artillery', count: 2, isElite: true, eliteTitle: 'NEMESIS SIEGE', delay: 1.0 },
+    { type: w >= 10 ? 'rail_battery' : 'artillery', count: 2, isElite: true, eliteTitle: 'NEMESIS SIEGE', delay: 1.0 },
     { type: 'burner', count: 3, delay: 0.85 },
     { type: 'sniper', count: 3, delay: 0.9 },
-    { type: 'shielded', count: 2, delay: 0.95 },
+    { type: w >= 7 ? 'gravity_anchor' : 'shielded', count: 2, delay: 0.95 },
     { type: 'charger', count: 3, formation: 'pincer', delay: 0.8 },
   ],
   // Theme 4: Dread Juggernaut Armada
   (w) => [
     { type: 'heavy', count: 2, isElite: true, eliteTitle: 'APEX JUGGERNAUT', delay: 1.0 },
-    { type: 'repair_drone', count: 2, delay: 0.85 },
-    { type: 'phase_enemy', count: 2, delay: 0.85 },
+    { type: w >= 12 ? 'swarm_queen' : 'repair_drone', count: w >= 12 ? 1 : 2, delay: 0.95 },
+    { type: w >= 5 ? 'pulse_beacon' : 'phase_enemy', count: 2, delay: 0.85 },
     { type: 'bomber', count: 2, delay: 0.85 },
     { type: 'swarmer', count: 6, formation: 'circle', delay: 0.7 },
   ],
@@ -326,6 +330,58 @@ export const ENCOUNTER_CARDS = [
       { type: 'phase_enemy', count: 2, delay: 1.05, side: 'right', formation: 'pincer', behavior: 'keep_distance', attack: 'single' },
     ],
   },
+  {
+    id: 'pulse_beacon_ring',
+    minWave: 5,
+    baseThreat: 9.5,
+    duration: 10.0,
+    maxSimultaneous: 5,
+    tags: ['ranged', 'zone'],
+    variants: ['mirror', 'extra_escort'],
+    spawns: [
+      { type: 'pulse_beacon', count: 2, delay: 0.35, side: 'top', formation: 'line', behavior: 'keep_distance', attack: 'ring_pulse' },
+      { type: 'swarmer', count: 3, delay: 1.0, side: 'left', formation: 'v-shape', behavior: 'cloud_encircle', attack: 'single' },
+    ],
+  },
+  {
+    id: 'gravity_anchor_well',
+    minWave: 7,
+    baseThreat: 11.5,
+    duration: 10.5,
+    maxSimultaneous: 5,
+    tags: ['zone', 'heavy'],
+    variants: ['mirror', 'faster'],
+    spawns: [
+      { type: 'gravity_anchor', count: 1, delay: 0.3, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'homing_cluster' },
+      { type: 'charger', count: 2, delay: 0.9, side: 'left', formation: 'pincer', behavior: 'charger_dash', attack: 'dash' },
+    ],
+  },
+  {
+    id: 'rail_battery_crossfire',
+    minWave: 10,
+    baseThreat: 13.0,
+    duration: 11.0,
+    maxSimultaneous: 5,
+    tags: ['snipe', 'ranged'],
+    variants: ['mirror', 'extra_escort'],
+    spawns: [
+      { type: 'rail_battery', count: 2, delay: 0.4, side: 'top', formation: 'pincer', behavior: 'keep_distance', attack: 'laser_fan' },
+      { type: 'shielded', count: 1, delay: 1.1, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'spread' },
+    ],
+  },
+  {
+    id: 'swarm_queen_hive',
+    minWave: 12,
+    baseThreat: 14.0,
+    duration: 12.0,
+    maxSimultaneous: 6,
+    tags: ['swarm', 'elite'],
+    variants: ['mirror', 'faster'],
+    spawns: [
+      { type: 'swarm_queen', count: 1, isElite: true, delay: 0.35, side: 'center-top', formation: 'line', behavior: 'keep_distance', attack: 'flower_burst' },
+      { type: 'orbiter', count: 2, delay: 1.0, side: 'right', formation: 'pincer', behavior: 'keep_distance', attack: 'aimed_burst' },
+    ],
+  },
 ];
 
 export function getAvailableCards(request = {}) {
@@ -506,6 +562,7 @@ export function generateWave(request = {}) {
   const maxDuration = Math.max(12, Number(request.durationBudget) || 26);
 
   const pool = getAvailableCards({ ...request, stage, waveNumber });
+  const recentSet = new Set(Array.isArray(request.recentCardIds) ? request.recentCardIds : []);
   const selectedCards = [];
   const spawns = [];
   let totalThreat = 0;
@@ -517,6 +574,10 @@ export function generateWave(request = {}) {
     guard += 1;
     let candidates = pool.filter((c) => c.id !== lastCardId);
     if (candidates.length === 0) candidates = pool;
+    const unseen = candidates.filter((c) => !recentSet.has(c.id));
+    if (unseen.length > 0 && (guard === 1 || waveNumber % 2 === 0)) {
+      candidates = unseen;
+    }
 
     // Prefer cards that fit remaining threat budget without giant overshoot
     const remaining = targetThreat - totalThreat;

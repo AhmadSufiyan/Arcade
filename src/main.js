@@ -38,6 +38,7 @@ const hdrAlertBanner = document.getElementById('hdrAlertBanner');
 const hdrAlertText = document.getElementById('hdrAlertText');
 const hdrHealthBox = document.getElementById('hdrHealthBox');
 const hdrReserveFill = document.getElementById('hdrReserveFill');
+const hdrHealthGhost = document.getElementById('hdrHealthGhost');
 const hdrHealthFill = document.getElementById('hdrHealthFill');
 const hdrHealthPct = document.getElementById('hdrHealthPct');
 const hdrShieldBox = document.getElementById('hdrShieldBox');
@@ -82,8 +83,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 27;
-const LOCAL_WEB_VERSION_NAME = '1.2.24';
+const LOCAL_WEB_VERSION_CODE = 28;
+const LOCAL_WEB_VERSION_NAME = '1.2.25';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1723,6 +1724,7 @@ function syncHudUI() {
     const isLowHp = hpPct < 40;
     const isHullReinf = (game.hullReinforceFlashTimer || 0) > 0;
     setWidth('hpFill', hdrHealthFill, hpPct);
+    setWidth('hpGhost', hdrHealthGhost, hpPct);
     setWidth('resFill', hdrReserveFill, reservePct);
     setTxt('hpPct', hdrHealthPct, hpText);
     setTxt('hpBonus', hdrHealthBonusEl, hpBonusText);

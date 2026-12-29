@@ -3643,8 +3643,8 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Sniper laser sight telegraph line (1.2s warning before rail shot)
-      if (e.type === 'sniper' && e.state === 'telegraph') {
+      // Sniper & Rail Battery laser sight telegraph line (warning before rail shot)
+      if ((e.type === 'sniper' || e.type === 'rail_battery') && e.state === 'telegraph') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const pulse = 0.5 + 0.5 * Math.sin(e.age * 38);
@@ -4275,6 +4275,87 @@ export class Renderer {
         ctx.moveTo(10, 0);
         ctx.lineTo(-6, 7);
         ctx.stroke();
+      } else if (e.type === 'pulse_beacon') {
+        // Pulsing cyan core + rotating concentric resonator ring
+        const pulse = 0.5 + 0.5 * Math.sin((e.age || 0) * 6);
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(8, 36, 56, 0.92)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(34, 211, 238, ${0.35 + pulse * 0.5})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 20 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5 + pulse * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'gravity_anchor') {
+        // Dark purple gravity well + orbiting violet containment lobes
+        const swirl = (e.age || 0) * 2.4;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 32, swirl, swirl + Math.PI * 1.7);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(30, 12, 54, 0.95)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'rail_battery') {
+        // Crimson heavy railgun turret platform
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(48, 10, 22, 0.94)';
+        ctx.beginPath();
+        ctx.moveTo(22, -4);
+        ctx.lineTo(22, 4);
+        ctx.lineTo(-10, 13);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-10, -13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(4, -2, 16, 4);
+      } else if (e.type === 'swarm_queen') {
+        // Magenta hive queen + twin glowing birth portals
+        ctx.fillStyle = showEnemyFlash ? flashCol : 'rgba(54, 10, 42, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.lineTo(4, -17);
+        ctx.lineTo(-16, -11);
+        ctx.lineTo(-11, 0);
+        ctx.lineTo(-16, 11);
+        ctx.lineTo(4, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ec4899';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        for (const side of [-10, 10]) {
+          ctx.fillStyle = '#f9a8d4';
+          ctx.beginPath();
+          ctx.arc(-4, side, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         // Orbiter rotating diamond ring
         ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
@@ -4292,12 +4373,60 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // Elite Mini-Boss visual indicator: Hexagonal energy shield + golden crown & title badge
+      // Elite Mini-Boss visual indicator: Distinct Affix Silhouettes + Golden Crown & Title Badge
       if (e.isElite) {
         ctx.save();
         const pulse = 0.5 + 0.5 * Math.sin(e.age * 6);
 
-        // 1. Glowing outer energy corona / aura
+        // 1. Affix-Specific Visual Language (Shielded / Volatile / Splitter / Haste)
+        if (e.eliteAffix === 'SHIELDED') {
+          ctx.strokeStyle = `rgba(56, 242, 255, ${0.58 + 0.35 * pulse})`;
+          ctx.lineWidth = 2.4;
+          const shR = e.radius + 11;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 - e.age * 1.1;
+            const sx = Math.cos(a) * shR;
+            const sy = Math.sin(a) * shR;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        } else if (e.eliteAffix === 'VOLATILE') {
+          ctx.fillStyle = '#fb923c';
+          for (let sp = 0; sp < 4; sp++) {
+            const sa = e.age * 5.2 + (sp * Math.PI) / 2;
+            const sr = e.radius + 7 + Math.sin(e.age * 12 + sp) * 2.5;
+            ctx.beginPath();
+            ctx.arc(Math.cos(sa) * sr, Math.sin(sa) * sr, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (e.eliteAffix === 'SPLITTER') {
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-e.radius * 0.6, -e.radius * 0.35);
+          ctx.lineTo(0, 0);
+          ctx.lineTo(e.radius * 0.6, e.radius * 0.4);
+          ctx.moveTo(-e.radius * 0.4, e.radius * 0.45);
+          ctx.lineTo(0, 0);
+          ctx.lineTo(e.radius * 0.5, -e.radius * 0.45);
+          ctx.stroke();
+        } else if (e.eliteAffix === 'HASTE') {
+          ctx.strokeStyle = `rgba(66, 255, 158, ${0.48 + 0.38 * pulse})`;
+          ctx.lineWidth = 1.8;
+          for (let tr = 1; tr <= 2; tr++) {
+            const tx = -e.radius - tr * 7;
+            ctx.beginPath();
+            ctx.moveTo(tx + 5, -7);
+            ctx.lineTo(tx, 0);
+            ctx.lineTo(tx + 5, 7);
+            ctx.stroke();
+          }
+        }
+
+        // 2. Glowing outer energy corona / aura
         ctx.strokeStyle = `rgba(250, 204, 21, ${0.45 + 0.35 * pulse})`;
         ctx.lineWidth = 2.2;
         const hexR = e.radius + 8;
@@ -10032,8 +10161,21 @@ export class Renderer {
           maxSize: isMobile ? 7.4 : 8.2,
           fontType: 'mono',
         });
-        if (roadmap && roadmap.length > 0 && xpBarY + 34 < this.height * 0.78) {
-          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, xpBarY + 28, Math.min(this.width - 28, 390));
+        const dirComment = waveManager?.getDirectorTacticalComment?.({
+          accuracy: Math.round(((game.shotsHitThisRun || 0) / Math.max(1, game.shotsFiredThisRun || 1)) * 100),
+        });
+        let nextY = xpBarY + 28;
+        if (dirComment) {
+          ctx.fillStyle = '#7dd3fc';
+          this._drawFittedText(ctx, dirComment, this.width / 2, xpBarY + 24, Math.min(this.width - 24, 380), {
+            weight: 700,
+            maxSize: isMobile ? 7.6 : 8.4,
+            fontType: 'mono',
+          });
+          nextY = xpBarY + 42;
+        }
+        if (roadmap && roadmap.length > 0 && nextY + 16 < this.height * 0.78) {
+          this._drawWaveRoadmapStrip(ctx, roadmap, this.width / 2, nextY, Math.min(this.width - 28, 390));
         }
       }
       ctx.restore();
@@ -14016,7 +14158,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.24').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14394,7 +14536,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.24').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17564,7 +17706,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.24').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.25').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
