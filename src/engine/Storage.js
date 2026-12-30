@@ -128,6 +128,49 @@ export class Storage {
     }
   }
 
+  static MUTE_MUSIC_ONLY_KEY = 'sog_mute_music_only_v1';
+  static IMPORTANT_SFX_ONLY_KEY = 'sog_important_sfx_only_v1';
+
+  static getMuteMusicOnly() {
+    try {
+      return localStorage.getItem(Storage.MUTE_MUSIC_ONLY_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setMuteMusicOnly(enabled) {
+    try {
+      localStorage.setItem(Storage.MUTE_MUSIC_ONLY_KEY, enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleMuteMusicOnly() {
+    const next = !Storage.getMuteMusicOnly();
+    Storage.setMuteMusicOnly(next);
+    return next;
+  }
+
+  static getImportantSfxOnly() {
+    try {
+      return localStorage.getItem(Storage.IMPORTANT_SFX_ONLY_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  static setImportantSfxOnly(enabled) {
+    try {
+      localStorage.setItem(Storage.IMPORTANT_SFX_ONLY_KEY, enabled ? 'true' : 'false');
+    } catch (_) { }
+  }
+
+  static toggleImportantSfxOnly() {
+    const next = !Storage.getImportantSfxOnly();
+    Storage.setImportantSfxOnly(next);
+    return next;
+  }
+
   static getTiltPrefs() {
     try {
       const raw = localStorage.getItem(TILT_KEY);

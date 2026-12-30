@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.30';
+    this.appUpdateCurrentVersion = '1.2.31';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -579,7 +579,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.30').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.31').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -2960,6 +2960,8 @@ export class Game {
   _syncAudioState() {
     this.sound.setHapticsEnabled?.(Storage.getHapticsEnabled?.() ?? true);
     this.sound.setMonoAudio?.(Storage.getMonoAudio?.() ?? false);
+    this.sound.setMuteMusicOnly?.(Storage.getMuteMusicOnly?.() ?? false);
+    this.sound.setImportantSfxOnly?.(Storage.getImportantSfxOnly?.() ?? false);
     const lowHp = Boolean(
       this.state === 'PLAYING' &&
       this.player &&
@@ -3681,7 +3683,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.30').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.31').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -5842,7 +5844,7 @@ export class Game {
       this.onHudSync?.();
     } else if (this.moveGestureHintTimer > 0) {
       const gestureElapsed = Math.max(0, (this.moveGestureMaxTimer || 6.5) - this.moveGestureHintTimer);
-      if ((move.hasMove || touch.hasTouchTarget) && gestureElapsed >= 0.45) {
+      if ((move.hasMove || touch.hasTouchTarget || (this.shotsFiredThisRun || 0) > 0) && gestureElapsed >= 0.45) {
         this.moveGestureHintTimer = 0;
         this.onHudSync?.();
       } else if ((this.dashUsesThisRun || 0) > 0) {

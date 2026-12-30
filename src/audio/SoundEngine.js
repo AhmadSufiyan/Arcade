@@ -21,6 +21,8 @@ export class SoundEngine {
     this.musicVolume = Math.max(0, Math.min(1, Number(initialMusicVolume)));
     this.hapticsEnabled = true;
     this.monoAudio = false;
+    this.muteMusicOnly = false;
+    this.importantSfxOnly = false;
 
     this._bossMode = false;
     this._pausedMode = false;
@@ -183,6 +185,15 @@ export class SoundEngine {
     this._applyGain();
   }
 
+  setMuteMusicOnly(enabled) {
+    this.muteMusicOnly = Boolean(enabled);
+    this._applyGain();
+  }
+
+  setImportantSfxOnly(enabled) {
+    this.importantSfxOnly = Boolean(enabled);
+  }
+
   setMusicState({ isBoss, isPaused, isTitle, combo = 1, wave = 1, lowHp = false, world = null, bulletTime = false, bossPhase = 1, hyperOverdrive = false }) {
     this._bossMode = Boolean(isBoss);
     this._bossPhaseMode = Math.max(1, Number(bossPhase) || 1);
@@ -215,7 +226,7 @@ export class SoundEngine {
       this.masterGain.gain.setTargetAtTime(targetSfx, this.ctx.currentTime, 0.02);
     }
     if (this.musicGain) {
-      const targetMusic = this.muted ? 0 : this.volume * this.musicVolume * 0.7;
+      const targetMusic = (this.muted || this.muteMusicOnly) ? 0 : this.volume * this.musicVolume * 0.7;
       this.musicGain.gain.setTargetAtTime(targetMusic, this.ctx.currentTime, 0.02);
     }
   }
@@ -225,7 +236,7 @@ export class SoundEngine {
    * so explosive arcade SFX punch through clearly on phone speakers.
    */
   duckMusic(durationSec = 1.25, floorFactor = 0.25) {
-    if (!this.ctx || !this.musicGain || this.muted) return;
+    if (!this.ctx || !this.musicGain || this.muted || this.muteMusicOnly) return;
     const baseGain = this.volume * this.musicVolume * 0.7;
     if (baseGain <= 0.001) return;
     const now = this.ctx.currentTime;
@@ -365,7 +376,7 @@ export class SoundEngine {
    * Duck background music briefly so heavy explosions & bombs cut cleanly through the mix.
    */
   _duckMusic(duckFactor = 0.34, durationSec = 0.9) {
-    if (!this.ctx || !this.musicGain || this.muted) return;
+    if (!this.ctx || !this.musicGain || this.muted || this.muteMusicOnly) return;
     try {
       const t = this.ctx.currentTime;
       const baseMusic = this.volume * this.musicVolume * 0.7;
@@ -387,6 +398,7 @@ export class SoundEngine {
    */
   playPrioritySfx(fn, { duck = 0.18, priority = 1 } = {}) {
     if (this.muted || !this.ctx || typeof fn !== 'function') return;
+    if (this.importantSfxOnly && priority < 1) return;
     if (priority >= 2) {
       this.duckMusic?.(priority >= 3 ? 0.45 : 0.65, Math.max(0.12, Math.min(0.45, duck)));
     }
@@ -735,6 +747,14 @@ export class SoundEngine {
     if (!this._ready()) return;
     this.triggerHaptic('medium');
     const t = this.ctx.currentTime;
+    // Brief spatial filter dip on music during Phase Dash invulnerability window (Sound 4.2)
+    if (this.musicFilter && !this.muted && !this.muteMusicOnly) {
+      try {
+        this.musicFilter.frequency.cancelScheduledValues?.(t);
+        this.musicFilter.frequency.setTargetAtTime(720, t, 0.02);
+        this.musicFilter.frequency.setTargetAtTime(18000, t + 0.16, 0.14);
+      } catch (_) {}
+    }
 
     // 1. Sub-bass thump
     try {

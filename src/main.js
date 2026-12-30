@@ -85,8 +85,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 33;
-const LOCAL_WEB_VERSION_NAME = '1.2.30';
+const LOCAL_WEB_VERSION_CODE = 34;
+const LOCAL_WEB_VERSION_NAME = '1.2.31';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -478,6 +478,7 @@ const btnDomPauseResume = document.getElementById('btnDomPauseResume');
 const btnDomPauseAutoFire = document.getElementById('btnDomPauseAutoFire');
 const btnDomPauseSpeed = document.getElementById('btnDomPauseSpeed');
 const btnDomPauseTouchHud = document.getElementById('btnDomPauseTouchHud');
+const btnDomPauseSettings = document.getElementById('btnDomPauseSettings');
 const btnDomPauseHowTo = document.getElementById('btnDomPauseHowTo');
 const btnDomPauseRestart = document.getElementById('btnDomPauseRestart');
 const btnDomPauseMenu = document.getElementById('btnDomPauseMenu');
@@ -485,7 +486,26 @@ const portraitRotatePrompt = document.getElementById('portraitRotatePrompt');
 const btnDismissPortraitPrompt = document.getElementById('btnDismissPortraitPrompt');
 const graphicsFallbackBanner = document.getElementById('graphicsFallbackBanner');
 const gfxFallbackText = document.getElementById('gfxFallbackText');
+const btnGfxReload = document.getElementById('btnGfxReload');
+const btnGfxLowMode = document.getElementById('btnGfxLowMode');
+const btnGfxOpenSettings = document.getElementById('btnGfxOpenSettings');
 const btnDismissGfxFallback = document.getElementById('btnDismissGfxFallback');
+const btnLaunchFromTutorial = document.getElementById('btnLaunchFromTutorial');
+const domSettingsModal = document.getElementById('domSettingsModal');
+const btnCloseDomSettingsTop = document.getElementById('btnCloseDomSettingsTop');
+const dsMusicVol = document.getElementById('dsMusicVol');
+const dsMusicVolVal = document.getElementById('dsMusicVolVal');
+const dsSfxVol = document.getElementById('dsSfxVol');
+const dsSfxVolVal = document.getElementById('dsSfxVolVal');
+const btnDsVfxTier = document.getElementById('btnDsVfxTier');
+const btnDsMuteMusic = document.getElementById('btnDsMuteMusic');
+const btnDsImportantSfx = document.getElementById('btnDsImportantSfx');
+const btnDsAutoFire = document.getElementById('btnDsAutoFire');
+const btnDsHandedness = document.getElementById('btnDsHandedness');
+const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
+const btnDsLargeText = document.getElementById('btnDsLargeText');
+const btnDsHighContrast = document.getElementById('btnDsHighContrast');
+const btnDsResumeOrClose = document.getElementById('btnDsResumeOrClose');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -617,6 +637,18 @@ function checkGraphicsSupport() {
 btnDismissGfxFallback?.addEventListener('click', () => {
   graphicsFallbackBanner?.classList?.add('hidden');
 });
+btnGfxReload?.addEventListener('click', () => {
+  window?.location?.reload?.();
+});
+btnGfxLowMode?.addEventListener('click', () => {
+  Storage.setVfxTier?.('LOW');
+  game?.renderer?.setVfxTier?.('LOW');
+  graphicsFallbackBanner?.classList?.add('hidden');
+  game?.showToast?.('✓ LOW VFX SAFE MODE ENABLED', '#42ff9e', 2.0);
+});
+btnGfxOpenSettings?.addEventListener('click', () => {
+  openDomSettingsModal();
+});
 
 // Responsive screen-size & input-capability detector (unified across Web, PWA, and Android App)
 const getResponsiveViewport = () => {
@@ -713,7 +745,129 @@ let game = null;
 let tutorialModalOpen = false;
 let exitConfirmOpen = false;
 let savePrivacyOpen = false;
+let domSettingsOpen = false;
 let allowBrowserExit = false;
+
+function syncDomSettingsInputs() {
+  const prefs = Storage.getAudioPrefs?.() || { muted: false, volume: 0.65, sfxVolume: 1.0, musicVolume: 1.0 };
+  const mVol = Number(prefs.musicVolume ?? sound.musicVolume ?? 1.0);
+  const sVol = Number(prefs.sfxVolume ?? sound.sfxVolume ?? 1.0);
+  if (dsMusicVol) dsMusicVol.value = String(mVol);
+  if (dsMusicVolVal) dsMusicVolVal.textContent = `${Math.round(mVol * 100)}%`;
+  if (dsSfxVol) dsSfxVol.value = String(sVol);
+  if (dsSfxVolVal) dsSfxVolVal.textContent = `${Math.round(sVol * 100)}%`;
+  const vfxTier = Storage.getVfxTier?.() || 'MED';
+  if (btnDsVfxTier) btnDsVfxTier.textContent = `QUALITY: ${vfxTier}`;
+  const muteMus = Boolean(Storage.getMuteMusicOnly?.());
+  if (btnDsMuteMusic) {
+    btnDsMuteMusic.textContent = muteMus ? 'MUSIC: MUTED' : 'MUSIC: ON';
+    btnDsMuteMusic.classList.toggle('is-active', !muteMus);
+    btnDsMuteMusic.setAttribute?.('aria-pressed', String(muteMus));
+  }
+  const impSfx = Boolean(Storage.getImportantSfxOnly?.());
+  if (btnDsImportantSfx) {
+    btnDsImportantSfx.textContent = impSfx ? 'IMPORTANT SFX' : 'ALL SFX';
+    btnDsImportantSfx.classList.toggle('is-active', impSfx);
+    btnDsImportantSfx.setAttribute?.('aria-pressed', String(impSfx));
+  }
+  const af = Boolean(input.autoFire);
+  if (btnDsAutoFire) {
+    btnDsAutoFire.textContent = af ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
+    btnDsAutoFire.classList.toggle('is-active', af);
+    btnDsAutoFire.setAttribute?.('aria-pressed', String(af));
+  }
+  const hand = Storage.getHandedness?.() || 'normal';
+  if (btnDsHandedness) btnDsHandedness.textContent = hand === 'mirrored' ? 'LEFT HAND' : 'RIGHT HAND';
+  const red = Boolean(Storage.getReducedMotion?.());
+  if (btnDsReducedMotion) {
+    btnDsReducedMotion.textContent = red ? 'ON' : 'OFF';
+    btnDsReducedMotion.classList.toggle('is-active', red);
+    btnDsReducedMotion.setAttribute?.('aria-pressed', String(red));
+  }
+  const lg = Boolean(Storage.getLargeText?.());
+  if (btnDsLargeText) {
+    btnDsLargeText.textContent = lg ? 'ON' : 'OFF';
+    btnDsLargeText.classList.toggle('is-active', lg);
+    btnDsLargeText.setAttribute?.('aria-pressed', String(lg));
+  }
+  const hc = Boolean(Storage.getHighContrastShots?.());
+  if (btnDsHighContrast) {
+    btnDsHighContrast.textContent = hc ? 'ON' : 'OFF';
+    btnDsHighContrast.classList.toggle('is-active', hc);
+    btnDsHighContrast.setAttribute?.('aria-pressed', String(hc));
+  }
+}
+
+function openDomSettingsModal() {
+  if (!domSettingsModal) return;
+  domSettingsOpen = true;
+  domSettingsModal.classList.remove('hidden');
+  syncDomSettingsInputs();
+  btnDsResumeOrClose?.focus?.();
+}
+
+function closeDomSettingsModal() {
+  if (!domSettingsModal) return;
+  domSettingsOpen = false;
+  domSettingsModal.classList.add('hidden');
+  syncHudUI();
+}
+
+dsMusicVol?.addEventListener('input', () => {
+  const v = Math.max(0, Math.min(1, parseFloat(dsMusicVol.value) || 0));
+  sound.setMusicVolume?.(v);
+  Storage.saveAudioPrefs?.(sound.muted, sound.volume, null, v);
+  syncDomSettingsInputs();
+});
+dsSfxVol?.addEventListener('input', () => {
+  const v = Math.max(0, Math.min(1, parseFloat(dsSfxVol.value) || 0));
+  sound.setSfxVolume?.(v);
+  Storage.saveAudioPrefs?.(sound.muted, sound.volume, v, null);
+  syncDomSettingsInputs();
+});
+btnDsVfxTier?.addEventListener('click', () => {
+  const next = Storage.cycleVfxTier?.() || 'MED';
+  game?.renderer?.setVfxTier?.(next);
+  syncDomSettingsInputs();
+});
+btnDsMuteMusic?.addEventListener('click', () => {
+  const next = Storage.toggleMuteMusicOnly?.();
+  sound.setMuteMusicOnly?.(next);
+  syncDomSettingsInputs();
+});
+btnDsImportantSfx?.addEventListener('click', () => {
+  const next = Storage.toggleImportantSfxOnly?.();
+  sound.setImportantSfxOnly?.(next);
+  syncDomSettingsInputs();
+});
+btnDsAutoFire?.addEventListener('click', () => {
+  game?.toggleAutoFire?.();
+  syncDomSettingsInputs();
+  syncHudUI();
+});
+btnDsHandedness?.addEventListener('click', () => {
+  Storage.toggleHandedness?.();
+  syncDomSettingsInputs();
+  syncHudUI();
+});
+btnDsReducedMotion?.addEventListener('click', () => {
+  const next = Storage.toggleReducedMotion?.() || false;
+  if (game?.loop) game.loop.reducedMotion = Boolean(next);
+  syncDomSettingsInputs();
+  syncHudUI();
+});
+btnDsLargeText?.addEventListener('click', () => {
+  Storage.toggleLargeText?.();
+  syncDomSettingsInputs();
+  syncHudUI();
+});
+btnDsHighContrast?.addEventListener('click', () => {
+  Storage.toggleHighContrastShots?.();
+  syncDomSettingsInputs();
+  syncHudUI();
+});
+btnCloseDomSettingsTop?.addEventListener('click', closeDomSettingsModal);
+btnDsResumeOrClose?.addEventListener('click', closeDomSettingsModal);
 
 const howToPanelsEl = touchTutorialModal?.querySelector?.('.howto-panels') || null;
 const howToScrollCue = document.getElementById('howToScrollCue');
@@ -810,9 +964,12 @@ function openHowToPlay(defaultTab = null) {
   setHowToExpanded(expandInitially);
   setHowToTab(startTab);
   syncHtpA11yChips();
+  if (btnLaunchFromTutorial) {
+    const onTitle = !game || game.state === 'TITLE';
+    btnLaunchFromTutorial.classList.toggle('hidden', !onTitle);
+  }
   if (btnDismissTouchTutorial) {
-    btnDismissTouchTutorial.textContent =
-      game?.state === 'TITLE' || game?.state === 'PAUSED' ? 'CLOSE MANUAL' : 'LAUNCH INTERCEPTOR';
+    btnDismissTouchTutorial.textContent = game?.state === 'PAUSED' ? 'CLOSE MANUAL' : 'CLOSE / CONTINUE LATER';
     btnDismissTouchTutorial.focus?.();
   }
 }
@@ -1099,6 +1256,10 @@ btnDoneTouchLayout?.addEventListener('click', () => {
 });
 
 function closeDomModals() {
+  if (domSettingsOpen) {
+    closeDomSettingsModal();
+    return;
+  }
   if (touchCustomizerOpen) {
     closeTouchCustomizerModal();
     return;
@@ -1192,6 +1353,13 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     sound.unlock();
   };
   btnDismissTouchTutorial.addEventListener('click', dismissTutorial);
+  btnLaunchFromTutorial?.addEventListener('click', () => {
+    closeHowToPlay();
+    sound.unlock();
+    if (!game || game.state === 'TITLE') {
+      game?.startGame?.(false, game.gameMode === 'daily', false, { useCampaignLevel: game.gameMode === 'campaign' });
+    }
+  });
   btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
   btnHowToExpandGuide?.addEventListener('click', () => {
     sound.unlock();
@@ -1642,6 +1810,7 @@ function syncHudUI() {
       game.state === 'PLAYING' &&
       !game.waveChoiceOffer &&
       (Storage.getCareerStats?.()?.totalRuns || 0) === 0 &&
+      (game.shotsFiredThisRun || 0) === 0 &&
       (game.moveGestureHintTimer || 0) > 0;
     if (leftEdgeToggles && _hdrHudCache.edgeHidden !== true) {
       _hdrHudCache.edgeHidden = true;
@@ -1708,6 +1877,7 @@ function syncHudUI() {
       game.state === 'PAUSED' &&
       !game.appUpdateModalOpen &&
       !tutorialModalOpen &&
+      !domSettingsOpen &&
       !savePrivacyOpen &&
       !exitConfirmOpen &&
       !touchCustomizerOpen;
@@ -2655,6 +2825,11 @@ btnDomPauseTouchHud?.addEventListener('click', () => {
   sound.playUiClick?.();
   openTouchCustomizerModal();
 });
+btnDomPauseSettings?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  openDomSettingsModal();
+});
 btnDomPauseHowTo?.addEventListener('click', () => {
   sound.unlock();
   sound.playUiClick?.();
@@ -2836,6 +3011,7 @@ if (typeof document !== 'undefined') {
     sound.unlock();
     game.titleModeSelectOpen = false;
     game.titleSubscreen = 'settings';
+    openDomSettingsModal();
     announceSr('Settings opened.');
   });
   document.getElementById('a11yHowToBtn')?.addEventListener?.('click', () => {

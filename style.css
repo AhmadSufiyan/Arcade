@@ -5538,25 +5538,85 @@ body.reduced-motion *::after {
 }
 
 /* ============================================================================
-   F01–F10 MOBILE DEEP AUDIT FIXES (Touch Targets, Sticky How-To, Dual Layout,
-   HTML Pause Sheet, Contrast/Text Scale, Orientation Prompt, WebGL Fallback)
+   F01–F10 & U01–U07 FOLLOW-UP MOBILE AUDIT + SOUND/GRAPHICS UI OVERRIDES
    ============================================================================ */
 
-/* F02: >= 48px Touch Targets & Expanded Hit Areas on Primary & Secondary Controls */
+/* U01: Subtle tap affordance on multi-line alert banner + generic banner clamp */
+.gh-alert-banner::after {
+  content: '▾';
+  font-size: 10px;
+  color: #fbbf24;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.gh-alert-banner.is-expanded::after {
+  content: '▴';
+}
+.mission-banner .banner-text,
+[class*='banner'] .banner-text {
+  white-space: normal;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* F02 / U02: >= 48px Touch Targets & -10px Expanded Hit Areas on All Controls */
 .mobile-action-btn,
 .mobile-sat-btn,
 .footer-weapon-btn,
 .footer-multifire-btn {
   min-width: 48px !important;
   min-height: 48px !important;
+  padding: 6px 10px;
 }
 
 .mobile-action-btn::before,
 .mobile-sat-btn::before {
   content: '';
   position: absolute;
-  inset: -8px;
+  inset: -10px;
   pointer-events: auto;
+}
+
+/* U06: Expose one-tap Mute button in mobile & desktop combat HUD */
+.gameplay-header.is-playing-mode #hudControls #btnMute {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: rgba(8, 22, 48, 0.88) !important;
+  border: 1.5px solid rgba(56, 242, 255, 0.65) !important;
+  color: #7df9ff !important;
+  flex-shrink: 0 !important;
+}
+@media (max-width: 390px) {
+  .gameplay-header.is-playing-mode .gh-row1-frame {
+    grid-template-columns: minmax(0, 0.90fr) minmax(0, 0.85fr) minmax(0, 1.22fr) !important;
+  }
+  .gameplay-header.is-playing-mode .gh-sector-right-box {
+    padding: 4px 6px !important;
+  }
+  .gameplay-header.is-playing-mode #hudControls {
+    gap: 4px !important;
+  }
+  .gameplay-header.is-playing-mode #hudControls #btnMute,
+  .gameplay-header.is-playing-mode .top-pause-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+  }
+  .gameplay-header.is-playing-mode #hudControls #btnMute::after,
+  .gameplay-header.is-playing-mode .top-pause-btn::after {
+    inset: -6px !important;
+  }
 }
 
 .touch-top-edge-toggles .mobile-sat-btn {
@@ -5618,6 +5678,29 @@ body.is-landscape-mobile .gameplay-header.is-playing-mode {
   overflow-y: auto !important;
 }
 
+/* U07: Split How-To Bottom CTAs (Launch vs Close / Continue Later) */
+.tutorial-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.tutorial-cta-row > button {
+  flex: 1 1 140px;
+  min-height: 48px !important;
+}
+.tutorial-close-btn {
+  border-radius: 10px;
+  font-family: var(--ad-font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(15, 29, 58, 0.92);
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
 /* F08: Larger-Text Mode & High-Contrast Accessibility Audit */
 body.large-text-ui {
   --ui-text-scale: 1.22;
@@ -5637,8 +5720,9 @@ body.large-text-ui .dom-pause-meta {
 }
 body.high-contrast-ui .gh-cell,
 body.high-contrast-ui .footer-bullet-dock,
-body.high-contrast-ui .dom-pause-sheet {
-  background: rgba(2, 6, 18, 0.96) !important;
+body.high-contrast-ui .dom-pause-sheet,
+body.high-contrast-ui .dom-settings-card {
+  background: rgba(2, 6, 18, 0.97) !important;
   border-color: #38f2ff !important;
   box-shadow: 0 0 16px rgba(56, 242, 255, 0.65) !important;
 }
@@ -5652,14 +5736,14 @@ body.high-contrast-ui .footer-multifire-btn {
   text-shadow: 0 1px 2px #000000, 0 0 8px rgba(56, 242, 255, 0.55);
 }
 
-/* F07: Pure HTML/CSS Tactical Pause Recovery Bar & Full Canvas-Fallback Sheet */
+/* F07 & U03: Pure HTML/CSS Tactical Pause + Settings Modal */
 .dom-pause-sheet {
   position: fixed;
   left: max(8px, env(safe-area-inset-left, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
   bottom: max(8px, env(safe-area-inset-bottom, 0px));
   margin: 0 auto;
-  max-width: min(860px, calc(100vw - 16px));
+  max-width: min(880px, calc(100vw - 16px));
   z-index: 42;
   padding: 8px 10px;
   border-radius: 14px;
@@ -5696,7 +5780,8 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   justify-content: center;
   gap: 6px;
 }
-.dom-pause-btn {
+.dom-pause-btn,
+.dom-settings-btn {
   min-height: 44px !important;
   min-width: 44px !important;
   padding: 6px 10px !important;
@@ -5714,7 +5799,8 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   color: #04101f;
   border-color: #bae6fd;
 }
-.dom-pause-btn.is-active {
+.dom-pause-btn.is-active,
+.dom-settings-btn.is-active {
   background: rgba(6, 78, 59, 0.92);
   border-color: #34d399;
   color: #a7f3d0;
@@ -5728,7 +5814,22 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   color: #fecdd3;
 }
 
-/* F10 & F04: Optional Landscape Prompt + WebGL Fallback Banner */
+.dom-settings-card {
+  width: min(560px, calc(100vw - 20px));
+}
+.dom-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+@media (max-width: 480px) {
+  .dom-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* F10 & U03/F04: Optional Landscape Prompt + WebGL Recovery Card */
 .portrait-rotate-prompt,
 .gfx-fallback-banner {
   position: fixed;
@@ -5736,15 +5837,16 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   right: max(12px, env(safe-area-inset-right, 0px));
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
   margin: 0 auto;
-  max-width: min(520px, calc(100vw - 24px));
+  max-width: min(540px, calc(100vw - 24px));
   z-index: 65;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(6, 14, 34, 0.94);
+  background: rgba(6, 14, 34, 0.96);
   border: 1.5px solid #38f2ff;
   box-shadow: 0 0 18px rgba(56, 242, 255, 0.35);
   color: #f1f5f9;
@@ -5756,6 +5858,11 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   top: max(12px, env(safe-area-inset-top, 0px));
   bottom: auto;
   border-color: #fbbf24;
+}
+.gfx-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .prp-skip-btn,
 .gfx-fallback-close {

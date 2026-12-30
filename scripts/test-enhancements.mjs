@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.30') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.30', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.31') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.31', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.30', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.31', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2741,5 +2741,26 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected Canvas Pause buttons to stay strictly above _domPauseHeight HTML recovery dock');
   }
   console.log('F01-F10 Deep Mobile UI/UX Audit resolution tests passed');
+  // Verify Follow-up U01-U07 + Sound Mixer + Graphics Quality Settings
+  if (
+    !htmlSrc.includes('id="domSettingsModal"') ||
+    !htmlSrc.includes('id="btnDomPauseSettings"') ||
+    !htmlSrc.includes('id="btnGfxReload"') ||
+    !htmlSrc.includes('id="btnGfxLowMode"') ||
+    !htmlSrc.includes('id="btnLaunchFromTutorial"') ||
+    !htmlSrc.includes('id="btnDsMuteMusic"') ||
+    !htmlSrc.includes('id="btnDsImportantSfx"')
+  ) {
+    throw new Error('Expected U03/U07 HTML Settings modal, WebGL recovery actions & split How-To CTAs');
+  }
+  if (!cssSrc.includes('#btnMute') || !cssSrc.includes('inset: -10px') || !cssSrc.includes('.dom-settings-card')) {
+    throw new Error('Expected U02/U03/U06 mobile mute HUD, -10px hit area & DOM Settings modal CSS');
+  }
+  if (Storage.toggleMuteMusicOnly() !== true || Storage.toggleImportantSfxOnly() !== true) {
+    throw new Error('Expected Storage MuteMusicOnly and ImportantSfxOnly toggles');
+  }
+  Storage.setMuteMusicOnly(false);
+  Storage.setImportantSfxOnly(false);
+  console.log('U01-U07 Follow-up Mobile UI/UX + Audio/Graphics Mixer checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

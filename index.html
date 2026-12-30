@@ -661,9 +661,10 @@
           <input id="chkBriefingDontShow" type="checkbox" checked />
           <span>Don't show automatically again (reopen via [?] or HOW TO PLAY anytime)</span>
         </label>
-        <button id="btnDismissTouchTutorial" class="hud-btn tutorial-dismiss-btn" type="button">
-          LAUNCH INTERCEPTOR
-        </button>
+        <div class="tutorial-cta-row">
+          <button id="btnLaunchFromTutorial" class="hud-btn tutorial-dismiss-btn" type="button">▶ LAUNCH</button>
+          <button id="btnDismissTouchTutorial" class="hud-btn tutorial-close-btn" type="button">CLOSE / CONTINUE LATER</button>
+        </div>
       </div>
     </div>
   </div>
@@ -765,6 +766,7 @@
       <button id="btnDomPauseAutoFire" class="hud-btn dom-pause-btn" type="button" aria-pressed="true">AUTO: ON</button>
       <button id="btnDomPauseSpeed" class="hud-btn dom-pause-btn" type="button">SPEED: 1.0X</button>
       <button id="btnDomPauseTouchHud" class="hud-btn dom-pause-btn" type="button">⚙ HUD</button>
+      <button id="btnDomPauseSettings" class="hud-btn dom-pause-btn" type="button">⚙ SETTINGS</button>
       <button id="btnDomPauseHowTo" class="hud-btn dom-pause-btn" type="button">? GUIDE</button>
       <button id="btnDomPauseRestart" class="hud-btn dom-pause-btn is-warn" type="button">↻ RESTART</button>
       <button id="btnDomPauseMenu" class="hud-btn dom-pause-btn is-danger" type="button">⌂ MENU</button>
@@ -777,11 +779,71 @@
     <button id="btnDismissPortraitPrompt" class="hud-btn prp-skip-btn" type="button">PLAY PORTRAIT ✕</button>
   </aside>
 
-  <!-- WebGL / Graphics Fallback Notice Banner (F04) -->
+  <!-- WebGL / Graphics Fallback Notice Banner (U03 / F04) -->
   <aside id="graphicsFallbackBanner" class="gfx-fallback-banner hidden" role="alert">
     <span id="gfxFallbackText" class="gfx-fallback-text">⚠ Hardware graphics acceleration unavailable — running safe 2D mode.</span>
-    <button id="btnDismissGfxFallback" class="hud-btn gfx-fallback-close" type="button" aria-label="Dismiss graphics notice">OK</button>
+    <div class="gfx-fallback-actions">
+      <button id="btnGfxReload" class="hud-btn gfx-fallback-close" type="button">RELOAD</button>
+      <button id="btnGfxLowMode" class="hud-btn gfx-fallback-close" type="button">LOW VFX</button>
+      <button id="btnGfxOpenSettings" class="hud-btn gfx-fallback-close" type="button">SETTINGS</button>
+      <button id="btnDismissGfxFallback" class="hud-btn gfx-fallback-close" type="button" aria-label="Dismiss graphics notice">OK</button>
+    </div>
   </aside>
+
+  <!-- Pure HTML/CSS Settings & Audio/VFX Mixer Modal (U03 + Graphics 3.5 + Sound 4.1/4.4/4.5) -->
+  <div id="domSettingsModal" class="touch-customizer-modal hidden" aria-modal="true" role="dialog" aria-labelledby="domSettingsTitle">
+    <div class="touch-customizer-card dom-settings-card">
+      <div class="touch-customizer-head">
+        <div id="domSettingsTitle" class="touch-customizer-title">⚙ SETTINGS &amp; AUDIO / VFX MIXER</div>
+        <button id="btnCloseDomSettingsTop" class="hud-btn tutorial-skip-btn" type="button" aria-label="Close Settings">✕</button>
+      </div>
+      <div class="dom-settings-grid">
+        <label class="touch-customizer-field">
+          <span>MUSIC VOLUME: <strong id="dsMusicVolVal">100%</strong></span>
+          <input id="dsMusicVol" type="range" min="0" max="1" step="0.05" value="1" />
+        </label>
+        <label class="touch-customizer-field">
+          <span>SFX VOLUME: <strong id="dsSfxVolVal">100%</strong></span>
+          <input id="dsSfxVol" type="range" min="0" max="1" step="0.05" value="1" />
+        </label>
+        <div class="touch-customizer-field">
+          <span>GRAPHICS QUALITY</span>
+          <button id="btnDsVfxTier" class="hud-btn dom-settings-btn" type="button">QUALITY: MED</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>MUTE MUSIC ONLY</span>
+          <button id="btnDsMuteMusic" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">MUSIC: ON</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>AUDIO FOCUS MODE</span>
+          <button id="btnDsImportantSfx" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">ALL SFX</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>AUTO-FIRE</span>
+          <button id="btnDsAutoFire" class="hud-btn dom-settings-btn" type="button" aria-pressed="true">AUTO-FIRE: ON</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>HANDEDNESS</span>
+          <button id="btnDsHandedness" class="hud-btn dom-settings-btn" type="button">RIGHT HAND</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>REDUCED MOTION</span>
+          <button id="btnDsReducedMotion" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>LARGER TEXT</span>
+          <button id="btnDsLargeText" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>HIGH CONTRAST</span>
+          <button id="btnDsHighContrast" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+      </div>
+      <div class="touch-customizer-actions" style="margin-top:10px;">
+        <button id="btnDsResumeOrClose" class="hud-btn exit-btn-confirm" type="button" style="min-height:48px;width:100%;">CLOSE SETTINGS</button>
+      </div>
+    </div>
+  </div>
 
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <script src="src/main.js?v=20261223b" type="module"></script>
