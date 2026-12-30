@@ -11491,14 +11491,15 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1) Compact non-blocking top tip strip ("Drag Ship by Hand • Or Use Joystick") strictly below HUD header
+    // 1) Compact non-blocking top tip strip ("Drag Ship by Hand • Or Use Joystick") strictly in safe upper-middle zone away from stick/buttons
     const cardW = Math.min(this.width - 24, isMobile ? 320 : 380);
     const cardH = isShortLandscape ? 36 : 40;
     const cardX = (this.width - cardW) / 2;
     const hdrBottom = Math.max(76, (game._domHeaderHeight || 68) + 8);
-    const cardY = (game.waveManager?.bannerTimer || 0) > 0
+    const rawCardY = (game.waveManager?.bannerTimer || 0) > 0
       ? Math.max(hdrBottom, Math.floor(this.height * 0.22))
       : hdrBottom;
+    const cardY = Math.min(rawCardY, Math.max(hdrBottom, this.height - 196));
 
     ctx.fillStyle = 'rgba(7, 15, 34, 0.92)';
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.78)';
@@ -14369,7 +14370,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.30').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14747,7 +14748,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.30').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17890,7 +17891,7 @@ export class Renderer {
     const activeTab = game.pauseTab || (isTitleSettings ? 'controls' : 'loadout');
 
     const safeTop = this._getSafeTopInset(10);
-    const safeBottomPause = this._getSafeBottomInset(10);
+    const safeBottomPause = this._getSafeBottomInset(Math.max(10, game._domPauseHeight || 10));
     const panelW = useSplitPane
       ? Math.min(720, this.width - 24)
       : Math.min(isLandscapeShort ? 640 : 488, this.width - 16);
@@ -17917,7 +17918,7 @@ export class Renderer {
     const bodyMaxY = footerY - 14;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.29').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.30').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

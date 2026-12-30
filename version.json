@@ -1,14 +1,14 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 32,
-  "webVersionName": "1.2.29",
+  "webVersionCode": 33,
+  "webVersionName": "1.2.30",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Slim Single-Row Combat Header & Zero-Overlap Footer Dock for All Mobile & Web Screens",
-    "Unified Priority Message Bus, Pause Meta/Controls Sheet & First-Run Tutorial Lifecycle"
+    "HTML/CSS Tactical Pause Sheet, >=48px Touch Targets & Multi-Line Tap-to-Expand Alerts",
+    "Portrait/Landscape Dual Layout, WebGL Fallback Guard, Sticky How-To & One-Hand Presets"
   ]
 }

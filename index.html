@@ -653,6 +653,8 @@
         <div class="htp-a11y-row" role="group" aria-label="Accessibility quick toggles">
           <button id="btnHtpReducedMotion" class="hud-btn htp-a11y-chip" type="button" aria-pressed="false">REDUCED MOTION: OFF</button>
           <button id="btnHtpLargeText" class="hud-btn htp-a11y-chip" type="button" aria-pressed="false">LARGER TEXT: OFF</button>
+          <button id="btnHtpHighContrast" class="hud-btn htp-a11y-chip" type="button" aria-pressed="false">HI-CONTRAST: OFF</button>
+          <button id="btnHtpSkipAllTutorials" class="hud-btn htp-a11y-chip" type="button">SKIP ALL TUTORIALS</button>
         </div>
         <div class="tutorial-subnote">Customize Auto-Fire, Handedness, Stick Position &amp; Audio/VFX anytime in Settings / Pause [⏸].</div>
         <label class="tutorial-dont-show">
@@ -733,7 +735,15 @@
         </label>
         <div class="touch-customizer-field">
           <span>SCREEN ORIENTATION</span>
-          <button id="btnTcOrientLock" class="hud-btn exit-btn-cancel" type="button" style="min-height:32px;padding:4px 8px;font-size:10px;">AUTO</button>
+          <button id="btnTcOrientLock" class="hud-btn exit-btn-cancel" type="button" style="min-height:44px;padding:6px 10px;font-size:11px;">AUTO</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>HANDEDNESS (REACH)</span>
+          <button id="btnTcHandedness" class="hud-btn exit-btn-cancel" type="button" style="min-height:44px;padding:6px 10px;font-size:11px;">RIGHT HAND</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>ONE-HAND COMPACT DECK</span>
+          <button id="btnTcCompactDeck" class="hud-btn exit-btn-cancel" type="button" style="min-height:44px;padding:6px 10px;font-size:11px;">OFF</button>
         </div>
       </div>
       <div class="touch-curve-row">
@@ -746,6 +756,32 @@
       </div>
     </div>
   </div>
+
+  <!-- Pure HTML/CSS Tactical Pause Recovery & Meta Dock (Accessible + Canvas-Independent Fallback) -->
+  <section id="domPauseSheet" class="dom-pause-sheet hidden" role="dialog" aria-label="Tactical Pause Controls">
+    <div id="domPauseMeta" class="dom-pause-meta">PAUSED • W01 • SCORE: 0 • HI-SCORE: 0 • SCRAP: ⬡0</div>
+    <div class="dom-pause-actions">
+      <button id="btnDomPauseResume" class="hud-btn dom-pause-btn is-primary" type="button">▶ RESUME</button>
+      <button id="btnDomPauseAutoFire" class="hud-btn dom-pause-btn" type="button" aria-pressed="true">AUTO: ON</button>
+      <button id="btnDomPauseSpeed" class="hud-btn dom-pause-btn" type="button">SPEED: 1.0X</button>
+      <button id="btnDomPauseTouchHud" class="hud-btn dom-pause-btn" type="button">⚙ HUD</button>
+      <button id="btnDomPauseHowTo" class="hud-btn dom-pause-btn" type="button">? GUIDE</button>
+      <button id="btnDomPauseRestart" class="hud-btn dom-pause-btn is-warn" type="button">↻ RESTART</button>
+      <button id="btnDomPauseMenu" class="hud-btn dom-pause-btn is-danger" type="button">⌂ MENU</button>
+    </div>
+  </section>
+
+  <!-- Optional Non-Blocking Landscape Recommendation Prompt (F10) -->
+  <aside id="portraitRotatePrompt" class="portrait-rotate-prompt hidden" role="status" aria-live="polite">
+    <span class="prp-text">⟳ Best in Landscape — rotate device for wider dodge room, or play Portrait.</span>
+    <button id="btnDismissPortraitPrompt" class="hud-btn prp-skip-btn" type="button">PLAY PORTRAIT ✕</button>
+  </aside>
+
+  <!-- WebGL / Graphics Fallback Notice Banner (F04) -->
+  <aside id="graphicsFallbackBanner" class="gfx-fallback-banner hidden" role="alert">
+    <span id="gfxFallbackText" class="gfx-fallback-text">⚠ Hardware graphics acceleration unavailable — running safe 2D mode.</span>
+    <button id="btnDismissGfxFallback" class="hud-btn gfx-fallback-close" type="button" aria-label="Dismiss graphics notice">OK</button>
+  </aside>
 
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <script src="src/main.js?v=20261223b" type="module"></script>

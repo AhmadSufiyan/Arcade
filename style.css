@@ -4614,8 +4614,9 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 
 /* Optional Diagonal-Striped Hazard Alert Banner */
 .gh-alert-banner {
-  margin: 38px auto 0;
+  margin: 6px auto 0;
   max-width: min(560px, calc(100vw - 24px));
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 10px;
   border: 1.5px solid var(--alert-stripe);
@@ -4631,7 +4632,8 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   font-family: var(--font-ui);
   font-size: calc(clamp(11px, 2.7vw, 13px) * var(--ui-text-scale) * var(--hud-font-boost));
   font-weight: 800;
@@ -4646,9 +4648,19 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 }
 
 .gh-alert-text {
+  white-space: normal;
+  line-height: 1.25;
+  max-height: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.gh-alert-banner.is-expanded .gh-alert-text {
+  -webkit-line-clamp: unset;
+  display: block;
 }
 
 /* Right-Aligned Sub-Header Row: Tappable Weapon/Type Pill + Desktop Ability Triggers */
@@ -5523,6 +5535,240 @@ body.reduced-motion *::after {
     width: 44px !important;
     height: 44px !important;
   }
+}
+
+/* ============================================================================
+   F01–F10 MOBILE DEEP AUDIT FIXES (Touch Targets, Sticky How-To, Dual Layout,
+   HTML Pause Sheet, Contrast/Text Scale, Orientation Prompt, WebGL Fallback)
+   ============================================================================ */
+
+/* F02: >= 48px Touch Targets & Expanded Hit Areas on Primary & Secondary Controls */
+.mobile-action-btn,
+.mobile-sat-btn,
+.footer-weapon-btn,
+.footer-multifire-btn {
+  min-width: 48px !important;
+  min-height: 48px !important;
+}
+
+.mobile-action-btn::before,
+.mobile-sat-btn::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: auto;
+}
+
+.touch-top-edge-toggles .mobile-sat-btn {
+  min-height: 44px !important;
+  height: auto !important;
+  padding: 6px 12px !important;
+}
+
+.touch-overlay {
+  --bay-h: 48px;
+  --deck-row-b: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 12px);
+}
+
+.footer-bottom-rail {
+  min-height: calc(var(--bay-h) + max(12px, env(safe-area-inset-bottom, 0px))) !important;
+}
+
+.footer-bullet-dock,
+.footer-weapon-btn,
+.footer-multifire-btn {
+  height: 48px !important;
+  min-height: 48px !important;
+}
+
+/* F05: One-Handed Reach Compact Controls pulls abilities closer toward center/thumb */
+.touch-overlay.controls-compact .mobile-action-cluster {
+  right: max(18px, 6vw);
+  gap: 8px;
+}
+.touch-overlay.controls-compact.controls-mirrored .mobile-action-cluster {
+  left: max(18px, 6vw);
+  right: auto;
+}
+
+/* F03: Dual-Layout Portrait vs Landscape Responsive Classes */
+body.is-portrait-mobile .gameplay-header.is-playing-mode {
+  max-width: 100vw;
+}
+body.is-landscape-mobile .gameplay-header.is-playing-mode {
+  max-width: min(920px, 100vw);
+}
+
+/* F06: Sticky How-To Tabs (>=44px) & Viewport-Bounded Flex Scroll Area */
+.howto-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: rgba(5, 13, 30, 0.96);
+  padding: 4px 0;
+}
+.howto-tab-btn {
+  min-height: 44px !important;
+  padding: 8px 10px !important;
+}
+.howto-panels {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: min(48dvh, 420px);
+  overflow-y: auto !important;
+}
+
+/* F08: Larger-Text Mode & High-Contrast Accessibility Audit */
+body.large-text-ui {
+  --ui-text-scale: 1.22;
+}
+body.large-text-ui .footer-weapon-btn,
+body.large-text-ui .footer-weapon-detail,
+body.large-text-ui .footer-multifire-btn,
+body.large-text-ui .mobile-btn-sub,
+body.large-text-ui .mobile-atom-badge,
+body.large-text-ui .mobile-tsar-badge,
+body.large-text-ui .gh-vital-label,
+body.large-text-ui .gh-sector-num,
+body.large-text-ui .gh-alert-text,
+body.large-text-ui .dom-pause-btn,
+body.large-text-ui .dom-pause-meta {
+  font-size: max(13px, 1.05em) !important;
+}
+body.high-contrast-ui .gh-cell,
+body.high-contrast-ui .footer-bullet-dock,
+body.high-contrast-ui .dom-pause-sheet {
+  background: rgba(2, 6, 18, 0.96) !important;
+  border-color: #38f2ff !important;
+  box-shadow: 0 0 16px rgba(56, 242, 255, 0.65) !important;
+}
+body.high-contrast-ui .gh-vital-label,
+body.high-contrast-ui .gh-score-num,
+body.high-contrast-ui .gh-sector-num,
+body.high-contrast-ui .footer-weapon-btn,
+body.high-contrast-ui .footer-weapon-detail,
+body.high-contrast-ui .footer-multifire-btn {
+  color: #ffffff !important;
+  text-shadow: 0 1px 2px #000000, 0 0 8px rgba(56, 242, 255, 0.55);
+}
+
+/* F07: Pure HTML/CSS Tactical Pause Recovery Bar & Full Canvas-Fallback Sheet */
+.dom-pause-sheet {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  margin: 0 auto;
+  max-width: min(860px, calc(100vw - 16px));
+  z-index: 42;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(6, 12, 28, 0.92);
+  border: 1.5px solid #00e5ff;
+  box-shadow: 0 0 20px rgba(0, 229, 255, 0.35), 0 10px 28px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body.canvas-fallback .dom-pause-sheet:not(.hidden) {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  padding: 16px;
+  max-width: min(440px, calc(100vw - 24px));
+}
+.dom-pause-meta {
+  font-family: var(--font-mono);
+  font-size: calc(clamp(10px, 2.5vw, 12px) * var(--ui-text-scale));
+  font-weight: 800;
+  color: #bae6fd;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dom-pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.dom-pause-btn {
+  min-height: 44px !important;
+  min-width: 44px !important;
+  padding: 6px 10px !important;
+  border-radius: 9px !important;
+  font-family: var(--font-ui);
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  color: #e2e8f0;
+  background: rgba(15, 29, 58, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  cursor: pointer;
+}
+.dom-pause-btn.is-primary {
+  background: linear-gradient(180deg, #38e8ff, #0284c7);
+  color: #04101f;
+  border-color: #bae6fd;
+}
+.dom-pause-btn.is-active {
+  background: rgba(6, 78, 59, 0.92);
+  border-color: #34d399;
+  color: #a7f3d0;
+}
+.dom-pause-btn.is-warn {
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fde68a;
+}
+.dom-pause-btn.is-danger {
+  border-color: rgba(251, 113, 133, 0.72);
+  color: #fecdd3;
+}
+
+/* F10 & F04: Optional Landscape Prompt + WebGL Fallback Banner */
+.portrait-rotate-prompt,
+.gfx-fallback-banner {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  margin: 0 auto;
+  max-width: min(520px, calc(100vw - 24px));
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(6, 14, 34, 0.94);
+  border: 1.5px solid #38f2ff;
+  box-shadow: 0 0 18px rgba(56, 242, 255, 0.35);
+  color: #f1f5f9;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+}
+.gfx-fallback-banner {
+  top: max(12px, env(safe-area-inset-top, 0px));
+  bottom: auto;
+  border-color: #fbbf24;
+}
+.prp-skip-btn,
+.gfx-fallback-close {
+  min-height: 44px !important;
+  min-width: 48px !important;
+  padding: 6px 12px !important;
+  flex-shrink: 0;
+  border-radius: 8px;
+  font-size: 11px !important;
+  font-weight: 800;
+  background: rgba(14, 116, 144, 0.45);
+  border: 1px solid #38f2ff;
+  color: #e0f2fe;
 }
 
 .gh-best-pill.is-new-record {

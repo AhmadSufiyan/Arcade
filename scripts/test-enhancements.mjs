@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.29') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.29', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.30') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.30', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.29', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.30', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2685,8 +2685,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // F10: Pause overlay renders relocated HI-SCORE & SCRAP meta + Speed toggle cleanly across mobile & desktop
   const pauseStrs = [];
   const pauseCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => {} }),
-    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => { } }),
+    createRadialGradient: () => ({ addColorStop: () => { } }),
     measureText: (s) => ({ width: String(s || '').length * 7 }),
     fillText: (str) => { pauseStrs.push(String(str)); },
   }, { get: (t, k) => (k in t ? t[k] : () => { }) });
@@ -2705,5 +2705,41 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected wave start bannerTimer <= 2.0s per F6/H4, got ${g5.waveManager.bannerTimer}`);
   }
   console.log('F1-F10 mobile/web HUD, footer dock, message bus & Pause meta checks passed');
+  // Verify Deep Audit F01-F10 (banner 2-line wrap, >=48px targets, HTML Pause sheet, WebGL check, orientation classes, sticky How-To, one-hand presets)
+  if (
+    !htmlSrc.includes('id="domPauseSheet"') ||
+    !htmlSrc.includes('id="portraitRotatePrompt"') ||
+    !htmlSrc.includes('id="graphicsFallbackBanner"') ||
+    !htmlSrc.includes('id="btnTcHandedness"') ||
+    !htmlSrc.includes('id="btnTcCompactDeck"') ||
+    !htmlSrc.includes('id="btnHtpSkipAllTutorials"')
+  ) {
+    throw new Error('Expected F04/F05/F07/F09/F10 HTML controls in index.html');
+  }
+  if (
+    !cssSrc.includes('-webkit-line-clamp: 2') ||
+    !cssSrc.includes('min-height: 48px !important') ||
+    !cssSrc.includes('.dom-pause-sheet') ||
+    !cssSrc.includes('body.is-portrait-mobile') ||
+    !cssSrc.includes('.howto-tabs') ||
+    !cssSrc.includes('position: sticky')
+  ) {
+    throw new Error('Expected F01/F02/F03/F06/F07 CSS responsive rules in style.css');
+  }
+  if (!mainEntrySrc.includes('canWebGL') || !mainEntrySrc.includes('domPauseSheet') || !mainEntrySrc.includes('syncOrientationPrompt')) {
+    throw new Error('Expected F03/F04/F07/F10 runtime handlers in src/main.js');
+  }
+  // Verify F07 Renderer Pause respects _domPauseHeight reservation at 375x667
+  g5._domPauseHeight = 96;
+  narrowTitleRend.width = 375;
+  narrowTitleRend.height = 667;
+  narrowTitleRend.buttons = [];
+  narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
+  const clippedByDomPause = narrowTitleRend.buttons.some((b) => b.y + b.h > 667 - 96);
+  g5._domPauseHeight = 0;
+  if (clippedByDomPause) {
+    throw new Error('Expected Canvas Pause buttons to stay strictly above _domPauseHeight HTML recovery dock');
+  }
+  console.log('F01-F10 Deep Mobile UI/UX Audit resolution tests passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

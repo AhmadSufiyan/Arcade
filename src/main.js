@@ -85,8 +85,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 32;
-const LOCAL_WEB_VERSION_NAME = '1.2.29';
+const LOCAL_WEB_VERSION_CODE = 33;
+const LOCAL_WEB_VERSION_NAME = '1.2.30';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -466,10 +466,26 @@ const tcDeadzone = document.getElementById('tcDeadzone');
 const tcDeadzoneVal = document.getElementById('tcDeadzoneVal');
 const tcTwoFingerAtom = document.getElementById('tcTwoFingerAtom');
 const btnTcOrientLock = document.getElementById('btnTcOrientLock');
+const btnTcHandedness = document.getElementById('btnTcHandedness');
+const btnTcCompactDeck = document.getElementById('btnTcCompactDeck');
 const tcCurveCanvas = document.getElementById('tcCurveCanvas');
 const tcCurveMeta = document.getElementById('tcCurveMeta');
 const btnResetTouchLayout = document.getElementById('btnResetTouchLayout');
 const btnDoneTouchLayout = document.getElementById('btnDoneTouchLayout');
+const domPauseSheet = document.getElementById('domPauseSheet');
+const domPauseMeta = document.getElementById('domPauseMeta');
+const btnDomPauseResume = document.getElementById('btnDomPauseResume');
+const btnDomPauseAutoFire = document.getElementById('btnDomPauseAutoFire');
+const btnDomPauseSpeed = document.getElementById('btnDomPauseSpeed');
+const btnDomPauseTouchHud = document.getElementById('btnDomPauseTouchHud');
+const btnDomPauseHowTo = document.getElementById('btnDomPauseHowTo');
+const btnDomPauseRestart = document.getElementById('btnDomPauseRestart');
+const btnDomPauseMenu = document.getElementById('btnDomPauseMenu');
+const portraitRotatePrompt = document.getElementById('portraitRotatePrompt');
+const btnDismissPortraitPrompt = document.getElementById('btnDismissPortraitPrompt');
+const graphicsFallbackBanner = document.getElementById('graphicsFallbackBanner');
+const gfxFallbackText = document.getElementById('gfxFallbackText');
+const btnDismissGfxFallback = document.getElementById('btnDismissGfxFallback');
 
 // Restore persisted motion capture tilt preferences
 const tiltPrefs = Storage.getTiltPrefs();
@@ -569,21 +585,97 @@ input.bindTouchControls({
   },
 });
 
+// F04: Early Canvas 2D & WebGL capability guard with graceful fallback UI
+function canWebGL() {
+  if (typeof document === 'undefined') return true;
+  try {
+    const c = document.createElement('canvas');
+    return Boolean(c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl'));
+  } catch (_) {
+    return false;
+  }
+}
+
+function checkGraphicsSupport() {
+  if (typeof document === 'undefined') return;
+  const has2d = Boolean(canvas?.getContext?.('2d'));
+  const hasGl = canWebGL();
+  if (!has2d) {
+    document.body?.classList?.add('canvas-fallback');
+    if (gfxFallbackText) {
+      gfxFallbackText.textContent = '⚠ Graphics acceleration unavailable — HTML recovery controls active.';
+    }
+    graphicsFallbackBanner?.classList?.remove('hidden');
+  } else if (!hasGl && graphicsFallbackBanner) {
+    if (gfxFallbackText) {
+      gfxFallbackText.textContent = '⚠ Hardware WebGL unavailable — running safe 2D renderer.';
+    }
+    graphicsFallbackBanner.classList.remove('hidden');
+  }
+}
+
+btnDismissGfxFallback?.addEventListener('click', () => {
+  graphicsFallbackBanner?.classList?.add('hidden');
+});
+
 // Responsive screen-size & input-capability detector (unified across Web, PWA, and Android App)
 const getResponsiveViewport = () => {
   if (typeof window === 'undefined') {
-    return { w: 1280, h: 720, tier: 'desktop', isLandscapeShort: false, isTouchCapable: false };
+    return { w: 1280, h: 720, tier: 'desktop', isPortrait: false, isPortraitMobile: false, isLandscapeMobile: false, isLandscapeShort: false, isTouchCapable: false };
   }
   const w = Math.max(320, window.innerWidth || 1280);
   const h = Math.max(240, window.innerHeight || 720);
   const tier = w <= 410 ? 'phone-sm' : w <= 768 ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
+  const mqPortrait = Boolean(window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
+  const isPortrait = h > w || (w === h && mqPortrait);
   const isLandscapeShort = w > h && h <= 500;
   const isCoarse = Boolean(
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
     (('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) && w <= 1024)
   );
-  return { w, h, tier, isLandscapeShort, isTouchCapable: isCoarse || w <= 920 };
+  const isTouchCapable = isCoarse || w <= 920;
+  return {
+    w,
+    h,
+    tier,
+    isPortrait,
+    isPortraitMobile: isPortrait && isTouchCapable,
+    isLandscapeMobile: !isPortrait && w <= 1024 && isTouchCapable,
+    isLandscapeShort,
+    isTouchCapable,
+  };
 };
+
+const syncOrientationPrompt = () => {
+  if (!portraitRotatePrompt) return;
+  const vp = getResponsiveViewport();
+  let curState = 'TITLE';
+  try {
+    curState = game?.state || 'TITLE';
+  } catch (_) {
+    curState = 'TITLE';
+  }
+  const shouldShow = Boolean(vp.isPortraitMobile && !Storage.hasSeenRotateHint?.() && curState === 'TITLE');
+  portraitRotatePrompt.classList.toggle('hidden', !shouldShow);
+};
+
+btnDismissPortraitPrompt?.addEventListener('click', () => {
+  Storage.markRotateHintSeen?.();
+  portraitRotatePrompt?.classList?.add('hidden');
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('orientationchange', () => {
+    syncOrientationPrompt();
+    if (typeof syncHudUI === 'function') syncHudUI();
+  });
+  window.addEventListener('resize', () => {
+    syncOrientationPrompt();
+    if (typeof syncHudUI === 'function') syncHudUI();
+  }, { passive: true });
+}
+checkGraphicsSupport();
+syncOrientationPrompt();
 
 const initVp = getResponsiveViewport();
 let touchVisible = initVp.isTouchCapable;
@@ -654,6 +746,8 @@ function setHowToTab(tabKey = 'controls') {
 
 const btnHtpReducedMotion = document.getElementById('btnHtpReducedMotion');
 const btnHtpLargeText = document.getElementById('btnHtpLargeText');
+const btnHtpHighContrast = document.getElementById('btnHtpHighContrast');
+const btnHtpSkipAllTutorials = document.getElementById('btnHtpSkipAllTutorials');
 const htpPracticeStick = document.getElementById('htpPracticeStick');
 const htpPracticeKnob = document.getElementById('htpPracticeKnob');
 const htpSteerBadge = document.getElementById('htpSteerBadge');
@@ -663,6 +757,7 @@ const htpDashBadge = document.getElementById('htpDashBadge');
 function syncHtpA11yChips() {
   const red = Boolean(Storage.getReducedMotion?.());
   const lg = Boolean(Storage.getLargeText?.());
+  const hc = Boolean(Storage.getHighContrastShots?.());
   if (btnHtpReducedMotion) {
     btnHtpReducedMotion.textContent = `REDUCED MOTION: ${red ? 'ON' : 'OFF'}`;
     btnHtpReducedMotion.classList.toggle('is-on', red);
@@ -672,6 +767,11 @@ function syncHtpA11yChips() {
     btnHtpLargeText.textContent = `LARGER TEXT: ${lg ? 'ON' : 'OFF'}`;
     btnHtpLargeText.classList.toggle('is-on', lg);
     btnHtpLargeText.setAttribute?.('aria-pressed', String(lg));
+  }
+  if (btnHtpHighContrast) {
+    btnHtpHighContrast.textContent = `HI-CONTRAST: ${hc ? 'ON' : 'OFF'}`;
+    btnHtpHighContrast.classList.toggle('is-on', hc);
+    btnHtpHighContrast.setAttribute?.('aria-pressed', String(hc));
   }
 }
 
@@ -869,6 +969,14 @@ function syncTouchCustomizerInputs() {
   if (tcDeadzoneVal) tcDeadzoneVal.textContent = `${dz}px`;
   if (tcTwoFingerAtom) tcTwoFingerAtom.checked = Storage.getTwoFingerAtom?.() ?? true;
   if (btnTcOrientLock) btnTcOrientLock.textContent = (Storage.getOrientationLock?.() || 'auto').toUpperCase();
+  if (btnTcHandedness) {
+    const hVal = Storage.getHandedness?.() || 'normal';
+    btnTcHandedness.textContent = hVal === 'mirrored' ? 'LEFT HAND (MIRROR)' : 'RIGHT HAND';
+  }
+  if (btnTcCompactDeck) {
+    const comp = Boolean(Storage.getCompactControls?.());
+    btnTcCompactDeck.textContent = comp ? 'ON (ONE-HAND)' : 'OFF';
+  }
   applyTouchLayoutToOverlay(touchOverlay, layout);
   drawStickCurvePreview();
 }
@@ -966,6 +1074,18 @@ btnTcOrientLock?.addEventListener('click', () => {
   applyOrientationLock(next);
   syncTouchCustomizerInputs();
   game?.showToast?.(`SCREEN ORIENTATION: ${next.toUpperCase()}`, '#38f2ff');
+});
+btnTcHandedness?.addEventListener('click', () => {
+  const next = Storage.toggleHandedness?.() || 'normal';
+  syncTouchCustomizerInputs();
+  syncHudUI();
+  game?.showToast?.(`HANDEDNESS: ${next === 'mirrored' ? 'LEFT HAND' : 'RIGHT HAND'}`, '#38f2ff');
+});
+btnTcCompactDeck?.addEventListener('click', () => {
+  const next = Boolean(Storage.toggleCompactControls?.());
+  syncTouchCustomizerInputs();
+  syncHudUI();
+  game?.showToast?.(`ONE-HAND COMPACT: ${next ? 'ON' : 'OFF'}`, next ? '#42ff9e' : '#94a3b8');
 });
 btnResetTouchLayout?.addEventListener('click', () => {
   Storage.resetTouchLayout(Storage.getCurrentOrientationKey());
@@ -1101,6 +1221,24 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
     Storage.toggleLargeText?.();
     syncHtpA11yChips();
     syncHudUI();
+  });
+  btnHtpHighContrast?.addEventListener?.('click', () => {
+    Storage.toggleHighContrastShots?.();
+    syncHtpA11yChips();
+    syncHudUI();
+  });
+  btnHtpSkipAllTutorials?.addEventListener?.('click', () => {
+    Storage.setSeenTouchOverlay?.(true);
+    Storage.setHideMoveGesture?.(true);
+    Storage.setTutorialCompleted?.(true);
+    if (game) {
+      game.tutorialCompleted = true;
+      game.moveGestureHintTimer = 0;
+    }
+    const chk = document.getElementById('chkBriefingDontShow');
+    if (chk) chk.checked = true;
+    closeHowToPlay();
+    game?.showToast?.('✓ ALL TUTORIALS SKIPPED', '#42ff9e', 1.8);
   });
   const spawnPracticeSparks = (padEl) => {
     if (!padEl || Storage.getReducedMotion?.()) return;
@@ -1545,7 +1683,7 @@ function syncHudUI() {
     const bodyHc = Boolean(Storage.getHighContrastShots?.());
     const bodyCb = Storage.getColorblindMode?.() || 'off';
     const bodyMobFlight = game.state === 'PLAYING' && effectiveTouchVisible;
-    const bodyStateKey = `${bodyRed}|${bodyLarge}|${bodyCompHud}|${bodySimpleHud}|${bodyHc}|${bodyCb}|${vp.tier}|${vp.isLandscapeShort}|${bodyMobFlight}`;
+    const bodyStateKey = `${bodyRed}|${bodyLarge}|${bodyCompHud}|${bodySimpleHud}|${bodyHc}|${bodyCb}|${vp.tier}|${vp.isPortraitMobile}|${vp.isLandscapeMobile}|${vp.isLandscapeShort}|${bodyMobFlight}`;
     if (_hdrHudCache.bodyStateKey !== bodyStateKey) {
       _hdrHudCache.bodyStateKey = bodyStateKey;
       document.body.classList.toggle('reduced-motion', bodyRed);
@@ -1557,8 +1695,79 @@ function syncHudUI() {
         document.body.dataset.colorblind = bodyCb;
         document.body.dataset.viewportTier = vp.tier;
       }
+      document.body.classList.toggle('is-portrait-mobile', vp.isPortraitMobile);
+      document.body.classList.toggle('is-landscape-mobile', vp.isLandscapeMobile);
       document.body.classList.toggle('is-landscape-short', vp.isLandscapeShort);
       document.body.classList.toggle('mobile-in-flight', bodyMobFlight);
+    }
+  }
+
+  // F07: Pure HTML/CSS Tactical Pause Recovery & Meta Dock (resilient & accessible even without canvas)
+  if (domPauseSheet) {
+    const showDomPause =
+      game.state === 'PAUSED' &&
+      !game.appUpdateModalOpen &&
+      !tutorialModalOpen &&
+      !savePrivacyOpen &&
+      !exitConfirmOpen &&
+      !touchCustomizerOpen;
+    if (_hdrHudCache.domPauseVis !== showDomPause) {
+      _hdrHudCache.domPauseVis = showDomPause;
+      domPauseSheet.classList.toggle('hidden', !showDomPause);
+      domPauseSheet.setAttribute?.('aria-hidden', String(!showDomPause));
+    }
+    if (showDomPause) {
+      const wNum = game.waveManager?.wave || 1;
+      const scNum = Math.round(game.score || 0);
+      const hiNum = Math.max(scNum, game.highScores?.[0]?.score || 0, Storage.getBestScore?.() || 0);
+      const scrNum = Math.max(0, Math.round((Storage.getScrap?.() || 0) + (game.coinsEarnedThisRun || 0)));
+      const metaLine = `PAUSED • W${String(wNum).padStart(2, '0')} • SCORE: ${formatCompactArcadeNumber(scNum)} • HI: ${formatCompactArcadeNumber(hiNum)} • SCRAP: ⬡${formatCompactArcadeNumber(scrNum)}`;
+      if (domPauseMeta && _hdrHudCache.domPauseMeta !== metaLine) {
+        _hdrHudCache.domPauseMeta = metaLine;
+        domPauseMeta.textContent = metaLine;
+      }
+      const afOn = Boolean(input.autoFire);
+      if (btnDomPauseAutoFire) {
+        const afTxt = afOn ? 'AUTO: ON' : 'AUTO: OFF';
+        if (_hdrHudCache.domPauseAf !== afTxt) {
+          _hdrHudCache.domPauseAf = afTxt;
+          btnDomPauseAutoFire.textContent = afTxt;
+          btnDomPauseAutoFire.classList.toggle('is-active', afOn);
+          btnDomPauseAutoFire.setAttribute?.('aria-pressed', String(afOn));
+        }
+      }
+      if (btnDomPauseSpeed) {
+        const sRem = Math.max(0, game.tacticalSpeedBoostTimer || 0);
+        const sCd = Math.max(0, game.tacticalSpeedCooldown || 0);
+        const sTxt = sRem > 0
+          ? `SPEED: 1.35X (${Math.ceil(sRem)}s)`
+          : sCd > 0
+            ? `SPEED: CD ${Math.ceil(sCd)}s`
+            : game._pendingSpeedBoostArm
+              ? 'SPEED: ARMED'
+              : 'SPEED: 1.0X';
+        if (_hdrHudCache.domPauseSpd !== sTxt) {
+          _hdrHudCache.domPauseSpd = sTxt;
+          btnDomPauseSpeed.textContent = sTxt;
+          btnDomPauseSpeed.classList.toggle('is-active', sRem > 0 || Boolean(game._pendingSpeedBoostArm));
+        }
+      }
+      if (btnDomPauseRestart) {
+        const confR = (game._restartConfirmUntil || 0) > Date.now();
+        const rTxt = confR ? 'CONFIRM RESTART' : '↻ RESTART';
+        if (_hdrHudCache.domPauseRst !== rTxt) {
+          _hdrHudCache.domPauseRst = rTxt;
+          btnDomPauseRestart.textContent = rTxt;
+        }
+      }
+      if (typeof domPauseSheet.getBoundingClientRect === 'function') {
+        const dpRect = domPauseSheet.getBoundingClientRect();
+        game._domPauseHeight = dpRect && dpRect.height > 0 ? Math.ceil(dpRect.height) + 12 : 108;
+      } else {
+        game._domPauseHeight = 108;
+      }
+    } else {
+      game._domPauseHeight = 0;
     }
   }
 
@@ -2410,6 +2619,65 @@ if (gameplayHeader) {
   gameplayHeader.addEventListener('pointercancel', clearHdrHold);
   gameplayHeader.addEventListener('pointerleave', clearHdrHold);
 }
+
+if (hdrAlertBanner) {
+  hdrAlertBanner.addEventListener('click', () => {
+    const next = hdrAlertBanner.classList.toggle('is-expanded');
+    hdrAlertBanner.setAttribute('aria-expanded', String(next));
+  });
+}
+
+btnDomPauseResume?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  game?.resumeGame?.();
+});
+btnDomPauseAutoFire?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  game?.toggleAutoFire?.();
+  syncHudUI();
+});
+btnDomPauseSpeed?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  if (game?.state === 'PAUSED') {
+    if (!(game.gameMode === 'daily' || game.gameMode === 'boss_rush') && (game.tacticalSpeedBoostTimer || 0) <= 0 && (game.tacticalSpeedCooldown || 0) <= 0) {
+      game._pendingSpeedBoostArm = !game._pendingSpeedBoostArm;
+      syncHudUI();
+    }
+  } else {
+    game?.triggerSpeedBoost?.();
+  }
+});
+btnDomPauseTouchHud?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  openTouchCustomizerModal();
+});
+btnDomPauseHowTo?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  openHowToPlay();
+});
+btnDomPauseRestart?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  if (!game) return;
+  const now = Date.now();
+  if ((game._restartConfirmUntil || 0) > now) {
+    game._restartConfirmUntil = 0;
+    game.startGame(false);
+  } else {
+    game._restartConfirmUntil = now + 3500;
+    syncHudUI();
+  }
+});
+btnDomPauseMenu?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiClick?.();
+  game?.returnToTitle?.();
+});
 
 if (btnPause) {
   let lastPauseTapAt = 0;
