@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.31') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.31', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.32') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.32', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.31', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.32', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2754,13 +2754,16 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected U03/U07 HTML Settings modal, WebGL recovery actions & split How-To CTAs');
   }
   if (!cssSrc.includes('#btnMute') || !cssSrc.includes('inset: -10px') || !cssSrc.includes('.dom-settings-card')) {
-    throw new Error('Expected U02/U03/U06 mobile mute HUD, -10px hit area & DOM Settings modal CSS');
+    throw new Error('Expected U02/U03 mobile mute HUD hide, -10px hit area & DOM Settings modal CSS');
+  }
+  if (!htmlSrc.includes('id="btnDomPauseSound"') || !htmlSrc.includes('dom-pause-row-3') || !cssSrc.includes('is-playing-touch')) {
+    throw new Error('Expected Option A Pause-only header, Pause SOUND toggle, and sticky touch joystick rules');
   }
   if (Storage.toggleMuteMusicOnly() !== true || Storage.toggleImportantSfxOnly() !== true) {
     throw new Error('Expected Storage MuteMusicOnly and ImportantSfxOnly toggles');
   }
   Storage.setMuteMusicOnly(false);
   Storage.setImportantSfxOnly(false);
-  console.log('U01-U07 Follow-up Mobile UI/UX + Audio/Graphics Mixer checks passed');
+  console.log('U01-U07 + Arcade Mute/Pause Option A + Pause Sound checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

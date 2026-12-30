@@ -1,14 +1,14 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 34,
-  "webVersionName": "1.2.31",
+  "webVersionCode": 35,
+  "webVersionName": "1.2.32",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Pure HTML Settings & Audio/VFX Mixer Modal, One-Tap HUD Mute & WebGL Reload/Low-VFX Recovery",
-    "Split How-To Launch/Close CTAs, Mute-Music-Only & Important-SFX Modes, and -10px Touch Hit Areas"
+    "Arcade Single-Pause Combat Header (Mute Moved to Pause Sheet) & Persistent Sound Toggle",
+    "Sticky Virtual Stick on Touch Play, Hard-Closed Modals on Launch & 1.85s Mission Briefing"
   ]
 }

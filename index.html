@@ -760,14 +760,19 @@
 
   <!-- Pure HTML/CSS Tactical Pause Recovery & Meta Dock (Accessible + Canvas-Independent Fallback) -->
   <section id="domPauseSheet" class="dom-pause-sheet hidden" role="dialog" aria-label="Tactical Pause Controls">
-    <div id="domPauseMeta" class="dom-pause-meta">PAUSED • W01 • SCORE: 0 • HI-SCORE: 0 • SCRAP: ⬡0</div>
-    <div class="dom-pause-actions">
-      <button id="btnDomPauseResume" class="hud-btn dom-pause-btn is-primary" type="button">▶ RESUME</button>
+    <div id="domPauseMeta" class="dom-pause-meta">PAUSED • W01 • SCORE: 0 • HI: 0 • SCRAP: ⬡0</div>
+    <button id="btnDomPauseResume" class="hud-btn dom-pause-btn is-primary dom-pause-btn-resume" type="button">▶ RESUME MISSION</button>
+    <div class="dom-pause-row-3">
       <button id="btnDomPauseAutoFire" class="hud-btn dom-pause-btn" type="button" aria-pressed="true">AUTO: ON</button>
       <button id="btnDomPauseSpeed" class="hud-btn dom-pause-btn" type="button">SPEED: 1.0X</button>
+      <button id="btnDomPauseSound" class="hud-btn dom-pause-btn is-active" type="button" aria-pressed="true">SOUND: ON</button>
+    </div>
+    <div class="dom-pause-row-3">
       <button id="btnDomPauseTouchHud" class="hud-btn dom-pause-btn" type="button">⚙ HUD</button>
       <button id="btnDomPauseSettings" class="hud-btn dom-pause-btn" type="button">⚙ SETTINGS</button>
       <button id="btnDomPauseHowTo" class="hud-btn dom-pause-btn" type="button">? GUIDE</button>
+    </div>
+    <div class="dom-pause-row-2">
       <button id="btnDomPauseRestart" class="hud-btn dom-pause-btn is-warn" type="button">↻ RESTART</button>
       <button id="btnDomPauseMenu" class="hud-btn dom-pause-btn is-danger" type="button">⌂ MENU</button>
     </div>

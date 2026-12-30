@@ -85,8 +85,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 34;
-const LOCAL_WEB_VERSION_NAME = '1.2.31';
+const LOCAL_WEB_VERSION_CODE = 35;
+const LOCAL_WEB_VERSION_NAME = '1.2.32';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -477,6 +477,7 @@ const domPauseMeta = document.getElementById('domPauseMeta');
 const btnDomPauseResume = document.getElementById('btnDomPauseResume');
 const btnDomPauseAutoFire = document.getElementById('btnDomPauseAutoFire');
 const btnDomPauseSpeed = document.getElementById('btnDomPauseSpeed');
+const btnDomPauseSound = document.getElementById('btnDomPauseSound');
 const btnDomPauseTouchHud = document.getElementById('btnDomPauseTouchHud');
 const btnDomPauseSettings = document.getElementById('btnDomPauseSettings');
 const btnDomPauseHowTo = document.getElementById('btnDomPauseHowTo');
@@ -678,6 +679,7 @@ const getResponsiveViewport = () => {
   };
 };
 
+let portraitPromptShownThisSession = false;
 const syncOrientationPrompt = () => {
   if (!portraitRotatePrompt) return;
   const vp = getResponsiveViewport();
@@ -687,7 +689,13 @@ const syncOrientationPrompt = () => {
   } catch (_) {
     curState = 'TITLE';
   }
-  const shouldShow = Boolean(vp.isPortraitMobile && !Storage.hasSeenRotateHint?.() && curState === 'TITLE');
+  const shouldShow = Boolean(
+    vp.isPortraitMobile &&
+    !Storage.hasSeenRotateHint?.() &&
+    !portraitPromptShownThisSession &&
+    curState === 'TITLE'
+  );
+  if (shouldShow) portraitPromptShownThisSession = true;
   portraitRotatePrompt.classList.toggle('hidden', !shouldShow);
 };
 
@@ -1728,7 +1736,18 @@ function syncHudUI() {
   }
 
   const vp = getResponsiveViewport();
-  const effectiveTouchVisible = touchVisible && !input.gamepadConnected && input.lastInputType !== 'keyboard' && !(input.lastInputType === 'mouse' && vp.w > 920);
+  // Guarantee virtual joystick & touch deck stay visible on touch PLAYING sessions
+  const effectiveTouchVisible =
+    (touchVisible || vp.isTouchCapable || vp.w <= 920) &&
+    !input.gamepadConnected &&
+    input.lastInputType !== 'keyboard' &&
+    !(input.lastInputType === 'mouse' && vp.w > 920);
+  if (game.state === 'PLAYING') {
+    // Hard-close any open guide / settings / rotate modal on run start so none leak into PLAYING
+    if (tutorialModalOpen) closeHowToPlay();
+    if (domSettingsOpen) closeDomSettingsModal();
+    portraitRotatePrompt?.classList?.add('hidden');
+  }
   if (touchOverlay) {
     const btnSize = Storage.getTouchButtonSize?.() || 'M';
     if (_hdrHudCache.btnSize !== btnSize) {
@@ -1832,6 +1851,7 @@ function syncHudUI() {
       touchOverlay.classList.toggle('cinematic-dim', Boolean(game.cinematicDimActive));
       touchOverlay.classList.toggle('first-run-ghost', Boolean(showGhostGuide));
       touchOverlay.classList.toggle('controls-touch-off', !showTouchPad);
+      touchOverlay.classList.toggle('is-playing-touch', game.state === 'PLAYING' && showTouchPad);
       touchOverlay.classList.toggle('hidden', !showUnifiedFooter && !touchCustomizerOpen);
       touchOverlay.classList.toggle('menu-inactive', game.state !== 'PLAYING' && !touchCustomizerOpen);
     }
@@ -1920,6 +1940,16 @@ function syncHudUI() {
           _hdrHudCache.domPauseSpd = sTxt;
           btnDomPauseSpeed.textContent = sTxt;
           btnDomPauseSpeed.classList.toggle('is-active', sRem > 0 || Boolean(game._pendingSpeedBoostArm));
+        }
+      }
+      if (btnDomPauseSound) {
+        const soundOn = !sound.muted;
+        const sndTxt = soundOn ? 'SOUND: ON' : 'SOUND: OFF';
+        if (_hdrHudCache.domPauseSnd !== sndTxt) {
+          _hdrHudCache.domPauseSnd = sndTxt;
+          btnDomPauseSound.textContent = sndTxt;
+          btnDomPauseSound.classList.toggle('is-active', soundOn);
+          btnDomPauseSound.setAttribute?.('aria-pressed', String(soundOn));
         }
       }
       if (btnDomPauseRestart) {
@@ -2819,6 +2849,12 @@ btnDomPauseSpeed?.addEventListener('click', () => {
   } else {
     game?.triggerSpeedBoost?.();
   }
+});
+btnDomPauseSound?.addEventListener('click', () => {
+  sound.unlock();
+  game?.toggleMute?.();
+  sound.playUiClick?.();
+  syncHudUI();
 });
 btnDomPauseTouchHud?.addEventListener('click', () => {
   sound.unlock();
