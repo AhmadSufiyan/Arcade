@@ -11395,6 +11395,7 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
+    this._drawAmbientSceneLight(ctx, this.width * 0.68, this.height * 0.78, '#38e8ff', '#fb923c');
     for (let i = 0; i < roadmap.length; i++) {
       const node = roadmap[i];
       const rx = startX + i * (chipW + arrowW);
@@ -12257,6 +12258,38 @@ export class Renderer {
         ctx.stroke();
       }
     }
+    ctx.restore();
+  }
+
+  _drawAmbientSceneLight(ctx, cx, cy, primaryCol = '#38e8ff', warmCol = '#fb923c', opts = {}) {
+    if (typeof ctx.createRadialGradient !== 'function') return;
+    const w = Math.max(1, this.width || 960);
+    const h = Math.max(1, this.height || 640);
+    const keyAlpha = Number.isFinite(opts.keyAlpha) ? opts.keyAlpha : 0.14;
+    const warmAlpha = Number.isFinite(opts.warmAlpha) ? opts.warmAlpha : 0.10;
+    const keyX = Math.round(w * 0.18);
+    const keyY = Math.round(h * 0.14);
+    const keyR = Math.round(Math.max(w, h) * 0.56);
+    const horizonX = Math.round(cx || w * 0.72);
+    const horizonY = Math.round(cy || h * 0.80);
+    const horizonR = Math.round(Math.max(w, h) * 0.44);
+
+    ctx.save();
+    ctx.globalAlpha = keyAlpha;
+    const gKey = ctx.createRadialGradient(keyX, keyY, 12, keyX, keyY, keyR);
+    gKey.addColorStop(0, primaryCol);
+    gKey.addColorStop(0.55, 'rgba(56, 232, 255, 0.22)');
+    gKey.addColorStop(1, 'rgba(5, 10, 24, 0)');
+    ctx.fillStyle = gKey;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalAlpha = warmAlpha;
+    const gWarm = ctx.createRadialGradient(horizonX, horizonY, 8, horizonX, horizonY, horizonR);
+    gWarm.addColorStop(0, warmCol);
+    gWarm.addColorStop(0.55, 'rgba(245, 158, 11, 0.18)');
+    gWarm.addColorStop(1, 'rgba(5, 10, 24, 0)');
+    ctx.fillStyle = gWarm;
+    ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
 
@@ -13219,6 +13252,7 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
+    this._drawAmbientSceneLight(ctx, this.width * 0.68, this.height * 0.78, '#38e8ff', '#fb923c');
 
     const diffLabels = { cadet: 'DIFF: CADET', easy: 'DIFF: EASY', normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
     const diffColors = { cadet: '#38f2ff', easy: UI_PALETTE.emerald, normal: UI_PALETTE.cyan, hard: UI_PALETTE.amber, nightmare: UI_PALETTE.coral };
@@ -13569,11 +13603,12 @@ export class Renderer {
       ctx.restore();
     };
 
-    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
+    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff', opts = {}) => {
       this.buttons.push({ id, x: px, y: py, w: pw, h: ph, hitPad: 16 });
       const isHov = this.hoveredButtonId === id;
       const isPr = this.isButtonPressed(id);
       const isRes = id === 'resume_suspended';
+      const isSec = Boolean(opts?.isSecondary);
       const cut = Math.min(14, Math.max(8, Math.floor(ph * 0.34)));
 
       ctx.save();
@@ -13582,35 +13617,45 @@ export class Renderer {
         ctx.scale(0.968, 0.968);
         ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
       }
-      if (typeof ctx.createLinearGradient === 'function') {
-        const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
-        if (isRes) {
-          g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
-          g.addColorStop(1, '#047857');
-        } else {
-          // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
-          g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
-          g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
-          g.addColorStop(1, '#b45309');
-        }
-        ctx.fillStyle = g;
+      if (isSec) {
+        // Demoted peer CTA in Mid-glass outline style (enforces 1 unmistakable primary CTA per screen)
+        ctx.fillStyle = isHov ? 'rgba(18, 36, 68, 0.90)' : 'rgba(8, 17, 36, 0.84)';
+        ctx.strokeStyle = isPr ? '#ffffff' : (subAccent || '#38e8ff');
+        ctx.lineWidth = isHov || isPr ? 2.0 : 1.5;
+        this._drawChamferRect(ctx, px, py, pw, ph, cut);
+        ctx.fill();
+        ctx.stroke();
       } else {
-        ctx.fillStyle = isRes ? '#10b981' : '#ea580c';
+        if (typeof ctx.createLinearGradient === 'function') {
+          const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+          if (isRes) {
+            g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
+            g.addColorStop(1, '#047857');
+          } else {
+            // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
+            g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
+            g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
+            g.addColorStop(1, '#b45309');
+          }
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = isRes ? '#10b981' : '#ea580c';
+        }
+        ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#fde68a';
+        ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
+        this._drawChamferRect(ctx, px, py, pw, ph, cut);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.globalAlpha = isHov ? 0.44 : 0.26;
+        ctx.strokeStyle = isRes ? '#34d399' : '#f59e0b';
+        ctx.lineWidth = isHov ? 6 : 4;
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#fde68a';
-      ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
-      this._drawChamferRect(ctx, px, py, pw, ph, cut);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.globalAlpha = isHov ? 0.44 : 0.26;
-      ctx.strokeStyle = isRes ? '#34d399' : '#f59e0b';
-      ctx.lineWidth = isHov ? 6 : 4;
-      ctx.stroke();
-      ctx.restore();
 
-      // Animated specular sweep across PLAY button
-      if (pw > 50) {
+      // Animated specular sweep across Primary PLAY button only
+      if (!isSec && pw > 50) {
         const tMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const sweep = ((tMs * 0.00072) % 2.1) - 0.55;
         if (sweep >= 0 && sweep <= 1) {
@@ -13909,15 +13954,15 @@ export class Renderer {
       if (hasResume) {
         const resW = Math.floor((menuW - 8) * 0.50);
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan, { isSecondary: true });
       } else if (campHighest > 1) {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('start_campaign_level', leftX, playY, resW, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('quick_start_campaign', leftX, playY, resW, playH, 'QUICK PLAY', UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
@@ -14267,14 +14312,20 @@ export class Renderer {
       const showPortraitInstallChip = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && (Storage.shouldShowInstallChip?.() ?? !Storage.isInstallBannerDismissed?.()));
       const logoTop = safeTop + topH + (tallPortrait ? 14 : compact ? 6 : 10);
       const logoH = compact ? 50 : 66;
-      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.54 : 0.68, { alpha: 0.42 });
+      // Push portrait showcase fighter deeper into the frosted backdrop so Primary CTA leads focal hierarchy
+      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.52 : 0.64, { alpha: 0.22 });
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.34)';
+      this._drawChamferRect(ctx, colX, logoTop - 2, colW, logoH + 4, 12);
+      ctx.fill();
+      ctx.restore();
       this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW - (showPortraitInstallChip ? 34 : 0), logoH);
       if (showPortraitInstallChip) {
         this._drawButton(ctx, 'install_pwa', colX + colW - 30, logoTop + 2, 30, 26, '📲', UI_PALETTE.cyan, { variant: 'active', fontSize: 12, radius: 8, hitPad: 14 });
         this._setTooltip('install_pwa', 'Install App for offline fullscreen play.');
       }
 
-      // Primary Twin RESUME (Emerald) + PLAY (Orange) Hero CTA Bar
+      // Primary Hero CTA Bar (one filled primary CTA; paired option demoted to Mid-glass outline)
       const playY = logoTop + logoH + (compact ? 6 : 10);
       const playH = 48;
       const campHighestP = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
@@ -14282,15 +14333,15 @@ export class Renderer {
       if (hasResume) {
         const rHalf = Math.floor((colW - 6) * 0.50);
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan, { isSecondary: true });
       } else if (campHighestP > 1) {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CAMP W${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('quick_start_campaign', colX, playY, rHalf, playH, 'QUICK PLAY', UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
       } else {
         drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
       }
@@ -14391,7 +14442,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.39').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14769,7 +14820,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.39').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -15174,6 +15225,7 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
+    this._drawAmbientSceneLight(ctx, this.width * 0.68, this.height * 0.78, '#38e8ff', '#fb923c');
     const partA = 'SOLDIER OF ';
     const partB = 'GALAXY';
     let effSize = size;
@@ -16475,6 +16527,7 @@ export class Renderer {
     ctx.save();
     ctx.fillStyle = 'rgba(4, 7, 15, 0.90)';
     ctx.fillRect(0, 0, this.width, this.height);
+    this._drawAmbientSceneLight(ctx, leftX + panelW * 0.72, topY + panelH * 0.25, tabColor, '#f59e0b', { keyAlpha: 0.12, warmAlpha: 0.08 });
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, tabColor);
 
     // 1. FLEET DOCK HEADER (SHIP HANGAR + FLEET DOCK 04 + SCRAP + Audio/Settings icons)
@@ -17957,7 +18010,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.39').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

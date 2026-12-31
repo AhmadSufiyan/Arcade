@@ -1,14 +1,14 @@
 {
-  "versionCode": 13,
-  "versionName": "1.2.38",
-  "webVersionCode": 41,
-  "webVersionName": "1.2.38",
+  "versionCode": 14,
+  "versionName": "1.2.39",
+  "webVersionCode": 42,
+  "webVersionName": "1.2.39",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Calm First-Session Guided Drill, Mobile Next-Unlock Hangar Bar & 1-Tap Recommended Equip",
-    "Teachable Game Over Coach Tip, Pilot-Rank Magnet Scaling & Battery/Orient/Hi-Vis DOM Settings"
+    "Design System Unification: 8pt Spacing Tokens, 4-Role Type Scale & 3-Tier Layered Glass",
+    "One-Primary CTA Hierarchy, Dimmed Mobile Hero Art, Ambient Key Light & STYLE.md"
   ]
 }

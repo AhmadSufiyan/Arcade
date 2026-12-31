@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 13;
-const LOCAL_APP_VERSION_NAME = '1.2.38';
-const LOCAL_WEB_VERSION_CODE = 41;
-const LOCAL_WEB_VERSION_NAME = '1.2.38';
+const LOCAL_APP_VERSION_CODE = 14;
+const LOCAL_APP_VERSION_NAME = '1.2.39';
+const LOCAL_WEB_VERSION_CODE = 42;
+const LOCAL_WEB_VERSION_NAME = '1.2.39';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',

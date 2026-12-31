@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.38') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.38', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.39') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.39', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.38', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.39', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2880,6 +2880,25 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected Battery Saver, Orientation Lock & 1-Tap Hi-Vis controls inside #domSettingsModal');
   }
   console.log('Mobile Re-Test & Best Experience Roadmap P0-P2 checks passed');
+  // Verify Design System Audit Tokens (8pt Grid, 4-Role Type Scale, 3-Tier Glass, STYLE.md & Ambient Key Light)
+  if (
+    !cssSrc.includes('--s1: 8px;') ||
+    !cssSrc.includes('--s8: 72px;') ||
+    !cssSrc.includes('--r-sm: 8px;') ||
+    !cssSrc.includes('--r-md: 16px;') ||
+    !cssSrc.includes('--r-lg: 24px;') ||
+    !cssSrc.includes('--type-display:') ||
+    !cssSrc.includes('--type-caption:') ||
+    !cssSrc.includes('--glass-far-bg:') ||
+    !cssSrc.includes('--glass-mid-bg:') ||
+    !cssSrc.includes('--glass-near-bg:')
+  ) {
+    throw new Error('Expected Design System 8pt spacing, 4-role type scale, and 3-tier glass tokens in style.css');
+  }
+  if (!fs.existsSync(path.resolve('STYLE.md')) || !rendPolSrc.includes('_drawAmbientSceneLight(')) {
+    throw new Error('Expected STYLE.md design token docs and _drawAmbientSceneLight ambient glow in Renderer.js');
+  }
+  console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');
 
   console.log('Tactical Pause & System Settings reference design checks passed');
