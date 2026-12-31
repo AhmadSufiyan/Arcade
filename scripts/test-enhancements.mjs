@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.40') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.40', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.41') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.41', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.40', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.41', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2898,17 +2898,17 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (!fs.existsSync(path.resolve('STYLE.md')) || !rendPolSrc.includes('_drawAmbientSceneLight(')) {
     throw new Error('Expected STYLE.md design token docs and _drawAmbientSceneLight ambient glow in Renderer.js');
   }
-  // Verify Website vs App Version & Responsive Parity (SW reload pre-cache, controllerchange auto-sync, visualViewport, footer clearance)
+  // Verify Website-only SW sync & tablet footer alignment without mutating App resize/input behavior
   const swSrc = fs.readFileSync(path.resolve('sw.js'), 'utf8');
   if (
     !swSrc.includes("cache: 'reload'") ||
     !swSrc.includes('ignoreSearch: true') ||
     !mainEntrySrc.includes('controllerchange') ||
     !mainEntrySrc.includes('triggerSafeWebReload') ||
-    !mainEntrySrc.includes('window.visualViewport') ||
-    !cssSrc.includes('@media (max-width: 1120px)')
+    !mainEntrySrc.includes('is-web-platform') ||
+    !cssSrc.includes('body.is-web-platform .touch-overlay.controls-touch-off .mobile-action-cluster')
   ) {
-    throw new Error('Expected Website/App parity: SW cache reload pre-cache, controllerchange sync, visualViewport & tablet footer clearance');
+    throw new Error('Expected Web-scoped SW cache sync, controllerchange reload, and web-only tablet footer rule');
   }
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

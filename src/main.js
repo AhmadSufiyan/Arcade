@@ -85,9 +85,9 @@ const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 14;
-const LOCAL_APP_VERSION_NAME = '1.2.40';
-const LOCAL_WEB_VERSION_CODE = 43;
-const LOCAL_WEB_VERSION_NAME = '1.2.40';
+const LOCAL_APP_VERSION_NAME = '1.2.41';
+const LOCAL_WEB_VERSION_CODE = 44;
+const LOCAL_WEB_VERSION_NAME = '1.2.41';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -732,10 +732,8 @@ const getResponsiveViewport = () => {
   if (typeof window === 'undefined') {
     return { w: 1280, h: 720, tier: 'desktop', isPortrait: false, isPortraitMobile: false, isLandscapeMobile: false, isLandscapeShort: false, isTouchCapable: false };
   }
-  const vvW = window.visualViewport?.width || 0;
-  const vvH = window.visualViewport?.height || 0;
-  const w = Math.max(320, Math.round(vvW > 0 ? vvW : (window.innerWidth || 1280)));
-  const h = Math.max(240, Math.round(vvH > 0 ? vvH : (window.innerHeight || 720)));
+  const w = Math.max(320, window.innerWidth || 1280);
+  const h = Math.max(240, window.innerHeight || 720);
   const tier = w <= 410 ? 'phone-sm' : w <= 768 ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
   const mqPortrait = Boolean(window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
   const isPortrait = h > w || (w === h && mqPortrait);
@@ -793,13 +791,11 @@ if (typeof window !== 'undefined') {
     syncOrientationPrompt();
     if (typeof syncHudUI === 'function') syncHudUI();
   }, { passive: true });
-  window.visualViewport?.addEventListener?.('resize', () => {
-    renderer?.resize?.();
-    syncOrientationPrompt();
-    if (typeof syncHudUI === 'function') syncHudUI();
-  }, { passive: true });
 }
 checkGraphicsSupport();
+if (typeof document !== 'undefined' && document.body?.classList) {
+  document.body.classList.toggle('is-web-platform', !isNativeAppPlatform());
+}
 syncOrientationPrompt();
 
 const initVp = getResponsiveViewport();
@@ -820,14 +816,14 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
   window.addEventListener('keydown', () => {
     const vp = getResponsiveViewport();
-    if (vp.w > 920 && !vp.isTouchCapable && touchVisible) {
+    if (vp.w > 768 && touchVisible) {
       touchVisible = false;
       touchOverlay?.classList.add('controls-touch-off');
     }
   }, { passive: true });
   window.addEventListener('pointermove', (e) => {
     const vp = getResponsiveViewport();
-    if (e.pointerType === 'mouse' && vp.w > 920 && !vp.isTouchCapable && touchVisible) {
+    if (e.pointerType === 'mouse' && vp.w > 920 && touchVisible) {
       touchVisible = false;
       touchOverlay?.classList.add('controls-touch-off');
     }
