@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.35') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.35', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.36') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.36', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.35', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.36', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2768,8 +2768,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   // Verify Redesigned Tactical Pause Screen matching reference artwork across portrait phone & desktop
   const pauseArtTexts = [];
   const pauseArtCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => {} }),
-    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => { } }),
+    createRadialGradient: () => ({ addColorStop: () => { } }),
     measureText: (s) => ({ width: String(s || '').length * 7 }),
     fillText: (str) => { pauseArtTexts.push(String(str)); },
   }, { get: (t, k) => (k in t ? t[k] : () => { }) });
@@ -2817,7 +2817,21 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   if (waveTrackPos < 0 || creditsPos < 0 || creditsPos <= waveTrackPos) {
     throw new Error('Expected Scrap readout (#hdrCreditsVal) directly below Wave progress bar (#hdrWaveFill) in index.html');
   }
+  // Verify Popup Clamping, Wave Banner / Gesture Sequential Ordering, Title 3-Col Fit & Compact Pause Guide Label
+  const partSysSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+  if (!partSysSrc.includes('maxPopW') || !partSysSrc.includes('halfPopW')) {
+    throw new Error('Expected ParticleSystem.js to shrink and clamp wide popup labels inside viewport bounds');
+  }
+  const rendPolSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+  if (
+    !rendPolSrc.includes('Math.floor(this.height * 0.34)') ||
+    !rendPolSrc.includes('const narrowCard = w < 130;') ||
+    !rendPolSrc.includes("quadW < 88 ? '? GUIDE' : '? HOW TO PLAY'")
+  ) {
+    throw new Error('Expected non-overlapping Wave/gesture offset, compact Title 3-col icon padding, and ? GUIDE mobile Pause footer');
+  }
   console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
+  console.log('Popup Clamping, Sequential Onboarding & Title/Pause Polish checks passed');
   console.log('Tactical Pause & System Settings reference design checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

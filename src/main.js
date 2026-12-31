@@ -83,10 +83,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 10;
-const LOCAL_APP_VERSION_NAME = '1.2.35';
-const LOCAL_WEB_VERSION_CODE = 38;
-const LOCAL_WEB_VERSION_NAME = '1.2.35';
+const LOCAL_APP_VERSION_CODE = 11;
+const LOCAL_APP_VERSION_NAME = '1.2.36';
+const LOCAL_WEB_VERSION_CODE = 39;
+const LOCAL_WEB_VERSION_NAME = '1.2.36';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -702,8 +702,10 @@ const syncOrientationPrompt = () => {
   } catch (_) {
     curState = 'TITLE';
   }
+  const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
   const shouldShow = Boolean(
     vp.isPortraitMobile &&
+    careerRuns >= 1 &&
     !Storage.hasSeenRotateHint?.() &&
     !portraitPromptShownThisSession &&
     curState === 'TITLE'

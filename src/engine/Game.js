@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.35';
+    this.appUpdateCurrentVersion = '1.2.36';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -579,7 +579,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.35').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3683,7 +3683,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.35').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -9607,8 +9607,8 @@ export class Game {
         this._lastEmptyBombTapAt = now;
         this.sound.playUiClick?.();
         const warnMsg = isScreenClear
-          ? 'NO HOSTILES — PRESS AGAIN TO FIRE'
-          : '⚛ SAVE FOR BOSSES / SWARMS — PRESS AGAIN TO FIRE';
+          ? 'NO THREATS — TAP AGAIN'
+          : '⚛ BOSS / SWARM ONLY — TAP AGAIN';
         this.particles.spawnPopup(this.player.x, this.player.y - 42, warnMsg, '#fde047', 1.12, { priority: 'critical' });
         return false;
       }
@@ -10292,7 +10292,7 @@ export class Game {
    */
   getAtomBossDamagePct(boss = this.boss) {
     const bossWave = Math.max(1, Number(boss?.wave || this.waveManager?.wave || 1));
-    let basePct = bossWave <= 9 ? 0.12 : bossWave <= 19 ? 0.11 : bossWave <= 29 ? 0.10 : bossWave <= 39 ? 0.09 : 0.08;
+    let basePct = bossWave <= 9 ? 0.12 : bossWave <= 19 ? 0.105 : bossWave <= 29 ? 0.095 : bossWave <= 39 ? 0.09 : 0.08;
     const mult = Math.max(0.85, Math.min(1.15, Number(this.player?.atomDamageMult || 1.0)));
     return Math.max(0.08, Math.min(0.12, Math.round(basePct * mult * 1000) / 1000));
   }
@@ -11786,7 +11786,9 @@ export class Game {
       }
       this.loop?.resetTiming?.();
       this.loop?.ensureRunning?.();
-      this.showToast?.('⚠ DISPLAY RECOVERED — FLIGHT SYSTEMS STABILIZED', '#ffbe4d', 2.8);
+      if (this.state === 'PLAYING') {
+        this.showToast?.('⚠ DISPLAY RECOVERED — FLIGHT SYSTEMS STABILIZED', '#ffbe4d', 2.8);
+      }
     } catch (_) { }
   }
 

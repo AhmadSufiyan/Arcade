@@ -1338,15 +1338,17 @@ export class Renderer {
           this._renderCinematicLetterbox(ctx, game);
         }
         this._renderOffscreenThreats(ctx, game);
-        this._renderHudFlyers(ctx, game.hudFlyers);
-        this._liveRenderFrame = true;
-        try {
-          this._renderHUD(ctx, game, fps);
-        } finally {
-          this._liveRenderFrame = false;
-        }
-        if (game.debugDirectorOverlay) {
-          this._renderDebugDirectorOverlay(ctx, game);
+        if (game.state === 'PLAYING') {
+          this._renderHudFlyers(ctx, game.hudFlyers);
+          this._liveRenderFrame = true;
+          try {
+            this._renderHUD(ctx, game, fps);
+          } finally {
+            this._liveRenderFrame = false;
+          }
+          if (game.debugDirectorOverlay) {
+            this._renderDebugDirectorOverlay(ctx, game);
+          }
         }
       }
     } catch (hudErr) {
@@ -10041,9 +10043,11 @@ export class Renderer {
       const titleHeader = isBossW
         ? `⚠ BOSS WAVE ${waveManager.wave} — ${shortLbl} ⚠`
         : `STAGE ${stageNum} • WAVE ${waveManager.wave} — ${shortLbl}`;
-      this._drawFittedText(ctx, titleHeader, cx, by + 20, Math.max(120, wingSpan * 1.85), {
+      const titleMaxW = Math.max(160, Math.min(this.width - 40, wingSpan * 2.15));
+      this._drawFittedText(ctx, titleHeader, cx, by + 20, titleMaxW, {
         weight: 900,
-        maxSize: isMobile ? 14.5 : 20,
+        maxSize: isMobile ? 12.6 : 20,
+        minSize: 8.0,
       });
       ctx.shadowBlur = 0;
 
@@ -10532,7 +10536,7 @@ export class Renderer {
       }
     }
 
-    // Start-of-run onboarding: animated hand-drag + virtual joystick gesture
+    // Start-of-run onboarding: animated hand-drag + virtual joystick gesture (offset cleanly below Wave Banner when active)
     if (
       game.state === 'PLAYING' &&
       (game.moveGestureHintTimer || 0) > 0 &&
@@ -11497,7 +11501,7 @@ export class Renderer {
     const cardX = (this.width - cardW) / 2;
     const hdrBottom = Math.max(76, (game._domHeaderHeight || 68) + 8);
     const rawCardY = (game.waveManager?.bannerTimer || 0) > 0
-      ? Math.max(hdrBottom, Math.floor(this.height * 0.22))
+      ? Math.max(hdrBottom, Math.floor(this.height * 0.34))
       : hdrBottom;
     const cardY = Math.min(rawCardY, Math.max(hdrBottom, this.height - 196));
 
@@ -13033,10 +13037,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Left neon vector icon
-    const ix = x + Math.min(26, h * 0.62);
+    // Left neon vector icon (compact proportions on 3-column mobile cards so full labels never truncate)
+    const narrowCard = w < 130;
+    const ix = x + (narrowCard ? Math.min(18, Math.max(14, h * 0.36)) : Math.min(26, h * 0.62));
     const iy = y + h * 0.5;
-    const ir = Math.max(6, Math.min(9.5, h * 0.24));
+    const ir = narrowCard
+      ? Math.max(5.5, Math.min(7.5, h * 0.19))
+      : Math.max(6, Math.min(9.5, h * 0.24));
     ctx.save();
     ctx.translate(ix, iy);
     ctx.strokeStyle = color;
@@ -13098,14 +13105,15 @@ export class Renderer {
 
     // Label (+ optional tactical card subtitle when card height/width allows)
     const showSub = Boolean(subtitle) && h >= 34 && w >= 120;
-    const textX = ix + ir + 12;
-    const textMaxW = w - (ix - x + ir + 22);
+    const textX = ix + ir + (narrowCard ? 7 : 12);
+    const textMaxW = w - (ix - x + ir + (narrowCard ? 13 : 22));
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isHov || isPr ? '#ffffff' : '#e2e8f0';
     this._drawFittedText(ctx, label, textX, showSub ? iy - Math.min(5.5, h * 0.14) : iy + 0.5, textMaxW, {
       weight: 800,
-      maxSize: Math.min(13, Math.max(9.5, h * (showSub ? 0.30 : 0.34))),
+      maxSize: Math.min(narrowCard ? 11.2 : 13, Math.max(9.0, h * (showSub ? 0.28 : 0.32))),
+      minSize: 6.0,
       fontType: 'display',
     });
     if (showSub) {
@@ -14304,8 +14312,10 @@ export class Renderer {
       const pDaily = Storage.getDailyRankInfo?.(pBest) || { rankPos: 0 };
       const pGrade = pBest >= 25000 ? 'S' : pBest >= 12000 ? 'A' : pBest >= 5000 ? 'B' : pBest >= 1500 ? 'C' : 'D';
       const pTodayStr = pDaily.rankPos > 0 && pBest > 0 ? `#${pDaily.rankPos} TODAY` : '#— TODAY';
+      const streakSt = Storage.getDailyStreak?.();
+      const streakTag = streakSt?.streak >= 1 ? ` • 🔥D${streakSt.streak}` : '';
       ctx.fillStyle = pBest > 0 ? '#7df9ff' : 'rgba(148, 163, 184, 0.85)';
-      this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade} • ${pTodayStr}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.8, fontType: 'mono' });
+      this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade} • ${pTodayStr}${streakTag}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.6, fontType: 'mono' });
       ctx.restore();
 
       // Main Navigation Grid across ALL Portrait Phones: 1 Full-Width HANGAR + 3-Col MISSIONS / UPGRADES / SETTINGS
@@ -14370,7 +14380,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.35').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14748,7 +14758,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.35').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -16479,7 +16489,7 @@ export class Renderer {
     this._drawFleetFooterBar(
       ctx,
       [
-        { id: 'hangar_test_flight', label: '✈ TEST FLIGHT (FREE)', color: UI_PALETTE.emerald, variant: 'secondary' },
+        { id: 'hangar_test_flight', label: panelW < 420 ? '✈ TEST FLIGHT' : '✈ TEST FLIGHT (FREE)', color: UI_PALETTE.emerald, variant: 'secondary' },
         { id: 'hangar_launch', label: 'LAUNCH RUN', icon: 'play', color: UI_PALETTE.cyan, variant: 'solid_cyan' },
         { id: 'close_settings', label: panelW < 380 ? '← BACK' : 'BACK TO TITLE', color: UI_PALETTE.textMuted, variant: 'secondary' },
       ],
@@ -17935,7 +17945,8 @@ export class Renderer {
     const bodyMaxY = footerY - 6;
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.35').replace(/^v/i, '')}`;
+    const showTouchPauseCopy = isTouchEnv || this.width < 640;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17944,7 +17955,7 @@ export class Renderer {
       isTitleSettings ? `SYSTEM SETTINGS  •  ${curVerTxt}` : 'TACTICAL PAUSE',
       isTitleSettings || isLandscapeShort
         ? ''
-        : (isTouchEnv ? '★ MISSION PAUSED • TAP RESUME TO CONTINUE ★' : '★ MISSION PAUSED • PRESS [P] TO CONTINUE ★'),
+        : (showTouchPauseCopy ? '★ MISSION PAUSED • TAP RESUME TO CONTINUE ★' : '★ MISSION PAUSED • PRESS [P] TO CONTINUE ★'),
       {
         marqW: Math.min(panelW - 24, 340),
         marqH: isLandscapeShort ? 28 : isShort ? 36 : 42,
@@ -18815,7 +18826,7 @@ export class Renderer {
         );
       } else {
         ctx.fillStyle = UI_PALETTE.textMuted;
-        const hintLine = (!isTouchEnv || game.input?.keyboardSessionDetected)
+        const hintLine = (!isTouchEnv && this.width >= 640) || game.input?.keyboardSessionDetected
           ? 'WASD: Move • Shift: Dash • Space: Atom • T: Tsar • Q/E: Gun • ?: Help'
           : '2× Tap: Dash • Tap Bottom Bar: Switch Weapon • Tap ATOM: Boss Bomb';
         this._drawFittedText(ctx, hintLine, footerCenterX, footerY - 6, footerBtnW - 8, {
@@ -18877,8 +18888,9 @@ export class Renderer {
       const quadGap = 6;
       const quadW = Math.floor((footerBtnW - quadGap * 3) / 4);
       const quadY = curFootY + footerResH + 6;
-      const smallBtnFs = panelW < 380 ? 8.0 : 8.8;
-      this._drawButton(ctx, 'open_howto', footerBtnX, quadY, quadW, footerTriH, '? HOW TO PLAY', '#94a3b8', {
+      const smallBtnFs = panelW < 380 ? 8.2 : 8.8;
+      const howToFooterLbl = quadW < 88 ? '? GUIDE' : '? HOW TO PLAY';
+      this._drawButton(ctx, 'open_howto', footerBtnX, quadY, quadW, footerTriH, howToFooterLbl, '#94a3b8', {
         variant: 'secondary', fontSize: smallBtnFs, radius: 8, hitPad: 14,
       });
       this._drawButton(
@@ -21646,11 +21658,11 @@ export class Renderer {
       game.boss ? Math.max(152, this.height * 0.25) : Math.max(96, this.height * 0.19)
     );
     const commOffset = game.state === 'PLAYING' && game.wingmanComms ? 24 : 0;
-    const menuSafeY = this._getSafeTopInset(8) + 46;
+    const menuSafeY = this._getSafeTopInset(6) + 46;
     const byTarget = game.state === 'PLAYING'
       ? Math.min(this.height * 0.36, basePlayY + commOffset)
       : menuSafeY;
-    const by = byTarget - Math.round((1 - easeEnter) * 14);
+    const by = Math.max(4, byTarget - Math.round((1 - easeEnter) * 14));
     if (isMenuState) {
       this.buttons.push({ id: 'dismiss_toast', x: bx, y: by, w: bannerW, h: bannerH });
     }

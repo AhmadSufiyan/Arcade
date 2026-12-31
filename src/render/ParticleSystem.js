@@ -1314,15 +1314,27 @@ export class ParticleSystem {
       const age = pop.maxLife - pop.life;
       const popIn = !reducedMotion && pop.popBounce && age < 0.14 ? 1 + 0.24 * Math.sin((age / 0.14) * Math.PI) : 1;
       ctx.globalAlpha = alpha;
-      const pxSize = Math.round(15.5 * pop.scale * hudTextScale * popIn);
+      let pxSize = Math.round(15.5 * pop.scale * hudTextScale * popIn);
       ctx.font = `800 ${pxSize}px "Bahnschrift", "Segoe UI", system-ui, Consolas, monospace`;
+      const maxPopW = vw > 0 ? Math.max(120, vw - 24) : 0;
+      let estW = typeof ctx.measureText === 'function'
+        ? (ctx.measureText(pop.text || '').width || 0)
+        : ((pop.text || '').length * pxSize * 0.56);
+      if (maxPopW > 0 && estW > maxPopW) {
+        pxSize = Math.max(9.5, Math.floor(pxSize * (maxPopW / estW)));
+        ctx.font = `800 ${pxSize}px "Bahnschrift", "Segoe UI", system-ui, Consolas, monospace`;
+        estW = typeof ctx.measureText === 'function'
+          ? (ctx.measureText(pop.text || '').width || 0)
+          : ((pop.text || '').length * pxSize * 0.56);
+      }
       let drawX = pop.x;
       let drawY = pop.y;
       if (reducedMotion && age > 0) {
         drawY += Math.max(0, age * Math.abs(pop.vy || 0) * 0.65);
       }
       if (vw > 0 && vh > 0) {
-        drawX = Math.max(54, Math.min(vw - 54, drawX));
+        const halfPopW = Math.min(vw * 0.5 - 12, Math.max(46, Math.ceil(estW * 0.52) + 8));
+        drawX = Math.max(12 + halfPopW, Math.min(vw - 12 - halfPopW, drawX));
         const inBottomCorner = drawX < 195 || drawX > vw - 195;
         const maxY = inBottomCorner ? Math.max(topSafe + 40, vh - botSafe) : Math.max(topSafe + 40, vh - 56);
         drawY = Math.max(topSafe, Math.min(maxY, drawY));
