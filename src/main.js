@@ -85,8 +85,8 @@ const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 9;
 const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 35;
-const LOCAL_WEB_VERSION_NAME = '1.2.32';
+const LOCAL_WEB_VERSION_CODE = 36;
+const LOCAL_WEB_VERSION_NAME = '1.2.33';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1891,9 +1891,11 @@ function syncHudUI() {
     }
   }
 
-  // F07: Pure HTML/CSS Tactical Pause Recovery & Meta Dock (resilient & accessible even without canvas)
+  // F07: Pure HTML/CSS Tactical Pause Recovery Dock — shown only when Canvas/WebGL fallback is active so healthy Canvas Pause renders full-frame
   if (domPauseSheet) {
+    const isCanvasFallback = Boolean(typeof document !== 'undefined' && document.body?.classList?.contains('canvas-fallback'));
     const showDomPause =
+      isCanvasFallback &&
       game.state === 'PAUSED' &&
       !game.appUpdateModalOpen &&
       !tutorialModalOpen &&

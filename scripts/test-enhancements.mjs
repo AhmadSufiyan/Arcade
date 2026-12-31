@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.32') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.32', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.33') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.33', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.32', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.33', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2765,5 +2765,39 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   Storage.setMuteMusicOnly(false);
   Storage.setImportantSfxOnly(false);
   console.log('U01-U07 + Arcade Mute/Pause Option A + Pause Sound checks passed');
+  // Verify Redesigned Tactical Pause Screen matching reference artwork across portrait phone & desktop
+  const pauseArtTexts = [];
+  const pauseArtCtx = new Proxy({
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    measureText: (s) => ({ width: String(s || '').length * 7 }),
+    fillText: (str) => { pauseArtTexts.push(String(str)); },
+  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+  for (const [vw, vh] of [[390, 844], [320, 568], [1280, 720]]) {
+    narrowTitleRend.width = vw;
+    narrowTitleRend.height = vh;
+    narrowTitleRend.buttons = [];
+    g5.pauseTab = 'loadout';
+    g5.pauseSimpleMode = false;
+    pauseArtTexts.length = 0;
+    narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+    const ids = new Set(narrowTitleRend.buttons.map((b) => b.id));
+    for (const req of ['skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'toggle_gun', 'resume', 'open_howto', 'restart', 'pause_tab_controls', 'title']) {
+      if (!ids.has(req)) {
+        throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to render "${req}" button`);
+      }
+    }
+    if (!pauseArtTexts.some((s) => s.includes('LOADOUT & SHIP SELECT')) || !pauseArtTexts.some((s) => s.includes('CURRENT BUILD STATS'))) {
+      throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to include LOADOUT & SHIP SELECT and CURRENT BUILD STATS headers`);
+    }
+    if (vw === 390) {
+      for (const qId of ['toggle_autofire', 'toggle_speed_boost', 'toggle_compact_hud']) {
+        if (!ids.has(qId)) {
+          throw new Error(`Expected 390x844 Tactical Pause quick toggle "${qId}"`);
+        }
+      }
+    }
+  }
+  console.log('Tactical Pause & System Settings reference design checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

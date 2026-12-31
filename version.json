@@ -1,14 +1,14 @@
 {
   "versionCode": 9,
   "versionName": "1.2.6",
-  "webVersionCode": 35,
-  "webVersionName": "1.2.32",
+  "webVersionCode": 36,
+  "webVersionName": "1.2.33",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Arcade Single-Pause Combat Header (Mute Moved to Pause Sheet) & Persistent Sound Toggle",
-    "Sticky Virtual Stick on Touch Play, Hard-Closed Modals on Launch & 1.85s Mission Briefing"
+    "Redesigned Tactical Pause & System Settings Cockpit Card Matching Reference Artwork",
+    "Ship-Colored 2x2 Loadout Cards, Current Build Stats, AUTO/SPEED/HUD Row & 4-Button Footer"
   ]
 }
