@@ -85,9 +85,9 @@ const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 14;
-const LOCAL_APP_VERSION_NAME = '1.2.39';
-const LOCAL_WEB_VERSION_CODE = 42;
-const LOCAL_WEB_VERSION_NAME = '1.2.39';
+const LOCAL_APP_VERSION_NAME = '1.2.40';
+const LOCAL_WEB_VERSION_CODE = 43;
+const LOCAL_WEB_VERSION_NAME = '1.2.40';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -101,6 +101,9 @@ let nativeUpdateStage = 'idle';
 let manifestUpdateInfo = null;
 
 const getInstalledAppVersion = () => {
+  if (!isNativeAppPlatform()) {
+    return { versionCode: LOCAL_WEB_VERSION_CODE, versionName: LOCAL_WEB_VERSION_NAME };
+  }
   try {
     if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.getAppVersionInfo) {
       const raw = window.__AETHER_NATIVE__.getAppVersionInfo();
@@ -118,6 +121,23 @@ const getInstalledAppVersion = () => {
 
 const isNativeAppPlatform = () =>
   Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__));
+
+let pendingWebReload = '';
+const triggerSafeWebReload = (targetVer = '') => {
+  if (typeof window === 'undefined' || isNativeAppPlatform()) return;
+  const verKey = String(targetVer || `sw_${Date.now()}`);
+  try {
+    if (window.sessionStorage?.getItem('sog_web_reloaded_v') === verKey) return;
+    if (game && game.state === 'PLAYING') {
+      pendingWebReload = verKey;
+      return;
+    }
+    window.sessionStorage?.setItem('sog_web_reloaded_v', verKey);
+  } catch (_) { }
+  try {
+    window.location?.reload?.();
+  } catch (_) { }
+};
 
 const notifyUpdateState = (extra = {}) => {
   const ready = Boolean(nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo));
@@ -162,6 +182,37 @@ const fetchManifestWithTimeout = async (url, timeoutMs = 9000) => {
     });
   } finally {
     if (timer !== null) clearTimeout(timer);
+  }
+};
+
+// Website/browser cache freshness check (keeps browser/PWA synchronized with deployed webVersionCode without triggering native APK/OTA modals)
+const syncWebBuildVersion = async () => {
+  if (typeof fetch !== 'function' || typeof window === 'undefined' || isNativeAppPlatform()) return;
+  if (!window.location?.protocol?.startsWith('http')) return;
+  const webUrls = ['./version.json', `${window.location.origin}/version.json`];
+  for (const u of webUrls) {
+    try {
+      const res = await fetchManifestWithTimeout(`${u}?t=${Date.now()}`, 6000);
+      if (!res?.ok) continue;
+      const data = await res.json();
+      const remoteWebCode = Number(data?.webVersionCode || 0);
+      const remoteWebName = String(data?.webVersionName || data?.versionName || '');
+      if (
+        Number.isSafeInteger(remoteWebCode) &&
+        remoteWebCode > LOCAL_WEB_VERSION_CODE &&
+        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName)
+      ) {
+        try {
+          await pendingSwRegistration?.update?.();
+          if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch (_) { }
+        triggerSafeWebReload(String(remoteWebCode));
+      }
+      return;
+    } catch (_) { }
   }
 };
 
@@ -381,6 +432,14 @@ if (
   !window.Capacitor?.isNativePlatform?.() &&
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
+  let swControllerHadInitial = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+    if (!swControllerHadInitial) {
+      swControllerHadInitial = true;
+      return;
+    }
+    triggerSafeWebReload(`sw_${LOCAL_WEB_VERSION_CODE}`);
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
@@ -673,8 +732,10 @@ const getResponsiveViewport = () => {
   if (typeof window === 'undefined') {
     return { w: 1280, h: 720, tier: 'desktop', isPortrait: false, isPortraitMobile: false, isLandscapeMobile: false, isLandscapeShort: false, isTouchCapable: false };
   }
-  const w = Math.max(320, window.innerWidth || 1280);
-  const h = Math.max(240, window.innerHeight || 720);
+  const vvW = window.visualViewport?.width || 0;
+  const vvH = window.visualViewport?.height || 0;
+  const w = Math.max(320, Math.round(vvW > 0 ? vvW : (window.innerWidth || 1280)));
+  const h = Math.max(240, Math.round(vvH > 0 ? vvH : (window.innerHeight || 720)));
   const tier = w <= 410 ? 'phone-sm' : w <= 768 ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
   const mqPortrait = Boolean(window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
   const isPortrait = h > w || (w === h && mqPortrait);
@@ -732,6 +793,11 @@ if (typeof window !== 'undefined') {
     syncOrientationPrompt();
     if (typeof syncHudUI === 'function') syncHudUI();
   }, { passive: true });
+  window.visualViewport?.addEventListener?.('resize', () => {
+    renderer?.resize?.();
+    syncOrientationPrompt();
+    if (typeof syncHudUI === 'function') syncHudUI();
+  }, { passive: true });
 }
 checkGraphicsSupport();
 syncOrientationPrompt();
@@ -754,14 +820,14 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
   window.addEventListener('keydown', () => {
     const vp = getResponsiveViewport();
-    if (vp.w > 768 && touchVisible) {
+    if (vp.w > 920 && !vp.isTouchCapable && touchVisible) {
       touchVisible = false;
       touchOverlay?.classList.add('controls-touch-off');
     }
   }, { passive: true });
   window.addEventListener('pointermove', (e) => {
     const vp = getResponsiveViewport();
-    if (e.pointerType === 'mouse' && vp.w > 920 && touchVisible) {
+    if (e.pointerType === 'mouse' && vp.w > 920 && !vp.isTouchCapable && touchVisible) {
       touchVisible = false;
       touchOverlay?.classList.add('controls-touch-off');
     }
@@ -1797,6 +1863,11 @@ function syncHudUI() {
     mobileDoubleFireBadge.classList.add('hidden');
   }
 
+  if (pendingWebReload && game.state !== 'PLAYING') {
+    const queuedKey = pendingWebReload;
+    pendingWebReload = '';
+    triggerSafeWebReload(queuedKey);
+  }
   const vp = getResponsiveViewport();
   // Guarantee virtual joystick & touch deck stay visible on touch PLAYING sessions
   const effectiveTouchVisible =
@@ -2647,6 +2718,7 @@ if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   checkServerVersionManifest(false);
 } else {
   game.appUpdateCurrentVersion = LOCAL_WEB_VERSION_NAME;
+  syncWebBuildVersion();
 }
 
 input.onGamepadConnectionChange = (connected) => {

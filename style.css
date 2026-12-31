@@ -979,9 +979,16 @@ body.large-text-ui .exit-confirm-card {
 }
 
 .touch-overlay.controls-touch-off .mobile-action-cluster {
-  right: max(16px, calc(50% - 460px));
+  right: max(20px, calc(50% - 470px));
   bottom: max(10px, env(safe-area-inset-bottom, 0px));
   height: auto;
+}
+
+@media (max-width: 1120px) {
+  .touch-overlay.controls-touch-off .mobile-action-cluster {
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: var(--deck-row-b);
+  }
 }
 
 .touch-overlay.customizing-layout .footer-console-dock,

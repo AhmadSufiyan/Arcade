@@ -1,14 +1,14 @@
 {
   "versionCode": 14,
-  "versionName": "1.2.39",
-  "webVersionCode": 42,
-  "webVersionName": "1.2.39",
+  "versionName": "1.2.40",
+  "webVersionCode": 43,
+  "webVersionName": "1.2.40",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Design System Unification: 8pt Spacing Tokens, 4-Role Type Scale & 3-Tier Layered Glass",
-    "One-Primary CTA Hierarchy, Dimmed Mobile Hero Art, Ambient Key Light & STYLE.md"
+    "Website & App Parity: Synchronized Web v1.2.40 build, SW cache-reload & auto-refresh",
+    "Unified Mobile Browser visualViewport & Desktop/Tablet Footer Responsive Alignment"
   ]
 }
