@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.33') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.33', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.34') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.34', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.33', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.34', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2798,6 +2798,26 @@ console.log('ENHANCEMENT SUITE PASSED:', {
       }
     }
   }
+  // Verify Compact Play/Pause Button, Scrap Below Wave Bar, and Strict Container Overflow Protection
+  if (
+    !cssSrc.includes('.gameplay-header.is-playing-mode .gh-credits-pill') ||
+    !cssSrc.includes('width: clamp(24px, 6vw, 30px) !important') ||
+    !cssSrc.includes('border-top: 1px solid rgba(56, 242, 255, 0.16)') ||
+    !htmlSrc.includes('id="hdrWaveFill"') ||
+    !htmlSrc.includes('id="hdrCreditsVal"')
+  ) {
+    throw new Error('Expected compact Play/Pause button and Scrap readout below Wave bar in style.css & index.html');
+  }
+  const playingHideRuleMatch = cssSrc.match(/(?:^|\n)\.gameplay-header\.is-playing-mode \.gh-best-pill[^}]*display:\s*none\s*!important/);
+  if (playingHideRuleMatch && playingHideRuleMatch[0].includes('.gh-credits-pill')) {
+    throw new Error('Expected .gh-credits-pill NOT to be hidden inside .gameplay-header.is-playing-mode');
+  }
+  const waveTrackPos = htmlSrc.indexOf('id="hdrWaveFill"');
+  const creditsPos = htmlSrc.indexOf('id="hdrCreditsVal"');
+  if (waveTrackPos < 0 || creditsPos < 0 || creditsPos <= waveTrackPos) {
+    throw new Error('Expected Scrap readout (#hdrCreditsVal) directly below Wave progress bar (#hdrWaveFill) in index.html');
+  }
+  console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
   console.log('Tactical Pause & System Settings reference design checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }
