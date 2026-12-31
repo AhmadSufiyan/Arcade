@@ -1,14 +1,14 @@
 {
-  "versionCode": 12,
-  "versionName": "1.2.37",
-  "webVersionCode": 40,
-  "webVersionName": "1.2.37",
+  "versionCode": 13,
+  "versionName": "1.2.38",
+  "webVersionCode": 41,
+  "webVersionName": "1.2.38",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Monotonic Ship Unlock Order (Cyan -> Crimson 3K -> Gold 10K -> Void 25K) & XP Tooltips",
-    "Neutral Pre-Mission Exit Confirmation, Unified Weapon/Stage Labels & Touch-First How-To"
+    "Calm First-Session Guided Drill, Mobile Next-Unlock Hangar Bar & 1-Tap Recommended Equip",
+    "Teachable Game Over Coach Tip, Pilot-Rank Magnet Scaling & Battery/Orient/Hi-Vis DOM Settings"
   ]
 }

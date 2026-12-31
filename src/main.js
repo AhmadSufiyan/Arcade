@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 12;
-const LOCAL_APP_VERSION_NAME = '1.2.37';
-const LOCAL_WEB_VERSION_CODE = 40;
-const LOCAL_WEB_VERSION_NAME = '1.2.37';
+const LOCAL_APP_VERSION_CODE = 13;
+const LOCAL_APP_VERSION_NAME = '1.2.38';
+const LOCAL_WEB_VERSION_CODE = 41;
+const LOCAL_WEB_VERSION_NAME = '1.2.38';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -518,6 +518,9 @@ const btnDsHandedness = document.getElementById('btnDsHandedness');
 const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
 const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
+const btnDsBatterySaver = document.getElementById('btnDsBatterySaver');
+const btnDsOrientLock = document.getElementById('btnDsOrientLock');
+const btnDsHiVisProfile = document.getElementById('btnDsHiVisProfile');
 const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
 const dsVersionLabel = document.getElementById('dsVersionLabel');
 const btnDsResumeOrClose = document.getElementById('btnDsResumeOrClose');
@@ -820,6 +823,22 @@ function syncDomSettingsInputs() {
     btnDsHighContrast.classList.toggle('is-active', hc);
     btnDsHighContrast.setAttribute?.('aria-pressed', String(hc));
   }
+  const bat = Boolean(Storage.getBatterySaver?.());
+  if (btnDsBatterySaver) {
+    btnDsBatterySaver.textContent = bat ? '30 FPS (SAVER)' : '60 FPS (STD)';
+    btnDsBatterySaver.classList.toggle('is-active', bat);
+    btnDsBatterySaver.setAttribute?.('aria-pressed', String(bat));
+  }
+  const orient = String(Storage.getOrientationLock?.() || 'auto').toUpperCase();
+  if (btnDsOrientLock) {
+    btnDsOrientLock.textContent = orient;
+  }
+  const hiVisOn = lg && hc;
+  if (btnDsHiVisProfile) {
+    btnDsHiVisProfile.textContent = hiVisOn ? 'HI-VIS: ON' : '1-TAP HI-VIS';
+    btnDsHiVisProfile.classList.toggle('is-active', hiVisOn);
+    btnDsHiVisProfile.setAttribute?.('aria-pressed', String(hiVisOn));
+  }
 }
 
 function openDomSettingsModal() {
@@ -889,6 +908,26 @@ btnDsHighContrast?.addEventListener('click', () => {
   Storage.toggleHighContrastShots?.();
   syncDomSettingsInputs();
   syncHudUI();
+});
+btnDsBatterySaver?.addEventListener('click', () => {
+  const next = Boolean(Storage.toggleBatterySaver?.());
+  game?.loop?.setTargetFps?.(next ? 30 : 60);
+  syncDomSettingsInputs();
+  game?.showToast?.(next ? '🔋 BATTERY SAVER: 30 FPS' : '⚡ PERFORMANCE: 60 FPS', next ? '#42ff9e' : '#38f2ff', 2.0);
+});
+btnDsOrientLock?.addEventListener('click', () => {
+  const next = Storage.cycleOrientationLock?.() || 'auto';
+  applyOrientationLock(next);
+  syncDomSettingsInputs();
+  game?.showToast?.(`ORIENTATION: ${next.toUpperCase()}`, '#38f2ff', 1.8);
+});
+btnDsHiVisProfile?.addEventListener('click', () => {
+  const enableHiVis = !(Storage.getLargeText?.() && Storage.getHighContrastShots?.());
+  Storage.setLargeText?.(enableHiVis);
+  Storage.setHighContrastShots?.(enableHiVis);
+  syncDomSettingsInputs();
+  syncHudUI();
+  game?.showToast?.(enableHiVis ? '☀ OUTDOOR HI-VISIBILITY PROFILE ON' : 'OUTDOOR HI-VISIBILITY OFF', enableHiVis ? '#42ff9e' : '#94a3b8', 2.0);
 });
 btnDsRestorePurchases?.addEventListener('click', () => {
   game?.monetization?.restorePurchases?.();

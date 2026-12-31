@@ -14324,7 +14324,18 @@ export class Renderer {
       const heroCardH = compact ? 44 : 48;
       const triW = Math.floor((colW - gGap * 2) / 3);
       const triH = compact ? 44 : 48;
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', (career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
+      const titleNextGoalMob = Storage.getNextUnlockGoal?.();
+      const hangarMobSub = titleNextGoalMob
+        ? `NEXT: ${String(titleNextGoalMob.title || '').toUpperCase()} (${Math.round(Math.max(0, Math.min(1, titleNextGoalMob.pct || 0)) * 100)}%)`
+        : ((career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', hangarMobSub);
+      if (titleNextGoalMob) {
+        const mp = Math.max(0.04, Math.min(1, titleNextGoalMob.pct || 0));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+        ctx.fillRect(colX + 12, gTop + heroCardH - 4, colW - 24, 2.2);
+        ctx.fillStyle = titleNextGoalMob.ready ? UI_PALETTE.emerald : (titleNextGoalMob.color || '#fbbf24');
+        ctx.fillRect(colX + 12, gTop + heroCardH - 4, Math.max(8, (colW - 24) * mp), 2.2);
+      }
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
       this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
@@ -14380,7 +14391,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14758,7 +14769,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17946,7 +17957,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -19632,8 +19643,9 @@ export class Renderer {
         );
         curY += 12;
       } else if (atomDisc?.tip) {
+        const coachMsg = game.getCoachTip?.() || `⚛ ${atomDisc.label}: ${atomDisc.tip}`;
         ctx.fillStyle = atomDisc.color || '#7dd3fc';
-        this._drawFittedText(ctx, `⚛ ${atomDisc.label}: ${atomDisc.tip}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
+        this._drawFittedText(ctx, `💡 ${coachMsg}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
         curY += 12;
       }
     }

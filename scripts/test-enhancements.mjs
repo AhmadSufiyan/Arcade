@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.37') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.37', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.38') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.38', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.37', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.38', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2869,6 +2869,17 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected mid-run Exit run warning prompt when progress exists');
   }
   g5._abandonConfirmUntil = 0;
+  if (typeof g5.getCoachTip !== 'function' || !g5.getCoachTip().includes('Reached Wave')) {
+    throw new Error('Expected Game.getCoachTip() to return actionable Wave coaching copy');
+  }
+  if (
+    !htmlSrc.includes('id="btnDsBatterySaver"') ||
+    !htmlSrc.includes('id="btnDsOrientLock"') ||
+    !htmlSrc.includes('id="btnDsHiVisProfile"')
+  ) {
+    throw new Error('Expected Battery Saver, Orientation Lock & 1-Tap Hi-Vis controls inside #domSettingsModal');
+  }
+  console.log('Mobile Re-Test & Best Experience Roadmap P0-P2 checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');
 
   console.log('Tactical Pause & System Settings reference design checks passed');

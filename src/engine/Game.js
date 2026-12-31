@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.37';
+    this.appUpdateCurrentVersion = '1.2.38';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -547,6 +547,8 @@ export class Game {
     this.monetization?.init?.();
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
+      this.sound?.playUpgrade?.();
+      this.particles?.spawnSparks?.(this.renderer.width * 0.5, this.renderer.height * 0.25, '#ffd700', 14, 240, 2.4);
       this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
     } else if (
       typeof localStorage !== 'undefined' &&
@@ -584,7 +586,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3703,7 +3705,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.38').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4821,10 +4823,18 @@ export class Game {
       if (hitId === 'hangar_select_recommended') {
         const ratings = Storage.getBuildRatings?.(null, this.shipIdentityId || 'interceptor');
         if (ratings?.recommended) {
-          this.hangarTab = ratings.recommended.cat || 'weapons';
-          this.hangarSelectedId = ratings.recommended.id;
+          const recCat = ratings.recommended.cat || 'weapons';
+          const recId = ratings.recommended.id;
+          this.hangarTab = recCat;
+          this.hangarSelectedId = recId;
           this.hangarConfirmId = null;
           this.hangarReplacePassivePrompt = null;
+          const unlocked = Storage.getHangarUnlocks?.() || [];
+          if (unlocked.includes(recId) && Storage.equipHangarModule?.(recCat, recId)) {
+            this.player?.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+            this.sound?.playUpgrade?.();
+            this.showToast?.(`✓ RECOMMENDED EQUIPPED: ${ratings.recommended.name || recId}`, '#42ff9e', 1.8);
+          }
         }
         return;
       }
@@ -6677,7 +6687,15 @@ export class Game {
         this.triggerWingmanComms?.('HARVEST SURGE — SHATTER CRYSTAL METEORS & COURIER!', '#42ff9e', false, 2.4);
       }
       const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
-      if (!this.challengingStage?.active) {
+      const firstRunCalmDrill = Boolean(
+        !this.tutorialCompleted &&
+        !this.dashTutorialDone &&
+        (Storage.getCareerStats?.()?.totalRuns || 0) === 0 &&
+        (this.waveManager?.wave || 1) === 1 &&
+        (this.wave1Elapsed || 0) < 6.0 &&
+        (this.wave1MoveTime || 0) < 1.5
+      );
+      if (!this.challengingStage?.active && !firstRunCalmDrill) {
         this.waveManager.update(
         worldDt,
         this.enemies.length + this.spawnPortals.length,
@@ -7369,14 +7387,15 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps (Magnet boost + early-run comfort pull + post-bomb salvage vacuum multiplies orb attraction radius)
+    // Update PowerUps (Magnet boost + Pilot Rank progression pull + early-run comfort + post-bomb salvage vacuum)
     const earlyRunMagFloor = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 1.55 : 1.0;
+    const rankMagBonus = Math.min(0.48, Math.max(0, ((Storage.getPilotRank?.()?.rank || 1) - 1) * 0.12));
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
     const weatherMagBoost = this.waveManager?.activeWeather?.id === 'ion_magnetism' ? 1.2 : 0;
     const activeMagnetMult = Math.max(
       vacMult,
       earlyRunMagFloor,
-      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
+      (this.player.magnetMultiplier || 1.0) + rankMagBonus + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
     );
     this.player.comboTrailColor = this.combo >= 8
       ? '#ff6bff'
@@ -9744,6 +9763,7 @@ export class Game {
         this.player.nukeCount = 1;
         this.showToast?.('⚛ ATOM DRILL COMPLETE — CHARGE RESTORED!', '#42ff9e', 2.2, { queueIfBusy: true });
       }
+      this.showArcadeCallout?.('CADET DRILL COMPLETE', '#42ff9e', "YOU'RE READY — GOOD LUCK, CADET!", 2.2);
     }
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
@@ -11759,6 +11779,18 @@ export class Game {
     if (pts >= 36) return { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
     if (pts >= 18) return { grade: 'C', color: '#ffbe4d', label: 'CADET' };
     return { grade: 'D', color: '#94a3b8', label: 'ROOKIE' };
+  }
+
+  getCoachTip() {
+    const curW = this.waveManager?.wave || 1;
+    if ((this.dashUsesThisRun || 0) === 0) {
+      return `Reached Wave ${curW} — Try Phase Dash (2× Tap / Shift) to cancel bullets & dodge!`;
+    }
+    const nextGoal = Storage.getNextUnlockGoal?.();
+    if (nextGoal?.ready && nextGoal.title) {
+      return `Reached Wave ${curW} — ${nextGoal.title} is ready to unlock in Hangar!`;
+    }
+    return `Reached Wave ${curW} — Aim for Boss Weak Points (2X DMG) & keep Combos alive!`;
   }
 
   getRunHighlight() {
