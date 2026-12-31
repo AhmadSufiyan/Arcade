@@ -1,14 +1,14 @@
 {
-  "versionCode": 9,
-  "versionName": "1.2.6",
-  "webVersionCode": 37,
-  "webVersionName": "1.2.34",
+  "versionCode": 10,
+  "versionName": "1.2.35",
+  "webVersionCode": 38,
+  "webVersionName": "1.2.35",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Compact Responsive Play/Pause Button & Scrap Readout Below Wave Bar",
-    "Strict Container Overflow & Mobile Responsiveness Guards Across HUD & Footer"
+    "Play Store Release Packaging: Signed AAB Pipeline, targetSdk 35 & Edge-to-Edge Cutout Support",
+    "Compact Play/Pause Button, Scrap Readout Below Wave Bar & Restore Purchases UI"
   ]
 }

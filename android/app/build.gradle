@@ -7,8 +7,8 @@ android {
         applicationId "com.soldierofgalaxy.sog"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 9
-        versionName "1.2.6"
+        versionCode 10
+        versionName "1.2.35"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a", "x86_64", "x86"
@@ -19,13 +19,18 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures {
+        buildConfig true
+    }
     flavorDimensions "distribution"
     productFlavors {
         play {
             dimension "distribution"
+            buildConfigField "boolean", "IS_PLAY_DISTRIBUTION", "true"
         }
         sideload {
             dimension "distribution"
+            buildConfigField "boolean", "IS_PLAY_DISTRIBUTION", "false"
         }
     }
     packaging {
@@ -35,18 +40,28 @@ android {
     }
     signingConfigs {
         release {
-            def ksPath = System.getenv("AETHER_KEYSTORE_PATH")
+            def ksPropsFile = rootProject.file("keystore.properties")
+            def ksProps = new Properties()
+            if (ksPropsFile.exists()) {
+                ksPropsFile.withInputStream { ksProps.load(it) }
+            }
+            def ksPath = System.getenv("AETHER_KEYSTORE_PATH") ?: ksProps.getProperty("storeFile", "")
             if (ksPath != null && !ksPath.trim().isEmpty()) {
-                storeFile file(ksPath)
-                storePassword System.getenv("AETHER_KEYSTORE_PASSWORD") ?: ""
-                keyAlias System.getenv("AETHER_KEY_ALIAS") ?: ""
-                keyPassword System.getenv("AETHER_KEY_PASSWORD") ?: ""
+                storeFile file(ksPath.trim())
+                storePassword System.getenv("AETHER_KEYSTORE_PASSWORD") ?: ksProps.getProperty("storePassword", "")
+                keyAlias System.getenv("AETHER_KEY_ALIAS") ?: ksProps.getProperty("keyAlias", "")
+                keyPassword System.getenv("AETHER_KEY_PASSWORD") ?: ksProps.getProperty("keyPassword", "")
             }
         }
     }
     buildTypes {
         release {
-            def ksPath = System.getenv("AETHER_KEYSTORE_PATH")
+            def ksPropsFile = rootProject.file("keystore.properties")
+            def ksProps = new Properties()
+            if (ksPropsFile.exists()) {
+                ksPropsFile.withInputStream { ksProps.load(it) }
+            }
+            def ksPath = System.getenv("AETHER_KEYSTORE_PATH") ?: ksProps.getProperty("storeFile", "")
             if (ksPath != null && !ksPath.trim().isEmpty()) {
                 signingConfig signingConfigs.release
             }

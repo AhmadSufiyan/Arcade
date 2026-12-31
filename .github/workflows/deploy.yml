@@ -81,12 +81,12 @@ jobs:
           yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
           "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build Debug APK
+      - name: Build Debug APK (Sideload)
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../aether-drift.apk
+          ./gradlew assembleSideloadDebug
+          cp app/build/outputs/apk/sideload/debug/app-sideload-debug.apk ../aether-drift.apk
 
       - name: Build Play Store Release AAB
         env:
@@ -96,13 +96,19 @@ jobs:
           AETHER_KEY_PASSWORD: ${{ secrets.AETHER_KEY_PASSWORD }}
         run: |
           cd android
+          SIGNED_AAB=false
           if [ -n "$AETHER_KEYSTORE_BASE64" ]; then
             echo "$AETHER_KEYSTORE_BASE64" | base64 --decode > ../aether-upload.jks
             export AETHER_KEYSTORE_PATH="$PWD/../aether-upload.jks"
+            SIGNED_AAB=true
           fi
-          ./gradlew bundleRelease
+          ./gradlew bundlePlayRelease
           rm -f ../aether-upload.jks
-          cp app/build/outputs/bundle/release/app-release.aab ../aether-drift-release.aab
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab ../aether-drift-release.aab
+          echo "Play Store AAB built (signed=$SIGNED_AAB): $(wc -c < ../aether-drift-release.aab) bytes"
+          if [ "$SIGNED_AAB" = "true" ]; then
+            jarsigner -verify -verbose ../aether-drift-release.aab | tail -n 10
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

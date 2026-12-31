@@ -3,6 +3,7 @@ www/
 android/app/build/
 android/.gradle/
 android/local.properties
+android/keystore.properties
 api/data/*.sqlite
 api/data/*.sqlite-*
 api/data/*.db

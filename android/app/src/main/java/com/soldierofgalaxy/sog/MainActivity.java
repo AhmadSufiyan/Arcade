@@ -285,6 +285,11 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void enableImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
         View decorView = getWindow().getDecorView();
         decorView.setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -305,6 +310,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isRestoredSession() {
             return restoredFromBackground;
+        }
+
+        @JavascriptInterface
+        public boolean isPlayStoreBuild() {
+            return BuildConfig.IS_PLAY_DISTRIBUTION;
         }
 
         @JavascriptInterface
@@ -416,7 +426,7 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) {}
         }
-        if (fallbackUrl != null) {
+        if (!BuildConfig.IS_PLAY_DISTRIBUTION && fallbackUrl != null) {
             try {
                 Uri fallbackUri = Uri.parse(fallbackUrl);
                 String host = fallbackUri.getHost();
@@ -751,6 +761,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void startInAppOtaUpdate(final String primaryUrl, final int webVersionCode, final String mirrorUrl) {
+        if (BuildConfig.IS_PLAY_DISTRIBUTION) {
+            emitUpdateEvent("failed", "play_store_managed", "{progress:0}");
+            return;
+        }
         if (apkDownloadInFlight) return;
         if (webVersionCode <= 0 || (!isTrustedOtaEntryUrl(primaryUrl) && !isTrustedOtaEntryUrl(mirrorUrl))) {
             emitUpdateEvent("failed", "invalid_ota", "{progress:0}");

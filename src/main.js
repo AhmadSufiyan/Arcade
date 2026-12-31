@@ -83,10 +83,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 9;
-const LOCAL_APP_VERSION_NAME = '1.2.6';
-const LOCAL_WEB_VERSION_CODE = 37;
-const LOCAL_WEB_VERSION_NAME = '1.2.34';
+const LOCAL_APP_VERSION_CODE = 10;
+const LOCAL_APP_VERSION_NAME = '1.2.35';
+const LOCAL_WEB_VERSION_CODE = 38;
+const LOCAL_WEB_VERSION_NAME = '1.2.35';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -168,6 +168,17 @@ const runManifestCheck = async (manual = false) => {
   if (typeof fetch !== 'function' || typeof window === 'undefined') return { status: 'unsupported' };
   // App/System update checks apply strictly to the native Android/Capacitor app, never website/browser visitors.
   if (!isNativeAppPlatform()) return { status: 'web' };
+
+  // Play Store builds exclusively use Google Play In-App Updates (never sideload APK/OTA downloads).
+  const isPlayStoreManaged = Boolean(window.__AETHER_NATIVE__?.isPlayStoreBuild?.());
+  if (isPlayStoreManaged) {
+    if (manual) {
+      try {
+        window.__AETHER_NATIVE__?.checkForAppUpdate?.();
+      } catch (_) { }
+    }
+    return { status: nativeUpdateReady ? 'available' : 'play_store_managed' };
+  }
 
   if (manual) {
     try {
@@ -506,6 +517,8 @@ const btnDsHandedness = document.getElementById('btnDsHandedness');
 const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
 const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
+const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
+const dsVersionLabel = document.getElementById('dsVersionLabel');
 const btnDsResumeOrClose = document.getElementById('btnDsResumeOrClose');
 
 // Restore persisted motion capture tilt preferences
@@ -874,6 +887,13 @@ btnDsHighContrast?.addEventListener('click', () => {
   syncDomSettingsInputs();
   syncHudUI();
 });
+btnDsRestorePurchases?.addEventListener('click', () => {
+  game?.monetization?.restorePurchases?.();
+});
+if (dsVersionLabel) {
+  const instInfo = getInstalledAppVersion();
+  dsVersionLabel.textContent = `SOLDIER OF GALAXY • v${instInfo.versionName || LOCAL_WEB_VERSION_NAME} (BUILD ${instInfo.versionCode})`;
+}
 btnCloseDomSettingsTop?.addEventListener('click', closeDomSettingsModal);
 btnDsResumeOrClose?.addEventListener('click', closeDomSettingsModal);
 
