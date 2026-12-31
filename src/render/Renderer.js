@@ -2,7 +2,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { GraphicsPipeline } from './GraphicsPipeline.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
-import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
+import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES, getWeaponDisplayInfo } from '../data/rewardConfigs.js';
 import { BOSS_CATALOG_50 } from '../data/bossCatalog50.js';
 
 const UI_FONTS = {
@@ -14380,7 +14380,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14758,7 +14758,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17867,7 +17867,7 @@ export class Renderer {
     const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
     const xpGoal = xpGoals[s.key] || 10000;
     const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n)));
-    const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))}/${fmtK(xpGoal)} XP`;
+    const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))} / ${fmtK(xpGoal)} XP`;
     const subText = isUnlocked ? s.trait : (w >= 130 ? `${lockProgText} · ${s.unlockReq}` : lockProgText);
     ctx.fillStyle = subCol;
     this._drawFittedText(ctx, subText, bx + w / 2, by + h - (h < 50 ? 7.5 : 8.5), w - 12, {
@@ -17946,7 +17946,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17986,11 +17986,12 @@ export class Renderer {
         { weight: 700, maxSize: panelW < 350 ? 7.8 : 9.0, fontType: 'mono' }
       );
       ctx.fillStyle = UI_PALETTE.cyanBright;
+      const pauseSector = Math.max(1, Math.ceil((game.waveManager.wave || 1) / 10));
       this._drawFittedText(
         ctx,
         isTitleSettings
           ? `CAREER: ${career.totalRuns || 0} RUNS  •  BEST: W${career.highestWave || 1}  •  KILLS: ${(career.totalKills || 0).toLocaleString('en-IN')}`
-          : `STAGE: W${game.waveManager.wave} (${game.waveManager.getWaveShortLabel()})  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+          : `S${pauseSector} • W${game.waveManager.wave} (${game.waveManager.getWaveShortLabel()})  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
         cx,
         curY + 19,
         panelW - 24,
@@ -18180,7 +18181,8 @@ export class Renderer {
       this._pauseTabSlide = 0;
     }
     this._pauseScrollBounds = null;
-    const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'}${isTouchEnv ? ' (TAP BAR)' : ' [Q/E]'}`;
+    const pauseWeaponInfo = getWeaponDisplayInfo(game.player.weaponMode, (game.player.laserTimer || 0) > 0);
+    const gunText = `GUN: ${pauseWeaponInfo.code} • ${pauseWeaponInfo.name}${isTouchEnv ? ' (TAP BAR)' : ' [Q/E]'}`;
     const autoFireLoadoutOn = Boolean(game.input.autoFire);
     const autoFireLoadoutText = autoFireLoadoutOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
     const bodyAvail = Math.max(96, bodyMaxY - curY);
@@ -18227,6 +18229,7 @@ export class Renderer {
         curY = outerBoxTop + 16;
       }
 
+      // Ordered strictly monotonically by unlock XP cost: Cyan (Free) -> Crimson (3K) -> Gold (10K) -> Void (25K)
       const skins = [
         {
           id: 'skin_cyan',
@@ -18237,20 +18240,20 @@ export class Renderer {
           palette: { skin: 'cyan', main: '#38bdf8', armor: '#13161d', plate: '#1d222c', dark: '#090b10', metal: '#94a3b8', highlight: '#475569' },
         },
         {
-          id: 'skin_gold',
-          name: 'GOLD',
-          key: 'gold',
-          trait: '+15% SCRAP',
-          unlockReq: 'W6 / 10K XP',
-          palette: { skin: 'gold', main: '#fbbf24', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
-        },
-        {
           id: 'skin_crimson',
           name: 'CRIMSON',
           key: 'crimson',
           trait: '+15 SHIELD',
           unlockReq: 'W3 / 3K XP',
           palette: { skin: 'crimson', main: '#fb7185', armor: '#1a1115', plate: '#2d161f', dark: '#0c0709', metal: '#fb7185', highlight: '#881337' },
+        },
+        {
+          id: 'skin_gold',
+          name: 'GOLD',
+          key: 'gold',
+          trait: '+15% SCRAP',
+          unlockReq: 'W6 / 10K XP',
+          palette: { skin: 'gold', main: '#fbbf24', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
         },
         {
           id: 'skin_void',
@@ -18324,12 +18327,23 @@ export class Renderer {
         void: 'Phantom Jets • +20% Dash & Faster Recharge',
         emerald: 'Tank Heavy • +35% Max Shield & Heavy Armor',
       };
+      const isUnlSkinHover = (id) => {
+        const k = id.replace('skin_', '');
+        const entry = unlockedList.find((u) => u.id === k);
+        return entry ? entry.unlocked : true;
+      };
       const hoverTips = {
         skin_cyan: 'Cyan Interceptor: Balanced thrust, fast recovery & nimble profile.',
-        skin_gold: 'Apex Gold: +15% Scrap yield and expanded orb magnet pull.',
-        skin_crimson: 'Crimson Titan: +15 Max Shield & reinforced collision plating.',
-        skin_void: 'Void Phantom: +20% Dash distance with faster phase cooldown.',
-        toggle_gun: 'Swap primary weapon core between Rapid Vulcan and Piercing Laser.',
+        skin_crimson: isUnlSkinHover('skin_crimson')
+          ? 'Crimson Titan: +15 Max Shield & reinforced collision plating.'
+          : 'Locked — Unlocks at 3,000 Pilot XP or Wave 3. Earn XP by completing waves & bosses.',
+        skin_gold: isUnlSkinHover('skin_gold')
+          ? 'Apex Gold: +15% Scrap yield and expanded orb magnet pull.'
+          : 'Locked — Unlocks at 10,000 Pilot XP or Wave 6. Earn XP by completing waves & bosses.',
+        skin_void: isUnlSkinHover('skin_void')
+          ? 'Void Phantom: +20% Dash distance with faster phase cooldown.'
+          : 'Locked — Unlocks at 25,000 Pilot XP or Wave 10. Earn XP by completing waves & bosses.',
+        toggle_gun: 'Swap primary weapon core cleanly between TYPE A–D.',
         toggle_autofire: 'Toggle continuous automatic cannon engagement.',
         toggle_speed_boost: 'Activate or arm 6s Thruster Overdrive (1.35x flight speed).',
       };
@@ -18811,14 +18825,19 @@ export class Renderer {
     } else {
       const confirmAbandon = (game._abandonConfirmUntil || 0) > Date.now();
       const confirmRestart = (game._restartConfirmUntil || 0) > Date.now();
+      const hasProg = typeof game.hasActiveRunProgress === 'function'
+        ? game.hasActiveRunProgress()
+        : ((game.score || 0) > 0 || (game.enemiesKilledThisRun || 0) > 0 || (game.waveManager?.wave || 1) > 1);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (confirmAbandon || confirmRestart) {
-        ctx.fillStyle = '#fbbf24';
+        ctx.fillStyle = (confirmRestart || hasProg) ? '#fbbf24' : '#7dd3fc';
         this._drawFittedText(
           ctx,
-          confirmRestart ? 'Restart run? Current progress will be lost.' : 'Exit run? Progress will be lost.',
+          confirmRestart
+            ? 'Restart run? Current progress will be lost.'
+            : (hasProg ? 'Exit run? Progress will be lost.' : 'Return to Main Menu? Loadout changes will be kept.'),
           footerCenterX,
           footerY - 6,
           footerBtnW - 8,
@@ -18925,8 +18944,8 @@ export class Renderer {
         footerBtnW - (quadW + quadGap) * 3,
         footerTriH,
         confirmAbandon ? 'CONFIRM' : '⌂ MAIN MENU',
-        confirmAbandon ? '#ff385c' : '#94a3b8',
-        { variant: confirmAbandon ? 'solid_red' : 'secondary', fontSize: smallBtnFs, radius: 8, hitPad: 14 }
+        confirmAbandon ? (hasProg ? '#ff385c' : UI_PALETTE.cyanBright) : '#94a3b8',
+        { variant: confirmAbandon ? (hasProg ? 'solid_red' : 'active') : 'secondary', fontSize: smallBtnFs, radius: 8, hitPad: 14 }
       );
     }
 

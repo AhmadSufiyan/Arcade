@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.36') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.36', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.37') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.37', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.36', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.37', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2832,6 +2832,45 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
   console.log('Popup Clamping, Sequential Onboarding & Title/Pause Polish checks passed');
+
+  // Verify Live Inspection Audit Fixes (Monotonic Ship Card Order, Pre-Mission Exit Prompt, Shared Weapon Mapping)
+  const pauseIdsOrdered = [];
+  const origDrawChassis = narrowTitleRend._drawChassisCard.bind(narrowTitleRend);
+  narrowTitleRend._drawChassisCard = (ctxA, sA, ...restA) => {
+    pauseIdsOrdered.push(sA.id);
+    return origDrawChassis(ctxA, sA, ...restA);
+  };
+  narrowTitleRend.width = 390;
+  narrowTitleRend.height = 844;
+  narrowTitleRend.buttons = [];
+  g5.pauseTab = 'loadout';
+  g5.pauseSimpleMode = false;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  narrowTitleRend._drawChassisCard = origDrawChassis;
+  if (JSON.stringify(pauseIdsOrdered) !== JSON.stringify(['skin_cyan', 'skin_crimson', 'skin_gold', 'skin_void'])) {
+    throw new Error(`Expected monotonic ship card order cyan->crimson->gold->void, got ${JSON.stringify(pauseIdsOrdered)}`);
+  }
+  // Context-aware Main Menu exit prompt: neutral pre-mission vs strong mid-run
+  g5.state = 'PAUSED';
+  g5.score = 0;
+  g5.enemiesKilledThisRun = 0;
+  g5.waveManager.wave = 1;
+  g5._abandonConfirmUntil = Date.now() + 4000;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  if (!pauseArtTexts.some((t) => t.includes('Return to Main Menu? Loadout changes will be kept.'))) {
+    throw new Error('Expected pre-mission neutral Main Menu confirm prompt');
+  }
+  g5.score = 500;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  if (!pauseArtTexts.some((t) => t.includes('Exit run? Progress will be lost.'))) {
+    throw new Error('Expected mid-run Exit run warning prompt when progress exists');
+  }
+  g5._abandonConfirmUntil = 0;
+  console.log('Live UI/Options Audit P0-P2 fixes checks passed');
+
   console.log('Tactical Pause & System Settings reference design checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

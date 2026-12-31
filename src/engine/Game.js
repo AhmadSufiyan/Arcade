@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.36';
+    this.appUpdateCurrentVersion = '1.2.37';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -563,12 +563,17 @@ export class Game {
     }
 
     const saved = Storage.getActiveSession?.();
+    const hasProgressInSave = Boolean(
+      saved &&
+      ((saved.wave || 1) > 1 || (saved.score || 0) > 0 || (saved.enemiesKilledThisRun || 0) > 0)
+    );
     const hasResumableRun = Boolean(
       saved &&
       typeof saved.score === 'number' &&
       typeof saved.wave === 'number' &&
       saved.wave >= 1 &&
-      (saved.player?.hp ?? 1) > 0
+      (saved.player?.hp ?? 1) > 0 &&
+      hasProgressInSave
     );
 
     if (hasResumableRun) {
@@ -579,7 +584,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -2132,6 +2137,14 @@ export class Game {
     this.onScreenReaderAnnounce?.(clean);
   }
 
+  hasActiveRunProgress() {
+    return Boolean(
+      (this.score || 0) > 0 ||
+      (this.enemiesKilledThisRun || 0) > 0 ||
+      (this.waveManager?.wave || 1) > 1
+    );
+  }
+
   pauseGame() {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
@@ -3526,7 +3539,14 @@ export class Game {
         if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
           this._abandonConfirmUntil = Date.now() + 4500;
           this.sound.playUiClick?.();
-          this.showToast?.('Exit run? Progress will be lost. Tap CONFIRM EXIT or RESUME.', '#ffbe4d', 2.6);
+          const hasProg = this.hasActiveRunProgress();
+          this.showToast?.(
+            hasProg
+              ? 'Exit run? Progress will be lost. Tap CONFIRM or RESUME.'
+              : 'Return to Main Menu? Loadout changes will be kept. Tap CONFIRM.',
+            hasProg ? '#ffbe4d' : '#38f2ff',
+            2.6
+          );
           return;
         }
         this._abandonConfirmUntil = 0;
@@ -3683,7 +3703,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.37').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4722,7 +4742,7 @@ export class Game {
         const unlockedSkins = Storage.getUnlockedSkins?.() || [];
         const target = unlockedSkins.find((s) => s.id === skinName);
         if (target && !target.unlocked) {
-          this.showToast(`🔒 ${target.desc}`, '#ff385c', 1.8);
+          this.showToast(`🔒 ${target.desc} — Earn Pilot XP by completing waves & bosses!`, '#fbbf24', 2.2);
           return;
         }
         this.player.setSkin(skinName);

@@ -127,8 +127,8 @@ async function run() {
 
   const versionManifest = JSON.parse(readText('version.json'));
   const gradle = readText('android/app/build.gradle');
-  assert(versionManifest.versionCode === 11 && versionManifest.versionName === '1.2.36', 'Expected release manifest version 11 / 1.2.36');
-  assert(gradle.includes('versionCode 11') && gradle.includes('versionName "1.2.36"'), 'Expected Android Gradle version to match release manifest');
+  assert(versionManifest.versionCode === 12 && versionManifest.versionName === '1.2.37', 'Expected release manifest version 12 / 1.2.37');
+  assert(gradle.includes('versionCode 12') && gradle.includes('versionName "1.2.37"'), 'Expected Android Gradle version to match release manifest');
   assert(gradle.includes('IS_PLAY_DISTRIBUTION') && mainActivity.includes('BuildConfig.IS_PLAY_DISTRIBUTION'), 'Expected Play Store distribution flavor isolation from sideload self-update/OTA paths');
 
   // 6. Storage.importSaveData hardening runtime checks

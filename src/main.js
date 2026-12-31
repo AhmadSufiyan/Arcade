@@ -5,6 +5,7 @@ import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { getSectorBriefing } from './data/campaignLevels.js';
+import { getWeaponDisplayInfo } from './data/rewardConfigs.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
@@ -83,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 11;
-const LOCAL_APP_VERSION_NAME = '1.2.36';
-const LOCAL_WEB_VERSION_CODE = 39;
-const LOCAL_WEB_VERSION_NAME = '1.2.36';
+const LOCAL_APP_VERSION_CODE = 12;
+const LOCAL_APP_VERSION_NAME = '1.2.37';
+const LOCAL_WEB_VERSION_CODE = 40;
+const LOCAL_WEB_VERSION_NAME = '1.2.37';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -2191,12 +2192,14 @@ function syncHudUI() {
     setWidth('ftrLvl', ftrLevelFill, waveProg * 100);
     setTxt('ftrScrap', ftrScrapVal, creditsFormatted);
 
-    const wKeyHdr = p.laserTimer > 0 ? 'laser' : (p.weaponMode || 'bullet');
-    const wNamesHdr = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
-    const wTypesHdr = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
+    const wInfoHdr = getWeaponDisplayInfo(p.weaponMode, p.laserTimer > 0);
+    const wKeyHdr = wInfoHdr.key;
     const pwrCode = String(Math.round((p.powerMultiplier || 1) * 100)).padStart(3, '0');
-    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wNamesHdr[wKeyHdr] || 'BULLET'}`);
-    setTxt('wType', hdrWeaponTypeTag, wTypesHdr[wKeyHdr] || 'TYPE A');
+    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wInfoHdr.short}`);
+    setTxt('wType', hdrWeaponTypeTag, wInfoHdr.code);
+    if (hdrWeaponTypeBtn) {
+      hdrWeaponTypeBtn.title = `${wInfoHdr.code} — ${wInfoHdr.name} (Tap to switch weapon)`;
+    }
     if (hdrWeaponTypeBtn?.dataset && _hdrHudCache.hdrWKey !== wKeyHdr) {
       _hdrHudCache.hdrWKey = wKeyHdr;
       hdrWeaponTypeBtn.dataset.weapon = wKeyHdr;
@@ -3266,19 +3269,27 @@ if (typeof setTimeout === 'function') {
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
+      splashEl.style.pointerEvents = 'none';
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
         splashAnim?.stop?.();
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
-      window.removeEventListener?.('keydown', onKeyDismiss);
+      window.removeEventListener?.('keydown', onKeyDismiss, true);
     };
-    const onPointerDismiss = () => dismissSplash(true);
-    const onKeyDismiss = () => dismissSplash(true);
+    const onPointerDismiss = (e) => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      dismissSplash(true);
+    };
+    const onKeyDismiss = (e) => {
+      e?.stopPropagation?.();
+      dismissSplash(true);
+    };
     splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
-    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
-    window.addEventListener?.('keydown', onKeyDismiss, { once: true });
+    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: false });
+    window.addEventListener?.('keydown', onKeyDismiss, { once: true, capture: true });
 
     // Reopening a minimized mobile app must never replay the splash screen
     const onAppForeground = () => {
