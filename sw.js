@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v284';
+const CACHE_NAME = 'aether-drift-v277';
 const ASSETS = [
   './',
   './index.html',
@@ -72,16 +72,7 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.all(
-          ASSETS.map((asset) =>
-            cache.add(new Request(asset, { cache: 'reload' })).catch(() => cache.add(asset).catch(() => null))
-          )
-        )
-      )
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
@@ -125,6 +116,6 @@ self.addEventListener('fetch', (event) => {
         }
         return networkRes;
       })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }))
+      .catch(() => caches.match(event.request))
   );
 });

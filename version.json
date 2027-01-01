@@ -1,14 +1,14 @@
 {
-  "versionCode": 14,
-  "versionName": "1.2.43",
-  "webVersionCode": 46,
-  "webVersionName": "1.2.43",
+  "versionCode": 11,
+  "versionName": "1.2.36",
+  "webVersionCode": 39,
+  "webVersionName": "1.2.36",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Restored Wave 3 Fractal Warden Mini-Boss in both Campaign & Arcade (fast 6-kill entry)",
-    "Removed Wave 1 first-run spawn stall so combat begins immediately"
+    "Zero-Overflow Mobile Popups, Unclipped Title Cards & Sequenced Wave-1 Onboarding",
+    "Tactical Pause Footer Polish, Atom Boss Stability & Daily Streak Indicator"
   ]
 }

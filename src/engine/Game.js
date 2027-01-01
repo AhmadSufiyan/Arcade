@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.43';
+    this.appUpdateCurrentVersion = '1.2.36';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -547,8 +547,6 @@ export class Game {
     this.monetization?.init?.();
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
-      this.sound?.playUpgrade?.();
-      this.particles?.spawnSparks?.(this.renderer.width * 0.5, this.renderer.height * 0.25, '#ffd700', 14, 240, 2.4);
       this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
     } else if (
       typeof localStorage !== 'undefined' &&
@@ -565,17 +563,12 @@ export class Game {
     }
 
     const saved = Storage.getActiveSession?.();
-    const hasProgressInSave = Boolean(
-      saved &&
-      ((saved.wave || 1) > 1 || (saved.score || 0) > 0 || (saved.enemiesKilledThisRun || 0) > 0)
-    );
     const hasResumableRun = Boolean(
       saved &&
       typeof saved.score === 'number' &&
       typeof saved.wave === 'number' &&
       saved.wave >= 1 &&
-      (saved.player?.hp ?? 1) > 0 &&
-      hasProgressInSave
+      (saved.player?.hp ?? 1) > 0
     );
 
     if (hasResumableRun) {
@@ -586,7 +579,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -638,10 +631,12 @@ export class Game {
   resize() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
+    this.monetization?.init?.();
+    const dailyBonus = Storage.claimDailyStreak?.();
+    if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
+      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+    }
     this.camera?.resize(this.renderer.width, this.renderer.height);
-    try {
-      this.renderer?.render?.(this, this.loop?.fps || 60);
-    } catch (_) { }
   }
 
   startGame(resume = false, dailyChallengeMode = false, startPaused = false, options = null) {
@@ -2137,14 +2132,6 @@ export class Game {
     this.onScreenReaderAnnounce?.(clean);
   }
 
-  hasActiveRunProgress() {
-    return Boolean(
-      (this.score || 0) > 0 ||
-      (this.enemiesKilledThisRun || 0) > 0 ||
-      (this.waveManager?.wave || 1) > 1
-    );
-  }
-
   pauseGame() {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
@@ -3539,14 +3526,7 @@ export class Game {
         if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
           this._abandonConfirmUntil = Date.now() + 4500;
           this.sound.playUiClick?.();
-          const hasProg = this.hasActiveRunProgress();
-          this.showToast?.(
-            hasProg
-              ? 'Exit run? Progress will be lost. Tap CONFIRM or RESUME.'
-              : 'Return to Main Menu? Loadout changes will be kept. Tap CONFIRM.',
-            hasProg ? '#ffbe4d' : '#38f2ff',
-            2.6
-          );
+          this.showToast?.('Exit run? Progress will be lost. Tap CONFIRM EXIT or RESUME.', '#ffbe4d', 2.6);
           return;
         }
         this._abandonConfirmUntil = 0;
@@ -3703,7 +3683,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4742,7 +4722,7 @@ export class Game {
         const unlockedSkins = Storage.getUnlockedSkins?.() || [];
         const target = unlockedSkins.find((s) => s.id === skinName);
         if (target && !target.unlocked) {
-          this.showToast(`🔒 ${target.desc} — Earn Pilot XP by completing waves & bosses!`, '#fbbf24', 2.2);
+          this.showToast(`🔒 ${target.desc}`, '#ff385c', 1.8);
           return;
         }
         this.player.setSkin(skinName);
@@ -4821,18 +4801,10 @@ export class Game {
       if (hitId === 'hangar_select_recommended') {
         const ratings = Storage.getBuildRatings?.(null, this.shipIdentityId || 'interceptor');
         if (ratings?.recommended) {
-          const recCat = ratings.recommended.cat || 'weapons';
-          const recId = ratings.recommended.id;
-          this.hangarTab = recCat;
-          this.hangarSelectedId = recId;
+          this.hangarTab = ratings.recommended.cat || 'weapons';
+          this.hangarSelectedId = ratings.recommended.id;
           this.hangarConfirmId = null;
           this.hangarReplacePassivePrompt = null;
-          const unlocked = Storage.getHangarUnlocks?.() || [];
-          if (unlocked.includes(recId) && Storage.equipHangarModule?.(recCat, recId)) {
-            this.player?.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
-            this.sound?.playUpgrade?.();
-            this.showToast?.(`✓ RECOMMENDED EQUIPPED: ${ratings.recommended.name || recId}`, '#42ff9e', 1.8);
-          }
         }
         return;
       }
@@ -7377,15 +7349,14 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps (Magnet boost + Pilot Rank progression pull + early-run comfort + post-bomb salvage vacuum)
+    // Update PowerUps (Magnet boost + early-run comfort pull + post-bomb salvage vacuum multiplies orb attraction radius)
     const earlyRunMagFloor = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 1.55 : 1.0;
-    const rankMagBonus = Math.min(0.48, Math.max(0, ((Storage.getPilotRank?.()?.rank || 1) - 1) * 0.12));
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
     const weatherMagBoost = this.waveManager?.activeWeather?.id === 'ion_magnetism' ? 1.2 : 0;
     const activeMagnetMult = Math.max(
       vacMult,
       earlyRunMagFloor,
-      (this.player.magnetMultiplier || 1.0) + rankMagBonus + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
+      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
     );
     this.player.comboTrailColor = this.combo >= 8
       ? '#ff6bff'
@@ -7770,17 +7741,13 @@ export class Game {
 
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
-      const wave3MiniBoss = this.gameMode !== 'campaign' && this.gameMode !== 'boss_rush' && (this.waveManager?.wave || 1) === 3;
       const bossCfg = entry.bossId
         ? (getBossConfigById(entry.bossId) || getCatalogBossById(entry.bossId))
         : this.waveManager.currentBossConfig ||
-        (wave3MiniBoss
-          ? null
-          : this.gameMode !== 'campaign'
-            ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
-            : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
-      const bossOverride = wave3MiniBoss ? 'fractal_warden' : (entry.bossId && !bossCfg ? entry.bossId : null);
-      this.boss = new Boss(w, this.waveManager.wave, bossOverride, {
+        (this.gameMode !== 'campaign'
+          ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
+          : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
+      this.boss = new Boss(w, this.waveManager.wave, null, {
         bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
@@ -9757,7 +9724,6 @@ export class Game {
         this.player.nukeCount = 1;
         this.showToast?.('⚛ ATOM DRILL COMPLETE — CHARGE RESTORED!', '#42ff9e', 2.2, { queueIfBusy: true });
       }
-      this.showArcadeCallout?.('CADET DRILL COMPLETE', '#42ff9e', "YOU'RE READY — GOOD LUCK, CADET!", 2.2);
     }
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
@@ -11773,18 +11739,6 @@ export class Game {
     if (pts >= 36) return { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
     if (pts >= 18) return { grade: 'C', color: '#ffbe4d', label: 'CADET' };
     return { grade: 'D', color: '#94a3b8', label: 'ROOKIE' };
-  }
-
-  getCoachTip() {
-    const curW = this.waveManager?.wave || 1;
-    if ((this.dashUsesThisRun || 0) === 0) {
-      return `Reached Wave ${curW} — Try Phase Dash (2× Tap / Shift) to cancel bullets & dodge!`;
-    }
-    const nextGoal = Storage.getNextUnlockGoal?.();
-    if (nextGoal?.ready && nextGoal.title) {
-      return `Reached Wave ${curW} — ${nextGoal.title} is ready to unlock in Hangar!`;
-    }
-    return `Reached Wave ${curW} — Aim for Boss Weak Points (2X DMG) & keep Combos alive!`;
   }
 
   getRunHighlight() {

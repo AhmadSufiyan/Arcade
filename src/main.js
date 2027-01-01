@@ -5,7 +5,6 @@ import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { getSectorBriefing } from './data/campaignLevels.js';
-import { getWeaponDisplayInfo } from './data/rewardConfigs.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
@@ -84,10 +83,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 14;
-const LOCAL_APP_VERSION_NAME = '1.2.43';
-const LOCAL_WEB_VERSION_CODE = 46;
-const LOCAL_WEB_VERSION_NAME = '1.2.43';
+const LOCAL_APP_VERSION_CODE = 11;
+const LOCAL_APP_VERSION_NAME = '1.2.36';
+const LOCAL_WEB_VERSION_CODE = 39;
+const LOCAL_WEB_VERSION_NAME = '1.2.36';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -101,9 +100,6 @@ let nativeUpdateStage = 'idle';
 let manifestUpdateInfo = null;
 
 const getInstalledAppVersion = () => {
-  if (!isNativeAppPlatform()) {
-    return { versionCode: LOCAL_WEB_VERSION_CODE, versionName: LOCAL_WEB_VERSION_NAME };
-  }
   try {
     if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.getAppVersionInfo) {
       const raw = window.__AETHER_NATIVE__.getAppVersionInfo();
@@ -121,23 +117,6 @@ const getInstalledAppVersion = () => {
 
 const isNativeAppPlatform = () =>
   Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__));
-
-let pendingWebReload = '';
-const triggerSafeWebReload = (targetVer = '') => {
-  if (typeof window === 'undefined' || isNativeAppPlatform()) return;
-  const verKey = String(targetVer || `sw_${Date.now()}`);
-  try {
-    if (window.sessionStorage?.getItem('sog_web_reloaded_v') === verKey) return;
-    if (game && game.state === 'PLAYING') {
-      pendingWebReload = verKey;
-      return;
-    }
-    window.sessionStorage?.setItem('sog_web_reloaded_v', verKey);
-  } catch (_) { }
-  try {
-    window.location?.reload?.();
-  } catch (_) { }
-};
 
 const notifyUpdateState = (extra = {}) => {
   const ready = Boolean(nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo));
@@ -182,37 +161,6 @@ const fetchManifestWithTimeout = async (url, timeoutMs = 9000) => {
     });
   } finally {
     if (timer !== null) clearTimeout(timer);
-  }
-};
-
-// Website/browser cache freshness check (keeps browser/PWA synchronized with deployed webVersionCode without triggering native APK/OTA modals)
-const syncWebBuildVersion = async () => {
-  if (typeof fetch !== 'function' || typeof window === 'undefined' || isNativeAppPlatform()) return;
-  if (!window.location?.protocol?.startsWith('http')) return;
-  const webUrls = ['./version.json', `${window.location.origin}/version.json`];
-  for (const u of webUrls) {
-    try {
-      const res = await fetchManifestWithTimeout(`${u}?t=${Date.now()}`, 6000);
-      if (!res?.ok) continue;
-      const data = await res.json();
-      const remoteWebCode = Number(data?.webVersionCode || 0);
-      const remoteWebName = String(data?.webVersionName || data?.versionName || '');
-      if (
-        Number.isSafeInteger(remoteWebCode) &&
-        remoteWebCode > LOCAL_WEB_VERSION_CODE &&
-        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName)
-      ) {
-        try {
-          await pendingSwRegistration?.update?.();
-          if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
-            const keys = await caches.keys();
-            await Promise.all(keys.map((k) => caches.delete(k)));
-          }
-        } catch (_) { }
-        triggerSafeWebReload(String(remoteWebCode));
-      }
-      return;
-    } catch (_) { }
   }
 };
 
@@ -432,14 +380,6 @@ if (
   !window.Capacitor?.isNativePlatform?.() &&
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
-  let swControllerHadInitial = Boolean(navigator.serviceWorker.controller);
-  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
-    if (!swControllerHadInitial) {
-      swControllerHadInitial = true;
-      return;
-    }
-    triggerSafeWebReload(`sw_${LOCAL_WEB_VERSION_CODE}`);
-  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
@@ -577,10 +517,6 @@ const btnDsHandedness = document.getElementById('btnDsHandedness');
 const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
 const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
-const btnDsBatterySaver = document.getElementById('btnDsBatterySaver');
-const btnDsCustomizeTouch = document.getElementById('btnDsCustomizeTouch');
-const btnDsOrientLock = document.getElementById('btnDsOrientLock');
-const btnDsHiVisProfile = document.getElementById('btnDsHiVisProfile');
 const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
 const dsVersionLabel = document.getElementById('dsVersionLabel');
 const btnDsResumeOrClose = document.getElementById('btnDsResumeOrClose');
@@ -697,15 +633,18 @@ function canWebGL() {
 function checkGraphicsSupport() {
   if (typeof document === 'undefined') return;
   const has2d = Boolean(canvas?.getContext?.('2d'));
+  const hasGl = canWebGL();
   if (!has2d) {
     document.body?.classList?.add('canvas-fallback');
     if (gfxFallbackText) {
       gfxFallbackText.textContent = '⚠ Graphics acceleration unavailable — HTML recovery controls active.';
     }
     graphicsFallbackBanner?.classList?.remove('hidden');
-  } else {
-    // Canvas 2D is the primary renderer; suppress non-fatal WebGL notices when 2D hardware/software paint is healthy.
-    graphicsFallbackBanner?.classList?.add('hidden');
+  } else if (!hasGl && graphicsFallbackBanner) {
+    if (gfxFallbackText) {
+      gfxFallbackText.textContent = '⚠ Hardware WebGL unavailable — running safe 2D renderer.';
+    }
+    graphicsFallbackBanner.classList.remove('hidden');
   }
 }
 
@@ -791,9 +730,6 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
 }
 checkGraphicsSupport();
-if (typeof document !== 'undefined' && document.body?.classList) {
-  document.body.classList.toggle('is-web-platform', !isNativeAppPlatform());
-}
 syncOrientationPrompt();
 
 const initVp = getResponsiveViewport();
@@ -883,22 +819,6 @@ function syncDomSettingsInputs() {
     btnDsHighContrast.classList.toggle('is-active', hc);
     btnDsHighContrast.setAttribute?.('aria-pressed', String(hc));
   }
-  const bat = Boolean(Storage.getBatterySaver?.());
-  if (btnDsBatterySaver) {
-    btnDsBatterySaver.textContent = bat ? '30 FPS (SAVER)' : '60 FPS (STD)';
-    btnDsBatterySaver.classList.toggle('is-active', bat);
-    btnDsBatterySaver.setAttribute?.('aria-pressed', String(bat));
-  }
-  const orient = String(Storage.getOrientationLock?.() || 'auto').toUpperCase();
-  if (btnDsOrientLock) {
-    btnDsOrientLock.textContent = orient;
-  }
-  const hiVisOn = lg && hc;
-  if (btnDsHiVisProfile) {
-    btnDsHiVisProfile.textContent = hiVisOn ? 'HI-VIS: ON' : '1-TAP HI-VIS';
-    btnDsHiVisProfile.classList.toggle('is-active', hiVisOn);
-    btnDsHiVisProfile.setAttribute?.('aria-pressed', String(hiVisOn));
-  }
 }
 
 function openDomSettingsModal() {
@@ -969,32 +889,8 @@ btnDsHighContrast?.addEventListener('click', () => {
   syncDomSettingsInputs();
   syncHudUI();
 });
-btnDsBatterySaver?.addEventListener('click', () => {
-  const next = Boolean(Storage.toggleBatterySaver?.());
-  game?.loop?.setTargetFps?.(next ? 30 : 60);
-  syncDomSettingsInputs();
-  game?.showToast?.(next ? '🔋 BATTERY SAVER: 30 FPS' : '⚡ PERFORMANCE: 60 FPS', next ? '#42ff9e' : '#38f2ff', 2.0);
-});
-btnDsOrientLock?.addEventListener('click', () => {
-  const next = Storage.cycleOrientationLock?.() || 'auto';
-  applyOrientationLock(next);
-  syncDomSettingsInputs();
-  game?.showToast?.(`ORIENTATION: ${next.toUpperCase()}`, '#38f2ff', 1.8);
-});
-btnDsHiVisProfile?.addEventListener('click', () => {
-  const enableHiVis = !(Storage.getLargeText?.() && Storage.getHighContrastShots?.());
-  Storage.setLargeText?.(enableHiVis);
-  Storage.setHighContrastShots?.(enableHiVis);
-  syncDomSettingsInputs();
-  syncHudUI();
-  game?.showToast?.(enableHiVis ? '☀ OUTDOOR HI-VISIBILITY PROFILE ON' : 'OUTDOOR HI-VISIBILITY OFF', enableHiVis ? '#42ff9e' : '#94a3b8', 2.0);
-});
 btnDsRestorePurchases?.addEventListener('click', () => {
   game?.monetization?.restorePurchases?.();
-});
-btnDsCustomizeTouch?.addEventListener('click', () => {
-  closeDomSettingsModal();
-  openTouchCustomizerModal();
 });
 if (dsVersionLabel) {
   const instInfo = getInstalledAppVersion();
@@ -1861,11 +1757,6 @@ function syncHudUI() {
     mobileDoubleFireBadge.classList.add('hidden');
   }
 
-  if (pendingWebReload && game.state !== 'PLAYING') {
-    const queuedKey = pendingWebReload;
-    pendingWebReload = '';
-    triggerSafeWebReload(queuedKey);
-  }
   const vp = getResponsiveViewport();
   // Guarantee virtual joystick & touch deck stay visible on touch PLAYING sessions
   const effectiveTouchVisible =
@@ -2300,14 +2191,12 @@ function syncHudUI() {
     setWidth('ftrLvl', ftrLevelFill, waveProg * 100);
     setTxt('ftrScrap', ftrScrapVal, creditsFormatted);
 
-    const wInfoHdr = getWeaponDisplayInfo(p.weaponMode, p.laserTimer > 0);
-    const wKeyHdr = wInfoHdr.key;
+    const wKeyHdr = p.laserTimer > 0 ? 'laser' : (p.weaponMode || 'bullet');
+    const wNamesHdr = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
+    const wTypesHdr = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
     const pwrCode = String(Math.round((p.powerMultiplier || 1) * 100)).padStart(3, '0');
-    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wInfoHdr.short}`);
-    setTxt('wType', hdrWeaponTypeTag, wInfoHdr.code);
-    if (hdrWeaponTypeBtn) {
-      hdrWeaponTypeBtn.title = `${wInfoHdr.code} — ${wInfoHdr.name} (Tap to switch weapon)`;
-    }
+    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wNamesHdr[wKeyHdr] || 'BULLET'}`);
+    setTxt('wType', hdrWeaponTypeTag, wTypesHdr[wKeyHdr] || 'TYPE A');
     if (hdrWeaponTypeBtn?.dataset && _hdrHudCache.hdrWKey !== wKeyHdr) {
       _hdrHudCache.hdrWKey = wKeyHdr;
       hdrWeaponTypeBtn.dataset.weapon = wKeyHdr;
@@ -2716,7 +2605,6 @@ if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   checkServerVersionManifest(false);
 } else {
   game.appUpdateCurrentVersion = LOCAL_WEB_VERSION_NAME;
-  syncWebBuildVersion();
 }
 
 input.onGamepadConnectionChange = (connected) => {
@@ -3368,35 +3256,29 @@ if (typeof setTimeout === 'function') {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
-      try { game?.renderer?.render?.(game, game?.loop?.fps || 60); } catch (_) { }
       if (!game?._firstMenuFrameDrawn && !fromUserGesture) {
-        if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
-        return;
+        try { game?.renderer?.render?.(game, 60); } catch (_) { }
+        if (!game?._firstMenuFrameDrawn) {
+          if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
+          return;
+        }
       }
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
-      splashEl.style.pointerEvents = 'none';
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
         splashAnim?.stop?.();
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
-      window.removeEventListener?.('keydown', onKeyDismiss, true);
+      window.removeEventListener?.('keydown', onKeyDismiss);
     };
-    const onPointerDismiss = (e) => {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
-      dismissSplash(true);
-    };
-    const onKeyDismiss = (e) => {
-      e?.stopPropagation?.();
-      dismissSplash(true);
-    };
+    const onPointerDismiss = () => dismissSplash(true);
+    const onKeyDismiss = () => dismissSplash(true);
     splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
-    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: false });
-    window.addEventListener?.('keydown', onKeyDismiss, { once: true, capture: true });
+    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
+    window.addEventListener?.('keydown', onKeyDismiss, { once: true });
 
     // Reopening a minimized mobile app must never replay the splash screen
     const onAppForeground = () => {

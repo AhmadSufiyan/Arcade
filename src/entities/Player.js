@@ -1,5 +1,3 @@
-import { getWeaponDisplayInfo } from '../data/rewardConfigs.js';
-
 /**
  * Player interceptor: 8-way inertial flight, upgradable rapid-fire laser,
  * and invulnerable Phase Dash with afterimage trail.
@@ -1093,7 +1091,11 @@ export class Player {
   }
 
   get weaponModeLabel() {
-    return getWeaponDisplayInfo(this.weaponMode, this.laserTimer > 0).name;
+    if (this.laserTimer > 0) return 'MEGA LASER';
+    if (this.weaponMode === 'flak' || this.weaponMode === 'shotgun') return 'PLASMA FLAK';
+    if (this.weaponMode === 'rail' || this.weaponMode === 'laser') return 'ARC RAIL BEAM';
+    if (this.weaponMode === 'seeker') return 'PLASMA SEEKER';
+    return 'KINETIC VULCAN';
   }
 
   getWavePowerScale() {

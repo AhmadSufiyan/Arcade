@@ -2,22 +2,6 @@
  * Hybrid Reward, Ship Identity & Achievement definitions for Aether Drift.
  */
 
-export const WEAPON_DISPLAY_DEFS = {
-  bullet: { key: 'bullet', code: 'TYPE A', short: 'BULLET', name: 'KINETIC VULCAN' },
-  laser: { key: 'laser', code: 'TYPE B', short: 'LASER', name: 'ARC RAIL BEAM' },
-  shotgun: { key: 'shotgun', code: 'TYPE C', short: 'FLAK', name: 'PLASMA FLAK' },
-  seeker: { key: 'seeker', code: 'TYPE D', short: 'SEEKER', name: 'PLASMA SEEKER' },
-};
-
-export function getWeaponDisplayInfo(mode = 'bullet', tempLaserActive = false) {
-  if (tempLaserActive) {
-    return { key: 'laser', code: 'TYPE B', short: 'LASER', name: 'MEGA LASER' };
-  }
-  const m = String(mode || 'bullet').toLowerCase();
-  const normalized = m === 'vulcan' ? 'bullet' : m === 'rail' ? 'laser' : m === 'flak' ? 'shotgun' : m;
-  return WEAPON_DISPLAY_DEFS[normalized] || WEAPON_DISPLAY_DEFS.bullet;
-}
-
 export const SHIP_IDENTITIES = {
   interceptor: {
     id: 'interceptor',
