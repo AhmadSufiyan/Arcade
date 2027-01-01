@@ -13957,10 +13957,14 @@ export class Renderer {
         const resW = Math.floor((menuW - 8) * 0.50);
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan, { isSecondary: true });
-      } else if (campHighest > 1) {
+      } else if (campHighest > 1 && curMode === 'campaign') {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('start_campaign_level', leftX, playY, resW, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald);
         drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighest > 1) {
+        const resW = Math.floor((menuW - 8) * 0.52);
+        drawPlayCta('start', leftX, playY, resW, playH, primaryPlayLabel, UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', leftX + resW + 8, playY, menuW - resW - 8, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('quick_start_campaign', leftX, playY, resW, playH, 'QUICK PLAY', UI_PALETTE.emerald);
@@ -14228,10 +14232,14 @@ export class Renderer {
         const rw = Math.floor((colW - 6) * 0.5);
         drawPlayCta('resume_suspended', colX, playY, rw, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
-      } else if (campHighestL > 1) {
+      } else if (campHighestL > 1 && curMode === 'campaign') {
         const rw = Math.floor((colW - 6) * 0.52);
         drawPlayCta('start_campaign_level', colX, playY, rw, playH, `RESUME L${game.campaignLevel || campHighestL}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighestL > 1) {
+        const rw = Math.floor((colW - 6) * 0.52);
+        drawPlayCta('start', colX, playY, rw, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', colX + rw + 6, playY, colW - rw - 6, playH, `CAMPAIGN L${game.campaignLevel || campHighestL}`, UI_PALETTE.emerald, { isSecondary: true });
       } else {
         drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
       }
@@ -14336,10 +14344,14 @@ export class Renderer {
         const rHalf = Math.floor((colW - 6) * 0.50);
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan, { isSecondary: true });
-      } else if (campHighestP > 1) {
+      } else if (campHighestP > 1 && curMode === 'campaign') {
         const rHalf = Math.floor((colW - 6) * 0.54);
         drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighestP > 1) {
+        const rHalf = Math.floor((colW - 6) * 0.52);
+        drawPlayCta('start', colX, playY, rHalf, playH, mobPlayLbl, UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', colX + rHalf + 6, playY, colW - rHalf - 6, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('quick_start_campaign', colX, playY, rHalf, playH, 'QUICK PLAY', UI_PALETTE.emerald);
@@ -14444,7 +14456,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14822,7 +14834,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18012,7 +18024,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

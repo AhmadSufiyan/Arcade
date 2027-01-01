@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.42') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.42', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.43') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.43', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.42', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.43', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2920,6 +2920,26 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   ) {
     throw new Error('Expected Mobile Deep Test fixes: no-wipe resize, CONTINUE CTA, grouped Settings + Touch HUD button, and >=46px Pause tap zone');
   }
+  // Verify Wave 3 Mini-Boss (Fractal Warden) spawns promptly after 6 vanguard kills in Standard mode
+  const stdWm3 = new WaveManager();
+  stdWm3.setRunConfig('normal', 'standard');
+  stdWm3.startWave(3);
+  if (!stdWm3.isBossWave) {
+    throw new Error('Expected Standard Wave 3 to spawn Fractal Warden mini-boss');
+  }
+  g5.boss = null;
+  g5.waveManager = stdWm3;
+  g5.gameMode = 'standard';
+  stdWm3.currentWaveKills = 6;
+  stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
+  for (let tick = 0; tick < 20 && !g5.boss; tick++) {
+    stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
+  }
+  if (!g5.boss || g5.boss.bossType !== 'fractal_warden') {
+    throw new Error(`Expected Standard Wave 3 to spawn fractal_warden after 6 kills, got ${g5.boss?.bossType}`);
+  }
+  g5.boss = null;
+
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');
 

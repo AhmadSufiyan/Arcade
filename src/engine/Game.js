@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.42';
+    this.appUpdateCurrentVersion = '1.2.43';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -586,7 +586,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3703,7 +3703,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.43').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -6685,15 +6685,7 @@ export class Game {
         this.triggerWingmanComms?.('HARVEST SURGE — SHATTER CRYSTAL METEORS & COURIER!', '#42ff9e', false, 2.4);
       }
       const hadClearedBanner = Boolean(this.waveManager.waveClearedData);
-      const firstRunCalmDrill = Boolean(
-        !this.tutorialCompleted &&
-        !this.dashTutorialDone &&
-        (Storage.getCareerStats?.()?.totalRuns || 0) === 0 &&
-        (this.waveManager?.wave || 1) === 1 &&
-        (this.wave1Elapsed || 0) < 6.0 &&
-        (this.wave1MoveTime || 0) < 1.5
-      );
-      if (!this.challengingStage?.active && !firstRunCalmDrill) {
+      if (!this.challengingStage?.active) {
         this.waveManager.update(
         worldDt,
         this.enemies.length + this.spawnPortals.length,
@@ -7778,13 +7770,17 @@ export class Game {
 
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
+      const wave3MiniBoss = this.gameMode !== 'campaign' && this.gameMode !== 'boss_rush' && (this.waveManager?.wave || 1) === 3;
       const bossCfg = entry.bossId
         ? (getBossConfigById(entry.bossId) || getCatalogBossById(entry.bossId))
         : this.waveManager.currentBossConfig ||
-        (this.gameMode !== 'campaign'
-          ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
-          : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
-      this.boss = new Boss(w, this.waveManager.wave, null, {
+        (wave3MiniBoss
+          ? null
+          : this.gameMode !== 'campaign'
+            ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
+            : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
+      const bossOverride = wave3MiniBoss ? 'fractal_warden' : (entry.bossId && !bossCfg ? entry.bossId : null);
+      this.boss = new Boss(w, this.waveManager.wave, bossOverride, {
         bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
