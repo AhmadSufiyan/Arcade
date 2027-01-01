@@ -1,14 +1,14 @@
 {
   "versionCode": 14,
-  "versionName": "1.2.41",
-  "webVersionCode": 44,
-  "webVersionName": "1.2.41",
+  "versionName": "1.2.42",
+  "webVersionCode": 45,
+  "webVersionName": "1.2.42",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Website Sync & Cache Fix: Web SW reload pre-cache, auto-sync & tablet footer layout",
-    "Restored untouched App resize, input & gameplay logic baseline"
+    "Mobile Deep Test Fixes: Zero black-frame resize/splash paint & >=44px Pause/chip hit zones",
+    "CONTINUE Campaign hero CTA, wider chip gap, silent WebGL-2D & grouped Settings HUD controls"
   ]
 }

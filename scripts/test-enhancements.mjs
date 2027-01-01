@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.41') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.41', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.42') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.42', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.41', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.42', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2909,6 +2909,16 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     !cssSrc.includes('body.is-web-platform .touch-overlay.controls-touch-off .mobile-action-cluster')
   ) {
     throw new Error('Expected Web-scoped SW cache sync, controllerchange reload, and web-only tablet footer rule');
+  }
+  // Verify Mobile Deep Test Report fixes (no-wipe syncRenderDpr, CONTINUE S CTA, grouped Settings + Touch HUD button, >=46px Pause tap zone)
+  if (
+    !rendPolSrc.includes('if (this.canvas.width !== nextW) this.canvas.width = nextW;') ||
+    !rendPolSrc.includes('CONTINUE S${') ||
+    !htmlSrc.includes('id="btnDsCustomizeTouch"') ||
+    !htmlSrc.includes('class="dom-settings-group-hdr"') ||
+    !cssSrc.includes('inset: -11px !important;')
+  ) {
+    throw new Error('Expected Mobile Deep Test fixes: no-wipe resize, CONTINUE CTA, grouped Settings + Touch HUD button, and >=46px Pause tap zone');
   }
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

@@ -322,8 +322,11 @@ export class Renderer {
       this.dpr = targetDpr;
       this._lastDprCombat = isCombat;
       if (this.canvas && (forceBufferUpdate || Math.abs(targetDpr - prevDpr) > 0.02)) {
-        this.canvas.width = Math.floor(this.width * this.dpr);
-        this.canvas.height = Math.floor(this.height * this.dpr);
+        const nextW = Math.floor(this.width * this.dpr);
+        const nextH = Math.floor(this.height * this.dpr);
+        // Only mutate canvas pixel buffer when dimensions actually change (assigning same size clears canvas black)
+        if (this.canvas.width !== nextW) this.canvas.width = nextW;
+        if (this.canvas.height !== nextH) this.canvas.height = nextH;
       }
     }
   }
@@ -14267,11 +14270,11 @@ export class Renderer {
       if (tallPortrait) {
         const qY = safeTopBase;
         if (game.isNativeApp && game.appUpdateAvailable) {
-          this._drawButton(ctx, 'update_sog', colX + colW - 102, qY, 72, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+          this._drawButton(ctx, 'update_sog', colX + colW - 104, qY, 72, 22, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 14 });
         }
-        this._drawButton(ctx, 'toggle_sfx', colX + colW - 24, qY, 24, 20, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6, hitPad: 12 });
+        this._drawButton(ctx, 'toggle_sfx', colX + colW - 26, qY, 26, 22, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6, hitPad: 14 });
       } else if (game.isNativeApp && game.appUpdateAvailable) {
-        this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+        this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 22, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 14 });
       }
 
       // Top Slim Bar: Pilot Box + Gold Coin + Trophy + Crown
@@ -14334,8 +14337,8 @@ export class Renderer {
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan, { isSecondary: true });
       } else if (campHighestP > 1) {
-        const rHalf = Math.floor((colW - 6) * 0.52);
-        drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CAMP W${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
+        const rHalf = Math.floor((colW - 6) * 0.54);
+        drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const rHalf = Math.floor((colW - 6) * 0.52);
@@ -14345,14 +14348,14 @@ export class Renderer {
         drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
       }
 
-      // Secondary row below PLAY: Mode / Difficulty / Loadout Slot chips + 1-line divider label
+      // Secondary row below PLAY: separated >=10-12px from Hero CTAs to prevent difficulty/mode mis-taps
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 36 : 38;
-      const mpY = playY + playH + (compact ? 6 : 8);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 14 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 14 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 14 });
+      const mpH = compact ? 38 : 40;
+      const mpY = playY + playH + (compact ? 10 : 12);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 16 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
@@ -14441,7 +14444,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.41').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14819,7 +14822,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.41').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18009,7 +18012,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.41').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

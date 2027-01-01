@@ -85,9 +85,9 @@ const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
 const LOCAL_APP_VERSION_CODE = 14;
-const LOCAL_APP_VERSION_NAME = '1.2.41';
-const LOCAL_WEB_VERSION_CODE = 44;
-const LOCAL_WEB_VERSION_NAME = '1.2.41';
+const LOCAL_APP_VERSION_NAME = '1.2.42';
+const LOCAL_WEB_VERSION_CODE = 45;
+const LOCAL_WEB_VERSION_NAME = '1.2.42';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -578,6 +578,7 @@ const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
 const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
 const btnDsBatterySaver = document.getElementById('btnDsBatterySaver');
+const btnDsCustomizeTouch = document.getElementById('btnDsCustomizeTouch');
 const btnDsOrientLock = document.getElementById('btnDsOrientLock');
 const btnDsHiVisProfile = document.getElementById('btnDsHiVisProfile');
 const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
@@ -696,18 +697,15 @@ function canWebGL() {
 function checkGraphicsSupport() {
   if (typeof document === 'undefined') return;
   const has2d = Boolean(canvas?.getContext?.('2d'));
-  const hasGl = canWebGL();
   if (!has2d) {
     document.body?.classList?.add('canvas-fallback');
     if (gfxFallbackText) {
       gfxFallbackText.textContent = '⚠ Graphics acceleration unavailable — HTML recovery controls active.';
     }
     graphicsFallbackBanner?.classList?.remove('hidden');
-  } else if (!hasGl && graphicsFallbackBanner) {
-    if (gfxFallbackText) {
-      gfxFallbackText.textContent = '⚠ Hardware WebGL unavailable — running safe 2D renderer.';
-    }
-    graphicsFallbackBanner.classList.remove('hidden');
+  } else {
+    // Canvas 2D is the primary renderer; suppress non-fatal WebGL notices when 2D hardware/software paint is healthy.
+    graphicsFallbackBanner?.classList?.add('hidden');
   }
 }
 
@@ -993,6 +991,10 @@ btnDsHiVisProfile?.addEventListener('click', () => {
 });
 btnDsRestorePurchases?.addEventListener('click', () => {
   game?.monetization?.restorePurchases?.();
+});
+btnDsCustomizeTouch?.addEventListener('click', () => {
+  closeDomSettingsModal();
+  openTouchCustomizerModal();
 });
 if (dsVersionLabel) {
   const instInfo = getInstalledAppVersion();
@@ -3366,12 +3368,10 @@ if (typeof setTimeout === 'function') {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
+      try { game?.renderer?.render?.(game, game?.loop?.fps || 60); } catch (_) { }
       if (!game?._firstMenuFrameDrawn && !fromUserGesture) {
-        try { game?.renderer?.render?.(game, 60); } catch (_) { }
-        if (!game?._firstMenuFrameDrawn) {
-          if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
-          return;
-        }
+        if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
+        return;
       }
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);

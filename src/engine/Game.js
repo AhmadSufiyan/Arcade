@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.41';
+    this.appUpdateCurrentVersion = '1.2.42';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -586,7 +586,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.41').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -638,12 +638,10 @@ export class Game {
   resize() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
-    this.monetization?.init?.();
-    const dailyBonus = Storage.claimDailyStreak?.();
-    if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
-      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
-    }
     this.camera?.resize(this.renderer.width, this.renderer.height);
+    try {
+      this.renderer?.render?.(this, this.loop?.fps || 60);
+    } catch (_) { }
   }
 
   startGame(resume = false, dailyChallengeMode = false, startPaused = false, options = null) {
@@ -3705,7 +3703,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.41').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.42').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }

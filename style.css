@@ -5517,7 +5517,7 @@ body.reduced-motion *::after {
 }
 
 .gameplay-header.is-playing-mode .top-pause-btn::after {
-  inset: -10px !important;
+  inset: -11px !important;
 }
 
 /* F2 / C2: Remove AUTO / SPEED strip from active combat HUD */
@@ -5728,7 +5728,7 @@ body.reduced-motion *::after {
   flex-shrink: 0 !important;
 }
 .gameplay-header.is-playing-mode .top-pause-btn::after {
-  inset: -10px !important;
+  inset: -11px !important;
 }
 /* Guarantee virtual joystick stays visible mid-run on touch PLAYING screens */
 .touch-overlay.is-playing-touch:not(.controls-touch-off) .left-control-deck,
@@ -5980,6 +5980,17 @@ body.canvas-fallback .dom-pause-sheet:not(.hidden) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
   margin-top: 8px;
+}
+.dom-settings-group-hdr {
+  grid-column: 1 / -1;
+  padding: 6px 2px 2px;
+  margin-top: 4px;
+  border-bottom: 1px solid rgba(56, 242, 255, 0.22);
+  color: var(--ad-cyan-bright);
+  font-family: var(--font-ui);
+  font-size: var(--type-caption);
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 @media (max-width: 480px) {
   .dom-settings-grid {
