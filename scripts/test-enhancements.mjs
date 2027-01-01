@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.36') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.36', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.44') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.44', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.36', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.44', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -2832,6 +2832,212 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
   console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
   console.log('Popup Clamping, Sequential Onboarding & Title/Pause Polish checks passed');
+
+  // Verify Live Inspection Audit Fixes (Monotonic Ship Card Order, Pre-Mission Exit Prompt, Shared Weapon Mapping)
+  const pauseIdsOrdered = [];
+  const origDrawChassis = narrowTitleRend._drawChassisCard.bind(narrowTitleRend);
+  narrowTitleRend._drawChassisCard = (ctxA, sA, ...restA) => {
+    pauseIdsOrdered.push(sA.id);
+    return origDrawChassis(ctxA, sA, ...restA);
+  };
+  narrowTitleRend.width = 390;
+  narrowTitleRend.height = 844;
+  narrowTitleRend.buttons = [];
+  g5.pauseTab = 'loadout';
+  g5.pauseSimpleMode = false;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  narrowTitleRend._drawChassisCard = origDrawChassis;
+  if (JSON.stringify(pauseIdsOrdered) !== JSON.stringify(['skin_cyan', 'skin_crimson', 'skin_gold', 'skin_void'])) {
+    throw new Error(`Expected monotonic ship card order cyan->crimson->gold->void, got ${JSON.stringify(pauseIdsOrdered)}`);
+  }
+  // Context-aware Main Menu exit prompt: neutral pre-mission vs strong mid-run
+  g5.state = 'PAUSED';
+  g5.score = 0;
+  g5.enemiesKilledThisRun = 0;
+  g5.waveManager.wave = 1;
+  g5._abandonConfirmUntil = Date.now() + 4000;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  if (!pauseArtTexts.some((t) => t.includes('Return to Main Menu? Loadout changes will be kept.'))) {
+    throw new Error('Expected pre-mission neutral Main Menu confirm prompt');
+  }
+  g5.score = 500;
+  pauseArtTexts.length = 0;
+  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+  if (!pauseArtTexts.some((t) => t.includes('Exit run? Progress will be lost.'))) {
+    throw new Error('Expected mid-run Exit run warning prompt when progress exists');
+  }
+  g5._abandonConfirmUntil = 0;
+  if (typeof g5.getCoachTip !== 'function' || !g5.getCoachTip().includes('Reached Wave')) {
+    throw new Error('Expected Game.getCoachTip() to return actionable Wave coaching copy');
+  }
+  if (
+    !htmlSrc.includes('id="btnDsBatterySaver"') ||
+    !htmlSrc.includes('id="btnDsOrientLock"') ||
+    !htmlSrc.includes('id="btnDsHiVisProfile"')
+  ) {
+    throw new Error('Expected Battery Saver, Orientation Lock & 1-Tap Hi-Vis controls inside #domSettingsModal');
+  }
+  console.log('Mobile Re-Test & Best Experience Roadmap P0-P2 checks passed');
+  // Verify Design System Audit Tokens (8pt Grid, 4-Role Type Scale, 3-Tier Glass, STYLE.md & Ambient Key Light)
+  if (
+    !cssSrc.includes('--s1: 8px;') ||
+    !cssSrc.includes('--s8: 72px;') ||
+    !cssSrc.includes('--r-sm: 8px;') ||
+    !cssSrc.includes('--r-md: 16px;') ||
+    !cssSrc.includes('--r-lg: 24px;') ||
+    !cssSrc.includes('--type-display:') ||
+    !cssSrc.includes('--type-caption:') ||
+    !cssSrc.includes('--glass-far-bg:') ||
+    !cssSrc.includes('--glass-mid-bg:') ||
+    !cssSrc.includes('--glass-near-bg:')
+  ) {
+    throw new Error('Expected Design System 8pt spacing, 4-role type scale, and 3-tier glass tokens in style.css');
+  }
+  if (!fs.existsSync(path.resolve('STYLE.md')) || !rendPolSrc.includes('_drawAmbientSceneLight(')) {
+    throw new Error('Expected STYLE.md design token docs and _drawAmbientSceneLight ambient glow in Renderer.js');
+  }
+  // Verify Website-only SW sync & tablet footer alignment without mutating App resize/input behavior
+  const swSrc = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+  if (
+    !swSrc.includes("cache: 'reload'") ||
+    !swSrc.includes('ignoreSearch: true') ||
+    !mainEntrySrc.includes('controllerchange') ||
+    !mainEntrySrc.includes('triggerSafeWebReload') ||
+    !mainEntrySrc.includes('is-web-platform') ||
+    !cssSrc.includes('body.is-web-platform .touch-overlay.controls-touch-off .mobile-action-cluster')
+  ) {
+    throw new Error('Expected Web-scoped SW cache sync, controllerchange reload, and web-only tablet footer rule');
+  }
+  // Verify Mobile Deep Test Report fixes (no-wipe syncRenderDpr, CONTINUE S CTA, grouped Settings + Touch HUD button, >=46px Pause tap zone)
+  if (
+    !rendPolSrc.includes('if (this.canvas.width !== nextW) this.canvas.width = nextW;') ||
+    !rendPolSrc.includes('CONTINUE S${') ||
+    !htmlSrc.includes('id="btnDsCustomizeTouch"') ||
+    !htmlSrc.includes('class="dom-settings-group-hdr"') ||
+    !cssSrc.includes('inset: -11px !important;')
+  ) {
+    throw new Error('Expected Mobile Deep Test fixes: no-wipe resize, CONTINUE CTA, grouped Settings + Touch HUD button, and >=46px Pause tap zone');
+  }
+  // Verify Wave 3 Mini-Boss (Fractal Warden) spawns promptly after 6 vanguard kills in Standard mode
+  const stdWm3 = new WaveManager();
+  stdWm3.setRunConfig('normal', 'standard');
+  stdWm3.startWave(3);
+  if (!stdWm3.isBossWave) {
+    throw new Error('Expected Standard Wave 3 to spawn Fractal Warden mini-boss');
+  }
+  g5.boss = null;
+  g5.waveManager = stdWm3;
+  g5.gameMode = 'standard';
+  stdWm3.currentWaveKills = 6;
+  stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
+  for (let tick = 0; tick < 20 && !g5.boss; tick++) {
+    stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
+  }
+  if (!g5.boss || g5.boss.bossType !== 'fractal_warden') {
+    throw new Error(`Expected Standard Wave 3 to spawn fractal_warden after 6 kills, got ${g5.boss?.bossType}`);
+  }
+  g5.boss = null;
+
+  // Section 11: ATOM & TSAR Scrap Buy Acceptance Tests
+  if (Player.ATOM_REBUY_COST !== 2000 || Player.TSAR_REBUY_COST !== 3000) {
+    throw new Error(`Expected ATOM=2000 & TSAR=3000 rebuy costs, got ATOM=${Player.ATOM_REBUY_COST}, TSAR=${Player.TSAR_REBUY_COST}`);
+  }
+  const resetScrapTo = (amt) => {
+    const curS = Storage.getScrap();
+    if (curS > 0) Storage.spendScrap(curS);
+    if (amt > 0) Storage.addScrap(amt);
+  };
+  g5.startGame(false);
+  g5.waveManager.wave = 5;
+  g5.waveManager.currentWave = 5;
+  // 1) Insufficient scrap for ATOM (< 2000) & TSAR (< 3000)
+  g5.player.nukeCount = 0;
+  g5.player.tsarBombaCount = 0;
+  resetScrapTo(1999);
+  if (g5.canBuyAtom() || g5.buyAtom().ok || g5.player.nukeCount !== 0 || Storage.getScrap() !== 1999) {
+    throw new Error('Expected ATOM buy to fail safely below 2000 scrap');
+  }
+  resetScrapTo(2999);
+  if (g5.canBuyTsar() || g5.buyTsar().ok || g5.player.tsarBombaCount !== 0 || Storage.getScrap() !== 2999) {
+    throw new Error('Expected TSAR buy to fail safely below 3000 scrap');
+  }
+  // 2) Exact boundary ATOM buy (2000 -> 0) & never allow buy when count >= 1
+  resetScrapTo(2000);
+  if (!g5.canBuyAtom()) throw new Error('Expected canBuyAtom() === true at exact 2000 scrap');
+  const atomExact = g5.buyAtom();
+  if (!atomExact.ok || atomExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.nukeCount !== 1) {
+    throw new Error(`Expected exact ATOM buy to succeed, got ${JSON.stringify(atomExact)}`);
+  }
+  resetScrapTo(5000);
+  if (g5.canBuyAtom() || g5.buyAtom().ok || Storage.getScrap() !== 5000) {
+    throw new Error('Expected ATOM buy disallowed when nukeCount >= 1');
+  }
+  // 3) Exact boundary TSAR buy (3000 -> 0) & never allow buy when count >= 1
+  resetScrapTo(3000);
+  if (!g5.canBuyTsar()) throw new Error('Expected canBuyTsar() === true at exact 3000 scrap');
+  const tsarExact = g5.buyTsar();
+  if (!tsarExact.ok || tsarExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.tsarBombaCount !== 1) {
+    throw new Error(`Expected exact TSAR buy to succeed, got ${JSON.stringify(tsarExact)}`);
+  }
+  resetScrapTo(5000);
+  if (g5.canBuyTsar() || g5.buyTsar().ok || Storage.getScrap() !== 5000) {
+    throw new Error('Expected TSAR buy disallowed when tsarBombaCount >= 1');
+  }
+  // 4) In-flight double-tap guard & active VFX Pause-only guard
+  g5.player.nukeCount = 0;
+  g5._buyingBombInFlight = true;
+  if (g5.buyAtom().ok || Storage.getScrap() !== 5000 || g5.player.nukeCount !== 0) {
+    throw new Error('Expected concurrent buyAtom() rejected when _buyingBombInFlight is true');
+  }
+  g5._buyingBombInFlight = false;
+  g5.mushroomBlast = { x: 200, y: 200, age: 0.1 };
+  if (g5.canBuyAtom()) {
+    throw new Error('Expected buyAtom disallowed during active bomb VFX in PLAYING state');
+  }
+  // 5) Pause -> confirm/cancel -> buy -> resume -> bomb fires cleanly
+  g5.pauseGame();
+  if (!g5.canBuyAtom()) {
+    throw new Error('Expected ATOM buy allowed while PAUSED even if bomb VFX was finishing');
+  }
+  g5.mushroomBlast = null;
+  g5.tsarBomba = null;
+  g5.nuclearMissile = null;
+  resetScrapTo(4000);
+  g5.requestBombResupply('atom');
+  g5.cancelPendingBombBuy();
+  if (Storage.getScrap() !== 4000 || g5.player.nukeCount !== 0) {
+    throw new Error('Expected confirm cancel to spend nothing');
+  }
+  g5.requestBombResupply('atom');
+  const confRes = g5.confirmPendingBombBuy();
+  if (!confRes.ok || g5.player.nukeCount !== 1 || Storage.getScrap() !== 2000) {
+    throw new Error(`Expected pause confirm buy ATOM to succeed, got ${JSON.stringify(confRes)}`);
+  }
+  g5.resumeGame();
+  g5.enemies.push({ x: 200, y: 120, radius: 18, hp: 10, maxHp: 10, takeDamage: () => ({ killed: true }) });
+  const firedAfterBuy = g5.detonateAtomicBomb();
+  if (firedAfterBuy === false) {
+    throw new Error('Expected bought ATOM bomb to fire cleanly after resumeGame()');
+  }
+  // 6) Verify Canvas Pause & DOM Pause + HUD affordance markup
+  if (
+    !rendPolSrc.includes("this._drawButton(ctx, 'buy_atom'") ||
+    !rendPolSrc.includes("this._drawButton(ctx, 'buy_tsar'") ||
+    !rendPolSrc.includes("this._drawButton(ctx, 'confirm_buy_bomb'") ||
+    !htmlSrc.includes('id="btnDomBuyAtom"') ||
+    !htmlSrc.includes('id="domBombConfirmBox"') ||
+    !mainEntrySrc.includes('can-buy-bomb') ||
+    !mainEntrySrc.includes('BUY·2K')
+  ) {
+    throw new Error('Expected Pause/DOM resupply UI, confirm dialog, and HUD BUY·2K/3K affordances');
+  }
+  console.log('ATOM / TSAR Scrap Buy Acceptance Tests passed');
+
+  console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
+  console.log('Live UI/Options Audit P0-P2 fixes checks passed');
+
   console.log('Tactical Pause & System Settings reference design checks passed');
   console.log('Arcade-Polished Fixes acceptance tests passed');
 }

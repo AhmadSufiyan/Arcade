@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.36';
+    this.appUpdateCurrentVersion = '1.2.44';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -256,6 +256,10 @@ export class Game {
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this.tsarBomba = null;
+    this._buyingBombInFlight = false;
+    this._pendingBombBuy = null;
+    this._pauseBombMsg = '';
+    this._pauseBombMsgColor = '#4ade80';
     this.tsarVibrationTimer = 0;
     this.tsarWakeFlash = 0;
     this.tsarAftermathTimer = 0;
@@ -547,6 +551,8 @@ export class Game {
     this.monetization?.init?.();
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
+      this.sound?.playUpgrade?.();
+      this.particles?.spawnSparks?.(this.renderer.width * 0.5, this.renderer.height * 0.25, '#ffd700', 14, 240, 2.4);
       this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
     } else if (
       typeof localStorage !== 'undefined' &&
@@ -563,12 +569,17 @@ export class Game {
     }
 
     const saved = Storage.getActiveSession?.();
+    const hasProgressInSave = Boolean(
+      saved &&
+      ((saved.wave || 1) > 1 || (saved.score || 0) > 0 || (saved.enemiesKilledThisRun || 0) > 0)
+    );
     const hasResumableRun = Boolean(
       saved &&
       typeof saved.score === 'number' &&
       typeof saved.wave === 'number' &&
       saved.wave >= 1 &&
-      (saved.player?.hp ?? 1) > 0
+      (saved.player?.hp ?? 1) > 0 &&
+      hasProgressInSave
     );
 
     if (hasResumableRun) {
@@ -579,7 +590,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -631,12 +642,10 @@ export class Game {
   resize() {
     this.renderer.resize();
     this.background.resize(this.renderer.width, this.renderer.height);
-    this.monetization?.init?.();
-    const dailyBonus = Storage.claimDailyStreak?.();
-    if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
-      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
-    }
     this.camera?.resize(this.renderer.width, this.renderer.height);
+    try {
+      this.renderer?.render?.(this, this.loop?.fps || 60);
+    } catch (_) { }
   }
 
   startGame(resume = false, dailyChallengeMode = false, startPaused = false, options = null) {
@@ -707,7 +716,9 @@ export class Game {
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this.tsarBomba = null;
-    this.tsarVibrationTimer = 0;
+    this._buyingBombInFlight = false;
+    this._pendingBombBuy = null;
+    this._pauseBombMsg = '';
     this.tsarWakeFlash = 0;
     this.tsarAftermathTimer = 0;
     this.tsarImpactBannerTimer = 0;
@@ -1350,6 +1361,130 @@ export class Game {
 
   getMultiFireRebuyCost(_wave = this.waveManager?.wave || 1) {
     return Player.MULTI_FIRE_REBUY_COST || 500;
+  }
+
+  _getBombConfig(kind) {
+    const isTsar = kind === 'tsar';
+    return {
+      isTsar,
+      field: isTsar ? 'tsarBombaCount' : 'nukeCount',
+      label: isTsar ? 'TSAR' : 'ATOM',
+      cost: isTsar ? (Player.TSAR_REBUY_COST || 3000) : (Player.ATOM_REBUY_COST || 2000),
+      getMax: (p, wave) => (isTsar ? p.getMaxTsarCharges?.(wave) : p.getMaxAtomCharges?.(wave)) || 1,
+    };
+  }
+
+  _isBombVfxActive() {
+    return Boolean(this.mushroomBlast || this.nuclearMissile || this.tsarBomba);
+  }
+
+  _canBuyBomb(kind) {
+    const p = this.player;
+    if (!p) return false;
+    // During active bomb VFX, allow resupply only from pause to prevent mis-taps/races
+    if (this._isBombVfxActive() && this.state !== 'PAUSED') return false;
+    const cfg = this._getBombConfig(kind);
+    const curCount = p[cfg.field] || 0;
+    if (curCount > 0) return false;
+    const wave = this.waveManager?.currentWave || this.waveManager?.wave || 1;
+    const max = cfg.getMax(p, wave);
+    if (curCount >= max) return false;
+    return (Storage.getScrap?.() ?? 0) >= cfg.cost;
+  }
+
+  _buyBomb(kind) {
+    if (this._buyingBombInFlight) return { ok: false, reason: 'in_flight' };
+    this._buyingBombInFlight = true;
+    try {
+      const cfg = this._getBombConfig(kind);
+      if (!this._canBuyBomb(kind)) return { ok: false, reason: 'unavailable' };
+      const spend = Storage.spendScrap?.(cfg.cost);
+      if (!spend?.ok) {
+        return { ok: false, reason: 'no_scrap', scrap: spend?.scrap ?? (Storage.getScrap?.() ?? 0) };
+      }
+      const p = this.player;
+      const wave = this.waveManager?.currentWave || this.waveManager?.wave || 1;
+      const max = cfg.getMax(p, wave);
+      p[cfg.field] = Math.min(max, (p[cfg.field] || 0) + 1);
+      if (!cfg.isTsar) p.atomCooldown = 0;
+      const msg = `${cfg.label} +1 (−${cfg.cost} scrap)`;
+      this._pauseBombMsg = msg;
+      this._pauseBombMsgColor = '#4ade80';
+      this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('multi_fire_activate'), { priority: 1 });
+      this.announceA11y?.(msg);
+      this._syncBombHud();
+      this._toast(msg, cfg.isTsar ? '#fca5a5' : '#38f2ff', 1.8, { urgent: true });
+      return { ok: true, scrap: spend.scrap, count: p[cfg.field] };
+    } finally {
+      this._buyingBombInFlight = false;
+    }
+  }
+
+  canBuyAtom() {
+    return this._canBuyBomb('atom');
+  }
+
+  buyAtom() {
+    return this._buyBomb('atom');
+  }
+
+  canBuyTsar() {
+    return this._canBuyBomb('tsar');
+  }
+
+  buyTsar() {
+    return this._buyBomb('tsar');
+  }
+
+  _syncBombHud() {
+    this.onHudSync?.();
+  }
+
+  _toast(text, color = '#ffd700', duration = 1.6, opts = {}) {
+    return this.showToast?.(text, color, duration, opts);
+  }
+
+  requestBombResupply(kind) {
+    const k = kind === 'tsar' ? 'tsar' : 'atom';
+    const canBuy = k === 'tsar' ? this.canBuyTsar() : this.canBuyAtom();
+    const cfg = this._getBombConfig(k);
+    if (!canBuy) {
+      const curCount = this.player?.[cfg.field] || 0;
+      if (curCount <= 0) {
+        const scrap = Storage.getScrap?.() ?? 0;
+        const shortfall = Math.max(0, cfg.cost - scrap);
+        this.sound?.playEmptyClick?.();
+        if (shortfall > 0) {
+          this._pauseBombMsg = `NEED ${shortfall.toLocaleString()} MORE SCRAP FOR ${cfg.label}`;
+          this._pauseBombMsgColor = '#fbbf24';
+          this.announceA11y?.(this._pauseBombMsg);
+        }
+      }
+      this._syncBombHud();
+      return false;
+    }
+    this._pendingBombBuy = k;
+    this._pauseBombMsg = '';
+    this.sound?.playUiClick?.();
+    this._syncBombHud();
+    return true;
+  }
+
+  confirmPendingBombBuy() {
+    const k = this._pendingBombBuy;
+    if (!k) return { ok: false, reason: 'none_pending' };
+    this._pendingBombBuy = null;
+    const res = k === 'tsar' ? this.buyTsar() : this.buyAtom();
+    this._syncBombHud();
+    return res;
+  }
+
+  cancelPendingBombBuy() {
+    if (!this._pendingBombBuy) return false;
+    this._pendingBombBuy = null;
+    this.sound?.playUiClick?.();
+    this._syncBombHud();
+    return true;
   }
 
   tryRebuyMultiFire() {
@@ -2132,11 +2267,22 @@ export class Game {
     this.onScreenReaderAnnounce?.(clean);
   }
 
+  hasActiveRunProgress() {
+    return Boolean(
+      (this.score || 0) > 0 ||
+      (this.enemiesKilledThisRun || 0) > 0 ||
+      (this.waveManager?.wave || 1) > 1
+    );
+  }
+
   pauseGame() {
     if (this.state !== 'PLAYING') return false;
     this.state = 'PAUSED';
     this.pauseScrollY = 0;
     this._abandonConfirmUntil = 0;
+    this._pendingBombBuy = null;
+    this._buyingBombInFlight = false;
+    this._pauseBombMsg = '';
     // F5 / F10: Clear active combat banners/toasts so paused sheet stays clean
     this._activeMsg = null;
     this._msgQueue = [];
@@ -2168,6 +2314,9 @@ export class Game {
     if (this.state !== 'PAUSED') return false;
     this.state = 'PLAYING';
     this._abandonConfirmUntil = 0;
+    this._pendingBombBuy = null;
+    this._buyingBombInFlight = false;
+    this._pauseBombMsg = '';
     this.shotsFiredThisRun = 0;
     this.shotsHitThisRun = 0;
     this.dashUsesThisRun = 0;
@@ -2444,7 +2593,9 @@ export class Game {
     this.mushroomBlast = null;
     this.nuclearMissile = null;
     this.tsarBomba = null;
-    this.tsarVibrationTimer = 0;
+    this._buyingBombInFlight = false;
+    this._pendingBombBuy = null;
+    this._pauseBombMsg = '';
     this.tsarWakeFlash = 0;
     this.tsarAftermathTimer = 0;
     this.tsarImpactBannerTimer = 0;
@@ -3345,6 +3496,17 @@ export class Game {
         const isPrimaryAction = hitId === 'start' || hitId === 'resume_suspended' || hitId === 'start_campaign_level' || hitId === 'retry' || hitId === 'restart';
         this.sound?.playMenuClick?.(isPrimaryAction);
       }
+      if (this.state === 'PAUSED' && this._pendingBombBuy) {
+        if (hitId === 'confirm_buy_bomb') {
+          this.confirmPendingBombBuy();
+          return;
+        }
+        if (hitId === 'cancel_buy_bomb' || !hitId) {
+          this.cancelPendingBombBuy();
+          return;
+        }
+        return;
+      }
       if (this.state === 'PLAYING' && hitId === 'tsar_bomba_btn') {
         this.detonateTsarBomba({ confirmIfEmpty: true });
         return;
@@ -3526,7 +3688,14 @@ export class Game {
         if (this.state === 'PAUSED' && (!this._abandonConfirmUntil || Date.now() > this._abandonConfirmUntil)) {
           this._abandonConfirmUntil = Date.now() + 4500;
           this.sound.playUiClick?.();
-          this.showToast?.('Exit run? Progress will be lost. Tap CONFIRM EXIT or RESUME.', '#ffbe4d', 2.6);
+          const hasProg = this.hasActiveRunProgress();
+          this.showToast?.(
+            hasProg
+              ? 'Exit run? Progress will be lost. Tap CONFIRM or RESUME.'
+              : 'Return to Main Menu? Loadout changes will be kept. Tap CONFIRM.',
+            hasProg ? '#ffbe4d' : '#38f2ff',
+            2.6
+          );
           return;
         }
         this._abandonConfirmUntil = 0;
@@ -3683,7 +3852,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4236,6 +4405,16 @@ export class Game {
         return;
       }
 
+      if (hitId === 'buy_atom') {
+        this.requestBombResupply('atom');
+        return;
+      }
+
+      if (hitId === 'buy_tsar') {
+        this.requestBombResupply('tsar');
+        return;
+      }
+
       if (hitId === 'toggle_autofire') {
         this.toggleAutoFire();
         return;
@@ -4722,7 +4901,7 @@ export class Game {
         const unlockedSkins = Storage.getUnlockedSkins?.() || [];
         const target = unlockedSkins.find((s) => s.id === skinName);
         if (target && !target.unlocked) {
-          this.showToast(`🔒 ${target.desc}`, '#ff385c', 1.8);
+          this.showToast(`🔒 ${target.desc} — Earn Pilot XP by completing waves & bosses!`, '#fbbf24', 2.2);
           return;
         }
         this.player.setSkin(skinName);
@@ -4801,10 +4980,18 @@ export class Game {
       if (hitId === 'hangar_select_recommended') {
         const ratings = Storage.getBuildRatings?.(null, this.shipIdentityId || 'interceptor');
         if (ratings?.recommended) {
-          this.hangarTab = ratings.recommended.cat || 'weapons';
-          this.hangarSelectedId = ratings.recommended.id;
+          const recCat = ratings.recommended.cat || 'weapons';
+          const recId = ratings.recommended.id;
+          this.hangarTab = recCat;
+          this.hangarSelectedId = recId;
           this.hangarConfirmId = null;
           this.hangarReplacePassivePrompt = null;
+          const unlocked = Storage.getHangarUnlocks?.() || [];
+          if (unlocked.includes(recId) && Storage.equipHangarModule?.(recCat, recId)) {
+            this.player?.applyHangarLoadout?.(Storage.getHangarLoadout?.() || {});
+            this.sound?.playUpgrade?.();
+            this.showToast?.(`✓ RECOMMENDED EQUIPPED: ${ratings.recommended.name || recId}`, '#42ff9e', 1.8);
+          }
         }
         return;
       }
@@ -7349,14 +7536,15 @@ export class Game {
       this._updateLaserBeam(playerDt);
     }
 
-    // Update PowerUps (Magnet boost + early-run comfort pull + post-bomb salvage vacuum multiplies orb attraction radius)
+    // Update PowerUps (Magnet boost + Pilot Rank progression pull + early-run comfort + post-bomb salvage vacuum)
     const earlyRunMagFloor = (Storage.getCareerStats?.()?.totalRuns || 0) < 3 ? 1.55 : 1.0;
+    const rankMagBonus = Math.min(0.48, Math.max(0, ((Storage.getPilotRank?.()?.rank || 1) - 1) * 0.12));
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
     const weatherMagBoost = this.waveManager?.activeWeather?.id === 'ion_magnetism' ? 1.2 : 0;
     const activeMagnetMult = Math.max(
       vacMult,
       earlyRunMagFloor,
-      (this.player.magnetMultiplier || 1.0) + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
+      (this.player.magnetMultiplier || 1.0) + rankMagBonus + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
     );
     this.player.comboTrailColor = this.combo >= 8
       ? '#ff6bff'
@@ -7741,13 +7929,17 @@ export class Game {
 
   _spawnWaveEntry(entry, w, h) {
     if (entry.type === 'boss') {
+      const wave3MiniBoss = this.gameMode !== 'campaign' && this.gameMode !== 'boss_rush' && (this.waveManager?.wave || 1) === 3;
       const bossCfg = entry.bossId
         ? (getBossConfigById(entry.bossId) || getCatalogBossById(entry.bossId))
         : this.waveManager.currentBossConfig ||
-        (this.gameMode !== 'campaign'
-          ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
-          : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
-      this.boss = new Boss(w, this.waveManager.wave, null, {
+        (wave3MiniBoss
+          ? null
+          : this.gameMode !== 'campaign'
+            ? getCatalogBossForWave(this.waveManager.wave, this.gameMode === 'boss_rush')
+            : BOSS_LIST[(this.waveManager.wave - 1) % BOSS_LIST.length]);
+      const bossOverride = wave3MiniBoss ? 'fractal_warden' : (entry.bossId && !bossCfg ? entry.bossId : null);
+      this.boss = new Boss(w, this.waveManager.wave, bossOverride, {
         bossConfig: bossCfg,
         difficulty: this.waveManager.tuning?.D,
         comboPeak: this.waveComboPeak || 1,
@@ -9578,11 +9770,25 @@ export class Game {
     if (this.player.nukeCount <= 0) {
       this.onCombatEvent({ type: 'ability_empty' });
       this.atomEmptyFlashTimer = 0.5;
+      const scrap = Storage.getScrap?.() ?? 0;
+      const atomCost = Player.ATOM_REBUY_COST || 2000;
+      const canBuyNow = scrap >= atomCost;
       const waveNum = Math.max(1, Number(this.waveManager?.wave) || 1);
       const budgetCap = this.player.getAtomWaveBudgetCap?.(waveNum) ?? (waveNum <= 5 ? 1 : waveNum <= 10 ? 2 : waveNum <= 18 ? 3 : 4);
       const waveLimitReached = ((this.player.atomWaveUsed || 0) + (this.player.nukeCount || 0)) >= budgetCap;
+      if (canBuyNow) {
+        this.showToast('OUT OF BOMBS — PAUSE TO RESUPPLY WITH SCRAP', '#fbbf24', 1.7, { urgent: true });
+      }
       if (waveLimitReached && Number.isFinite(budgetCap)) {
-        this.particles.spawnPopup(this.player.x, this.player.y - 32, `⚛ MAX ${budgetCap}/WAVE — NEXT WAVE`, '#94a3b8', 0.95);
+        this.particles.spawnPopup(
+          this.player.x,
+          this.player.y - 32,
+          canBuyNow ? `⚛ MAX ${budgetCap}/WAVE — PAUSE BUY` : `⚛ MAX ${budgetCap}/WAVE — NEXT WAVE`,
+          canBuyNow ? '#fbbf24' : '#94a3b8',
+          0.95
+        );
+      } else if (canBuyNow) {
+        this.particles.spawnPopup(this.player.x, this.player.y - 34, '⚛ PAUSE TO BUY (2000)', '#fbbf24', 1.0);
       } else {
         const cycle = this.player.getAtomCooldown?.(waveNum) || 23;
         const rem = Math.max(1, Math.ceil(cycle - (this.player.atomRegenTimer || 0)));
@@ -9724,6 +9930,7 @@ export class Game {
         this.player.nukeCount = 1;
         this.showToast?.('⚛ ATOM DRILL COMPLETE — CHARGE RESTORED!', '#42ff9e', 2.2, { queueIfBusy: true });
       }
+      this.showArcadeCallout?.('CADET DRILL COMPLETE', '#42ff9e', "YOU'RE READY — GOOD LUCK, CADET!", 2.2);
     }
     this.atomSlowZoneTimer = 0.65;
     this._atomSlowOrigin = { x: startX, y: startY };
@@ -9918,6 +10125,13 @@ export class Game {
     }
     if ((this.player.tsarBombaCount || 0) <= 0) {
       this.tsarEmptyFlashTimer = 0.5;
+      const scrap = Storage.getScrap?.() ?? 0;
+      const tsarCost = Player.TSAR_REBUY_COST || 3000;
+      if (scrap >= tsarCost) {
+        this.showToast('OUT OF BOMBS — PAUSE TO RESUPPLY WITH SCRAP', '#fbbf24', 1.7, { urgent: true });
+        this.particles.spawnPopup(this.player.x, this.player.y - 34, '☢ PAUSE TO BUY (3000)', '#fbbf24', 1.0);
+        return false;
+      }
       const target = this.player.getTsarChargeTarget?.(this.waveManager?.wave || 1) || 100;
       const remKills = Math.max(1, target - (this.tsarChargeKills || 0));
       this.particles.spawnPopup(this.player.x, this.player.y - 34, `☢ ${remKills} KILLS TO TSAR`, '#fca5a5', 1.0);
@@ -11739,6 +11953,18 @@ export class Game {
     if (pts >= 36) return { grade: 'B', color: '#42ff9e', label: 'VETERAN' };
     if (pts >= 18) return { grade: 'C', color: '#ffbe4d', label: 'CADET' };
     return { grade: 'D', color: '#94a3b8', label: 'ROOKIE' };
+  }
+
+  getCoachTip() {
+    const curW = this.waveManager?.wave || 1;
+    if ((this.dashUsesThisRun || 0) === 0) {
+      return `Reached Wave ${curW} — Try Phase Dash (2× Tap / Shift) to cancel bullets & dodge!`;
+    }
+    const nextGoal = Storage.getNextUnlockGoal?.();
+    if (nextGoal?.ready && nextGoal.title) {
+      return `Reached Wave ${curW} — ${nextGoal.title} is ready to unlock in Hangar!`;
+    }
+    return `Reached Wave ${curW} — Aim for Boss Weak Points (2X DMG) & keep Combos alive!`;
   }
 
   getRunHighlight() {

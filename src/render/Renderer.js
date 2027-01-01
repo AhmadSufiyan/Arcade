@@ -2,7 +2,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Storage } from '../engine/Storage.js';
 import { GraphicsPipeline } from './GraphicsPipeline.js';
 import { WORLDS, CAMPAIGN_LEVELS, getSectorBriefing } from '../data/campaignLevels.js';
-import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES } from '../data/rewardConfigs.js';
+import { SHIP_IDENTITIES, ACHIEVEMENTS, CODEX_ENTRIES, getWeaponDisplayInfo } from '../data/rewardConfigs.js';
 import { BOSS_CATALOG_50 } from '../data/bossCatalog50.js';
 
 const UI_FONTS = {
@@ -322,8 +322,11 @@ export class Renderer {
       this.dpr = targetDpr;
       this._lastDprCombat = isCombat;
       if (this.canvas && (forceBufferUpdate || Math.abs(targetDpr - prevDpr) > 0.02)) {
-        this.canvas.width = Math.floor(this.width * this.dpr);
-        this.canvas.height = Math.floor(this.height * this.dpr);
+        const nextW = Math.floor(this.width * this.dpr);
+        const nextH = Math.floor(this.height * this.dpr);
+        // Only mutate canvas pixel buffer when dimensions actually change (assigning same size clears canvas black)
+        if (this.canvas.width !== nextW) this.canvas.width = nextW;
+        if (this.canvas.height !== nextH) this.canvas.height = nextH;
       }
     }
   }
@@ -12260,6 +12263,38 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawAmbientSceneLight(ctx, cx, cy, primaryCol = '#38e8ff', warmCol = '#fb923c', opts = {}) {
+    if (typeof ctx.createRadialGradient !== 'function') return;
+    const w = Math.max(1, this.width || 960);
+    const h = Math.max(1, this.height || 640);
+    const keyAlpha = Number.isFinite(opts.keyAlpha) ? opts.keyAlpha : 0.14;
+    const warmAlpha = Number.isFinite(opts.warmAlpha) ? opts.warmAlpha : 0.10;
+    const keyX = Math.round(w * 0.18);
+    const keyY = Math.round(h * 0.14);
+    const keyR = Math.round(Math.max(w, h) * 0.56);
+    const horizonX = Math.round(cx || w * 0.72);
+    const horizonY = Math.round(cy || h * 0.80);
+    const horizonR = Math.round(Math.max(w, h) * 0.44);
+
+    ctx.save();
+    ctx.globalAlpha = keyAlpha;
+    const gKey = ctx.createRadialGradient(keyX, keyY, 12, keyX, keyY, keyR);
+    gKey.addColorStop(0, primaryCol);
+    gKey.addColorStop(0.55, 'rgba(56, 232, 255, 0.22)');
+    gKey.addColorStop(1, 'rgba(5, 10, 24, 0)');
+    ctx.fillStyle = gKey;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalAlpha = warmAlpha;
+    const gWarm = ctx.createRadialGradient(horizonX, horizonY, 8, horizonX, horizonY, horizonR);
+    gWarm.addColorStop(0, warmCol);
+    gWarm.addColorStop(0.55, 'rgba(245, 158, 11, 0.18)');
+    gWarm.addColorStop(1, 'rgba(5, 10, 24, 0)');
+    ctx.fillStyle = gWarm;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   _drawHeroShowcaseFighter(ctx, game, cx, cy, scale = 1.0, opts = {}) {
     const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     const hoverY = Math.sin(t * 2.1) * 5 * scale;
@@ -13219,6 +13254,7 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
+    this._drawAmbientSceneLight(ctx, this.width * 0.68, this.height * 0.78, '#38e8ff', '#fb923c');
 
     const diffLabels = { cadet: 'DIFF: CADET', easy: 'DIFF: EASY', normal: 'DIFF: NORMAL', hard: 'DIFF: HARD', nightmare: 'DIFF: NIGHTMARE' };
     const diffColors = { cadet: '#38f2ff', easy: UI_PALETTE.emerald, normal: UI_PALETTE.cyan, hard: UI_PALETTE.amber, nightmare: UI_PALETTE.coral };
@@ -13569,11 +13605,12 @@ export class Renderer {
       ctx.restore();
     };
 
-    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff') => {
+    const drawPlayCta = (id, px, py, pw, ph, labelTxt, subAccent = '#38e8ff', opts = {}) => {
       this.buttons.push({ id, x: px, y: py, w: pw, h: ph, hitPad: 16 });
       const isHov = this.hoveredButtonId === id;
       const isPr = this.isButtonPressed(id);
       const isRes = id === 'resume_suspended';
+      const isSec = Boolean(opts?.isSecondary);
       const cut = Math.min(14, Math.max(8, Math.floor(ph * 0.34)));
 
       ctx.save();
@@ -13582,35 +13619,45 @@ export class Renderer {
         ctx.scale(0.968, 0.968);
         ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
       }
-      if (typeof ctx.createLinearGradient === 'function') {
-        const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
-        if (isRes) {
-          g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
-          g.addColorStop(1, '#047857');
-        } else {
-          // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
-          g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
-          g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
-          g.addColorStop(1, '#b45309');
-        }
-        ctx.fillStyle = g;
+      if (isSec) {
+        // Demoted peer CTA in Mid-glass outline style (enforces 1 unmistakable primary CTA per screen)
+        ctx.fillStyle = isHov ? 'rgba(18, 36, 68, 0.90)' : 'rgba(8, 17, 36, 0.84)';
+        ctx.strokeStyle = isPr ? '#ffffff' : (subAccent || '#38e8ff');
+        ctx.lineWidth = isHov || isPr ? 2.0 : 1.5;
+        this._drawChamferRect(ctx, px, py, pw, ph, cut);
+        ctx.fill();
+        ctx.stroke();
       } else {
-        ctx.fillStyle = isRes ? '#10b981' : '#ea580c';
+        if (typeof ctx.createLinearGradient === 'function') {
+          const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+          if (isRes) {
+            g.addColorStop(0, isHov ? '#6ee7b7' : '#10b981');
+            g.addColorStop(1, '#047857');
+          } else {
+            // Fiery amber-gold primary PLAY CTA matching Main Menu concept board
+            g.addColorStop(0, isHov ? '#fde047' : '#fbbf24');
+            g.addColorStop(0.5, isHov ? '#f97316' : '#ea580c');
+            g.addColorStop(1, '#b45309');
+          }
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = isRes ? '#10b981' : '#ea580c';
+        }
+        ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#fde68a';
+        ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
+        this._drawChamferRect(ctx, px, py, pw, ph, cut);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.globalAlpha = isHov ? 0.44 : 0.26;
+        ctx.strokeStyle = isRes ? '#34d399' : '#f59e0b';
+        ctx.lineWidth = isHov ? 6 : 4;
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.strokeStyle = isPr ? '#ffffff' : isRes ? '#a7f3d0' : '#fde68a';
-      ctx.lineWidth = isHov || isPr ? 2.4 : 2.0;
-      this._drawChamferRect(ctx, px, py, pw, ph, cut);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.globalAlpha = isHov ? 0.44 : 0.26;
-      ctx.strokeStyle = isRes ? '#34d399' : '#f59e0b';
-      ctx.lineWidth = isHov ? 6 : 4;
-      ctx.stroke();
-      ctx.restore();
 
-      // Animated specular sweep across PLAY button
-      if (pw > 50) {
+      // Animated specular sweep across Primary PLAY button only
+      if (!isSec && pw > 50) {
         const tMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const sweep = ((tMs * 0.00072) % 2.1) - 0.55;
         if (sweep >= 0 && sweep <= 1) {
@@ -13909,15 +13956,19 @@ export class Renderer {
       if (hasResume) {
         const resW = Math.floor((menuW - 8) * 0.50);
         drawPlayCta('resume_suspended', leftX, playY, resW, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan);
-      } else if (campHighest > 1) {
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, primaryPlayLabel, UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighest > 1 && curMode === 'campaign') {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('start_campaign_level', leftX, playY, resW, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighest > 1) {
+        const resW = Math.floor((menuW - 8) * 0.52);
+        drawPlayCta('start', leftX, playY, resW, playH, primaryPlayLabel, UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', leftX + resW + 8, playY, menuW - resW - 8, playH, `CAMPAIGN L${game.campaignLevel || campHighest}`, UI_PALETTE.emerald, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const resW = Math.floor((menuW - 8) * 0.52);
         drawPlayCta('quick_start_campaign', leftX, playY, resW, playH, 'QUICK PLAY', UI_PALETTE.emerald);
-        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan);
+        drawPlayCta('start', leftX + resW + 8, playY, menuW - resW - 8, playH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
@@ -14181,10 +14232,14 @@ export class Renderer {
         const rw = Math.floor((colW - 6) * 0.5);
         drawPlayCta('resume_suspended', colX, playY, rw, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
         drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
-      } else if (campHighestL > 1) {
+      } else if (campHighestL > 1 && curMode === 'campaign') {
         const rw = Math.floor((colW - 6) * 0.52);
         drawPlayCta('start_campaign_level', colX, playY, rw, playH, `RESUME L${game.campaignLevel || campHighestL}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rw + 6, playY, colW - rw - 6, playH, 'PLAY', UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighestL > 1) {
+        const rw = Math.floor((colW - 6) * 0.52);
+        drawPlayCta('start', colX, playY, rw, playH, 'PLAY', UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', colX + rw + 6, playY, colW - rw - 6, playH, `CAMPAIGN L${game.campaignLevel || campHighestL}`, UI_PALETTE.emerald, { isSecondary: true });
       } else {
         drawPlayCta('start', colX, playY, colW, playH, 'PLAY', UI_PALETTE.cyan);
       }
@@ -14223,11 +14278,11 @@ export class Renderer {
       if (tallPortrait) {
         const qY = safeTopBase;
         if (game.isNativeApp && game.appUpdateAvailable) {
-          this._drawButton(ctx, 'update_sog', colX + colW - 102, qY, 72, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+          this._drawButton(ctx, 'update_sog', colX + colW - 104, qY, 72, 22, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 14 });
         }
-        this._drawButton(ctx, 'toggle_sfx', colX + colW - 24, qY, 24, 20, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6, hitPad: 12 });
+        this._drawButton(ctx, 'toggle_sfx', colX + colW - 26, qY, 26, 22, game.sound?.muted ? '🔇' : '🔊', game.sound?.muted ? '#64748b' : UI_PALETTE.cyan, { variant: 'secondary', fontSize: 10.5, radius: 6, hitPad: 14 });
       } else if (game.isNativeApp && game.appUpdateAvailable) {
-        this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 20, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 12 });
+        this._drawButton(ctx, 'update_sog', colX, safeTopBase, 76, 22, '⬆ UPDATE', UI_PALETTE.emerald, { variant: 'active', fontSize: 8.2, radius: 6, hitPad: 14 });
       }
 
       // Top Slim Bar: Pilot Box + Gold Coin + Trophy + Crown
@@ -14267,14 +14322,20 @@ export class Renderer {
       const showPortraitInstallChip = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && (Storage.shouldShowInstallChip?.() ?? !Storage.isInstallBannerDismissed?.()));
       const logoTop = safeTop + topH + (tallPortrait ? 14 : compact ? 6 : 10);
       const logoH = compact ? 50 : 66;
-      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.54 : 0.68, { alpha: 0.42 });
+      // Push portrait showcase fighter deeper into the frosted backdrop so Primary CTA leads focal hierarchy
+      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.52 : 0.64, { alpha: 0.22 });
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.34)';
+      this._drawChamferRect(ctx, colX, logoTop - 2, colW, logoH + 4, 12);
+      ctx.fill();
+      ctx.restore();
       this._drawHeroLogoWordmark(ctx, cx, logoTop + logoH * 0.5, colW - (showPortraitInstallChip ? 34 : 0), logoH);
       if (showPortraitInstallChip) {
         this._drawButton(ctx, 'install_pwa', colX + colW - 30, logoTop + 2, 30, 26, '📲', UI_PALETTE.cyan, { variant: 'active', fontSize: 12, radius: 8, hitPad: 14 });
         this._setTooltip('install_pwa', 'Install App for offline fullscreen play.');
       }
 
-      // Primary Twin RESUME (Emerald) + PLAY (Orange) Hero CTA Bar
+      // Primary Hero CTA Bar (one filled primary CTA; paired option demoted to Mid-glass outline)
       const playY = logoTop + logoH + (compact ? 6 : 10);
       const playH = 48;
       const campHighestP = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
@@ -14282,27 +14343,31 @@ export class Renderer {
       if (hasResume) {
         const rHalf = Math.floor((colW - 6) * 0.50);
         drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan, { isSecondary: true });
+      } else if (campHighestP > 1 && curMode === 'campaign') {
+        const rHalf = Math.floor((colW - 6) * 0.54);
+        drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
       } else if (campHighestP > 1) {
         const rHalf = Math.floor((colW - 6) * 0.52);
-        drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CAMP W${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
+        drawPlayCta('start', colX, playY, rHalf, playH, mobPlayLbl, UI_PALETTE.cyan);
+        drawPlayCta('start_campaign_level', colX + rHalf + 6, playY, colW - rHalf - 6, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
         const rHalf = Math.floor((colW - 6) * 0.52);
         drawPlayCta('quick_start_campaign', colX, playY, rHalf, playH, 'QUICK PLAY', UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan);
+        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
       } else {
         drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
       }
 
-      // Secondary row below PLAY: Mode / Difficulty / Loadout Slot chips + 1-line divider label
+      // Secondary row below PLAY: separated >=10-12px from Hero CTAs to prevent difficulty/mode mis-taps
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 36 : 38;
-      const mpY = playY + playH + (compact ? 6 : 8);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 14 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 14 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 14 });
+      const mpH = compact ? 38 : 40;
+      const mpY = playY + playH + (compact ? 10 : 12);
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 16 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 16 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
@@ -14324,7 +14389,18 @@ export class Renderer {
       const heroCardH = compact ? 44 : 48;
       const triW = Math.floor((colW - gGap * 2) / 3);
       const triH = compact ? 44 : 48;
-      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', (career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
+      const titleNextGoalMob = Storage.getNextUnlockGoal?.();
+      const hangarMobSub = titleNextGoalMob
+        ? `NEXT: ${String(titleNextGoalMob.title || '').toUpperCase()} (${Math.round(Math.max(0, Math.min(1, titleNextGoalMob.pct || 0)) * 100)}%)`
+        : ((career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
+      this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', hangarMobSub);
+      if (titleNextGoalMob) {
+        const mp = Math.max(0.04, Math.min(1, titleNextGoalMob.pct || 0));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+        ctx.fillRect(colX + 12, gTop + heroCardH - 4, colW - 24, 2.2);
+        ctx.fillStyle = titleNextGoalMob.ready ? UI_PALETTE.emerald : (titleNextGoalMob.color || '#fbbf24');
+        ctx.fillRect(colX + 12, gTop + heroCardH - 4, Math.max(8, (colW - 24) * mp), 2.2);
+      }
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
       this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
@@ -14380,7 +14456,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14758,7 +14834,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -15163,6 +15239,7 @@ export class Renderer {
 
     ctx.save();
     ctx.textBaseline = 'middle';
+    this._drawAmbientSceneLight(ctx, this.width * 0.68, this.height * 0.78, '#38e8ff', '#fb923c');
     const partA = 'SOLDIER OF ';
     const partB = 'GALAXY';
     let effSize = size;
@@ -16464,6 +16541,7 @@ export class Renderer {
     ctx.save();
     ctx.fillStyle = 'rgba(4, 7, 15, 0.90)';
     ctx.fillRect(0, 0, this.width, this.height);
+    this._drawAmbientSceneLight(ctx, leftX + panelW * 0.72, topY + panelH * 0.25, tabColor, '#f59e0b', { keyAlpha: 0.12, warmAlpha: 0.08 });
     this._drawGlassPanel(ctx, leftX, topY, panelW, panelH, tabColor);
 
     // 1. FLEET DOCK HEADER (SHIP HANGAR + FLEET DOCK 04 + SCRAP + Audio/Settings icons)
@@ -17867,7 +17945,7 @@ export class Renderer {
     const xpGoals = { crimson: 3000, gold: 10000, void: 25000 };
     const xpGoal = xpGoals[s.key] || 10000;
     const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n)));
-    const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))}/${fmtK(xpGoal)} XP`;
+    const lockProgText = `${fmtK(Math.min(xpGoal, curXpVal))} / ${fmtK(xpGoal)} XP`;
     const subText = isUnlocked ? s.trait : (w >= 130 ? `${lockProgText} · ${s.unlockReq}` : lockProgText);
     ctx.fillStyle = subCol;
     this._drawFittedText(ctx, subText, bx + w / 2, by + h - (h < 50 ? 7.5 : 8.5), w - 12, {
@@ -17946,7 +18024,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.36').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -17986,11 +18064,12 @@ export class Renderer {
         { weight: 700, maxSize: panelW < 350 ? 7.8 : 9.0, fontType: 'mono' }
       );
       ctx.fillStyle = UI_PALETTE.cyanBright;
+      const pauseSector = Math.max(1, Math.ceil((game.waveManager.wave || 1) / 10));
       this._drawFittedText(
         ctx,
         isTitleSettings
           ? `CAREER: ${career.totalRuns || 0} RUNS  •  BEST: W${career.highestWave || 1}  •  KILLS: ${(career.totalKills || 0).toLocaleString('en-IN')}`
-          : `STAGE: W${game.waveManager.wave} (${game.waveManager.getWaveShortLabel()})  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
+          : `S${pauseSector} • W${game.waveManager.wave} (${game.waveManager.getWaveShortLabel()})  •  SCORE: ${game.score.toLocaleString('en-IN')}  •  KILLS: ${game.enemiesKilledThisRun || 0}`,
         cx,
         curY + 19,
         panelW - 24,
@@ -18180,7 +18259,8 @@ export class Renderer {
       this._pauseTabSlide = 0;
     }
     this._pauseScrollBounds = null;
-    const gunText = `GUN: ${game.player.weaponModeLabel || 'BULLET'}${isTouchEnv ? ' (TAP BAR)' : ' [Q/E]'}`;
+    const pauseWeaponInfo = getWeaponDisplayInfo(game.player.weaponMode, (game.player.laserTimer || 0) > 0);
+    const gunText = `GUN: ${pauseWeaponInfo.code} • ${pauseWeaponInfo.name}${isTouchEnv ? ' (TAP BAR)' : ' [Q/E]'}`;
     const autoFireLoadoutOn = Boolean(game.input.autoFire);
     const autoFireLoadoutText = autoFireLoadoutOn ? 'AUTO-FIRE: ON' : 'AUTO-FIRE: OFF';
     const bodyAvail = Math.max(96, bodyMaxY - curY);
@@ -18227,6 +18307,7 @@ export class Renderer {
         curY = outerBoxTop + 16;
       }
 
+      // Ordered strictly monotonically by unlock XP cost: Cyan (Free) -> Crimson (3K) -> Gold (10K) -> Void (25K)
       const skins = [
         {
           id: 'skin_cyan',
@@ -18237,20 +18318,20 @@ export class Renderer {
           palette: { skin: 'cyan', main: '#38bdf8', armor: '#13161d', plate: '#1d222c', dark: '#090b10', metal: '#94a3b8', highlight: '#475569' },
         },
         {
-          id: 'skin_gold',
-          name: 'GOLD',
-          key: 'gold',
-          trait: '+15% SCRAP',
-          unlockReq: 'W6 / 10K XP',
-          palette: { skin: 'gold', main: '#fbbf24', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
-        },
-        {
           id: 'skin_crimson',
           name: 'CRIMSON',
           key: 'crimson',
           trait: '+15 SHIELD',
           unlockReq: 'W3 / 3K XP',
           palette: { skin: 'crimson', main: '#fb7185', armor: '#1a1115', plate: '#2d161f', dark: '#0c0709', metal: '#fb7185', highlight: '#881337' },
+        },
+        {
+          id: 'skin_gold',
+          name: 'GOLD',
+          key: 'gold',
+          trait: '+15% SCRAP',
+          unlockReq: 'W6 / 10K XP',
+          palette: { skin: 'gold', main: '#fbbf24', armor: '#191612', plate: '#292216', dark: '#0b0907', metal: '#eab308', highlight: '#a16207' },
         },
         {
           id: 'skin_void',
@@ -18324,12 +18405,23 @@ export class Renderer {
         void: 'Phantom Jets • +20% Dash & Faster Recharge',
         emerald: 'Tank Heavy • +35% Max Shield & Heavy Armor',
       };
+      const isUnlSkinHover = (id) => {
+        const k = id.replace('skin_', '');
+        const entry = unlockedList.find((u) => u.id === k);
+        return entry ? entry.unlocked : true;
+      };
       const hoverTips = {
         skin_cyan: 'Cyan Interceptor: Balanced thrust, fast recovery & nimble profile.',
-        skin_gold: 'Apex Gold: +15% Scrap yield and expanded orb magnet pull.',
-        skin_crimson: 'Crimson Titan: +15 Max Shield & reinforced collision plating.',
-        skin_void: 'Void Phantom: +20% Dash distance with faster phase cooldown.',
-        toggle_gun: 'Swap primary weapon core between Rapid Vulcan and Piercing Laser.',
+        skin_crimson: isUnlSkinHover('skin_crimson')
+          ? 'Crimson Titan: +15 Max Shield & reinforced collision plating.'
+          : 'Locked — Unlocks at 3,000 Pilot XP or Wave 3. Earn XP by completing waves & bosses.',
+        skin_gold: isUnlSkinHover('skin_gold')
+          ? 'Apex Gold: +15% Scrap yield and expanded orb magnet pull.'
+          : 'Locked — Unlocks at 10,000 Pilot XP or Wave 6. Earn XP by completing waves & bosses.',
+        skin_void: isUnlSkinHover('skin_void')
+          ? 'Void Phantom: +20% Dash distance with faster phase cooldown.'
+          : 'Locked — Unlocks at 25,000 Pilot XP or Wave 10. Earn XP by completing waves & bosses.',
+        toggle_gun: 'Swap primary weapon core cleanly between TYPE A–D.',
         toggle_autofire: 'Toggle continuous automatic cannon engagement.',
         toggle_speed_boost: 'Activate or arm 6s Thruster Overdrive (1.35x flight speed).',
       };
@@ -18341,7 +18433,10 @@ export class Renderer {
       const teleStartY = curY + 4;
       const subBoxBottomLimit = showFramedSection ? (outerBoxTop + outerBoxH - 6) : bodyMaxY;
       const safeBtnY = Math.min(subBoxBottomLimit - rowH - 4, Math.max(curY + 56, subBoxBottomLimit - rowH - 4));
-      const teleBottomY = safeBtnY - 6;
+      const showBombResupplyRow = !isTitleSettings && (atomCnt === 0 || tsarCnt === 0);
+      const resupplyH = showBombResupplyRow ? Math.max(20, Math.min(24, rowH - 1)) : 0;
+      const resupplyY = safeBtnY - resupplyH - 4;
+      const teleBottomY = showBombResupplyRow ? (resupplyY - 4) : (safeBtnY - 6);
       const teleBoxH = Math.max(24, (showFramedSection ? subBoxBottomLimit : teleBottomY) - teleStartY);
       if (teleBoxH >= 28) {
         ctx.save();
@@ -18501,8 +18596,44 @@ export class Renderer {
         });
       }
 
-      // Single crisp Primary Weapon Switcher inside Build Stats card
+      // Inline ATOM / TSAR Scrap Resupply buttons (only for empty bombs during active run)
       const gunBtnPad = showFramedSection ? 8 : 0;
+      if (showBombResupplyRow && resupplyY > teleStartY + 12) {
+        const showAtomBuy = atomCnt === 0;
+        const showTsarBuy = tsarCnt === 0;
+        const canBuyAtom = Boolean(game.canBuyAtom?.());
+        const canBuyTsar = Boolean(game.canBuyTsar?.());
+        const rBoxX = teleBoxX + gunBtnPad;
+        const rBoxW = teleBoxW - gunBtnPad * 2;
+        if (showAtomBuy && showTsarBuy) {
+          const rGap = 6;
+          const rEachW = Math.floor((rBoxW - rGap) / 2);
+          this._drawButton(ctx, 'buy_atom', rBoxX, resupplyY, rEachW, resupplyH, canBuyAtom ? 'ATOM BUY 2000' : 'ATOM NEED 2000', canBuyAtom ? UI_PALETTE.amber : '#64748b', {
+            variant: canBuyAtom ? 'gold' : 'off',
+            fontSize: panelW < 360 ? 8.6 : 9.4,
+            radius: 7,
+          });
+          this._drawButton(ctx, 'buy_tsar', rBoxX + rEachW + rGap, resupplyY, rBoxW - rEachW - rGap, resupplyH, canBuyTsar ? 'TSAR BUY 3000' : 'TSAR NEED 3000', canBuyTsar ? UI_PALETTE.amber : '#64748b', {
+            variant: canBuyTsar ? 'gold' : 'off',
+            fontSize: panelW < 360 ? 8.6 : 9.4,
+            radius: 7,
+          });
+        } else if (showAtomBuy) {
+          this._drawButton(ctx, 'buy_atom', rBoxX, resupplyY, rBoxW, resupplyH, canBuyAtom ? 'ATOM BUY 2000' : 'ATOM NEED 2000', canBuyAtom ? UI_PALETTE.amber : '#64748b', {
+            variant: canBuyAtom ? 'gold' : 'off',
+            fontSize: 9.6,
+            radius: 7,
+          });
+        } else if (showTsarBuy) {
+          this._drawButton(ctx, 'buy_tsar', rBoxX, resupplyY, rBoxW, resupplyH, canBuyTsar ? 'TSAR BUY 3000' : 'TSAR NEED 3000', canBuyTsar ? UI_PALETTE.amber : '#64748b', {
+            variant: canBuyTsar ? 'gold' : 'off',
+            fontSize: 9.6,
+            radius: 7,
+          });
+        }
+      }
+
+      // Single crisp Primary Weapon Switcher inside Build Stats card
       this._drawButton(ctx, 'toggle_gun', teleBoxX + gunBtnPad, safeBtnY, teleBoxW - gunBtnPad * 2, rowH, gunText, '#4ade80', {
         variant: 'solid_green',
         fontSize: 10.2,
@@ -18811,14 +18942,19 @@ export class Renderer {
     } else {
       const confirmAbandon = (game._abandonConfirmUntil || 0) > Date.now();
       const confirmRestart = (game._restartConfirmUntil || 0) > Date.now();
+      const hasProg = typeof game.hasActiveRunProgress === 'function'
+        ? game.hasActiveRunProgress()
+        : ((game.score || 0) > 0 || (game.enemiesKilledThisRun || 0) > 0 || (game.waveManager?.wave || 1) > 1);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (confirmAbandon || confirmRestart) {
-        ctx.fillStyle = '#fbbf24';
+        ctx.fillStyle = (confirmRestart || hasProg) ? '#fbbf24' : '#7dd3fc';
         this._drawFittedText(
           ctx,
-          confirmRestart ? 'Restart run? Current progress will be lost.' : 'Exit run? Progress will be lost.',
+          confirmRestart
+            ? 'Restart run? Current progress will be lost.'
+            : (hasProg ? 'Exit run? Progress will be lost.' : 'Return to Main Menu? Loadout changes will be kept.'),
           footerCenterX,
           footerY - 6,
           footerBtnW - 8,
@@ -18925,9 +19061,72 @@ export class Renderer {
         footerBtnW - (quadW + quadGap) * 3,
         footerTriH,
         confirmAbandon ? 'CONFIRM' : '⌂ MAIN MENU',
-        confirmAbandon ? '#ff385c' : '#94a3b8',
-        { variant: confirmAbandon ? 'solid_red' : 'secondary', fontSize: smallBtnFs, radius: 8, hitPad: 14 }
+        confirmAbandon ? (hasProg ? '#ff385c' : UI_PALETTE.cyanBright) : '#94a3b8',
+        { variant: confirmAbandon ? (hasProg ? 'solid_red' : 'active') : 'secondary', fontSize: smallBtnFs, radius: 8, hitPad: 14 }
       );
+
+      // 1-step ATOM / TSAR Resupply Confirmation Modal (prevents accidental clicks & clears underlying pause hits)
+      if (game._pendingBombBuy === 'atom' || game._pendingBombBuy === 'tsar') {
+        const isTsarBuy = game._pendingBombBuy === 'tsar';
+        const costBuy = isTsarBuy ? 3000 : 2000;
+        const curScrap = Math.max(0, Math.round(Storage.getScrap?.() || 0));
+        this.buttons = [];
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 16, 0.78)';
+        ctx.fillRect(0, 0, this.width, this.height);
+        const dlgW = Math.min(340, this.width - 28);
+        const dlgH = 152;
+        const dlgX = Math.round((this.width - dlgW) / 2);
+        const dlgY = Math.round((this.height - dlgH) / 2);
+        ctx.fillStyle = 'rgba(6, 14, 30, 0.96)';
+        ctx.strokeStyle = isTsarBuy ? '#ff5c38' : UI_PALETTE.amber;
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = isTsarBuy ? 'rgba(255, 92, 56, 0.45)' : 'rgba(251, 191, 36, 0.45)';
+        ctx.shadowBlur = 18;
+        this._drawChamferRect(ctx, dlgX, dlgY, dlgW, dlgH, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isTsarBuy ? '#fca5a5' : UI_PALETTE.amber;
+        this._drawFittedText(ctx, isTsarBuy ? 'RESUPPLY TSAR' : 'RESUPPLY ATOM', this.width / 2, dlgY + 26, dlgW - 28, {
+          weight: 900,
+          maxSize: 15.5,
+          fontType: 'display',
+        });
+        ctx.fillStyle = UI_PALETTE.textMain;
+        this._drawFittedText(
+          ctx,
+          isTsarBuy ? `Spend ${costBuy} scrap for 1 TSAR Bomba?` : `Spend ${costBuy} scrap for 1 ATOM charge?`,
+          this.width / 2,
+          dlgY + 56,
+          dlgW - 28,
+          { weight: 700, maxSize: 12.2, fontType: 'body' }
+        );
+        ctx.fillStyle = UI_PALETTE.textSub;
+        this._drawFittedText(ctx, `You have: ${curScrap.toLocaleString()} scrap`, this.width / 2, dlgY + 78, dlgW - 28, {
+          weight: 700,
+          maxSize: 11.0,
+          fontType: 'mono',
+        });
+
+        const dBtnGap = 10;
+        const dBtnW = Math.floor((dlgW - 32 - dBtnGap) / 2);
+        const dBtnY = dlgY + dlgH - 46;
+        this._drawButton(ctx, 'cancel_buy_bomb', dlgX + 16, dBtnY, dBtnW, 34, 'CANCEL', '#94a3b8', {
+          variant: 'secondary',
+          fontSize: 11.5,
+          radius: 8,
+        });
+        this._drawButton(ctx, 'confirm_buy_bomb', dlgX + 16 + dBtnW + dBtnGap, dBtnY, dBtnW, 34, 'CONFIRM', '#4ade80', {
+          variant: 'solid_green',
+          fontSize: 11.5,
+          radius: 8,
+        });
+        ctx.restore();
+      }
     }
 
     if (game.titleAbilityInfo && !game.titleModeSelectOpen && !game.titleQuickLoadoutOpen) {
@@ -19613,8 +19812,9 @@ export class Renderer {
         );
         curY += 12;
       } else if (atomDisc?.tip) {
+        const coachMsg = game.getCoachTip?.() || `⚛ ${atomDisc.label}: ${atomDisc.tip}`;
         ctx.fillStyle = atomDisc.color || '#7dd3fc';
-        this._drawFittedText(ctx, `⚛ ${atomDisc.label}: ${atomDisc.tip}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
+        this._drawFittedText(ctx, `💡 ${coachMsg}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
         curY += 12;
       }
     }

@@ -24,8 +24,8 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=20261223b" />
-  <script src="src/error-handler.js?v=20261208d"></script>
+  <link rel="stylesheet" href="style.css?v=1.2.44" />
+  <script src="src/error-handler.js?v=1.2.44"></script>
 </head>
 <body>
   <!-- Full-Screen 60fps HD Launch Splash Screen (Website, PWA & Capacitor Android App) -->
@@ -453,7 +453,7 @@
         <ul class="htp-quickstart-list">
           <li><strong>Steer:</strong> <span class="manual-touch-only">🕹️ </span>Drag anywhere or use the stick<span class="manual-kbd-only"> (WASD / Mouse)</span>.</li>
           <li><strong>Auto-Fire:</strong> <span class="manual-touch-only">🔫 </span>Weapons fire automatically; tap bottom bar<span class="manual-kbd-only"> [Q/E]</span> to swap guns.</li>
-          <li><strong>Phase Dash:</strong> <span class="manual-touch-only">⚡ </span>Double-tap<span class="manual-kbd-only"> ([Shift])</span> to blink invulnerably &amp; cancel enemy bullets.</li>
+          <li><strong>Phase Dash:</strong> <span class="manual-touch-only">⚡ Double-tap anywhere on screen (or tap Dash) to blink invulnerably &amp; cancel enemy bullets.</span><span class="manual-kbd-only">Double-tap or press <strong>[Shift]</strong> to blink invulnerably &amp; cancel enemy bullets.</span></li>
           <li><strong>ATOM &amp; TSAR:</strong> Save <strong>⚛ ATOM</strong><span class="manual-kbd-only"> ([Space])</span> for Boss Bombs; earn <strong>☢ TSAR</strong><span class="manual-kbd-only"> ([T])</span> via kills.</li>
         </ul>
       </div>
@@ -762,6 +762,19 @@
   <section id="domPauseSheet" class="dom-pause-sheet hidden" role="dialog" aria-label="Tactical Pause Controls">
     <div id="domPauseMeta" class="dom-pause-meta">PAUSED • W01 • SCORE: 0 • HI: 0 • SCRAP: ⬡0</div>
     <button id="btnDomPauseResume" class="hud-btn dom-pause-btn is-primary dom-pause-btn-resume" type="button">▶ RESUME MISSION</button>
+    <div id="domPauseResupplyRow" class="dom-pause-row-2 hidden">
+      <button id="btnDomBuyAtom" class="hud-btn dom-pause-btn dom-pause-resupply" type="button">ATOM BUY 2000</button>
+      <button id="btnDomBuyTsar" class="hud-btn dom-pause-btn dom-pause-resupply" type="button">TSAR BUY 3000</button>
+    </div>
+    <div id="domBombConfirmBox" class="dom-bomb-confirm hidden" role="alertdialog" aria-labelledby="domBombConfirmTitle">
+      <div id="domBombConfirmTitle" class="dom-bomb-confirm-title">RESUPPLY ATOM</div>
+      <div id="domBombConfirmBody" class="dom-bomb-confirm-body">Spend 2000 scrap for 1 ATOM charge?</div>
+      <div id="domBombConfirmBal" class="dom-bomb-confirm-bal">You have: 0 scrap</div>
+      <div class="dom-pause-row-2">
+        <button id="btnDomBombCancel" class="hud-btn dom-pause-btn" type="button">CANCEL</button>
+        <button id="btnDomBombConfirm" class="hud-btn dom-pause-btn is-primary" type="button">CONFIRM</button>
+      </div>
+    </div>
     <div class="dom-pause-row-3">
       <button id="btnDomPauseAutoFire" class="hud-btn dom-pause-btn" type="button" aria-pressed="true">AUTO: ON</button>
       <button id="btnDomPauseSpeed" class="hud-btn dom-pause-btn" type="button">SPEED: 1.0X</button>
@@ -803,6 +816,7 @@
         <button id="btnCloseDomSettingsTop" class="hud-btn tutorial-skip-btn" type="button" aria-label="Close Settings">✕</button>
       </div>
       <div class="dom-settings-grid">
+        <div class="dom-settings-group-hdr">🔊 AUDIO MIXER</div>
         <label class="touch-customizer-field">
           <span>MUSIC VOLUME: <strong id="dsMusicVolVal">100%</strong></span>
           <input id="dsMusicVol" type="range" min="0" max="1" step="0.05" value="1" />
@@ -812,10 +826,6 @@
           <input id="dsSfxVol" type="range" min="0" max="1" step="0.05" value="1" />
         </label>
         <div class="touch-customizer-field">
-          <span>GRAPHICS QUALITY</span>
-          <button id="btnDsVfxTier" class="hud-btn dom-settings-btn" type="button">QUALITY: MED</button>
-        </div>
-        <div class="touch-customizer-field">
           <span>MUTE MUSIC ONLY</span>
           <button id="btnDsMuteMusic" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">MUSIC: ON</button>
         </div>
@@ -823,6 +833,26 @@
           <span>AUDIO FOCUS MODE</span>
           <button id="btnDsImportantSfx" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">ALL SFX</button>
         </div>
+
+        <div class="dom-settings-group-hdr">✨ GRAPHICS &amp; DISPLAY</div>
+        <div class="touch-customizer-field">
+          <span>GRAPHICS QUALITY</span>
+          <button id="btnDsVfxTier" class="hud-btn dom-settings-btn" type="button">QUALITY: MED</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>BATTERY / FPS CAP</span>
+          <button id="btnDsBatterySaver" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">60 FPS (STD)</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>ORIENTATION LOCK</span>
+          <button id="btnDsOrientLock" class="hud-btn dom-settings-btn" type="button">AUTO</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>OUTDOOR / HI-VIS</span>
+          <button id="btnDsHiVisProfile" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">1-TAP PROFILE</button>
+        </div>
+
+        <div class="dom-settings-group-hdr">🎮 CONTROLS &amp; ACCESSIBILITY</div>
         <div class="touch-customizer-field">
           <span>AUTO-FIRE</span>
           <button id="btnDsAutoFire" class="hud-btn dom-settings-btn" type="button" aria-pressed="true">AUTO-FIRE: ON</button>
@@ -830,6 +860,10 @@
         <div class="touch-customizer-field">
           <span>HANDEDNESS</span>
           <button id="btnDsHandedness" class="hud-btn dom-settings-btn" type="button">RIGHT HAND</button>
+        </div>
+        <div class="touch-customizer-field">
+          <span>TOUCH HUD / SIZE</span>
+          <button id="btnDsCustomizeTouch" class="hud-btn dom-settings-btn" type="button">⚙ CUSTOMIZE</button>
         </div>
         <div class="touch-customizer-field">
           <span>REDUCED MOTION</span>
@@ -843,6 +877,8 @@
           <span>HIGH CONTRAST</span>
           <button id="btnDsHighContrast" class="hud-btn dom-settings-btn" type="button" aria-pressed="false">OFF</button>
         </div>
+
+        <div class="dom-settings-group-hdr">🛡 ACCOUNT &amp; LEGAL</div>
         <div class="touch-customizer-field">
           <span>GOOGLE PLAY IAP</span>
           <button id="btnDsRestorePurchases" class="hud-btn dom-settings-btn" type="button">↻ RESTORE PURCHASES</button>
@@ -852,7 +888,7 @@
           <a class="hud-btn dom-settings-btn" href="privacy.html" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">PRIVACY POLICY</a>
         </div>
       </div>
-      <div id="dsVersionLabel" class="dom-pause-meta" style="margin-top:8px;opacity:0.85;">SOLDIER OF GALAXY • v1.2.36</div>
+      <div id="dsVersionLabel" class="dom-pause-meta" style="margin-top:8px;opacity:0.85;">SOLDIER OF GALAXY • v1.2.44</div>
       <div class="touch-customizer-actions" style="margin-top:8px;">
         <button id="btnDsResumeOrClose" class="hud-btn exit-btn-confirm" type="button" style="min-height:48px;width:100%;">CLOSE SETTINGS</button>
       </div>
@@ -860,6 +896,6 @@
   </div>
 
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-  <script src="src/main.js?v=20261223b" type="module"></script>
+  <script src="src/main.js?v=1.2.44" type="module"></script>
 </body>
 </html>

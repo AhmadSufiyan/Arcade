@@ -1091,7 +1091,11 @@ export class WaveManager {
             this._replenishWaveQueue();
           }
         }
-        const bossThreshold = this.gameMode === 'boss_rush' ? 0 : Math.floor((this.currentWaveQuota || 55) * 0.45);
+        const bossThreshold = this.gameMode === 'boss_rush'
+          ? 0
+          : this.wave === 3
+            ? Math.min(6, Math.floor((this.currentWaveQuota || 55) * 0.12))
+            : Math.floor((this.currentWaveQuota || 55) * 0.45);
         if (this._deferredBossEntry && this.currentWaveKills >= bossThreshold) {
           this._spawnTimer -= dt;
           if (this._spawnTimer <= 0) {

@@ -5,6 +5,7 @@ import { Renderer } from './render/Renderer.js';
 import { SplashAnimator } from './render/SplashAnimator.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { getSectorBriefing } from './data/campaignLevels.js';
+import { getWeaponDisplayInfo } from './data/rewardConfigs.js';
 
 const canvas = document.getElementById('gameCanvas');
 const btnAutoFire = document.getElementById('btnAutoFire');
@@ -83,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 11;
-const LOCAL_APP_VERSION_NAME = '1.2.36';
-const LOCAL_WEB_VERSION_CODE = 39;
-const LOCAL_WEB_VERSION_NAME = '1.2.36';
+const LOCAL_APP_VERSION_CODE = 15;
+const LOCAL_APP_VERSION_NAME = '1.2.44';
+const LOCAL_WEB_VERSION_CODE = 47;
+const LOCAL_WEB_VERSION_NAME = '1.2.44';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -100,6 +101,9 @@ let nativeUpdateStage = 'idle';
 let manifestUpdateInfo = null;
 
 const getInstalledAppVersion = () => {
+  if (!isNativeAppPlatform()) {
+    return { versionCode: LOCAL_WEB_VERSION_CODE, versionName: LOCAL_WEB_VERSION_NAME };
+  }
   try {
     if (typeof window !== 'undefined' && window.__AETHER_NATIVE__?.getAppVersionInfo) {
       const raw = window.__AETHER_NATIVE__.getAppVersionInfo();
@@ -117,6 +121,23 @@ const getInstalledAppVersion = () => {
 
 const isNativeAppPlatform = () =>
   Boolean(typeof window !== 'undefined' && (window.Capacitor?.isNativePlatform?.() || window.__AETHER_NATIVE__));
+
+let pendingWebReload = '';
+const triggerSafeWebReload = (targetVer = '') => {
+  if (typeof window === 'undefined' || isNativeAppPlatform()) return;
+  const verKey = String(targetVer || `sw_${Date.now()}`);
+  try {
+    if (window.sessionStorage?.getItem('sog_web_reloaded_v') === verKey) return;
+    if (game && game.state === 'PLAYING') {
+      pendingWebReload = verKey;
+      return;
+    }
+    window.sessionStorage?.setItem('sog_web_reloaded_v', verKey);
+  } catch (_) { }
+  try {
+    window.location?.reload?.();
+  } catch (_) { }
+};
 
 const notifyUpdateState = (extra = {}) => {
   const ready = Boolean(nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo));
@@ -161,6 +182,37 @@ const fetchManifestWithTimeout = async (url, timeoutMs = 9000) => {
     });
   } finally {
     if (timer !== null) clearTimeout(timer);
+  }
+};
+
+// Website/browser cache freshness check (keeps browser/PWA synchronized with deployed webVersionCode without triggering native APK/OTA modals)
+const syncWebBuildVersion = async () => {
+  if (typeof fetch !== 'function' || typeof window === 'undefined' || isNativeAppPlatform()) return;
+  if (!window.location?.protocol?.startsWith('http')) return;
+  const webUrls = ['./version.json', `${window.location.origin}/version.json`];
+  for (const u of webUrls) {
+    try {
+      const res = await fetchManifestWithTimeout(`${u}?t=${Date.now()}`, 6000);
+      if (!res?.ok) continue;
+      const data = await res.json();
+      const remoteWebCode = Number(data?.webVersionCode || 0);
+      const remoteWebName = String(data?.webVersionName || data?.versionName || '');
+      if (
+        Number.isSafeInteger(remoteWebCode) &&
+        remoteWebCode > LOCAL_WEB_VERSION_CODE &&
+        /^\d+\.\d+\.\d+([+-][a-zA-Z0-9.-]+)?$/.test(remoteWebName)
+      ) {
+        try {
+          await pendingSwRegistration?.update?.();
+          if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch (_) { }
+        triggerSafeWebReload(String(remoteWebCode));
+      }
+      return;
+    } catch (_) { }
   }
 };
 
@@ -380,6 +432,14 @@ if (
   !window.Capacitor?.isNativePlatform?.() &&
   (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
 ) {
+  let swControllerHadInitial = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+    if (!swControllerHadInitial) {
+      swControllerHadInitial = true;
+      return;
+    }
+    triggerSafeWebReload(`sw_${LOCAL_WEB_VERSION_CODE}`);
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
@@ -486,6 +546,15 @@ const btnDoneTouchLayout = document.getElementById('btnDoneTouchLayout');
 const domPauseSheet = document.getElementById('domPauseSheet');
 const domPauseMeta = document.getElementById('domPauseMeta');
 const btnDomPauseResume = document.getElementById('btnDomPauseResume');
+const domPauseResupplyRow = document.getElementById('domPauseResupplyRow');
+const btnDomBuyAtom = document.getElementById('btnDomBuyAtom');
+const btnDomBuyTsar = document.getElementById('btnDomBuyTsar');
+const domBombConfirmBox = document.getElementById('domBombConfirmBox');
+const domBombConfirmTitle = document.getElementById('domBombConfirmTitle');
+const domBombConfirmBody = document.getElementById('domBombConfirmBody');
+const domBombConfirmBal = document.getElementById('domBombConfirmBal');
+const btnDomBombCancel = document.getElementById('btnDomBombCancel');
+const btnDomBombConfirm = document.getElementById('btnDomBombConfirm');
 const btnDomPauseAutoFire = document.getElementById('btnDomPauseAutoFire');
 const btnDomPauseSpeed = document.getElementById('btnDomPauseSpeed');
 const btnDomPauseSound = document.getElementById('btnDomPauseSound');
@@ -517,6 +586,10 @@ const btnDsHandedness = document.getElementById('btnDsHandedness');
 const btnDsReducedMotion = document.getElementById('btnDsReducedMotion');
 const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
+const btnDsBatterySaver = document.getElementById('btnDsBatterySaver');
+const btnDsCustomizeTouch = document.getElementById('btnDsCustomizeTouch');
+const btnDsOrientLock = document.getElementById('btnDsOrientLock');
+const btnDsHiVisProfile = document.getElementById('btnDsHiVisProfile');
 const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
 const dsVersionLabel = document.getElementById('dsVersionLabel');
 const btnDsResumeOrClose = document.getElementById('btnDsResumeOrClose');
@@ -633,18 +706,15 @@ function canWebGL() {
 function checkGraphicsSupport() {
   if (typeof document === 'undefined') return;
   const has2d = Boolean(canvas?.getContext?.('2d'));
-  const hasGl = canWebGL();
   if (!has2d) {
     document.body?.classList?.add('canvas-fallback');
     if (gfxFallbackText) {
       gfxFallbackText.textContent = '⚠ Graphics acceleration unavailable — HTML recovery controls active.';
     }
     graphicsFallbackBanner?.classList?.remove('hidden');
-  } else if (!hasGl && graphicsFallbackBanner) {
-    if (gfxFallbackText) {
-      gfxFallbackText.textContent = '⚠ Hardware WebGL unavailable — running safe 2D renderer.';
-    }
-    graphicsFallbackBanner.classList.remove('hidden');
+  } else {
+    // Canvas 2D is the primary renderer; suppress non-fatal WebGL notices when 2D hardware/software paint is healthy.
+    graphicsFallbackBanner?.classList?.add('hidden');
   }
 }
 
@@ -730,6 +800,9 @@ if (typeof window !== 'undefined') {
   }, { passive: true });
 }
 checkGraphicsSupport();
+if (typeof document !== 'undefined' && document.body?.classList) {
+  document.body.classList.toggle('is-web-platform', !isNativeAppPlatform());
+}
 syncOrientationPrompt();
 
 const initVp = getResponsiveViewport();
@@ -819,6 +892,22 @@ function syncDomSettingsInputs() {
     btnDsHighContrast.classList.toggle('is-active', hc);
     btnDsHighContrast.setAttribute?.('aria-pressed', String(hc));
   }
+  const bat = Boolean(Storage.getBatterySaver?.());
+  if (btnDsBatterySaver) {
+    btnDsBatterySaver.textContent = bat ? '30 FPS (SAVER)' : '60 FPS (STD)';
+    btnDsBatterySaver.classList.toggle('is-active', bat);
+    btnDsBatterySaver.setAttribute?.('aria-pressed', String(bat));
+  }
+  const orient = String(Storage.getOrientationLock?.() || 'auto').toUpperCase();
+  if (btnDsOrientLock) {
+    btnDsOrientLock.textContent = orient;
+  }
+  const hiVisOn = lg && hc;
+  if (btnDsHiVisProfile) {
+    btnDsHiVisProfile.textContent = hiVisOn ? 'HI-VIS: ON' : '1-TAP HI-VIS';
+    btnDsHiVisProfile.classList.toggle('is-active', hiVisOn);
+    btnDsHiVisProfile.setAttribute?.('aria-pressed', String(hiVisOn));
+  }
 }
 
 function openDomSettingsModal() {
@@ -889,8 +978,32 @@ btnDsHighContrast?.addEventListener('click', () => {
   syncDomSettingsInputs();
   syncHudUI();
 });
+btnDsBatterySaver?.addEventListener('click', () => {
+  const next = Boolean(Storage.toggleBatterySaver?.());
+  game?.loop?.setTargetFps?.(next ? 30 : 60);
+  syncDomSettingsInputs();
+  game?.showToast?.(next ? '🔋 BATTERY SAVER: 30 FPS' : '⚡ PERFORMANCE: 60 FPS', next ? '#42ff9e' : '#38f2ff', 2.0);
+});
+btnDsOrientLock?.addEventListener('click', () => {
+  const next = Storage.cycleOrientationLock?.() || 'auto';
+  applyOrientationLock(next);
+  syncDomSettingsInputs();
+  game?.showToast?.(`ORIENTATION: ${next.toUpperCase()}`, '#38f2ff', 1.8);
+});
+btnDsHiVisProfile?.addEventListener('click', () => {
+  const enableHiVis = !(Storage.getLargeText?.() && Storage.getHighContrastShots?.());
+  Storage.setLargeText?.(enableHiVis);
+  Storage.setHighContrastShots?.(enableHiVis);
+  syncDomSettingsInputs();
+  syncHudUI();
+  game?.showToast?.(enableHiVis ? '☀ OUTDOOR HI-VISIBILITY PROFILE ON' : 'OUTDOOR HI-VISIBILITY OFF', enableHiVis ? '#42ff9e' : '#94a3b8', 2.0);
+});
 btnDsRestorePurchases?.addEventListener('click', () => {
   game?.monetization?.restorePurchases?.();
+});
+btnDsCustomizeTouch?.addEventListener('click', () => {
+  closeDomSettingsModal();
+  openTouchCustomizerModal();
 });
 if (dsVersionLabel) {
   const instInfo = getInstalledAppVersion();
@@ -1615,20 +1728,23 @@ function syncHudUI() {
     const ratio = count > 0
       ? (atomReady ? 1 : 1 - Math.max(0, Math.min(1, atomCd / cdMax)))
       : Math.max(0, Math.min(1, (game.player.atomRegenTimer || 0) / Math.max(1, cycle)));
+    const curWaveMob = game.waveManager?.wave || 1;
+    const atomCanBuyMob = count === 0 && Boolean(game.canBuyAtom?.());
     const atomTxt = count > 0
       ? (atomReady ? (hasActiveBossBomb ? 'SAFE' : `x${count}`) : `${Math.max(1, Math.ceil(atomCd))}s`)
-      : ((game.waveManager?.wave || 1) >= 5 ? `${Math.round(ratio * 100)}%` : '0');
+      : (atomCanBuyMob ? 'BUY·2K' : (curWaveMob >= 5 ? `${Math.round(ratio * 100)}%` : '0'));
     if (_hdrHudCache.mobAtomTxt !== atomTxt) {
       _hdrHudCache.mobAtomTxt = atomTxt;
       mobileAtomBadge.textContent = atomTxt;
     }
     const atomSafeCounter = Boolean(atomReady && hasActiveBossBomb);
     const atomRecommended = Boolean(atomReady && (hasActiveBossBomb || game.boss || (game.enemies?.length || 0) >= 5 || (game.player.hp / Math.max(1, game.player.maxHp || 100)) < 0.45));
-    const atomMobKey = `${count > 0}|${atomReady}|${count === 1 && !hasActiveBossBomb}|${(game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended}|${atomRecommended}|${atomSafeCounter}`;
+    const atomMobKey = `${count > 0}|${atomReady}|${atomCanBuyMob}|${count === 1 && !hasActiveBossBomb}|${(game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended}|${atomRecommended}|${atomSafeCounter}`;
     if (_hdrHudCache.atomMobKey !== atomMobKey) {
       _hdrHudCache.atomMobKey = atomMobKey;
       btnMobileAtom.style.display = 'flex';
       btnMobileAtom.classList.toggle('empty', count === 0);
+      btnMobileAtom.classList.toggle('can-buy-bomb', atomCanBuyMob);
       btnMobileAtom.classList.toggle('ready', atomReady);
       btnMobileAtom.classList.toggle('is-urgent', count === 1 && !hasActiveBossBomb);
       btnMobileAtom.classList.toggle('atom-ready-flash', (game.atomReadyFlashTimer || 0) > 0 || (game.atomFiredFlashTimer || 0) > 0 || atomRecommended);
@@ -1647,19 +1763,21 @@ function syncHudUI() {
 
   if (btnMobileTsar && mobileTsarBadge && game.player) {
     const tsarCount = game.player.tsarBombaCount || 0;
+    const tsarCanBuyMob = tsarCount === 0 && Boolean(game.canBuyTsar?.());
     const tsarTarget = game.player.getTsarChargeTarget?.(game.waveManager?.wave || 1) || 100;
     const tsarChargeKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
     const tsarPct = Math.min(99, Math.round((tsarChargeKills / Math.max(1, tsarTarget)) * 100));
-    const tsarMobTxt = tsarCount > 0 ? `x${tsarCount}` : `${tsarPct}%`;
+    const tsarMobTxt = tsarCount > 0 ? `x${tsarCount}` : (tsarCanBuyMob ? 'BUY·3K' : `${tsarPct}%`);
     if (_hdrHudCache.mobTsarTxt !== tsarMobTxt) {
       _hdrHudCache.mobTsarTxt = tsarMobTxt;
       mobileTsarBadge.textContent = tsarMobTxt;
     }
-    const tsarMobKey = `${tsarCount > 0}|${tsarCount > 0 && hasActiveBossBomb}`;
+    const tsarMobKey = `${tsarCount > 0}|${tsarCanBuyMob}|${tsarCount > 0 && hasActiveBossBomb}`;
     if (_hdrHudCache.tsarMobKey !== tsarMobKey) {
       _hdrHudCache.tsarMobKey = tsarMobKey;
       btnMobileTsar.style.display = 'flex';
       btnMobileTsar.classList.toggle('empty', tsarCount === 0);
+      btnMobileTsar.classList.toggle('can-buy-bomb', tsarCanBuyMob);
       btnMobileTsar.classList.toggle('ready', tsarCount > 0);
       btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
     }
@@ -1757,6 +1875,11 @@ function syncHudUI() {
     mobileDoubleFireBadge.classList.add('hidden');
   }
 
+  if (pendingWebReload && game.state !== 'PLAYING') {
+    const queuedKey = pendingWebReload;
+    pendingWebReload = '';
+    triggerSafeWebReload(queuedKey);
+  }
   const vp = getResponsiveViewport();
   // Guarantee virtual joystick & touch deck stay visible on touch PLAYING sessions
   const effectiveTouchVisible =
@@ -1984,6 +2107,37 @@ function syncHudUI() {
           btnDomPauseRestart.textContent = rTxt;
         }
       }
+      if (domPauseResupplyRow && game.player) {
+        const atom0 = (game.player.nukeCount || 0) === 0;
+        const tsar0 = (game.player.tsarBombaCount || 0) === 0;
+        const canBuyAtomDom = atom0 && Boolean(game.canBuyAtom?.());
+        const canBuyTsarDom = tsar0 && Boolean(game.canBuyTsar?.());
+        domPauseResupplyRow.classList.toggle('hidden', !atom0 && !tsar0);
+        if (btnDomBuyAtom) {
+          btnDomBuyAtom.classList.toggle('hidden', !atom0);
+          btnDomBuyAtom.classList.toggle('can-buy', canBuyAtomDom);
+          btnDomBuyAtom.disabled = !canBuyAtomDom;
+          btnDomBuyAtom.textContent = canBuyAtomDom ? 'ATOM BUY 2000' : 'ATOM NEED 2000';
+        }
+        if (btnDomBuyTsar) {
+          btnDomBuyTsar.classList.toggle('hidden', !tsar0);
+          btnDomBuyTsar.classList.toggle('can-buy', canBuyTsarDom);
+          btnDomBuyTsar.disabled = !canBuyTsarDom;
+          btnDomBuyTsar.textContent = canBuyTsarDom ? 'TSAR BUY 3000' : 'TSAR NEED 3000';
+        }
+      }
+      if (domBombConfirmBox) {
+        const pendB = game._pendingBombBuy;
+        const showConfB = pendB === 'atom' || pendB === 'tsar';
+        domBombConfirmBox.classList.toggle('hidden', !showConfB);
+        if (showConfB) {
+          const isTsarB = pendB === 'tsar';
+          const costB = isTsarB ? 3000 : 2000;
+          if (domBombConfirmTitle) domBombConfirmTitle.textContent = isTsarB ? 'RESUPPLY TSAR' : 'RESUPPLY ATOM';
+          if (domBombConfirmBody) domBombConfirmBody.textContent = isTsarB ? `Spend ${costB} scrap for 1 TSAR Bomba?` : `Spend ${costB} scrap for 1 ATOM charge?`;
+          if (domBombConfirmBal) domBombConfirmBal.textContent = `You have: ${Math.max(0, Math.round(Storage.getScrap?.() || 0)).toLocaleString()} scrap`;
+        }
+      }
       if (typeof domPauseSheet.getBoundingClientRect === 'function') {
         const dpRect = domPauseSheet.getBoundingClientRect();
         game._domPauseHeight = dpRect && dpRect.height > 0 ? Math.ceil(dpRect.height) + 12 : 108;
@@ -2191,12 +2345,14 @@ function syncHudUI() {
     setWidth('ftrLvl', ftrLevelFill, waveProg * 100);
     setTxt('ftrScrap', ftrScrapVal, creditsFormatted);
 
-    const wKeyHdr = p.laserTimer > 0 ? 'laser' : (p.weaponMode || 'bullet');
-    const wNamesHdr = { bullet: 'BULLET', laser: 'LASER', shotgun: 'FLAK', seeker: 'SEEKER' };
-    const wTypesHdr = { bullet: 'TYPE A', laser: 'TYPE B', shotgun: 'TYPE C', seeker: 'TYPE D' };
+    const wInfoHdr = getWeaponDisplayInfo(p.weaponMode, p.laserTimer > 0);
+    const wKeyHdr = wInfoHdr.key;
     const pwrCode = String(Math.round((p.powerMultiplier || 1) * 100)).padStart(3, '0');
-    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wNamesHdr[wKeyHdr] || 'BULLET'}`);
-    setTxt('wType', hdrWeaponTypeTag, wTypesHdr[wKeyHdr] || 'TYPE A');
+    setTxt('wAmt', hdrWeaponAmt, `${pwrCode} / ${wInfoHdr.short}`);
+    setTxt('wType', hdrWeaponTypeTag, wInfoHdr.code);
+    if (hdrWeaponTypeBtn) {
+      hdrWeaponTypeBtn.title = `${wInfoHdr.code} — ${wInfoHdr.name} (Tap to switch weapon)`;
+    }
     if (hdrWeaponTypeBtn?.dataset && _hdrHudCache.hdrWKey !== wKeyHdr) {
       _hdrHudCache.hdrWKey = wKeyHdr;
       hdrWeaponTypeBtn.dataset.weapon = wKeyHdr;
@@ -2279,9 +2435,10 @@ function syncHudUI() {
       ? (atomReady ? 100 : (1 - Math.max(0, Math.min(1, atomCd / cdMax))) * 100)
       : (curWave >= 5 ? Math.max(0, Math.min(100, ((p.atomRegenTimer || 0) / Math.max(1, atomCycle)) * 100)) : 0);
     const atomSafeHdr = Boolean(atomReady && hasActiveBossBomb);
+    const atomCanBuyHdr = atomCnt === 0 && Boolean(game.canBuyAtom?.());
     const atomLbl = atomCnt > 0
       ? (atomReady ? (atomSafeHdr ? 'SAFE' : `x${atomCnt}`) : `${Math.max(1, Math.ceil(atomCd))}s`)
-      : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0');
+      : (atomCanBuyHdr ? 'BUY·2K' : (curWave >= 5 ? `${Math.round(atomProg)}%` : 'x0'));
     setTxt('atomCnt', hdrAtomCount, atomLbl);
     setWidth('atomFill', hdrAtomFill, atomProg);
     setRing('atomRing', hdrAtomRing, atomProg);
@@ -2291,6 +2448,7 @@ function syncHudUI() {
     if (hdrAtomBtn?.classList) {
       hdrAtomBtn.classList.toggle('is-ready', atomReady);
       hdrAtomBtn.classList.toggle('is-empty', atomCnt === 0);
+      hdrAtomBtn.classList.toggle('can-buy-bomb', atomCanBuyHdr);
       hdrAtomBtn.classList.toggle('is-empty-locked', (game.atomEmptyFlashTimer || 0) > 0);
       hdrAtomBtn.classList.toggle('is-urgent', atomCnt === 1 && !hasActiveBossBomb);
       hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
@@ -2314,15 +2472,17 @@ function syncHudUI() {
     _hdrHudCache.prevAtomCnt = atomCnt;
 
     const tsarCnt = p.tsarBombaCount || 0;
+    const tsarCanBuyHdr = tsarCnt === 0 && Boolean(game.canBuyTsar?.());
     const tsarTarget = p.getTsarChargeTarget?.(curWave) || 100;
     const tsarKills = Math.max(0, Math.min(tsarTarget - 1, game.tsarChargeKills || 0));
     const tsarPct = tsarCnt > 0 ? 100 : Math.min(99, Math.round((tsarKills / Math.max(1, tsarTarget)) * 100));
-    setTxt('tsarCnt', hdrTsarCount, tsarCnt > 0 ? `x${tsarCnt}` : `${tsarPct}%`);
+    setTxt('tsarCnt', hdrTsarCount, tsarCnt > 0 ? `x${tsarCnt}` : (tsarCanBuyHdr ? 'BUY·3K' : `${tsarPct}%`));
     setWidth('tsarFill', hdrTsarFill, tsarPct);
     setRing('tsarRing', hdrTsarRing, tsarPct);
     if (hdrTsarBtn?.classList) {
       hdrTsarBtn.classList.toggle('is-ready', tsarCnt > 0);
       hdrTsarBtn.classList.toggle('is-empty', tsarCnt === 0);
+      hdrTsarBtn.classList.toggle('can-buy-bomb', tsarCanBuyHdr);
       hdrTsarBtn.classList.toggle('is-empty-locked', (game.tsarEmptyFlashTimer || 0) > 0);
       hdrTsarBtn.classList.toggle('is-boss-alert', tsarCnt > 0 && hasActiveBossBomb);
     }
@@ -2605,6 +2765,7 @@ if (nativeUpdateReady || (isNativeAppPlatform() && manifestUpdateInfo)) {
   checkServerVersionManifest(false);
 } else {
   game.appUpdateCurrentVersion = LOCAL_WEB_VERSION_NAME;
+  syncWebBuildVersion();
 }
 
 input.onGamepadConnectionChange = (connected) => {
@@ -2855,6 +3016,22 @@ btnDomPauseResume?.addEventListener('click', () => {
   sound.unlock();
   sound.playUiClick?.();
   game?.resumeGame?.();
+});
+btnDomBuyAtom?.addEventListener('click', () => {
+  sound.unlock();
+  game?.requestBombResupply?.('atom');
+});
+btnDomBuyTsar?.addEventListener('click', () => {
+  sound.unlock();
+  game?.requestBombResupply?.('tsar');
+});
+btnDomBombCancel?.addEventListener('click', () => {
+  sound.unlock();
+  game?.cancelPendingBombBuy?.();
+});
+btnDomBombConfirm?.addEventListener('click', () => {
+  sound.unlock();
+  game?.confirmPendingBombBuy?.();
 });
 btnDomPauseAutoFire?.addEventListener('click', () => {
   sound.unlock();
@@ -3256,29 +3433,35 @@ if (typeof setTimeout === 'function') {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
+      try { game?.renderer?.render?.(game, game?.loop?.fps || 60); } catch (_) { }
       if (!game?._firstMenuFrameDrawn && !fromUserGesture) {
-        try { game?.renderer?.render?.(game, 60); } catch (_) { }
-        if (!game?._firstMenuFrameDrawn) {
-          if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
-          return;
-        }
+        if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
+        return;
       }
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
+      splashEl.style.pointerEvents = 'none';
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
         splashAnim?.stop?.();
         splashEl.classList.add('hidden');
       }, 460);
       hideTimer?.unref?.();
-      window.removeEventListener?.('keydown', onKeyDismiss);
+      window.removeEventListener?.('keydown', onKeyDismiss, true);
     };
-    const onPointerDismiss = () => dismissSplash(true);
-    const onKeyDismiss = () => dismissSplash(true);
+    const onPointerDismiss = (e) => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      dismissSplash(true);
+    };
+    const onKeyDismiss = (e) => {
+      e?.stopPropagation?.();
+      dismissSplash(true);
+    };
     splashEl.addEventListener?.('pointerdown', onPointerDismiss, { once: true });
-    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: true });
-    window.addEventListener?.('keydown', onKeyDismiss, { once: true });
+    splashEl.addEventListener?.('touchstart', onPointerDismiss, { once: true, passive: false });
+    window.addEventListener?.('keydown', onKeyDismiss, { once: true, capture: true });
 
     // Reopening a minimized mobile app must never replay the splash screen
     const onAppForeground = () => {

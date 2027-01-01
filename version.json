@@ -1,14 +1,14 @@
 {
-  "versionCode": 11,
-  "versionName": "1.2.36",
-  "webVersionCode": 39,
-  "webVersionName": "1.2.36",
+  "versionCode": 15,
+  "versionName": "1.2.44",
+  "webVersionCode": 47,
+  "webVersionName": "1.2.44",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Zero-Overflow Mobile Popups, Unclipped Title Cards & Sequenced Wave-1 Onboarding",
-    "Tactical Pause Footer Polish, Atom Boss Stability & Daily Streak Indicator"
+    "Added ATOM (2000 scrap) & TSAR (3000 scrap) Pause Resupply with 1-step confirmation dialog and HUD affordance",
+    "Restored Wave 3 Fractal Warden Mini-Boss and full UI/UX Design System polish"
   ]
 }
