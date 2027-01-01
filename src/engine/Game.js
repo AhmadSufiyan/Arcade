@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.44';
+    this.appUpdateCurrentVersion = '1.2.45';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -163,7 +163,7 @@ export class Game {
     this.thrusterAudio = new ThrusterAudio();
     this.particles = new ParticleSystem();
     this.particles.setCleanUiMode?.(Boolean(Storage.getCleanUi?.()));
-    this.particles.setJuiceLevel?.(Storage.getJuiceLevel?.() || 'minimal');
+    this.particles.setJuiceLevel?.(Storage.getJuiceLevel?.() || 'balanced');
     this.waveManager = new WaveManager();
     const currentSkin = Storage.getShipSkin?.() || 'cyan';
     this.player = new Player(renderer.width / 2, renderer.height * 0.72);
@@ -590,7 +590,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -3852,7 +3852,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4642,9 +4642,10 @@ export class Game {
       }
 
       if (hitId === 'toggle_haptics') {
-        const nextHap = Storage.toggleHapticsEnabled?.();
-        this.showToast(`HAPTICS: ${nextHap ? 'ON' : 'OFF'}`, nextHap ? '#42ff9e' : '#94a3b8');
-        if (nextHap) this.triggerHaptic(18);
+        const nextHap = Storage.cycleHapticProfile?.() || 'full';
+        const lbl = nextHap.toUpperCase();
+        this.showToast(`HAPTICS: ${lbl}`, nextHap === 'off' ? '#94a3b8' : '#42ff9e');
+        if (nextHap !== 'off') this.triggerHaptic(nextHap === 'light' ? 14 : 22);
         this.onHudSync?.();
         return;
       }
@@ -6260,11 +6261,7 @@ export class Game {
               isCrit: Boolean(s.isCrit || hasGatlingNova),
             });
 
-            if (s.kind === 'bullet' || s.kind === 'shotgun') {
-              this.particles.spawnMuzzleFlash(s.x, s.y, s.angle);
-            } else if (s.kind === 'laser' || s.kind === 'seeker') {
-              this.particles.spawnSparks(s.x, s.y, bulletColor, 2, 110, 1.0);
-            }
+            this.particles.spawnMuzzleFlash(s.x, s.y, s.angle, s.kind || 'bullet', bulletColor);
           }
         },
         onDash: () => {
@@ -6347,6 +6344,10 @@ export class Game {
             this.particles.spawnPopup(px, py - 38, `⚡ PERFECT DODGE +${bonus}`, '#38f2ff', 1.15);
             const grazePan = Math.max(-0.6, Math.min(0.6, (p.x / Math.max(1, this.renderer?.width || 640) - 0.5) * 1.2));
             this.sound.playGraze?.(grazePan);
+            // Asphalt-style near-miss micro-punch: light camera kick, brief chromatic rim & light haptic tick
+            this.chromaticTimer = Math.max(this.chromaticTimer || 0, 0.14);
+            this.renderer?.addTrauma?.(0.11);
+            this.triggerHaptic?.(10);
             this.addStylePoints?.(6);
           }
 
@@ -8652,6 +8653,10 @@ export class Game {
             this.renderer.addShake(p.x - pl.x, p.y - pl.y, 2.8, 'high');
             const grazePan = Math.max(-0.6, Math.min(0.6, (p.x / Math.max(1, this.renderer?.width || 640) - 0.5) * 1.2));
             this.sound.playGraze?.(grazePan);
+            // Asphalt-style near-miss micro-punch: light camera kick, brief chromatic rim & light haptic tick
+            this.chromaticTimer = Math.max(this.chromaticTimer || 0, 0.14);
+            this.renderer?.addTrauma?.(0.11);
+            this.triggerHaptic?.(10);
             this.addStylePoints?.(6);
             this._nearMissStreak = (this._nearMissStreak || 0) + 1;
             this._nearMissStreakTimer = 4.2;
@@ -11289,23 +11294,23 @@ export class Game {
   }
 
   triggerHaptic(pattern = 18) {
-    if (
-      !Storage.getReducedMotion?.() &&
-      Storage.getHapticsEnabled?.() !== false
-    ) {
-      const nowHap = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (typeof pattern === 'number' && nowHap - (this._lastGameHapticMs || 0) < 65) {
-        return;
-      }
-      this._lastGameHapticMs = nowHap;
-      const dur = Array.isArray(pattern) ? Math.min(200, pattern.reduce((a, b) => a + Number(b || 0), 0)) : Math.max(18, Math.min(180, Number(pattern) || 18));
-      const strength = Math.min(1, dur / 70);
-      this.input?.vibrateGamepad?.(dur + 20, strength * 0.45, strength * 0.85);
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(pattern);
-        } catch (_) { }
-      }
+    const profile = Storage.getHapticProfile?.() || (Storage.getHapticsEnabled?.() === false ? 'off' : 'full');
+    if (Storage.getReducedMotion?.() || profile === 'off') return;
+    const nowHap = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typeof pattern === 'number' && nowHap - (this._lastGameHapticMs || 0) < 65) {
+      return;
+    }
+    this._lastGameHapticMs = nowHap;
+    const rawDur = Array.isArray(pattern) ? Math.min(200, pattern.reduce((a, b) => a + Number(b || 0), 0)) : Math.max(14, Math.min(180, Number(pattern) || 18));
+    const scale = profile === 'light' ? 0.45 : 1.0;
+    const scaledDur = Math.max(10, Math.round(rawDur * scale));
+    const outPattern = profile === 'light' ? scaledDur : pattern;
+    const strength = Math.min(1, scaledDur / 70);
+    this.input?.vibrateGamepad?.(scaledDur + 20, strength * 0.45, strength * 0.85);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(outPattern);
+      } catch (_) { }
     }
   }
 

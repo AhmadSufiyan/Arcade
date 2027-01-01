@@ -1413,6 +1413,7 @@ export class Storage {
 
   static HIGH_CONTRAST_KEY = 'sog_high_contrast_shots_v1';
   static HAPTICS_KEY = 'sog_haptics_enabled_v1';
+  static HAPTIC_PROFILE_KEY = 'sog_haptic_profile_v1';
 
   static getHighContrastShots() {
     try {
@@ -1434,24 +1435,45 @@ export class Storage {
     return next;
   }
 
-  static getHapticsEnabled() {
+  static getHapticProfile() {
     try {
-      const val = localStorage.getItem(Storage.HAPTICS_KEY);
-      return val === null ? true : val === 'true';
+      const p = localStorage.getItem(Storage.HAPTIC_PROFILE_KEY);
+      if (p === 'off' || p === 'light' || p === 'full') return p;
+      const legacy = localStorage.getItem(Storage.HAPTICS_KEY);
+      if (legacy === 'false') return 'off';
+      return 'full';
     } catch {
-      return true;
+      return 'full';
     }
   }
 
-  static setHapticsEnabled(val) {
+  static setHapticProfile(profile) {
     try {
-      localStorage.setItem(Storage.HAPTICS_KEY, val ? 'true' : 'false');
+      const normalized = profile === 'off' ? 'off' : profile === 'light' ? 'light' : 'full';
+      localStorage.setItem(Storage.HAPTIC_PROFILE_KEY, normalized);
+      localStorage.setItem(Storage.HAPTICS_KEY, normalized !== 'off' ? 'true' : 'false');
     } catch (_) { }
+  }
+
+  static cycleHapticProfile() {
+    const order = ['full', 'light', 'off'];
+    const cur = Storage.getHapticProfile();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    Storage.setHapticProfile(next);
+    return next;
+  }
+
+  static getHapticsEnabled() {
+    return Storage.getHapticProfile() !== 'off';
+  }
+
+  static setHapticsEnabled(val) {
+    Storage.setHapticProfile(val ? 'full' : 'off');
   }
 
   static toggleHapticsEnabled() {
     const next = !Storage.getHapticsEnabled();
-    Storage.setHapticsEnabled(next);
+    Storage.setHapticProfile(next ? 'full' : 'off');
     return next;
   }
 
@@ -1504,9 +1526,9 @@ export class Storage {
     try {
       const v = localStorage.getItem(Storage.JUICE_LEVEL_KEY);
       if (v === 'full' || v === 'balanced' || v === 'minimal' || v === 'off') return v;
-      return 'minimal';
+      return 'balanced';
     } catch {
-      return 'minimal';
+      return 'balanced';
     }
   }
 
@@ -2993,6 +3015,12 @@ export class Storage {
     const cur = Storage.getCampaignProgress();
     cur.selectedLevel = Math.max(1, Math.min(cur.highestUnlockedLevel, Math.floor(Number(levelId) || 1)));
     return Storage.saveCampaignProgress(cur);
+  }
+
+  static getTotalCampaignStars() {
+    const prog = Storage.getCampaignProgress();
+    const map = prog.levelStars && typeof prog.levelStars === 'object' ? prog.levelStars : {};
+    return Object.values(map).reduce((sum, v) => sum + Math.max(0, Math.min(3, Math.floor(Number(v) || 0))), 0);
   }
 
   // Last completed mission report is part of the existing versioned campaign save.

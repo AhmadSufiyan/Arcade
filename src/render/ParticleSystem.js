@@ -271,25 +271,28 @@ export class ParticleSystem {
     }
   }
 
-  spawnMuzzleFlash(x, y, angle) {
+  spawnMuzzleFlash(x, y, angle, weaponKind = 'bullet', color = null) {
     if (this._getEffectiveScale() < 0.35) return;
-    const flashCount = this._scaleCount(3, 1);
+    const baseCount = weaponKind === 'shotgun' ? 5 : weaponKind === 'laser' ? 3 : weaponKind === 'seeker' ? 3 : 3;
+    const flashCount = this._scaleCount(baseCount, 1);
+    const spreadSpan = weaponKind === 'shotgun' ? 0.95 : weaponKind === 'laser' ? 0.16 : weaponKind === 'seeker' ? 0.65 : 0.42;
+    const col = color || (weaponKind === 'laser' ? '#00ffe5' : weaponKind === 'shotgun' ? '#ff9f1c' : weaponKind === 'seeker' ? '#c084fc' : '#ffe650');
     for (let i = 0; i < flashCount; i++) {
       const p = this.particles.acquire();
-      const spread = (Math.random() - 0.5) * 0.45;
-      const spd = 160 + Math.random() * 120;
+      const spread = (Math.random() - 0.5) * spreadSpan;
+      const spd = (weaponKind === 'laser' ? 230 : 155) + Math.random() * 120;
       p.x = x;
       p.y = y;
       p.vx = Math.cos(angle + spread) * spd;
       p.vy = Math.sin(angle + spread) * spd;
-      p.size = 2.4 + Math.random() * 1.6;
-      p.maxLife = 0.08 + Math.random() * 0.06;
+      p.size = (weaponKind === 'shotgun' ? 3.0 : weaponKind === 'laser' ? 2.1 : 2.5) + Math.random() * 1.4;
+      p.maxLife = (weaponKind === 'laser' ? 0.065 : 0.085) + Math.random() * 0.055;
       p.life = p.maxLife;
-      p.color = '#ffe650';
+      p.color = i === 0 ? '#ffffff' : col;
       p.drag = 6.4;
-      p.kind = 'spark';
-      p.angle = angle;
-      p.spin = 0;
+      p.kind = weaponKind === 'laser' ? 'shard' : 'spark';
+      p.angle = angle + spread;
+      p.spin = weaponKind === 'seeker' ? (Math.random() - 0.5) * 8 : 0;
     }
   }
 

@@ -2625,6 +2625,30 @@ export class Renderer {
       });
     }
     this.graphics?.renderPbrHullOverlay?.(ctx, 1.1 * shipScaleRatio, currentSkin.main || '#38f2ff', roll3D, pitch3D);
+    // Asphalt-style Hull Damage Visuals: scorch scars & glowing breach seams below 40% HP
+    if (!isDemo && (player.maxHp || 0) > 0) {
+      const hpRatio = Math.max(0, Math.min(1, (player.hp || 0) / player.maxHp));
+      if (hpRatio <= 0.40) {
+        const dmgInt = Math.min(1, (0.42 - hpRatio) / 0.35);
+        const blinkDmg = hpRatio <= 0.22 ? (0.55 + 0.45 * Math.sin(nowSec * 18)) : 0.72;
+        ctx.save();
+        ctx.fillStyle = `rgba(10, 12, 18, ${(0.45 * dmgInt).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(-6 * shipScaleRatio, -8 * shipScaleRatio, 6.5 * shipScaleRatio, 3.2 * shipScaleRatio, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(2 * shipScaleRatio, 9 * shipScaleRatio, 5.2 * shipScaleRatio, 2.8 * shipScaleRatio, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 88, 36, ${(0.82 * dmgInt * blinkDmg).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10 * shipScaleRatio, -9 * shipScaleRatio);
+        ctx.lineTo(-4 * shipScaleRatio, -5 * shipScaleRatio);
+        ctx.lineTo(-7 * shipScaleRatio, -2 * shipScaleRatio);
+        ctx.moveTo(4 * shipScaleRatio, 10 * shipScaleRatio);
+        ctx.lineTo(-1 * shipScaleRatio, 6 * shipScaleRatio);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     ctx.restore();
 
     // Modular separated weapons, glowing cockpit core, rear turbine rings & 5 visible ship upgrade tiers
@@ -14008,12 +14032,14 @@ export class Renderer {
         ctx.restore();
       }
 
+      const totalCampaignStars = Storage.getTotalCampaignStars?.() || 0;
       const hangarSub = (career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES';
       this._drawCommandMenuItem(ctx, 'open_hangar', itemX, stackTop, itemW, itemH, 'HANGAR', 'hangar', '#42ff9e', (game.menuSelectedIndex || 0) === 2 || this.hoveredButtonId === 'open_hangar', hangarSub);
       if (affordableCount > 0) {
         drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
       }
-      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      const missionsDeskSub = totalCampaignStars > 0 ? `50 SECTORS • ★${totalCampaignStars}` : '50 SECTORS';
+      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', missionsDeskSub);
       this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
       this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#94a3b8', this.hoveredButtonId === 'open_settings', 'SYSTEM · CONTROLS & VFX');
 
@@ -14322,10 +14348,11 @@ export class Renderer {
       const showPortraitInstallChip = Boolean(game.pwaInstallAvailable && !game.pwaInstallBannerDismissed && (Storage.shouldShowInstallChip?.() ?? !Storage.isInstallBannerDismissed?.()));
       const logoTop = safeTop + topH + (tallPortrait ? 14 : compact ? 6 : 10);
       const logoH = compact ? 50 : 66;
-      // Push portrait showcase fighter deeper into the frosted backdrop so Primary CTA leads focal hierarchy
-      this._drawHeroShowcaseFighter(ctx, game, cx + 28, logoTop + logoH * 0.48, compact ? 0.52 : 0.64, { alpha: 0.22 });
+      // Portrait 3/4 Interceptor Showcase (tappable into Hangar; radial scrim keeps logo legible)
+      this.buttons.push({ id: 'open_hangar', x: colX, y: logoTop, w: colW, h: logoH });
+      this._drawHeroShowcaseFighter(ctx, game, cx + 32, logoTop + logoH * 0.48, compact ? 0.58 : 0.72, { alpha: 0.46 });
       ctx.save();
-      ctx.fillStyle = 'rgba(5, 10, 22, 0.34)';
+      ctx.fillStyle = 'rgba(5, 10, 22, 0.38)';
       this._drawChamferRect(ctx, colX, logoTop - 2, colW, logoH + 4, 12);
       ctx.fill();
       ctx.restore();
@@ -14335,9 +14362,9 @@ export class Renderer {
         this._setTooltip('install_pwa', 'Install App for offline fullscreen play.');
       }
 
-      // Primary Hero CTA Bar (one filled primary CTA; paired option demoted to Mid-glass outline)
+      // Primary Hero CTA Bar (52px tall + 18px pad; separated from difficulty/loadout band below)
       const playY = logoTop + logoH + (compact ? 6 : 10);
-      const playH = 48;
+      const playH = 52;
       const campHighestP = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
       const mobPlayLbl = curMode === 'standard' ? 'ARCADE' : curMode === 'campaign' ? 'CAMPAIGN' : 'PLAY';
       if (hasResume) {
@@ -14360,11 +14387,11 @@ export class Renderer {
         drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
       }
 
-      // Secondary row below PLAY: separated >=10-12px from Hero CTAs to prevent difficulty/mode mis-taps
+      // Secondary row below PLAY: explicit 12-14px separation so difficulty/loadout never steal taps from Play
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
       const mpH = compact ? 38 : 40;
-      const mpY = playY + playH + (compact ? 10 : 12);
+      const mpY = playY + playH + (compact ? 12 : 14);
       this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 16 });
       this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 16 });
       this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 16 });
@@ -14403,7 +14430,8 @@ export class Renderer {
       }
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      const portStars = Storage.getTotalCampaignStars?.() || 0;
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', portStars > 0 ? `50 SEC • ★${portStars}` : '50 SECTORS');
       this._drawCommandMenuItem(ctx, 'open_upgrades', colX + triW + gGap, row2Y, triW, triH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS');
       this._drawCommandMenuItem(ctx, 'open_settings', colX + (triW + gGap) * 2, row2Y, colW - (triW + gGap) * 2, triH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'VFX & HUD');
       const cardsBottomY = row2Y + triH;
@@ -14456,7 +14484,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14834,7 +14862,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18024,7 +18052,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.44').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -18664,8 +18692,9 @@ export class Renderer {
       const touchOpText = `CTRL OPACITY: ${touchOp}%`;
       const touchOff = Storage.getTouchOffset?.() || 'std';
       const touchOffText = `TOUCH POS: ${touchOff.toUpperCase()}`;
-      const hapticsOn = Storage.getHapticsEnabled?.() !== false;
-      const hapticsText = hapticsOn ? 'HAPTICS: ON' : 'HAPTICS: OFF';
+      const hapProfCtrl = Storage.getHapticProfile?.() || (Storage.getHapticsEnabled?.() !== false ? 'full' : 'off');
+      const hapticsOn = hapProfCtrl !== 'off';
+      const hapticsText = `HAPTICS: ${hapProfCtrl.toUpperCase()}`;
       const expHitboxOn = Boolean(Storage.getExpandedHitbox?.());
       const hitboxText = expHitboxOn ? 'HITBOX: WIDE' : 'HITBOX: STD';
       const dashMode = Storage.getDashInputMode?.() || 'tap';
@@ -18801,8 +18830,9 @@ export class Renderer {
       const cbMode = Storage.getColorblindMode?.() || 'off';
       const cbShort = cbMode === 'deuteranopia' ? 'DEUTER' : cbMode === 'protanopia' ? 'PROT' : cbMode === 'tritanopia' ? 'TRIT' : 'OFF';
       const cbText = `VISION: ${cbShort}`;
-      const hapticsOn = Storage.getHapticsEnabled?.() ?? true;
-      const hapticsText = hapticsOn ? 'HAPTICS: ON' : 'HAPTICS: OFF';
+      const hapProfVfx = Storage.getHapticProfile?.() || (Storage.getHapticsEnabled?.() ?? true ? 'full' : 'off');
+      const hapticsOn = hapProfVfx !== 'off';
+      const hapticsText = `HAPTICS: ${hapProfVfx.toUpperCase()}`;
       const largeTextOn = Boolean(Storage.getLargeText?.());
       const textScaleText = largeTextOn ? 'TEXT: LARGE' : 'TEXT: STD';
       const monoOn = Boolean(Storage.getMonoAudio?.());

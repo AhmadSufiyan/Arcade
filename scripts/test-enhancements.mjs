@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.44') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.44', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.45') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.45', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.44', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.45', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3034,6 +3034,37 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected Pause/DOM resupply UI, confirm dialog, and HUD BUY·2K/3K affordances');
   }
   console.log('ATOM / TSAR Scrap Buy Acceptance Tests passed');
+
+  // Asphalt-Level Mobile Upgrade Plan checks (Juice, 3-Tier Haptics, Weapon Personality, Hull Damage, Menu Showcase)
+  if (typeof globalThis.localStorage?.removeItem === 'function') {
+    globalThis.localStorage.removeItem(Storage.JUICE_LEVEL_KEY);
+    globalThis.localStorage.removeItem(Storage.HAPTIC_PROFILE_KEY);
+    globalThis.localStorage.removeItem(Storage.HAPTICS_KEY);
+  }
+  if (Storage.getJuiceLevel() !== 'balanced') {
+    throw new Error(`Expected default Storage.getJuiceLevel() elevated to balanced, got ${Storage.getJuiceLevel()}`);
+  }
+  Storage.setHapticProfile('full');
+  if (
+    Storage.getHapticProfile() !== 'full' ||
+    Storage.cycleHapticProfile() !== 'light' ||
+    Storage.cycleHapticProfile() !== 'off' ||
+    Storage.getHapticsEnabled() !== false ||
+    Storage.cycleHapticProfile() !== 'full' ||
+    Storage.getHapticsEnabled() !== true
+  ) {
+    throw new Error('Expected 3-tier Haptic Profile cycle (full -> light -> off -> full) synced with getHapticsEnabled');
+  }
+  const partSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+  if (
+    !partSrc.includes("weaponKind = 'bullet'") ||
+    !rendPolSrc.includes('hpRatio <= 0.40') ||
+    !htmlSrc.includes('id="btnDsHaptics"') ||
+    !mainEntrySrc.includes('game?.renderer?.resize?.();')
+  ) {
+    throw new Error('Expected weapon muzzle specialization, low-HP hull damage overlay, #btnDsHaptics, and splash-exit pre-composite render');
+  }
+  console.log('Asphalt-Level Mobile Upgrade checks passed');
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

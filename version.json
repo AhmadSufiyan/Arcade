@@ -1,14 +1,14 @@
 {
-  "versionCode": 15,
-  "versionName": "1.2.44",
-  "webVersionCode": 47,
-  "webVersionName": "1.2.44",
+  "versionCode": 16,
+  "versionName": "1.2.45",
+  "webVersionCode": 48,
+  "webVersionName": "1.2.45",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Added ATOM (2000 scrap) & TSAR (3000 scrap) Pause Resupply with 1-step confirmation dialog and HUD affordance",
-    "Restored Wave 3 Fractal Warden Mini-Boss and full UI/UX Design System polish"
+    "Asphalt-Level Mobile Upgrade: 3-tier Haptic Profiles (FULL/LIGHT/OFF), balanced default combat juice, and near-miss chromatic/camera punch",
+    "Distinct weapon muzzle flashes (TYPE A/B/C/D), low-HP hull damage visuals, and zero-black-frame portrait showcase menu"
   ]
 }

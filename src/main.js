@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 15;
-const LOCAL_APP_VERSION_NAME = '1.2.44';
-const LOCAL_WEB_VERSION_CODE = 47;
-const LOCAL_WEB_VERSION_NAME = '1.2.44';
+const LOCAL_APP_VERSION_CODE = 16;
+const LOCAL_APP_VERSION_NAME = '1.2.45';
+const LOCAL_WEB_VERSION_CODE = 48;
+const LOCAL_WEB_VERSION_NAME = '1.2.45';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -588,6 +588,7 @@ const btnDsLargeText = document.getElementById('btnDsLargeText');
 const btnDsHighContrast = document.getElementById('btnDsHighContrast');
 const btnDsBatterySaver = document.getElementById('btnDsBatterySaver');
 const btnDsCustomizeTouch = document.getElementById('btnDsCustomizeTouch');
+const btnDsHaptics = document.getElementById('btnDsHaptics');
 const btnDsOrientLock = document.getElementById('btnDsOrientLock');
 const btnDsHiVisProfile = document.getElementById('btnDsHiVisProfile');
 const btnDsRestorePurchases = document.getElementById('btnDsRestorePurchases');
@@ -902,6 +903,11 @@ function syncDomSettingsInputs() {
   if (btnDsOrientLock) {
     btnDsOrientLock.textContent = orient;
   }
+  const hapProf = Storage.getHapticProfile?.() || 'full';
+  if (btnDsHaptics) {
+    btnDsHaptics.textContent = `HAPTICS: ${hapProf.toUpperCase()}`;
+    btnDsHaptics.classList.toggle('is-active', hapProf !== 'off');
+  }
   const hiVisOn = lg && hc;
   if (btnDsHiVisProfile) {
     btnDsHiVisProfile.textContent = hiVisOn ? 'HI-VIS: ON' : '1-TAP HI-VIS';
@@ -1004,6 +1010,13 @@ btnDsRestorePurchases?.addEventListener('click', () => {
 btnDsCustomizeTouch?.addEventListener('click', () => {
   closeDomSettingsModal();
   openTouchCustomizerModal();
+});
+btnDsHaptics?.addEventListener('click', () => {
+  const next = Storage.cycleHapticProfile?.() || 'full';
+  if (next !== 'off') game?.triggerHaptic?.(next === 'light' ? 14 : 22);
+  syncDomSettingsInputs();
+  syncHudUI();
+  game?.showToast?.(`HAPTICS: ${next.toUpperCase()}`, next === 'off' ? '#94a3b8' : '#42ff9e', 1.6);
 });
 if (dsVersionLabel) {
   const instInfo = getInstalledAppVersion();
@@ -3433,7 +3446,12 @@ if (typeof setTimeout === 'function') {
     let autoTimer = null;
     const dismissSplash = (fromUserGesture = false) => {
       if (dismissed) return;
-      try { game?.renderer?.render?.(game, game?.loop?.fps || 60); } catch (_) { }
+      try {
+        game?.renderer?.resize?.();
+        game?.renderer?.syncRenderDpr?.(false, true);
+        game?.renderer?.render?.(game, game?.loop?.fps || 60);
+        game?.loop?.ensureRunning?.();
+      } catch (_) { }
       if (!game?._firstMenuFrameDrawn && !fromUserGesture) {
         if (splashStatusText) splashStatusText.textContent = 'TAP SCREEN TO CONTINUE';
         return;
@@ -3441,6 +3459,7 @@ if (typeof setTimeout === 'function') {
       dismissed = true;
       if (autoTimer) clearTimeout(autoTimer);
       ensureLaunchAudio(fromUserGesture || game.state === 'TITLE', fromUserGesture);
+      splashEl.setAttribute?.('aria-hidden', 'true');
       splashEl.style.pointerEvents = 'none';
       splashEl.classList.add('splash-exit');
       const hideTimer = setTimeout(() => {
