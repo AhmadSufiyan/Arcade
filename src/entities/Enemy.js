@@ -615,6 +615,10 @@ export class Enemy {
 
   update(dt, playerX, playerY, width, height, onFire, onTelegraph) {
     this._ensureBehaviorInit();
+    if ((this.cryoTimer || 0) > 0) {
+      this.cryoTimer = Math.max(0, this.cryoTimer - dt);
+      dt *= 0.42;
+    }
     this.age += dt;
     this.warp?.update(dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);

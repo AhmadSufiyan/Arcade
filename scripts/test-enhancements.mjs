@@ -2374,788 +2374,866 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.49') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.49', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.50') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.50', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
-  g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.49', notes: ['Auto prompt on Pause'] });
-  if (!g5.appUpdateModalOpen) {
-    throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
-  }
-  g5.setAppUpdateAvailable(false);
-  const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
-  const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
-  if (!mainEntrySrc.includes('fetchManifestWithTimeout') || !mainEntrySrc.includes('!hasNativeOta && hasNewerWebBundle && safeApkUrl')) {
-    throw new Error('Expected src/main.js to enforce bounded manifest fetch timeout and legacy APK fallback');
-  }
-  if (!mainEntrySrc.includes('timeoutMs = 9000') || !mainEntrySrc.includes("game.state !== 'PLAYING'")) {
-    throw new Error('Expected src/main.js to use 9000ms manifest timeout and check/reveal updates outside PLAYING');
-  }
-  if (!mainActSrc.includes('clearCache(true)') || !mainActSrc.includes('setServerBasePath(reloadPath)')) {
-    throw new Error('Expected MainActivity.java to clear WebView cache before switching OTA bundle path');
-  }
+    g5.appUpdateModalOpen = false;
+    g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.50', notes: ['Auto prompt on Pause'] });
+    if (!g5.appUpdateModalOpen) {
+      throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
+    }
+    g5.setAppUpdateAvailable(false);
+    const mainEntrySrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+    const mainActSrc = fs.readFileSync(path.resolve('android/app/src/main/java/com/soldierofgalaxy/sog/MainActivity.java'), 'utf8');
+    if (!mainEntrySrc.includes('fetchManifestWithTimeout') || !mainEntrySrc.includes('!hasNativeOta && hasNewerWebBundle && safeApkUrl')) {
+      throw new Error('Expected src/main.js to enforce bounded manifest fetch timeout and legacy APK fallback');
+    }
+    if (!mainEntrySrc.includes('timeoutMs = 9000') || !mainEntrySrc.includes("game.state !== 'PLAYING'")) {
+      throw new Error('Expected src/main.js to use 9000ms manifest timeout and check/reveal updates outside PLAYING');
+    }
+    if (!mainActSrc.includes('clearCache(true)') || !mainActSrc.includes('setServerBasePath(reloadPath)')) {
+      throw new Error('Expected MainActivity.java to clear WebView cache before switching OTA bundle path');
+    }
 
-  // 7. Wave & Graphics Enhancement Plan: Death Dissolve, Weather, Comms Typewriter & Audio Cues
-  const psDeath = new ParticleSystem();
-  psDeath.spawnDeathDissolve(320, 240, 22, '#38f2ff', '#c084fc');
-  if (psDeath.particles.active.length < 4) {
-    throw new Error(`Expected spawnDeathDissolve to spawn shards + core, got ${psDeath.particles.active.length}`);
-  }
-  const wmWeather = new WaveManager();
-  wmWeather.setRunConfig?.('normal', 'campaign');
-  wmWeather.startWave(3);
-  wmWeather.waveTimer = 5.2;
-  wmWeather.update(0.016, 2, false, () => { }, () => { });
-  if (!wmWeather.activeWeather || !wmWeather.activeWeather.id) {
-    throw new Error('Expected every 3rd non-boss wave after 5s to activate Power-Up Weather');
-  }
-  const secAcc = wmWeather.getWorldAccent(21);
-  if (secAcc.worldIdx !== 2 || secAcc.accent !== '#c084fc') {
-    throw new Error(`Expected World 3 accent '#c084fc', got ${JSON.stringify(secAcc)}`);
-  }
+    // 7. Wave & Graphics Enhancement Plan: Death Dissolve, Weather, Comms Typewriter & Audio Cues
+    const psDeath = new ParticleSystem();
+    psDeath.spawnDeathDissolve(320, 240, 22, '#38f2ff', '#c084fc');
+    if (psDeath.particles.active.length < 4) {
+      throw new Error(`Expected spawnDeathDissolve to spawn shards + core, got ${psDeath.particles.active.length}`);
+    }
+    const wmWeather = new WaveManager();
+    wmWeather.setRunConfig?.('normal', 'campaign');
+    wmWeather.startWave(3);
+    wmWeather.waveTimer = 5.2;
+    wmWeather.update(0.016, 2, false, () => { }, () => { });
+    if (!wmWeather.activeWeather || !wmWeather.activeWeather.id) {
+      throw new Error('Expected every 3rd non-boss wave after 5s to activate Power-Up Weather');
+    }
+    const secAcc = wmWeather.getWorldAccent(21);
+    if (secAcc.worldIdx !== 2 || secAcc.accent !== '#c084fc') {
+      throw new Error(`Expected World 3 accent '#c084fc', got ${JSON.stringify(secAcc)}`);
+    }
 
-  // Verify narrow mobile & landscape responsive bounds across all Title subscreens, Pause & Game Over
-  const origG5Ctx = g5.renderer.ctx;
-  const fullG5Ctx = new Proxy(origG5Ctx, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => { };
-    },
-  });
-  for (const [mw, mh] of [[320, 568], [390, 844], [640, 360], [844, 390]]) {
-    g5.renderer.width = mw;
-    g5.renderer.height = mh;
-    g5.state = 'TITLE';
-    for (const sub of [null, 'campaign', 'hangar', 'badges', 'bounties', 'scores']) {
-      g5.titleSubscreen = sub;
+    // Verify narrow mobile & landscape responsive bounds across all Title subscreens, Pause & Game Over
+    const origG5Ctx = g5.renderer.ctx;
+    const fullG5Ctx = new Proxy(origG5Ctx, {
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        return () => { };
+      },
+    });
+    for (const [mw, mh] of [[320, 568], [390, 844], [640, 360], [844, 390]]) {
+      g5.renderer.width = mw;
+      g5.renderer.height = mh;
+      g5.state = 'TITLE';
+      for (const sub of [null, 'campaign', 'hangar', 'badges', 'bounties', 'scores']) {
+        g5.titleSubscreen = sub;
+        g5.renderer.buttons = [];
+        g5.renderer._renderTitleOverlay(fullG5Ctx, g5);
+        for (const b of g5.renderer.buttons) {
+          if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
+            throw new Error(`Responsive overflow on ${sub || 'TITLE'} @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+          }
+        }
+      }
+      g5.titleSubscreen = null;
+      g5.state = 'PAUSED';
       g5.renderer.buttons = [];
-      g5.renderer._renderTitleOverlay(fullG5Ctx, g5);
+      g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
       for (const b of g5.renderer.buttons) {
         if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
-          throw new Error(`Responsive overflow on ${sub || 'TITLE'} @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+          throw new Error(`Responsive overflow on PAUSED @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+        }
+      }
+      g5.state = 'GAME_OVER';
+      g5.renderer.buttons = [];
+      g5.renderer._renderGameOverOverlay(fullG5Ctx, g5);
+      for (const b of g5.renderer.buttons) {
+        if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
+          throw new Error(`Responsive overflow on GAME_OVER @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
         }
       }
     }
-    g5.titleSubscreen = null;
+    Storage.addScrap(250);
+    Storage.setReducedMotion(true);
+    Storage.resetAllSettings();
+    if (Storage.getReducedMotion() !== false || Storage.getScrap() < 250) {
+      throw new Error('Expected Storage.resetAllSettings() to reset settings while preserving Scrap progress');
+    }
+
+    // 5. Footer 2X Bullets Option, GAME_OVER Instant Retry Button, Sound Polish & Overlap Guards
+    const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.resolve('style.css'), 'utf8');
+    const sndSrc = fs.readFileSync(path.resolve('src/audio/SoundEngine.js'), 'utf8');
+    const renSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+    if (!htmlSrc.includes('footerMultiFireBtn') || !htmlSrc.includes('footer-bullet-dock') || !cssSrc.includes('.footer-multifire-btn')) {
+      throw new Error('Expected footer bullet options to include #footerMultiFireBtn inside .footer-bullet-dock');
+    }
+    if (!mainEntrySrc.includes('bindHdrTrigger(footerMultiFireBtn, () => game.tryRebuyMultiFire?.())')) {
+      throw new Error('Expected src/main.js to bind #footerMultiFireBtn to game.tryRebuyMultiFire()');
+    }
+    if (!sndSrc.includes('arcadeSparkle') || !sndSrc.includes('multi_fire_activate')) {
+      throw new Error('Expected SoundEngine to include arcadeSparkle master EQ and multi_fire_activate stinger');
+    }
+    if (renSrc.includes('RESERVE LIFE') || !renSrc.includes('bannerClearTut')) {
+      throw new Error('Expected Renderer to eliminate RESERVE LIFE label and enforce bannerClearTut non-overlap lane');
+    }
+    const goTestGame = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
+    goTestGame.startGame(false);
+    goTestGame.waveManager.wave = 14;
+    goTestGame.state = 'GAME_OVER';
+    goTestGame.enteringInitials = false;
+    goTestGame.renderer.width = 390;
+    goTestGame.renderer.height = 844;
+    goTestGame.renderer.buttons = [];
+    goTestGame.renderer._renderGameOverOverlay(goTestGame.renderer.ctx, goTestGame);
+    if (!goTestGame.renderer.buttons.some((b) => b.id === 'instant_retry')) {
+      throw new Error('Expected GAME_OVER overlay to expose wave-tiered instant_retry button');
+    }
+    goTestGame.player.doubleFireTimer = 30;
+    goTestGame.player.resetWaveOrdnance(15);
+    if (goTestGame.player.doubleFireTimer !== 30) {
+      throw new Error(`Expected 30s multi-fire timer to persist continuously across wave transition, got ${goTestGame.player.doubleFireTimer}`);
+    }
+    if (!renSrc.includes("id: 'iap_restore', label: '↻ RESTORE PURCHASES'")) {
+      throw new Error('Expected Settings Audio/VFX tab to expose iap_restore button');
+    }
+    if (!cssSrc.includes('--motion-micro:') || !cssSrc.includes('--motion-ui:') || !renSrc.includes("game.state === 'PAUSED'")) {
+      throw new Error('Expected standardized motion tokens in style.css and PAUSED toast/banner exclusivity in Renderer.js');
+    }
+    if (!htmlSrc.includes('footerWeaponDetail') || !mainEntrySrc.includes('game.state === \'PLAYING\' && !game.waveChoiceOffer && !game.appUpdateModalOpen')) {
+      throw new Error('Expected redesigned footer weapon detail and strict gameplay-only Header/Footer gating');
+    }
+    const psSrcAudit = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+    if (!psSrcAudit.includes('_lastLowPopupAt') || !psSrcAudit.includes('notifyCalloutActive') || !psSrcAudit.includes('hudTextScale')) {
+      throw new Error('Expected ParticleSystem low-priority throttle, callout suppression window, and accessibility scaling');
+    }
+    // 6. UI Sharpness, Text Ellipsis Guard & Duplicate Control Removal Verification
+    const prevWinDpr = globalThis.window?.devicePixelRatio;
+    if (globalThis.window) globalThis.window.devicePixelRatio = 2;
+    const sharpnessRend = new Renderer(dummyCanvas);
+    sharpnessRend.width = 390;
+    sharpnessRend.height = 844;
+    sharpnessRend.syncRenderDpr(false, true);
+    if (sharpnessRend.dpr < 1.9) {
+      throw new Error(`Expected crisp Retina UI DPR >= 1.9 on 2x device, got ${sharpnessRend.dpr}`);
+    }
+    if (globalThis.window && prevWinDpr !== undefined) globalThis.window.devicePixelRatio = prevWinDpr;
+
+    const fittedCalls = [];
+    const fitCtx = new Proxy({
+      measureText: (s) => ({ width: String(s || '').length * 8 }),
+      fillText: (str, x, y, mw) => fittedCalls.push({ str: String(str), x, y, mw }),
+    }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+    sharpnessRend._drawFittedText(fitCtx, 'VERY_LONG_CONTAINER_TEXT_THAT_WOULD_BLUR', 100.4, 50.6, 80, { maxSize: 12, minSize: 7 });
+    if (!fittedCalls[0] || fittedCalls[0].mw !== 80 || !fittedCalls[0].str.endsWith('…') || fittedCalls[0].x !== 100 || fittedCalls[0].y !== 51) {
+      throw new Error(`Expected pixel-snapped ellipsis truncation without fillText maxW distortion, got ${JSON.stringify(fittedCalls[0])}`);
+    }
+
     g5.state = 'PAUSED';
+    g5.pauseTab = 'loadout';
     g5.renderer.buttons = [];
     g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
-    for (const b of g5.renderer.buttons) {
-      if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
-        throw new Error(`Responsive overflow on PAUSED @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
-      }
+    const loBtns = new Set(g5.renderer.buttons.map((b) => b.id));
+    if (loBtns.has('toggle_autofire') || loBtns.has('toggle_reduced_motion') || loBtns.has('open_touch_customizer')) {
+      throw new Error('Expected duplicate controls removed from Pause Loadout tab');
     }
-    g5.state = 'GAME_OVER';
+    g5.pauseTab = 'audiovfx';
     g5.renderer.buttons = [];
-    g5.renderer._renderGameOverOverlay(fullG5Ctx, g5);
-    for (const b of g5.renderer.buttons) {
-      if (b.x < -1 || b.y < -1 || b.x + b.w > mw + 2 || b.y + b.h > mh + 2) {
-        throw new Error(`Responsive overflow on GAME_OVER @ ${mw}x${mh} for button ${b.id}: ${JSON.stringify(b)}`);
+    g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
+    const avBtns = new Set(g5.renderer.buttons.map((b) => b.id));
+    if (avBtns.has('toggle_haptics')) {
+      throw new Error('Expected duplicate toggle_haptics removed from Pause Audio/VFX tab');
+    }
+    // 7. Font & UI Enhancement Spec Verification (--ui-text-scale, Unified Fonts, Practice Sparks, Title Ambient Fly-By)
+    if (!cssSrc.includes('--ui-text-scale:') || !cssSrc.includes('@keyframes htpSparkBurst') || cssSrc.includes('ui-monospace, SFMono-Regular')) {
+      throw new Error('Expected CSS --ui-text-scale, htpSparkBurst, and unified --ad-font-mono across style.css');
+    }
+    if (!renSrc.includes('_drawTitleAmbientFlyby') || !mainEntrySrc.includes('spawnPracticeSparks')) {
+      throw new Error('Expected Title ambient fly-by and How-To practice pad spark feedback');
+    }
+    // 8. Header & Footer Cyber-HUD Redesign Spec Verification (Tokens, Alert Banner, Breakpoints, Connected Footer)
+    if (
+      !cssSrc.includes('--hud-bg:') ||
+      !cssSrc.includes('--hud-border:') ||
+      !cssSrc.includes('--hud-glow:') ||
+      !cssSrc.includes('--alert-stripe:') ||
+      !cssSrc.includes('.gh-alert-banner') ||
+      !cssSrc.includes('@media (max-width: 480px)') ||
+      !cssSrc.includes('@media (min-width: 481px) and (max-width: 768px)') ||
+      !htmlSrc.includes('id="hdrAlertBanner"')
+    ) {
+      throw new Error('Expected Header & Footer Cyber-HUD design tokens, alert banner, and responsive breakpoints');
+    }
+    // 9. Consolidated Design Document & Gesture Steering Verification
+    if (
+      !htmlSrc.includes('id="hdrHealthGhost"') ||
+      !cssSrc.includes('.gh-health-ghost') ||
+      !cssSrc.includes('@keyframes modalSpringEnter') ||
+      !cssSrc.includes('--joy-size: clamp(96px') ||
+      !cssSrc.includes('--act-size: clamp(64px') ||
+      !renSrc.includes('getDirectorTacticalComment') ||
+      !renSrc.includes('presetMap')
+    ) {
+      throw new Error('Expected Asphalt HP damage ghost bar, 96px/64px touch defaults, presets, and Director tactical comments');
+    }
+    const newArchShots = [];
+    for (const archType of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
+      const ae = new Enemy(archType, 200, 140, 18);
+      ae.fireTimer = 0.01;
+      ae.actionTimer = 0.01;
+      ae.state = 'telegraph';
+      ae.stateTimer = 0.01;
+      ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => { });
+    }
+    const firedArchs = new Set(newArchShots.map((s) => s.archType));
+    for (const reqArch of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
+      if (!firedArchs.has(reqArch)) {
+        throw new Error(`Expected new archetype "${reqArch}" to emit attacks, got ${JSON.stringify([...firedArchs])}`);
       }
     }
-  }
-  Storage.addScrap(250);
-  Storage.setReducedMotion(true);
-  Storage.resetAllSettings();
-  if (Storage.getReducedMotion() !== false || Storage.getScrap() < 250) {
-    throw new Error('Expected Storage.resetAllSettings() to reset settings while preserving Scrap progress');
-  }
-
-  // 5. Footer 2X Bullets Option, GAME_OVER Instant Retry Button, Sound Polish & Overlap Guards
-  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
-  const cssSrc = fs.readFileSync(path.resolve('style.css'), 'utf8');
-  const sndSrc = fs.readFileSync(path.resolve('src/audio/SoundEngine.js'), 'utf8');
-  const renSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
-  if (!htmlSrc.includes('footerMultiFireBtn') || !htmlSrc.includes('footer-bullet-dock') || !cssSrc.includes('.footer-multifire-btn')) {
-    throw new Error('Expected footer bullet options to include #footerMultiFireBtn inside .footer-bullet-dock');
-  }
-  if (!mainEntrySrc.includes('bindHdrTrigger(footerMultiFireBtn, () => game.tryRebuyMultiFire?.())')) {
-    throw new Error('Expected src/main.js to bind #footerMultiFireBtn to game.tryRebuyMultiFire()');
-  }
-  if (!sndSrc.includes('arcadeSparkle') || !sndSrc.includes('multi_fire_activate')) {
-    throw new Error('Expected SoundEngine to include arcadeSparkle master EQ and multi_fire_activate stinger');
-  }
-  if (renSrc.includes('RESERVE LIFE') || !renSrc.includes('bannerClearTut')) {
-    throw new Error('Expected Renderer to eliminate RESERVE LIFE label and enforce bannerClearTut non-overlap lane');
-  }
-  const goTestGame = new TestGameCls({ renderer: new Renderer(dummyCanvas), input: dummyInp, sound: sfxCheck });
-  goTestGame.startGame(false);
-  goTestGame.waveManager.wave = 14;
-  goTestGame.state = 'GAME_OVER';
-  goTestGame.enteringInitials = false;
-  goTestGame.renderer.width = 390;
-  goTestGame.renderer.height = 844;
-  goTestGame.renderer.buttons = [];
-  goTestGame.renderer._renderGameOverOverlay(goTestGame.renderer.ctx, goTestGame);
-  if (!goTestGame.renderer.buttons.some((b) => b.id === 'instant_retry')) {
-    throw new Error('Expected GAME_OVER overlay to expose wave-tiered instant_retry button');
-  }
-  goTestGame.player.doubleFireTimer = 30;
-  goTestGame.player.resetWaveOrdnance(15);
-  if (goTestGame.player.doubleFireTimer !== 30) {
-    throw new Error(`Expected 30s multi-fire timer to persist continuously across wave transition, got ${goTestGame.player.doubleFireTimer}`);
-  }
-  if (!renSrc.includes("id: 'iap_restore', label: '↻ RESTORE PURCHASES'")) {
-    throw new Error('Expected Settings Audio/VFX tab to expose iap_restore button');
-  }
-  if (!cssSrc.includes('--motion-micro:') || !cssSrc.includes('--motion-ui:') || !renSrc.includes("game.state === 'PAUSED'")) {
-    throw new Error('Expected standardized motion tokens in style.css and PAUSED toast/banner exclusivity in Renderer.js');
-  }
-  if (!htmlSrc.includes('footerWeaponDetail') || !mainEntrySrc.includes('game.state === \'PLAYING\' && !game.waveChoiceOffer && !game.appUpdateModalOpen')) {
-    throw new Error('Expected redesigned footer weapon detail and strict gameplay-only Header/Footer gating');
-  }
-  const psSrcAudit = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
-  if (!psSrcAudit.includes('_lastLowPopupAt') || !psSrcAudit.includes('notifyCalloutActive') || !psSrcAudit.includes('hudTextScale')) {
-    throw new Error('Expected ParticleSystem low-priority throttle, callout suppression window, and accessibility scaling');
-  }
-  // 6. UI Sharpness, Text Ellipsis Guard & Duplicate Control Removal Verification
-  const prevWinDpr = globalThis.window?.devicePixelRatio;
-  if (globalThis.window) globalThis.window.devicePixelRatio = 2;
-  const sharpnessRend = new Renderer(dummyCanvas);
-  sharpnessRend.width = 390;
-  sharpnessRend.height = 844;
-  sharpnessRend.syncRenderDpr(false, true);
-  if (sharpnessRend.dpr < 1.9) {
-    throw new Error(`Expected crisp Retina UI DPR >= 1.9 on 2x device, got ${sharpnessRend.dpr}`);
-  }
-  if (globalThis.window && prevWinDpr !== undefined) globalThis.window.devicePixelRatio = prevWinDpr;
-
-  const fittedCalls = [];
-  const fitCtx = new Proxy({
-    measureText: (s) => ({ width: String(s || '').length * 8 }),
-    fillText: (str, x, y, mw) => fittedCalls.push({ str: String(str), x, y, mw }),
-  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
-  sharpnessRend._drawFittedText(fitCtx, 'VERY_LONG_CONTAINER_TEXT_THAT_WOULD_BLUR', 100.4, 50.6, 80, { maxSize: 12, minSize: 7 });
-  if (!fittedCalls[0] || fittedCalls[0].mw !== 80 || !fittedCalls[0].str.endsWith('…') || fittedCalls[0].x !== 100 || fittedCalls[0].y !== 51) {
-    throw new Error(`Expected pixel-snapped ellipsis truncation without fillText maxW distortion, got ${JSON.stringify(fittedCalls[0])}`);
-  }
-
-  g5.state = 'PAUSED';
-  g5.pauseTab = 'loadout';
-  g5.renderer.buttons = [];
-  g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
-  const loBtns = new Set(g5.renderer.buttons.map((b) => b.id));
-  if (loBtns.has('toggle_autofire') || loBtns.has('toggle_reduced_motion') || loBtns.has('open_touch_customizer')) {
-    throw new Error('Expected duplicate controls removed from Pause Loadout tab');
-  }
-  g5.pauseTab = 'audiovfx';
-  g5.renderer.buttons = [];
-  g5.renderer._renderPausedOverlay(fullG5Ctx, g5);
-  const avBtns = new Set(g5.renderer.buttons.map((b) => b.id));
-  if (avBtns.has('toggle_haptics')) {
-    throw new Error('Expected duplicate toggle_haptics removed from Pause Audio/VFX tab');
-  }
-  // 7. Font & UI Enhancement Spec Verification (--ui-text-scale, Unified Fonts, Practice Sparks, Title Ambient Fly-By)
-  if (!cssSrc.includes('--ui-text-scale:') || !cssSrc.includes('@keyframes htpSparkBurst') || cssSrc.includes('ui-monospace, SFMono-Regular')) {
-    throw new Error('Expected CSS --ui-text-scale, htpSparkBurst, and unified --ad-font-mono across style.css');
-  }
-  if (!renSrc.includes('_drawTitleAmbientFlyby') || !mainEntrySrc.includes('spawnPracticeSparks')) {
-    throw new Error('Expected Title ambient fly-by and How-To practice pad spark feedback');
-  }
-  // 8. Header & Footer Cyber-HUD Redesign Spec Verification (Tokens, Alert Banner, Breakpoints, Connected Footer)
-  if (
-    !cssSrc.includes('--hud-bg:') ||
-    !cssSrc.includes('--hud-border:') ||
-    !cssSrc.includes('--hud-glow:') ||
-    !cssSrc.includes('--alert-stripe:') ||
-    !cssSrc.includes('.gh-alert-banner') ||
-    !cssSrc.includes('@media (max-width: 480px)') ||
-    !cssSrc.includes('@media (min-width: 481px) and (max-width: 768px)') ||
-    !htmlSrc.includes('id="hdrAlertBanner"')
-  ) {
-    throw new Error('Expected Header & Footer Cyber-HUD design tokens, alert banner, and responsive breakpoints');
-  }
-  // 9. Consolidated Design Document & Gesture Steering Verification
-  if (
-    !htmlSrc.includes('id="hdrHealthGhost"') ||
-    !cssSrc.includes('.gh-health-ghost') ||
-    !cssSrc.includes('@keyframes modalSpringEnter') ||
-    !cssSrc.includes('--joy-size: clamp(96px') ||
-    !cssSrc.includes('--act-size: clamp(64px') ||
-    !renSrc.includes('getDirectorTacticalComment') ||
-    !renSrc.includes('presetMap')
-  ) {
-    throw new Error('Expected Asphalt HP damage ghost bar, 96px/64px touch defaults, presets, and Director tactical comments');
-  }
-  const newArchShots = [];
-  for (const archType of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
-    const ae = new Enemy(archType, 200, 140, 18);
-    ae.fireTimer = 0.01;
-    ae.actionTimer = 0.01;
-    ae.state = 'telegraph';
-    ae.stateTimer = 0.01;
-    ae.update(0.05, 200, 500, 400, 720, (s) => newArchShots.push({ archType, ...s }), () => { });
-  }
-  const firedArchs = new Set(newArchShots.map((s) => s.archType));
-  for (const reqArch of ['pulse_beacon', 'gravity_anchor', 'rail_battery', 'swarm_queen', 'solar_flare', 'aegis_pair']) {
-    if (!firedArchs.has(reqArch)) {
-      throw new Error(`Expected new archetype "${reqArch}" to emit attacks, got ${JSON.stringify([...firedArchs])}`);
+    const fmTest = new Enemy('fractal_mite', 200, 140, 5);
+    if ((fmTest.detonatesMicroArcs || 0) !== 3) {
+      throw new Error(`Expected fractal_mite detonatesMicroArcs=3, got ${fmTest.detonatesMicroArcs}`);
     }
-  }
-  const fmTest = new Enemy('fractal_mite', 200, 140, 5);
-  if ((fmTest.detonatesMicroArcs || 0) !== 3) {
-    throw new Error(`Expected fractal_mite detonatesMicroArcs=3, got ${fmTest.detonatesMicroArcs}`);
-  }
-  const wmDirCheck = g5.waveManager;
-  if (typeof wmDirCheck?.getDirectorTacticalComment !== 'function' || !wmDirCheck.getDirectorTacticalComment({ accuracy: 85 })) {
-    throw new Error('Expected WaveManager.getDirectorTacticalComment() to return tactical commentary');
-  }
-  dummyInp.touchDragging = true;
-  dummyInp.isTouchDrag = true;
-  dummyInp.touchStartClientX = 180;
-  dummyInp.touchStartClientY = 400;
-  dummyInp.touchCurrentClientX = 180;
-  dummyInp.touchCurrentClientY = 820;
-  dummyInp._touchNeedsAnchor = true;
-  const clampedTouch = dummyInp.getTouchTarget(180, 620, 400, 700, 54);
-  if (clampedTouch.targetY > 700 - 54) {
-    throw new Error(`Expected getTouchTarget bottomMargin=54 clamp, got targetY=${clampedTouch.targetY}`);
-  }
-  dummyInp.touchDragging = false;
+    const wmDirCheck = g5.waveManager;
+    if (typeof wmDirCheck?.getDirectorTacticalComment !== 'function' || !wmDirCheck.getDirectorTacticalComment({ accuracy: 85 })) {
+      throw new Error('Expected WaveManager.getDirectorTacticalComment() to return tactical commentary');
+    }
+    dummyInp.touchDragging = true;
+    dummyInp.isTouchDrag = true;
+    dummyInp.touchStartClientX = 180;
+    dummyInp.touchStartClientY = 400;
+    dummyInp.touchCurrentClientX = 180;
+    dummyInp.touchCurrentClientY = 820;
+    dummyInp._touchNeedsAnchor = true;
+    const clampedTouch = dummyInp.getTouchTarget(180, 620, 400, 700, 54);
+    if (clampedTouch.targetY > 700 - 54) {
+      throw new Error(`Expected getTouchTarget bottomMargin=54 clamp, got targetY=${clampedTouch.targetY}`);
+    }
+    dummyInp.touchDragging = false;
 
-  // 10. Mobile Gamers Experience Suite (Resume Countdown, Orientation Lock, Two-Finger Atom, Ducking, Wake Lock, Sprite Cache)
-  if (Storage.getOrientationLock() !== 'auto' || Storage.cycleOrientationLock() !== 'landscape' || Storage.cycleOrientationLock() !== 'portrait' || Storage.cycleOrientationLock() !== 'auto') {
-    throw new Error('Expected orientation lock preference cycle auto -> landscape -> portrait -> auto');
-  }
-  if (Storage.getTwoFingerAtom() !== true || Storage.toggleTwoFingerAtom() !== false || Storage.toggleTwoFingerAtom() !== true) {
-    throw new Error('Expected two-finger Atom gesture toggle in Storage');
-  }
-  if (typeof sfxCheck?.duckMusic !== 'function' || typeof g5.renderer._getProceduralArchetypeSprite !== 'function') {
-    throw new Error('Expected SoundEngine.duckMusic and Renderer._getProceduralArchetypeSprite helpers');
-  }
-  if (!mainEntrySrc.includes('wakeLock') || !mainActSrc.includes('setOrientationLock')) {
-    throw new Error('Expected Web Wake Lock API and Android setOrientationLock native bridge');
-  }
-  g5.state = 'PLAYING';
-  g5.enemies.push(new Enemy('scout', 200, 120, 2));
-  g5.pauseGame();
-  g5.resumeGame();
-  if ((g5.resumeCountdownTimer || 0) <= 0 || (g5.player.invulnTimer || 0) <= 0) {
-    throw new Error(`Expected protective resumeCountdownTimer & invuln grace when unpausing active combat, got cd=${g5.resumeCountdownTimer}`);
-  }
-  // Verify drawPlayCta & Daily Op container bounds fit inside narrow desktop & mobile viewports
-  const narrowTitleRend = new Renderer(dummyCanvas);
-  narrowTitleRend.width = 780;
-  narrowTitleRend.height = 560;
-  const ctaOverflow = [];
-  const ctaCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => { } }),
-    createRadialGradient: () => ({ addColorStop: () => { } }),
-    measureText: (s) => ({ width: String(s || '').length * 9 }),
-    fillText: (str, x, y, mw) => {
-      ctaOverflow.push({ str: String(str), x, mw });
-    },
-  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
-  g5.state = 'TITLE';
-  g5.titleSubscreen = null;
-  narrowTitleRend._renderTitleOverlay(ctaCtx, g5);
-  const hasCtaFit = ctaOverflow.some((c) => c.mw !== undefined && (c.str.includes('QUICK') || c.str.includes('ARCADE') || c.str.includes('CAMPAIGN') || c.str.includes('PLAY')));
-  if (!hasCtaFit) {
-    throw new Error('Expected Title CTA labels to enforce container maxWidth fitting & clipping');
-  }
-  // Verify F1–F10 Slim Mobile Combat HUD, Single 2X Footer, Pop Cap <= 2, Pause Meta & Safe Areas
-  if (
-    !cssSrc.includes('.gameplay-header.is-playing-mode .gh-best-pill') ||
-    !cssSrc.includes('.touch-top-edge-toggles') ||
-    !cssSrc.includes('env(safe-area-inset-top') ||
-    !cssSrc.includes('env(safe-area-inset-bottom') ||
-    !cssSrc.includes('--deck-row-b: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 12px)')
-  ) {
-    throw new Error('Expected F1/F2/F3/F8 slim header, hidden AUTO/SPEED strip, safe-area insets & zero-overlap footer dock CSS');
-  }
-  if (!mainEntrySrc.includes('domA11yDock') || !mainEntrySrc.includes('a11yMenuActive')) {
-    throw new Error('Expected H8 menu accessibility dock gating while in-run');
-  }
-  // F5: Non-combat floating pop cap <= 2 and Pause clears message bus cleanly
-  g5.particles.popups.active = [];
-  g5.particles.spawnPopup(180, 300, '⚡ NEAR MISS! +150', '#ffbe4d', 1.1);
-  g5.particles.spawnPopup(180, 280, '⚡ CLOSE!', '#fde047', 1.0);
-  g5.particles.spawnPopup(180, 260, '+⬡35 SALVAGE', '#fbbf24', 1.0);
-  const nonCombatCount = g5.particles.popups.active.filter((p) => !p.isCombatText).length;
-  if (nonCombatCount > 2) {
-    throw new Error(`Expected <= 2 non-combat floating pops per F5, got ${nonCombatCount}`);
-  }
-  g5.state = 'PLAYING';
-  g5.showToast('TEST BANNER', '#38f2ff', 1.5);
-  g5.pauseGame();
-  if (g5.activeToast !== null || g5.arcadeCallout !== null || g5._activeMsg !== null) {
-    throw new Error('Expected pauseGame() to clear active combat toasts/banners per F5/F10');
-  }
-  // F10: Pause overlay renders relocated HI-SCORE & SCRAP meta + Speed toggle cleanly across mobile & desktop
-  const pauseStrs = [];
-  const pauseCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => { } }),
-    createRadialGradient: () => ({ addColorStop: () => { } }),
-    measureText: (s) => ({ width: String(s || '').length * 7 }),
-    fillText: (str) => { pauseStrs.push(String(str)); },
-  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
-  narrowTitleRend.width = 375;
-  narrowTitleRend.height = 812;
-  g5.pauseTab = 'controls';
-  g5.pauseSimpleMode = false;
-  narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
-  const hasPauseMeta = pauseStrs.some((s) => s.includes('HI-SCORE:') && s.includes('SCRAP:'));
-  const hasPauseSpeed = pauseStrs.some((s) => s.includes('SPEED:'));
-  if (!hasPauseMeta || !hasPauseSpeed) {
-    throw new Error(`Expected Pause panel to expose HI-SCORE, SCRAP & SPEED control, got=${pauseStrs.slice(0, 12).join(' | ')}`);
-  }
-  g5.waveManager.startWave(1, 0, {});
-  if ((g5.waveManager.bannerTimer || 0) > 2.0) {
-    throw new Error(`Expected wave start bannerTimer <= 2.0s per F6/H4, got ${g5.waveManager.bannerTimer}`);
-  }
-  console.log('F1-F10 mobile/web HUD, footer dock, message bus & Pause meta checks passed');
-  // Verify Deep Audit F01-F10 (banner 2-line wrap, >=48px targets, HTML Pause sheet, WebGL check, orientation classes, sticky How-To, one-hand presets)
-  if (
-    !htmlSrc.includes('id="domPauseSheet"') ||
-    !htmlSrc.includes('id="portraitRotatePrompt"') ||
-    !htmlSrc.includes('id="graphicsFallbackBanner"') ||
-    !htmlSrc.includes('id="btnTcHandedness"') ||
-    !htmlSrc.includes('id="btnTcCompactDeck"') ||
-    !htmlSrc.includes('id="btnHtpSkipAllTutorials"')
-  ) {
-    throw new Error('Expected F04/F05/F07/F09/F10 HTML controls in index.html');
-  }
-  if (
-    !cssSrc.includes('-webkit-line-clamp: 2') ||
-    !cssSrc.includes('min-height: 48px !important') ||
-    !cssSrc.includes('.dom-pause-sheet') ||
-    !cssSrc.includes('body.is-portrait-mobile') ||
-    !cssSrc.includes('.howto-tabs') ||
-    !cssSrc.includes('position: sticky')
-  ) {
-    throw new Error('Expected F01/F02/F03/F06/F07 CSS responsive rules in style.css');
-  }
-  if (!mainEntrySrc.includes('canWebGL') || !mainEntrySrc.includes('domPauseSheet') || !mainEntrySrc.includes('syncOrientationPrompt')) {
-    throw new Error('Expected F03/F04/F07/F10 runtime handlers in src/main.js');
-  }
-  // Verify F07 Renderer Pause respects _domPauseHeight reservation at 375x667
-  g5._domPauseHeight = 96;
-  narrowTitleRend.width = 375;
-  narrowTitleRend.height = 667;
-  narrowTitleRend.buttons = [];
-  narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
-  const clippedByDomPause = narrowTitleRend.buttons.some((b) => b.y + b.h > 667 - 96);
-  g5._domPauseHeight = 0;
-  if (clippedByDomPause) {
-    throw new Error('Expected Canvas Pause buttons to stay strictly above _domPauseHeight HTML recovery dock');
-  }
-  console.log('F01-F10 Deep Mobile UI/UX Audit resolution tests passed');
-  // Verify Follow-up U01-U07 + Sound Mixer + Graphics Quality Settings
-  if (
-    !htmlSrc.includes('id="domSettingsModal"') ||
-    !htmlSrc.includes('id="btnDomPauseSettings"') ||
-    !htmlSrc.includes('id="btnGfxReload"') ||
-    !htmlSrc.includes('id="btnGfxLowMode"') ||
-    !htmlSrc.includes('id="btnLaunchFromTutorial"') ||
-    !htmlSrc.includes('id="btnDsMuteMusic"') ||
-    !htmlSrc.includes('id="btnDsImportantSfx"')
-  ) {
-    throw new Error('Expected U03/U07 HTML Settings modal, WebGL recovery actions & split How-To CTAs');
-  }
-  if (!cssSrc.includes('#btnMute') || !cssSrc.includes('inset: -10px') || !cssSrc.includes('.dom-settings-card')) {
-    throw new Error('Expected U02/U03 mobile mute HUD hide, -10px hit area & DOM Settings modal CSS');
-  }
-  if (!htmlSrc.includes('id="btnDomPauseSound"') || !htmlSrc.includes('dom-pause-row-3') || !cssSrc.includes('is-playing-touch')) {
-    throw new Error('Expected Option A Pause-only header, Pause SOUND toggle, and sticky touch joystick rules');
-  }
-  if (Storage.toggleMuteMusicOnly() !== true || Storage.toggleImportantSfxOnly() !== true) {
-    throw new Error('Expected Storage MuteMusicOnly and ImportantSfxOnly toggles');
-  }
-  Storage.setMuteMusicOnly(false);
-  Storage.setImportantSfxOnly(false);
-  console.log('U01-U07 + Arcade Mute/Pause Option A + Pause Sound checks passed');
-  // Verify Redesigned Tactical Pause Screen matching reference artwork across portrait phone & desktop
-  const pauseArtTexts = [];
-  const pauseArtCtx = new Proxy({
-    createLinearGradient: () => ({ addColorStop: () => { } }),
-    createRadialGradient: () => ({ addColorStop: () => { } }),
-    measureText: (s) => ({ width: String(s || '').length * 7 }),
-    fillText: (str) => { pauseArtTexts.push(String(str)); },
-  }, { get: (t, k) => (k in t ? t[k] : () => { }) });
-  for (const [vw, vh] of [[390, 844], [320, 568], [1280, 720]]) {
-    narrowTitleRend.width = vw;
-    narrowTitleRend.height = vh;
+    // 10. Mobile Gamers Experience Suite (Resume Countdown, Orientation Lock, Two-Finger Atom, Ducking, Wake Lock, Sprite Cache)
+    if (Storage.getOrientationLock() !== 'auto' || Storage.cycleOrientationLock() !== 'landscape' || Storage.cycleOrientationLock() !== 'portrait' || Storage.cycleOrientationLock() !== 'auto') {
+      throw new Error('Expected orientation lock preference cycle auto -> landscape -> portrait -> auto');
+    }
+    if (Storage.getTwoFingerAtom() !== true || Storage.toggleTwoFingerAtom() !== false || Storage.toggleTwoFingerAtom() !== true) {
+      throw new Error('Expected two-finger Atom gesture toggle in Storage');
+    }
+    if (typeof sfxCheck?.duckMusic !== 'function' || typeof g5.renderer._getProceduralArchetypeSprite !== 'function') {
+      throw new Error('Expected SoundEngine.duckMusic and Renderer._getProceduralArchetypeSprite helpers');
+    }
+    if (!mainEntrySrc.includes('wakeLock') || !mainActSrc.includes('setOrientationLock')) {
+      throw new Error('Expected Web Wake Lock API and Android setOrientationLock native bridge');
+    }
+    g5.state = 'PLAYING';
+    g5.enemies.push(new Enemy('scout', 200, 120, 2));
+    g5.pauseGame();
+    g5.resumeGame();
+    if ((g5.resumeCountdownTimer || 0) <= 0 || (g5.player.invulnTimer || 0) <= 0) {
+      throw new Error(`Expected protective resumeCountdownTimer & invuln grace when unpausing active combat, got cd=${g5.resumeCountdownTimer}`);
+    }
+    // Verify drawPlayCta & Daily Op container bounds fit inside narrow desktop & mobile viewports
+    const narrowTitleRend = new Renderer(dummyCanvas);
+    narrowTitleRend.width = 780;
+    narrowTitleRend.height = 560;
+    const ctaOverflow = [];
+    const ctaCtx = new Proxy({
+      createLinearGradient: () => ({ addColorStop: () => { } }),
+      createRadialGradient: () => ({ addColorStop: () => { } }),
+      measureText: (s) => ({ width: String(s || '').length * 9 }),
+      fillText: (str, x, y, mw) => {
+        ctaOverflow.push({ str: String(str), x, mw });
+      },
+    }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+    g5.state = 'TITLE';
+    g5.titleSubscreen = null;
+    narrowTitleRend._renderTitleOverlay(ctaCtx, g5);
+    const hasCtaFit = ctaOverflow.some((c) => c.mw !== undefined && (c.str.includes('QUICK') || c.str.includes('ARCADE') || c.str.includes('CAMPAIGN') || c.str.includes('PLAY')));
+    if (!hasCtaFit) {
+      throw new Error('Expected Title CTA labels to enforce container maxWidth fitting & clipping');
+    }
+    // Verify F1–F10 Slim Mobile Combat HUD, Single 2X Footer, Pop Cap <= 2, Pause Meta & Safe Areas
+    if (
+      !cssSrc.includes('.gameplay-header.is-playing-mode .gh-best-pill') ||
+      !cssSrc.includes('.touch-top-edge-toggles') ||
+      !cssSrc.includes('env(safe-area-inset-top') ||
+      !cssSrc.includes('env(safe-area-inset-bottom') ||
+      !cssSrc.includes('--deck-row-b: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--bay-h) + 12px)')
+    ) {
+      throw new Error('Expected F1/F2/F3/F8 slim header, hidden AUTO/SPEED strip, safe-area insets & zero-overlap footer dock CSS');
+    }
+    if (!mainEntrySrc.includes('domA11yDock') || !mainEntrySrc.includes('a11yMenuActive')) {
+      throw new Error('Expected H8 menu accessibility dock gating while in-run');
+    }
+    // F5: Non-combat floating pop cap <= 2 and Pause clears message bus cleanly
+    g5.particles.popups.active = [];
+    g5.particles.spawnPopup(180, 300, '⚡ NEAR MISS! +150', '#ffbe4d', 1.1);
+    g5.particles.spawnPopup(180, 280, '⚡ CLOSE!', '#fde047', 1.0);
+    g5.particles.spawnPopup(180, 260, '+⬡35 SALVAGE', '#fbbf24', 1.0);
+    const nonCombatCount = g5.particles.popups.active.filter((p) => !p.isCombatText).length;
+    if (nonCombatCount > 2) {
+      throw new Error(`Expected <= 2 non-combat floating pops per F5, got ${nonCombatCount}`);
+    }
+    g5.state = 'PLAYING';
+    g5.showToast('TEST BANNER', '#38f2ff', 1.5);
+    g5.pauseGame();
+    if (g5.activeToast !== null || g5.arcadeCallout !== null || g5._activeMsg !== null) {
+      throw new Error('Expected pauseGame() to clear active combat toasts/banners per F5/F10');
+    }
+    // F10: Pause overlay renders relocated HI-SCORE & SCRAP meta + Speed toggle cleanly across mobile & desktop
+    const pauseStrs = [];
+    const pauseCtx = new Proxy({
+      createLinearGradient: () => ({ addColorStop: () => { } }),
+      createRadialGradient: () => ({ addColorStop: () => { } }),
+      measureText: (s) => ({ width: String(s || '').length * 7 }),
+      fillText: (str) => { pauseStrs.push(String(str)); },
+    }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+    narrowTitleRend.width = 375;
+    narrowTitleRend.height = 812;
+    g5.pauseTab = 'controls';
+    g5.pauseSimpleMode = false;
+    narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
+    const hasPauseMeta = pauseStrs.some((s) => s.includes('HI-SCORE:') && s.includes('SCRAP:'));
+    const hasPauseSpeed = pauseStrs.some((s) => s.includes('SPEED:'));
+    if (!hasPauseMeta || !hasPauseSpeed) {
+      throw new Error(`Expected Pause panel to expose HI-SCORE, SCRAP & SPEED control, got=${pauseStrs.slice(0, 12).join(' | ')}`);
+    }
+    g5.waveManager.startWave(1, 0, {});
+    if ((g5.waveManager.bannerTimer || 0) > 2.0) {
+      throw new Error(`Expected wave start bannerTimer <= 2.0s per F6/H4, got ${g5.waveManager.bannerTimer}`);
+    }
+    console.log('F1-F10 mobile/web HUD, footer dock, message bus & Pause meta checks passed');
+    // Verify Deep Audit F01-F10 (banner 2-line wrap, >=48px targets, HTML Pause sheet, WebGL check, orientation classes, sticky How-To, one-hand presets)
+    if (
+      !htmlSrc.includes('id="domPauseSheet"') ||
+      !htmlSrc.includes('id="portraitRotatePrompt"') ||
+      !htmlSrc.includes('id="graphicsFallbackBanner"') ||
+      !htmlSrc.includes('id="btnTcHandedness"') ||
+      !htmlSrc.includes('id="btnTcCompactDeck"') ||
+      !htmlSrc.includes('id="btnHtpSkipAllTutorials"')
+    ) {
+      throw new Error('Expected F04/F05/F07/F09/F10 HTML controls in index.html');
+    }
+    if (
+      !cssSrc.includes('-webkit-line-clamp: 2') ||
+      !cssSrc.includes('min-height: 48px !important') ||
+      !cssSrc.includes('.dom-pause-sheet') ||
+      !cssSrc.includes('body.is-portrait-mobile') ||
+      !cssSrc.includes('.howto-tabs') ||
+      !cssSrc.includes('position: sticky')
+    ) {
+      throw new Error('Expected F01/F02/F03/F06/F07 CSS responsive rules in style.css');
+    }
+    if (!mainEntrySrc.includes('canWebGL') || !mainEntrySrc.includes('domPauseSheet') || !mainEntrySrc.includes('syncOrientationPrompt')) {
+      throw new Error('Expected F03/F04/F07/F10 runtime handlers in src/main.js');
+    }
+    // Verify F07 Renderer Pause respects _domPauseHeight reservation at 375x667
+    g5._domPauseHeight = 96;
+    narrowTitleRend.width = 375;
+    narrowTitleRend.height = 667;
+    narrowTitleRend.buttons = [];
+    narrowTitleRend._renderPausedOverlay(pauseCtx, g5, false);
+    const clippedByDomPause = narrowTitleRend.buttons.some((b) => b.y + b.h > 667 - 96);
+    g5._domPauseHeight = 0;
+    if (clippedByDomPause) {
+      throw new Error('Expected Canvas Pause buttons to stay strictly above _domPauseHeight HTML recovery dock');
+    }
+    console.log('F01-F10 Deep Mobile UI/UX Audit resolution tests passed');
+    // Verify Follow-up U01-U07 + Sound Mixer + Graphics Quality Settings
+    if (
+      !htmlSrc.includes('id="domSettingsModal"') ||
+      !htmlSrc.includes('id="btnDomPauseSettings"') ||
+      !htmlSrc.includes('id="btnGfxReload"') ||
+      !htmlSrc.includes('id="btnGfxLowMode"') ||
+      !htmlSrc.includes('id="btnLaunchFromTutorial"') ||
+      !htmlSrc.includes('id="btnDsMuteMusic"') ||
+      !htmlSrc.includes('id="btnDsImportantSfx"')
+    ) {
+      throw new Error('Expected U03/U07 HTML Settings modal, WebGL recovery actions & split How-To CTAs');
+    }
+    if (!cssSrc.includes('#btnMute') || !cssSrc.includes('inset: -10px') || !cssSrc.includes('.dom-settings-card')) {
+      throw new Error('Expected U02/U03 mobile mute HUD hide, -10px hit area & DOM Settings modal CSS');
+    }
+    if (!htmlSrc.includes('id="btnDomPauseSound"') || !htmlSrc.includes('dom-pause-row-3') || !cssSrc.includes('is-playing-touch')) {
+      throw new Error('Expected Option A Pause-only header, Pause SOUND toggle, and sticky touch joystick rules');
+    }
+    if (Storage.toggleMuteMusicOnly() !== true || Storage.toggleImportantSfxOnly() !== true) {
+      throw new Error('Expected Storage MuteMusicOnly and ImportantSfxOnly toggles');
+    }
+    Storage.setMuteMusicOnly(false);
+    Storage.setImportantSfxOnly(false);
+    console.log('U01-U07 + Arcade Mute/Pause Option A + Pause Sound checks passed');
+    // Verify Redesigned Tactical Pause Screen matching reference artwork across portrait phone & desktop
+    const pauseArtTexts = [];
+    const pauseArtCtx = new Proxy({
+      createLinearGradient: () => ({ addColorStop: () => { } }),
+      createRadialGradient: () => ({ addColorStop: () => { } }),
+      measureText: (s) => ({ width: String(s || '').length * 7 }),
+      fillText: (str) => { pauseArtTexts.push(String(str)); },
+    }, { get: (t, k) => (k in t ? t[k] : () => { }) });
+    for (const [vw, vh] of [[390, 844], [320, 568], [1280, 720]]) {
+      narrowTitleRend.width = vw;
+      narrowTitleRend.height = vh;
+      narrowTitleRend.buttons = [];
+      g5.pauseTab = 'loadout';
+      g5.pauseSimpleMode = false;
+      pauseArtTexts.length = 0;
+      narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+      const ids = new Set(narrowTitleRend.buttons.map((b) => b.id));
+      for (const req of ['skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'toggle_gun', 'resume', 'open_howto', 'restart', 'pause_tab_controls', 'title']) {
+        if (!ids.has(req)) {
+          throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to render "${req}" button`);
+        }
+      }
+      if (!pauseArtTexts.some((s) => s.includes('LOADOUT & SHIP SELECT')) || !pauseArtTexts.some((s) => s.includes('CURRENT BUILD STATS'))) {
+        throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to include LOADOUT & SHIP SELECT and CURRENT BUILD STATS headers`);
+      }
+      if (vw === 390) {
+        for (const qId of ['toggle_autofire', 'toggle_speed_boost', 'toggle_compact_hud']) {
+          if (!ids.has(qId)) {
+            throw new Error(`Expected 390x844 Tactical Pause quick toggle "${qId}"`);
+          }
+        }
+      }
+    }
+    // Verify Compact Play/Pause Button, Scrap Below Wave Bar, and Strict Container Overflow Protection
+    if (
+      !cssSrc.includes('.gameplay-header.is-playing-mode .gh-credits-pill') ||
+      !cssSrc.includes('width: clamp(24px, 6vw, 30px) !important') ||
+      !cssSrc.includes('border-top: 1px solid rgba(56, 242, 255, 0.16)') ||
+      !htmlSrc.includes('id="hdrWaveFill"') ||
+      !htmlSrc.includes('id="hdrCreditsVal"')
+    ) {
+      throw new Error('Expected compact Play/Pause button and Scrap readout below Wave bar in style.css & index.html');
+    }
+    const playingHideRuleMatch = cssSrc.match(/(?:^|\n)\.gameplay-header\.is-playing-mode \.gh-best-pill[^}]*display:\s*none\s*!important/);
+    if (playingHideRuleMatch && playingHideRuleMatch[0].includes('.gh-credits-pill')) {
+      throw new Error('Expected .gh-credits-pill NOT to be hidden inside .gameplay-header.is-playing-mode');
+    }
+    const waveTrackPos = htmlSrc.indexOf('id="hdrWaveFill"');
+    const creditsPos = htmlSrc.indexOf('id="hdrCreditsVal"');
+    if (waveTrackPos < 0 || creditsPos < 0 || creditsPos <= waveTrackPos) {
+      throw new Error('Expected Scrap readout (#hdrCreditsVal) directly below Wave progress bar (#hdrWaveFill) in index.html');
+    }
+    // Verify Popup Clamping, Wave Banner / Gesture Sequential Ordering, Title 3-Col Fit & Compact Pause Guide Label
+    const partSysSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+    if (!partSysSrc.includes('maxPopW') || !partSysSrc.includes('halfPopW')) {
+      throw new Error('Expected ParticleSystem.js to shrink and clamp wide popup labels inside viewport bounds');
+    }
+    const rendPolSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
+    if (
+      !rendPolSrc.includes('Math.floor(this.height * 0.34)') ||
+      !rendPolSrc.includes('const narrowCard = w < 130;') ||
+      !rendPolSrc.includes("quadW < 88 ? '? GUIDE' : '? HOW TO PLAY'")
+    ) {
+      throw new Error('Expected non-overlapping Wave/gesture offset, compact Title 3-col icon padding, and ? GUIDE mobile Pause footer');
+    }
+    console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
+    console.log('Popup Clamping, Sequential Onboarding & Title/Pause Polish checks passed');
+
+    // Verify Live Inspection Audit Fixes (Monotonic Ship Card Order, Pre-Mission Exit Prompt, Shared Weapon Mapping)
+    const pauseIdsOrdered = [];
+    const origDrawChassis = narrowTitleRend._drawChassisCard.bind(narrowTitleRend);
+    narrowTitleRend._drawChassisCard = (ctxA, sA, ...restA) => {
+      pauseIdsOrdered.push(sA.id);
+      return origDrawChassis(ctxA, sA, ...restA);
+    };
+    narrowTitleRend.width = 390;
+    narrowTitleRend.height = 844;
     narrowTitleRend.buttons = [];
     g5.pauseTab = 'loadout';
     g5.pauseSimpleMode = false;
     pauseArtTexts.length = 0;
     narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
-    const ids = new Set(narrowTitleRend.buttons.map((b) => b.id));
-    for (const req of ['skin_cyan', 'skin_gold', 'skin_crimson', 'skin_void', 'toggle_gun', 'resume', 'open_howto', 'restart', 'pause_tab_controls', 'title']) {
-      if (!ids.has(req)) {
-        throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to render "${req}" button`);
-      }
+    narrowTitleRend._drawChassisCard = origDrawChassis;
+    if (JSON.stringify(pauseIdsOrdered) !== JSON.stringify(['skin_cyan', 'skin_crimson', 'skin_gold', 'skin_void'])) {
+      throw new Error(`Expected monotonic ship card order cyan->crimson->gold->void, got ${JSON.stringify(pauseIdsOrdered)}`);
     }
-    if (!pauseArtTexts.some((s) => s.includes('LOADOUT & SHIP SELECT')) || !pauseArtTexts.some((s) => s.includes('CURRENT BUILD STATS'))) {
-      throw new Error(`Expected Redesigned Pause at ${vw}x${vh} to include LOADOUT & SHIP SELECT and CURRENT BUILD STATS headers`);
+    // Context-aware Main Menu exit prompt: neutral pre-mission vs strong mid-run
+    g5.state = 'PAUSED';
+    g5.score = 0;
+    g5.enemiesKilledThisRun = 0;
+    g5.waveManager.wave = 1;
+    g5._abandonConfirmUntil = Date.now() + 4000;
+    pauseArtTexts.length = 0;
+    narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+    if (!pauseArtTexts.some((t) => t.includes('Return to Main Menu? Loadout changes will be kept.'))) {
+      throw new Error('Expected pre-mission neutral Main Menu confirm prompt');
     }
-    if (vw === 390) {
-      for (const qId of ['toggle_autofire', 'toggle_speed_boost', 'toggle_compact_hud']) {
-        if (!ids.has(qId)) {
-          throw new Error(`Expected 390x844 Tactical Pause quick toggle "${qId}"`);
-        }
-      }
+    g5.score = 500;
+    pauseArtTexts.length = 0;
+    narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
+    if (!pauseArtTexts.some((t) => t.includes('Exit run? Progress will be lost.'))) {
+      throw new Error('Expected mid-run Exit run warning prompt when progress exists');
     }
-  }
-  // Verify Compact Play/Pause Button, Scrap Below Wave Bar, and Strict Container Overflow Protection
-  if (
-    !cssSrc.includes('.gameplay-header.is-playing-mode .gh-credits-pill') ||
-    !cssSrc.includes('width: clamp(24px, 6vw, 30px) !important') ||
-    !cssSrc.includes('border-top: 1px solid rgba(56, 242, 255, 0.16)') ||
-    !htmlSrc.includes('id="hdrWaveFill"') ||
-    !htmlSrc.includes('id="hdrCreditsVal"')
-  ) {
-    throw new Error('Expected compact Play/Pause button and Scrap readout below Wave bar in style.css & index.html');
-  }
-  const playingHideRuleMatch = cssSrc.match(/(?:^|\n)\.gameplay-header\.is-playing-mode \.gh-best-pill[^}]*display:\s*none\s*!important/);
-  if (playingHideRuleMatch && playingHideRuleMatch[0].includes('.gh-credits-pill')) {
-    throw new Error('Expected .gh-credits-pill NOT to be hidden inside .gameplay-header.is-playing-mode');
-  }
-  const waveTrackPos = htmlSrc.indexOf('id="hdrWaveFill"');
-  const creditsPos = htmlSrc.indexOf('id="hdrCreditsVal"');
-  if (waveTrackPos < 0 || creditsPos < 0 || creditsPos <= waveTrackPos) {
-    throw new Error('Expected Scrap readout (#hdrCreditsVal) directly below Wave progress bar (#hdrWaveFill) in index.html');
-  }
-  // Verify Popup Clamping, Wave Banner / Gesture Sequential Ordering, Title 3-Col Fit & Compact Pause Guide Label
-  const partSysSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
-  if (!partSysSrc.includes('maxPopW') || !partSysSrc.includes('halfPopW')) {
-    throw new Error('Expected ParticleSystem.js to shrink and clamp wide popup labels inside viewport bounds');
-  }
-  const rendPolSrc = fs.readFileSync(path.resolve('src/render/Renderer.js'), 'utf8');
-  if (
-    !rendPolSrc.includes('Math.floor(this.height * 0.34)') ||
-    !rendPolSrc.includes('const narrowCard = w < 130;') ||
-    !rendPolSrc.includes("quadW < 88 ? '? GUIDE' : '? HOW TO PLAY'")
-  ) {
-    throw new Error('Expected non-overlapping Wave/gesture offset, compact Title 3-col icon padding, and ? GUIDE mobile Pause footer');
-  }
-  console.log('Compact Play/Pause, Scrap below Wave bar & HUD overflow guard checks passed');
-  console.log('Popup Clamping, Sequential Onboarding & Title/Pause Polish checks passed');
-
-  // Verify Live Inspection Audit Fixes (Monotonic Ship Card Order, Pre-Mission Exit Prompt, Shared Weapon Mapping)
-  const pauseIdsOrdered = [];
-  const origDrawChassis = narrowTitleRend._drawChassisCard.bind(narrowTitleRend);
-  narrowTitleRend._drawChassisCard = (ctxA, sA, ...restA) => {
-    pauseIdsOrdered.push(sA.id);
-    return origDrawChassis(ctxA, sA, ...restA);
-  };
-  narrowTitleRend.width = 390;
-  narrowTitleRend.height = 844;
-  narrowTitleRend.buttons = [];
-  g5.pauseTab = 'loadout';
-  g5.pauseSimpleMode = false;
-  pauseArtTexts.length = 0;
-  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
-  narrowTitleRend._drawChassisCard = origDrawChassis;
-  if (JSON.stringify(pauseIdsOrdered) !== JSON.stringify(['skin_cyan', 'skin_crimson', 'skin_gold', 'skin_void'])) {
-    throw new Error(`Expected monotonic ship card order cyan->crimson->gold->void, got ${JSON.stringify(pauseIdsOrdered)}`);
-  }
-  // Context-aware Main Menu exit prompt: neutral pre-mission vs strong mid-run
-  g5.state = 'PAUSED';
-  g5.score = 0;
-  g5.enemiesKilledThisRun = 0;
-  g5.waveManager.wave = 1;
-  g5._abandonConfirmUntil = Date.now() + 4000;
-  pauseArtTexts.length = 0;
-  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
-  if (!pauseArtTexts.some((t) => t.includes('Return to Main Menu? Loadout changes will be kept.'))) {
-    throw new Error('Expected pre-mission neutral Main Menu confirm prompt');
-  }
-  g5.score = 500;
-  pauseArtTexts.length = 0;
-  narrowTitleRend._renderPausedOverlay(pauseArtCtx, g5, false);
-  if (!pauseArtTexts.some((t) => t.includes('Exit run? Progress will be lost.'))) {
-    throw new Error('Expected mid-run Exit run warning prompt when progress exists');
-  }
-  g5._abandonConfirmUntil = 0;
-  if (typeof g5.getCoachTip !== 'function' || !g5.getCoachTip().includes('Reached Wave')) {
-    throw new Error('Expected Game.getCoachTip() to return actionable Wave coaching copy');
-  }
-  if (
-    !htmlSrc.includes('id="btnDsBatterySaver"') ||
-    !htmlSrc.includes('id="btnDsOrientLock"') ||
-    !htmlSrc.includes('id="btnDsHiVisProfile"')
-  ) {
-    throw new Error('Expected Battery Saver, Orientation Lock & 1-Tap Hi-Vis controls inside #domSettingsModal');
-  }
-  console.log('Mobile Re-Test & Best Experience Roadmap P0-P2 checks passed');
-  // Verify Design System Audit Tokens (8pt Grid, 4-Role Type Scale, 3-Tier Glass, STYLE.md & Ambient Key Light)
-  if (
-    !cssSrc.includes('--s1: 8px;') ||
-    !cssSrc.includes('--s8: 72px;') ||
-    !cssSrc.includes('--r-sm: 8px;') ||
-    !cssSrc.includes('--r-md: 16px;') ||
-    !cssSrc.includes('--r-lg: 24px;') ||
-    !cssSrc.includes('--type-display:') ||
-    !cssSrc.includes('--type-caption:') ||
-    !cssSrc.includes('--glass-far-bg:') ||
-    !cssSrc.includes('--glass-mid-bg:') ||
-    !cssSrc.includes('--glass-near-bg:')
-  ) {
-    throw new Error('Expected Design System 8pt spacing, 4-role type scale, and 3-tier glass tokens in style.css');
-  }
-  if (!fs.existsSync(path.resolve('STYLE.md')) || !rendPolSrc.includes('_drawAmbientSceneLight(')) {
-    throw new Error('Expected STYLE.md design token docs and _drawAmbientSceneLight ambient glow in Renderer.js');
-  }
-  // Verify Website-only SW sync & tablet footer alignment without mutating App resize/input behavior
-  const swSrc = fs.readFileSync(path.resolve('sw.js'), 'utf8');
-  if (
-    !swSrc.includes("cache: 'reload'") ||
-    !swSrc.includes('ignoreSearch: true') ||
-    !mainEntrySrc.includes('controllerchange') ||
-    !mainEntrySrc.includes('triggerSafeWebReload') ||
-    !mainEntrySrc.includes('is-web-platform') ||
-    !cssSrc.includes('body.is-web-platform .touch-overlay.controls-touch-off .mobile-action-cluster')
-  ) {
-    throw new Error('Expected Web-scoped SW cache sync, controllerchange reload, and web-only tablet footer rule');
-  }
-  // Verify Mobile Deep Test Report fixes (no-wipe syncRenderDpr, CONTINUE S CTA, grouped Settings + Touch HUD button, >=46px Pause tap zone)
-  if (
-    !rendPolSrc.includes('if (this.canvas.width !== nextW) this.canvas.width = nextW;') ||
-    !rendPolSrc.includes('CONTINUE S${') ||
-    !htmlSrc.includes('id="btnDsCustomizeTouch"') ||
-    !htmlSrc.includes('class="dom-settings-group-hdr"') ||
-    !cssSrc.includes('inset: -11px !important;')
-  ) {
-    throw new Error('Expected Mobile Deep Test fixes: no-wipe resize, CONTINUE CTA, grouped Settings + Touch HUD button, and >=46px Pause tap zone');
-  }
-  // Verify Wave 3 Mini-Boss (Fractal Warden) spawns promptly after 6 vanguard kills in Standard mode
-  const stdWm3 = new WaveManager();
-  stdWm3.setRunConfig('normal', 'standard');
-  stdWm3.startWave(3);
-  if (!stdWm3.isBossWave) {
-    throw new Error('Expected Standard Wave 3 to spawn Fractal Warden mini-boss');
-  }
-  g5.boss = null;
-  g5.waveManager = stdWm3;
-  g5.gameMode = 'standard';
-  stdWm3.currentWaveKills = 6;
-  stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
-  for (let tick = 0; tick < 20 && !g5.boss; tick++) {
+    g5._abandonConfirmUntil = 0;
+    if (typeof g5.getCoachTip !== 'function' || !g5.getCoachTip().includes('Reached Wave')) {
+      throw new Error('Expected Game.getCoachTip() to return actionable Wave coaching copy');
+    }
+    if (
+      !htmlSrc.includes('id="btnDsBatterySaver"') ||
+      !htmlSrc.includes('id="btnDsOrientLock"') ||
+      !htmlSrc.includes('id="btnDsHiVisProfile"')
+    ) {
+      throw new Error('Expected Battery Saver, Orientation Lock & 1-Tap Hi-Vis controls inside #domSettingsModal');
+    }
+    console.log('Mobile Re-Test & Best Experience Roadmap P0-P2 checks passed');
+    // Verify Design System Audit Tokens (8pt Grid, 4-Role Type Scale, 3-Tier Glass, STYLE.md & Ambient Key Light)
+    if (
+      !cssSrc.includes('--s1: 8px;') ||
+      !cssSrc.includes('--s8: 72px;') ||
+      !cssSrc.includes('--r-sm: 8px;') ||
+      !cssSrc.includes('--r-md: 16px;') ||
+      !cssSrc.includes('--r-lg: 24px;') ||
+      !cssSrc.includes('--type-display:') ||
+      !cssSrc.includes('--type-caption:') ||
+      !cssSrc.includes('--glass-far-bg:') ||
+      !cssSrc.includes('--glass-mid-bg:') ||
+      !cssSrc.includes('--glass-near-bg:')
+    ) {
+      throw new Error('Expected Design System 8pt spacing, 4-role type scale, and 3-tier glass tokens in style.css');
+    }
+    if (!fs.existsSync(path.resolve('STYLE.md')) || !rendPolSrc.includes('_drawAmbientSceneLight(')) {
+      throw new Error('Expected STYLE.md design token docs and _drawAmbientSceneLight ambient glow in Renderer.js');
+    }
+    // Verify Website-only SW sync & tablet footer alignment without mutating App resize/input behavior
+    const swSrc = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+    if (
+      !swSrc.includes("cache: 'reload'") ||
+      !swSrc.includes('ignoreSearch: true') ||
+      !mainEntrySrc.includes('controllerchange') ||
+      !mainEntrySrc.includes('triggerSafeWebReload') ||
+      !mainEntrySrc.includes('is-web-platform') ||
+      !cssSrc.includes('body.is-web-platform .touch-overlay.controls-touch-off .mobile-action-cluster')
+    ) {
+      throw new Error('Expected Web-scoped SW cache sync, controllerchange reload, and web-only tablet footer rule');
+    }
+    // Verify Mobile Deep Test Report fixes (no-wipe syncRenderDpr, CONTINUE S CTA, grouped Settings + Touch HUD button, >=46px Pause tap zone)
+    if (
+      !rendPolSrc.includes('if (this.canvas.width !== nextW) this.canvas.width = nextW;') ||
+      !rendPolSrc.includes('CONTINUE S${') ||
+      !htmlSrc.includes('id="btnDsCustomizeTouch"') ||
+      !htmlSrc.includes('class="dom-settings-group-hdr"') ||
+      !cssSrc.includes('inset: -11px !important;')
+    ) {
+      throw new Error('Expected Mobile Deep Test fixes: no-wipe resize, CONTINUE CTA, grouped Settings + Touch HUD button, and >=46px Pause tap zone');
+    }
+    // Verify Wave 3 Mini-Boss (Fractal Warden) spawns promptly after 6 vanguard kills in Standard mode
+    const stdWm3 = new WaveManager();
+    stdWm3.setRunConfig('normal', 'standard');
+    stdWm3.startWave(3);
+    if (!stdWm3.isBossWave) {
+      throw new Error('Expected Standard Wave 3 to spawn Fractal Warden mini-boss');
+    }
+    g5.boss = null;
+    g5.waveManager = stdWm3;
+    g5.gameMode = 'standard';
+    stdWm3.currentWaveKills = 6;
     stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
-  }
-  if (!g5.boss || g5.boss.bossType !== 'fractal_warden') {
-    throw new Error(`Expected Standard Wave 3 to spawn fractal_warden after 6 kills, got ${g5.boss?.bossType}`);
-  }
-  g5.boss = null;
+    for (let tick = 0; tick < 20 && !g5.boss; tick++) {
+      stdWm3.update(0.1, 0, false, (e) => g5._spawnWaveEntry(e, 400, 720), () => { });
+    }
+    if (!g5.boss || g5.boss.bossType !== 'fractal_warden') {
+      throw new Error(`Expected Standard Wave 3 to spawn fractal_warden after 6 kills, got ${g5.boss?.bossType}`);
+    }
+    g5.boss = null;
 
-  // Section 11: ATOM & TSAR Scrap Buy Acceptance Tests
-  if (Player.ATOM_REBUY_COST !== 2000 || Player.TSAR_REBUY_COST !== 3000) {
-    throw new Error(`Expected ATOM=2000 & TSAR=3000 rebuy costs, got ATOM=${Player.ATOM_REBUY_COST}, TSAR=${Player.TSAR_REBUY_COST}`);
-  }
-  const resetScrapTo = (amt) => {
-    const curS = Storage.getScrap();
-    if (curS > 0) Storage.spendScrap(curS);
-    if (amt > 0) Storage.addScrap(amt);
-  };
-  g5.startGame(false);
-  g5.waveManager.wave = 5;
-  g5.waveManager.currentWave = 5;
-  // 1) Insufficient scrap for ATOM (< 2000) & TSAR (< 3000)
-  g5.player.nukeCount = 0;
-  g5.player.tsarBombaCount = 0;
-  resetScrapTo(1999);
-  if (g5.canBuyAtom() || g5.buyAtom().ok || g5.player.nukeCount !== 0 || Storage.getScrap() !== 1999) {
-    throw new Error('Expected ATOM buy to fail safely below 2000 scrap');
-  }
-  resetScrapTo(2999);
-  if (g5.canBuyTsar() || g5.buyTsar().ok || g5.player.tsarBombaCount !== 0 || Storage.getScrap() !== 2999) {
-    throw new Error('Expected TSAR buy to fail safely below 3000 scrap');
-  }
-  // 2) Exact boundary ATOM buy (2000 -> 0) & never allow buy when count >= 1
-  resetScrapTo(2000);
-  if (!g5.canBuyAtom()) throw new Error('Expected canBuyAtom() === true at exact 2000 scrap');
-  const atomExact = g5.buyAtom();
-  if (!atomExact.ok || atomExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.nukeCount !== 1) {
-    throw new Error(`Expected exact ATOM buy to succeed, got ${JSON.stringify(atomExact)}`);
-  }
-  resetScrapTo(5000);
-  if (g5.canBuyAtom() || g5.buyAtom().ok || Storage.getScrap() !== 5000) {
-    throw new Error('Expected ATOM buy disallowed when nukeCount >= 1');
-  }
-  // 3) Exact boundary TSAR buy (3000 -> 0) & never allow buy when count >= 1
-  resetScrapTo(3000);
-  if (!g5.canBuyTsar()) throw new Error('Expected canBuyTsar() === true at exact 3000 scrap');
-  const tsarExact = g5.buyTsar();
-  if (!tsarExact.ok || tsarExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.tsarBombaCount !== 1) {
-    throw new Error(`Expected exact TSAR buy to succeed, got ${JSON.stringify(tsarExact)}`);
-  }
-  resetScrapTo(5000);
-  if (g5.canBuyTsar() || g5.buyTsar().ok || Storage.getScrap() !== 5000) {
-    throw new Error('Expected TSAR buy disallowed when tsarBombaCount >= 1');
-  }
-  // 4) In-flight double-tap guard & active VFX Pause-only guard
-  g5.player.nukeCount = 0;
-  g5._buyingBombInFlight = true;
-  if (g5.buyAtom().ok || Storage.getScrap() !== 5000 || g5.player.nukeCount !== 0) {
-    throw new Error('Expected concurrent buyAtom() rejected when _buyingBombInFlight is true');
-  }
-  g5._buyingBombInFlight = false;
-  g5.mushroomBlast = { x: 200, y: 200, age: 0.1 };
-  if (g5.canBuyAtom()) {
-    throw new Error('Expected buyAtom disallowed during active bomb VFX in PLAYING state');
-  }
-  // 5) Pause -> confirm/cancel -> buy -> resume -> bomb fires cleanly
-  g5.pauseGame();
-  if (!g5.canBuyAtom()) {
-    throw new Error('Expected ATOM buy allowed while PAUSED even if bomb VFX was finishing');
-  }
-  g5.mushroomBlast = null;
-  g5.tsarBomba = null;
-  g5.nuclearMissile = null;
-  resetScrapTo(4000);
-  g5.requestBombResupply('atom');
-  g5.cancelPendingBombBuy();
-  if (Storage.getScrap() !== 4000 || g5.player.nukeCount !== 0) {
-    throw new Error('Expected confirm cancel to spend nothing');
-  }
-  g5.requestBombResupply('atom');
-  const confRes = g5.confirmPendingBombBuy();
-  if (!confRes.ok || g5.player.nukeCount !== 1 || Storage.getScrap() !== 2000) {
-    throw new Error(`Expected pause confirm buy ATOM to succeed, got ${JSON.stringify(confRes)}`);
-  }
-  g5.resumeGame();
-  g5.enemies.push({ x: 200, y: 120, radius: 18, hp: 10, maxHp: 10, takeDamage: () => ({ killed: true }) });
-  const firedAfterBuy = g5.detonateAtomicBomb();
-  if (firedAfterBuy === false) {
-    throw new Error('Expected bought ATOM bomb to fire cleanly after resumeGame()');
-  }
-  // 6) Verify Canvas Pause & DOM Pause + HUD affordance markup
-  if (
-    !rendPolSrc.includes("this._drawButton(ctx, 'buy_atom'") ||
-    !rendPolSrc.includes("this._drawButton(ctx, 'buy_tsar'") ||
-    !rendPolSrc.includes("this._drawButton(ctx, 'confirm_buy_bomb'") ||
-    !htmlSrc.includes('id="btnDomBuyAtom"') ||
-    !htmlSrc.includes('id="domBombConfirmBox"') ||
-    !mainEntrySrc.includes('can-buy-bomb') ||
-    !mainEntrySrc.includes('BUY·2K')
-  ) {
-    throw new Error('Expected Pause/DOM resupply UI, confirm dialog, and HUD BUY·2K/3K affordances');
-  }
-  console.log('ATOM / TSAR Scrap Buy Acceptance Tests passed');
+    // Section 11: ATOM & TSAR Scrap Buy Acceptance Tests
+    if (Player.ATOM_REBUY_COST !== 2000 || Player.TSAR_REBUY_COST !== 3000) {
+      throw new Error(`Expected ATOM=2000 & TSAR=3000 rebuy costs, got ATOM=${Player.ATOM_REBUY_COST}, TSAR=${Player.TSAR_REBUY_COST}`);
+    }
+    const resetScrapTo = (amt) => {
+      const curS = Storage.getScrap();
+      if (curS > 0) Storage.spendScrap(curS);
+      if (amt > 0) Storage.addScrap(amt);
+    };
+    g5.startGame(false);
+    g5.waveManager.wave = 5;
+    g5.waveManager.currentWave = 5;
+    // 1) Insufficient scrap for ATOM (< 2000) & TSAR (< 3000)
+    g5.player.nukeCount = 0;
+    g5.player.tsarBombaCount = 0;
+    resetScrapTo(1999);
+    if (g5.canBuyAtom() || g5.buyAtom().ok || g5.player.nukeCount !== 0 || Storage.getScrap() !== 1999) {
+      throw new Error('Expected ATOM buy to fail safely below 2000 scrap');
+    }
+    resetScrapTo(2999);
+    if (g5.canBuyTsar() || g5.buyTsar().ok || g5.player.tsarBombaCount !== 0 || Storage.getScrap() !== 2999) {
+      throw new Error('Expected TSAR buy to fail safely below 3000 scrap');
+    }
+    // 2) Exact boundary ATOM buy (2000 -> 0) & never allow buy when count >= 1
+    resetScrapTo(2000);
+    if (!g5.canBuyAtom()) throw new Error('Expected canBuyAtom() === true at exact 2000 scrap');
+    const atomExact = g5.buyAtom();
+    if (!atomExact.ok || atomExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.nukeCount !== 1) {
+      throw new Error(`Expected exact ATOM buy to succeed, got ${JSON.stringify(atomExact)}`);
+    }
+    resetScrapTo(5000);
+    if (g5.canBuyAtom() || g5.buyAtom().ok || Storage.getScrap() !== 5000) {
+      throw new Error('Expected ATOM buy disallowed when nukeCount >= 1');
+    }
+    // 3) Exact boundary TSAR buy (3000 -> 0) & never allow buy when count >= 1
+    resetScrapTo(3000);
+    if (!g5.canBuyTsar()) throw new Error('Expected canBuyTsar() === true at exact 3000 scrap');
+    const tsarExact = g5.buyTsar();
+    if (!tsarExact.ok || tsarExact.count !== 1 || Storage.getScrap() !== 0 || g5.player.tsarBombaCount !== 1) {
+      throw new Error(`Expected exact TSAR buy to succeed, got ${JSON.stringify(tsarExact)}`);
+    }
+    resetScrapTo(5000);
+    if (g5.canBuyTsar() || g5.buyTsar().ok || Storage.getScrap() !== 5000) {
+      throw new Error('Expected TSAR buy disallowed when tsarBombaCount >= 1');
+    }
+    // 4) In-flight double-tap guard & active VFX Pause-only guard
+    g5.player.nukeCount = 0;
+    g5._buyingBombInFlight = true;
+    if (g5.buyAtom().ok || Storage.getScrap() !== 5000 || g5.player.nukeCount !== 0) {
+      throw new Error('Expected concurrent buyAtom() rejected when _buyingBombInFlight is true');
+    }
+    g5._buyingBombInFlight = false;
+    g5.mushroomBlast = { x: 200, y: 200, age: 0.1 };
+    if (g5.canBuyAtom()) {
+      throw new Error('Expected buyAtom disallowed during active bomb VFX in PLAYING state');
+    }
+    // 5) Pause -> confirm/cancel -> buy -> resume -> bomb fires cleanly
+    g5.pauseGame();
+    if (!g5.canBuyAtom()) {
+      throw new Error('Expected ATOM buy allowed while PAUSED even if bomb VFX was finishing');
+    }
+    g5.mushroomBlast = null;
+    g5.tsarBomba = null;
+    g5.nuclearMissile = null;
+    resetScrapTo(4000);
+    g5.requestBombResupply('atom');
+    g5.cancelPendingBombBuy();
+    if (Storage.getScrap() !== 4000 || g5.player.nukeCount !== 0) {
+      throw new Error('Expected confirm cancel to spend nothing');
+    }
+    g5.requestBombResupply('atom');
+    const confRes = g5.confirmPendingBombBuy();
+    if (!confRes.ok || g5.player.nukeCount !== 1 || Storage.getScrap() !== 2000) {
+      throw new Error(`Expected pause confirm buy ATOM to succeed, got ${JSON.stringify(confRes)}`);
+    }
+    g5.resumeGame();
+    g5.enemies.push({ x: 200, y: 120, radius: 18, hp: 10, maxHp: 10, takeDamage: () => ({ killed: true }) });
+    const firedAfterBuy = g5.detonateAtomicBomb();
+    if (firedAfterBuy === false) {
+      throw new Error('Expected bought ATOM bomb to fire cleanly after resumeGame()');
+    }
+    // 6) Verify Canvas Pause & DOM Pause + HUD affordance markup
+    if (
+      !rendPolSrc.includes("this._drawButton(ctx, 'buy_atom'") ||
+      !rendPolSrc.includes("this._drawButton(ctx, 'buy_tsar'") ||
+      !rendPolSrc.includes("this._drawButton(ctx, 'confirm_buy_bomb'") ||
+      !htmlSrc.includes('id="btnDomBuyAtom"') ||
+      !htmlSrc.includes('id="domBombConfirmBox"') ||
+      !mainEntrySrc.includes('can-buy-bomb') ||
+      !mainEntrySrc.includes('BUY·2K')
+    ) {
+      throw new Error('Expected Pause/DOM resupply UI, confirm dialog, and HUD BUY·2K/3K affordances');
+    }
+    console.log('ATOM / TSAR Scrap Buy Acceptance Tests passed');
 
-  // Asphalt-Level Mobile Upgrade Plan checks (Juice, 3-Tier Haptics, Weapon Personality, Hull Damage, Menu Showcase)
-  if (typeof globalThis.localStorage?.removeItem === 'function') {
-    globalThis.localStorage.removeItem(Storage.JUICE_LEVEL_KEY);
-    globalThis.localStorage.removeItem(Storage.HAPTIC_PROFILE_KEY);
-    globalThis.localStorage.removeItem(Storage.HAPTICS_KEY);
-  }
-  if (Storage.getJuiceLevel() !== 'balanced') {
-    throw new Error(`Expected default Storage.getJuiceLevel() elevated to balanced, got ${Storage.getJuiceLevel()}`);
-  }
-  Storage.setHapticProfile('full');
-  if (
-    Storage.getHapticProfile() !== 'full' ||
-    Storage.cycleHapticProfile() !== 'light' ||
-    Storage.cycleHapticProfile() !== 'off' ||
-    Storage.getHapticsEnabled() !== false ||
-    Storage.cycleHapticProfile() !== 'full' ||
-    Storage.getHapticsEnabled() !== true
-  ) {
-    throw new Error('Expected 3-tier Haptic Profile cycle (full -> light -> off -> full) synced with getHapticsEnabled');
-  }
-  const partSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
-  if (
-    !partSrc.includes("weaponKind = 'bullet'") ||
-    !rendPolSrc.includes('hpRatio <= 0.40') ||
-    !htmlSrc.includes('id="btnDsHaptics"') ||
-    !mainEntrySrc.includes('game?.renderer?.resize?.();')
-  ) {
-    throw new Error('Expected weapon muzzle specialization, low-HP hull damage overlay, #btnDsHaptics, and splash-exit pre-composite render');
-  }
-  console.log('Asphalt-Level Mobile Upgrade checks passed');
+    // Asphalt-Level Mobile Upgrade Plan checks (Juice, 3-Tier Haptics, Weapon Personality, Hull Damage, Menu Showcase)
+    if (typeof globalThis.localStorage?.removeItem === 'function') {
+      globalThis.localStorage.removeItem(Storage.JUICE_LEVEL_KEY);
+      globalThis.localStorage.removeItem(Storage.HAPTIC_PROFILE_KEY);
+      globalThis.localStorage.removeItem(Storage.HAPTICS_KEY);
+    }
+    if (Storage.getJuiceLevel() !== 'balanced') {
+      throw new Error(`Expected default Storage.getJuiceLevel() elevated to balanced, got ${Storage.getJuiceLevel()}`);
+    }
+    Storage.setHapticProfile('full');
+    if (
+      Storage.getHapticProfile() !== 'full' ||
+      Storage.cycleHapticProfile() !== 'light' ||
+      Storage.cycleHapticProfile() !== 'off' ||
+      Storage.getHapticsEnabled() !== false ||
+      Storage.cycleHapticProfile() !== 'full' ||
+      Storage.getHapticsEnabled() !== true
+    ) {
+      throw new Error('Expected 3-tier Haptic Profile cycle (full -> light -> off -> full) synced with getHapticsEnabled');
+    }
+    const partSrc = fs.readFileSync(path.resolve('src/render/ParticleSystem.js'), 'utf8');
+    if (
+      !partSrc.includes("weaponKind = 'bullet'") ||
+      !rendPolSrc.includes('hpRatio <= 0.40') ||
+      !htmlSrc.includes('id="btnDsHaptics"') ||
+      !mainEntrySrc.includes('game?.renderer?.resize?.();')
+    ) {
+      throw new Error('Expected weapon muzzle specialization, low-HP hull damage overlay, #btnDsHaptics, and splash-exit pre-composite render');
+    }
+    console.log('Asphalt-Level Mobile Upgrade checks passed');
 
-  // Thrill & Addiction Update checks (Fever Surge, Live Record, So-Close Hook, Comeback Boost)
-  g5.startGame(false);
-  g5.feverMeter = 0;
-  g5.feverTimer = 0;
-  g5.addFever(100);
-  if (g5.feverTimer !== 6.0 || !g5.player.feverBoostActive) {
-    throw new Error(`Expected addFever(100) to activate 6s Fever Surge, got timer=${g5.feverTimer}, active=${g5.player.feverBoostActive}`);
-  }
-  g5._runStartBestScore = 2000;
-  g5._nearRecordNotified = false;
-  g5._newRecordAnnounced = false;
-  g5.score = 1850;
-  g5._checkLiveRecordProgress();
-  if (!g5._nearRecordNotified || g5._newRecordAnnounced) {
-    throw new Error('Expected 90%+ of personal best to trigger near-record notification');
-  }
-  g5.score = 2100;
-  g5._checkLiveRecordProgress();
-  if (!g5._newRecordAnnounced) {
-    throw new Error('Expected beating _runStartBestScore to announce NEW PERSONAL BEST live');
-  }
-  g5.waveManager.wave = 4;
-  if (!String(g5.getSoCloseGoal() || '').includes('W5')) {
-    throw new Error(`Expected Wave 4 So-Close goal to tease Boss W5, got ${g5.getSoCloseGoal()}`);
-  }
-  Storage.recordLossStreak(false);
-  Storage.recordLossStreak(true);
-  Storage.recordLossStreak(true);
-  g5.isPracticeMode = false;
-  g5.isTestFlight = false;
-  g5.gameMode = 'standard';
-  g5.startGame(false);
-  if (!g5._comebackBoostApplied || g5.player.maxHp < 125) {
-    throw new Error(`Expected 2-loss streak to apply +25 Comeback Shield Boost, got maxHp=${g5.player.maxHp}`);
-  }
-  console.log('Thrill & Addiction Update checks passed');
+    // Thrill & Addiction Update checks (Fever Surge, Live Record, So-Close Hook, Comeback Boost)
+    g5.startGame(false);
+    g5.feverMeter = 0;
+    g5.feverTimer = 0;
+    g5.addFever(100);
+    if (g5.feverTimer !== 6.0 || !g5.player.feverBoostActive) {
+      throw new Error(`Expected addFever(100) to activate 6s Fever Surge, got timer=${g5.feverTimer}, active=${g5.player.feverBoostActive}`);
+    }
+    g5._runStartBestScore = 2000;
+    g5._nearRecordNotified = false;
+    g5._newRecordAnnounced = false;
+    g5.score = 1850;
+    g5._checkLiveRecordProgress();
+    if (!g5._nearRecordNotified || g5._newRecordAnnounced) {
+      throw new Error('Expected 90%+ of personal best to trigger near-record notification');
+    }
+    g5.score = 2100;
+    g5._checkLiveRecordProgress();
+    if (!g5._newRecordAnnounced) {
+      throw new Error('Expected beating _runStartBestScore to announce NEW PERSONAL BEST live');
+    }
+    g5.waveManager.wave = 4;
+    if (!String(g5.getSoCloseGoal() || '').includes('W5')) {
+      throw new Error(`Expected Wave 4 So-Close goal to tease Boss W5, got ${g5.getSoCloseGoal()}`);
+    }
+    Storage.recordLossStreak(false);
+    Storage.recordLossStreak(true);
+    Storage.recordLossStreak(true);
+    g5.isPracticeMode = false;
+    g5.isTestFlight = false;
+    g5.gameMode = 'standard';
+    g5.startGame(false);
+    if (!g5._comebackBoostApplied || g5.player.maxHp < 125) {
+      throw new Error(`Expected 2-loss streak to apply +25 Comeback Shield Boost, got maxHp=${g5.player.maxHp}`);
+    }
+    console.log('Thrill & Addiction Update checks passed');
 
-  // Remove & Simplify Plan checks (No SUN/AU combat nameplates by default, single Drag-To-Steer cue, persistent skip, Pause legend gating)
-  if (
-    rendPolSrc.includes("fillText('OR JOYSTICK'") ||
-    rendPolSrc.includes("fillText('DRAG BY HAND'") ||
-    !rendPolSrc.includes("fillText('DRAG TO STEER'") ||
-    !rendPolSrc.includes("else if (activeTab === 'controls')") ||
-    !mainEntrySrc.includes('btnSkipTouchTutorial?.addEventListener')
-  ) {
-    throw new Error('Expected Remove & Simplify declutter rules across Renderer.js and main.js');
-  }
-  console.log('Remove & Simplify Plan checks passed');
+    // Remove & Simplify Plan checks (No SUN/AU combat nameplates by default, single Drag-To-Steer cue, persistent skip, Pause legend gating)
+    if (
+      rendPolSrc.includes("fillText('OR JOYSTICK'") ||
+      rendPolSrc.includes("fillText('DRAG BY HAND'") ||
+      !rendPolSrc.includes("fillText('DRAG TO STEER'") ||
+      !rendPolSrc.includes("else if (activeTab === 'controls')") ||
+      !mainEntrySrc.includes('btnSkipTouchTutorial?.addEventListener')
+    ) {
+      throw new Error('Expected Remove & Simplify declutter rules across Renderer.js and main.js');
+    }
+    console.log('Remove & Simplify Plan checks passed');
 
-  // UI/UX & Performance Improvement Plan checks (Lazy sprite load, sector prewarm, Restore Full Quality, color-blind bomb diamond)
-  if (
-    !rendPolSrc.includes('prewarmSectorSprites(') ||
-    !rendPolSrc.includes("id: 'restore_auto_perf'") ||
-    !swSrc.includes("hero-cyan.png?v=20261225-combat-art-01") ||
-    swSrc.includes("boss-leviathan.png")
-  ) {
-    throw new Error('Expected lazy sprite loading, sector boss prewarming, Pause Restore Quality, and trimmed SW precache');
-  }
-  testRenderer.autoPerfReduced = true;
-  g5.renderer.autoPerfReduced = true;
-  g5.state = 'PAUSED';
-  g5.pauseTab = 'audiovfx';
-  g5.pauseAdvancedOpen = false;
-  testRenderer.buttons = [];
-  testRenderer._renderPausedOverlay(spyMenu46, g5);
-  if (!testRenderer.buttons.some((b) => b.id === 'restore_auto_perf')) {
-    throw new Error('Expected restore_auto_perf button in Pause Audio/VFX when autoPerfReduced is active');
-  }
-  testRenderer.autoPerfReduced = false;
-  g5.renderer.autoPerfReduced = false;
-  console.log('UI/UX & Performance Plan checks passed');
-  // Verify Main Menu always renders version name string even when patch notes have been seen
-  Storage.setSeenPatchNotesVersion('1.2.49');
-  const titleVerTexts = [];
-  const origFillTitleV = spyMenu46.fillText;
-  spyMenu46.fillText = (txt, ...rest) => {
-    titleVerTexts.push(String(txt));
-    return origFillTitleV(txt, ...rest);
-  };
-  g5.state = 'TITLE';
-  testRenderer.buttons = [];
-  testRenderer._renderTitleOverlay(spyMenu46, g5);
-  spyMenu46.fillText = origFillTitleV;
-  if (!titleVerTexts.some((t) => t.includes('v1.2.49'))) {
-    throw new Error(`Expected Title overlay to always show version name v1.2.49, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
-  }
+    // UI/UX & Performance Improvement Plan checks (Lazy sprite load, sector prewarm, Restore Full Quality, color-blind bomb diamond)
+    if (
+      !rendPolSrc.includes('prewarmSectorSprites(') ||
+      !rendPolSrc.includes("id: 'restore_auto_perf'") ||
+      !swSrc.includes("hero-cyan.png?v=20261225-combat-art-01") ||
+      swSrc.includes("boss-leviathan.png")
+    ) {
+      throw new Error('Expected lazy sprite loading, sector boss prewarming, Pause Restore Quality, and trimmed SW precache');
+    }
+    testRenderer.autoPerfReduced = true;
+    g5.renderer.autoPerfReduced = true;
+    g5.state = 'PAUSED';
+    g5.pauseTab = 'audiovfx';
+    g5.pauseAdvancedOpen = false;
+    testRenderer.buttons = [];
+    testRenderer._renderPausedOverlay(spyMenu46, g5);
+    if (!testRenderer.buttons.some((b) => b.id === 'restore_auto_perf')) {
+      throw new Error('Expected restore_auto_perf button in Pause Audio/VFX when autoPerfReduced is active');
+    }
+    testRenderer.autoPerfReduced = false;
+    g5.renderer.autoPerfReduced = false;
+    console.log('UI/UX & Performance Plan checks passed');
+    // Verify Main Menu always renders version name string even when patch notes have been seen
+    Storage.setSeenPatchNotesVersion('1.2.50');
+    const titleVerTexts = [];
+    const origFillTitleV = spyMenu46.fillText;
+    spyMenu46.fillText = (txt, ...rest) => {
+      titleVerTexts.push(String(txt));
+      return origFillTitleV(txt, ...rest);
+    };
+    g5.state = 'TITLE';
+    testRenderer.buttons = [];
+    testRenderer._renderTitleOverlay(spyMenu46, g5);
+    spyMenu46.fillText = origFillTitleV;
+    if (!titleVerTexts.some((t) => t.includes('v1.2.50'))) {
+      throw new Error(`Expected Title overlay to always show version name v1.2.50, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
+    }
 
-  console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
-  console.log('Live UI/Options Audit P0-P2 fixes checks passed');
+    // v1.2.50 Thrill & Addiction Tier 2 acceptance tests
+    // 1. Ship Mastery Lv.1-5 & Stat scaling
+    const masteryInit = Storage.getShipMastery('void');
+    if (masteryInit.level !== 1) {
+      throw new Error(`Expected initial void mastery Lv.1, got ${masteryInit.level}`);
+    }
+    const masteryRes = Storage.recordShipMastery('void', 160, 2);
+    if (masteryRes.level < 2 || !masteryRes.leveledUp) {
+      throw new Error(`Expected 160 kills + 2 bosses to level Ship Mastery, got ${JSON.stringify(masteryRes)}`);
+    }
+    // 2. Hangar Synergy Set Bonus (Phantom Set = Void + afterimage dash / rail_lance / phase_blade)
+    const phantomSet = Storage.getHangarSetBonus({ dash: 'afterimage', passives: ['phase_blade'] }, 'void');
+    if (!phantomSet || phantomSet.id !== 'phantom_velocity') {
+      throw new Error(`Expected Void + afterimage to trigger PHANTOM SET, got ${JSON.stringify(phantomSet)}`);
+    }
+    // 3. Day 3 / Day 7 Milestone Streak Crate (direct Storage test using local date key)
+    const yDate = new Date(Date.now() - 86400000);
+    const yesterday = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(yDate.getDate()).padStart(2, '0')}`;
+    localStorage.setItem(Storage.DAILY_STREAK_KEY, JSON.stringify({ lastDate: yesterday, streak: 2 }));
+    const day3 = Storage.claimDailyStreak();
+    if (!day3.claimed || day3.streak !== 3 || day3.milestoneCrate !== 500 || day3.bonusScrap < 600) {
+      throw new Error(`Expected Day 3 claim to award +500 milestone crate, got ${JSON.stringify(day3)}`);
+    }
+    // 4. Weekly Rank Bracket & Sector Speedrun PB
+    if (Storage.getWeeklyRankBracket(30000).tier !== 'GOLD' || Storage.getWeeklyRankBracket(70000).tier !== 'APEX') {
+      throw new Error('Expected Weekly Rank Bracket thresholds for GOLD (30k) and APEX (70k)');
+    }
+    const pbFirst = Storage.recordSectorTime(5, 42.3);
+    const pbBetter = Storage.recordSectorTime(5, 36.8);
+    const pbSlower = Storage.recordSectorTime(5, 40.0);
+    if (!pbFirst.isNewPb || !pbBetter.isNewPb || pbSlower.isNewPb || Storage.getSectorPb(5) !== 36.8) {
+      throw new Error(`Expected Sector Speedrun PB to keep fastest time 36.8, got ${Storage.getSectorPb(5)}`);
+    }
+    // 5. Heroic Campaign Modifier toggle & clear tracking
+    Storage.setHeroicModifier('none');
+    if (Storage.cycleHeroicModifier() !== 'glass_hull' || Storage.cycleHeroicModifier() !== 'hyper_swarm' || Storage.cycleHeroicModifier() !== 'none') {
+      throw new Error('Expected Heroic modifier cycle none -> glass_hull -> hyper_swarm -> none');
+    }
+    Storage.recordHeroicClear(3);
+    if (!Storage.getHeroicLevels().includes(3)) {
+      throw new Error('Expected Heroic Campaign clear on level 3 to persist');
+    }
+    // 6. Cryo-Freeze Barrel slows Enemy.update() + Clutch Mode 1.5x Score + Mystery Crate jackpot
+    const cryoFoe = new Enemy('scout', 200, 120, 4);
+    cryoFoe.cryoTimer = 3.5;
+    const baseY = cryoFoe.y;
+    cryoFoe.update(0.1, 480, 800, 240, 600);
+    if (cryoFoe.cryoTimer >= 3.5 || (cryoFoe.y - baseY) <= 0) {
+      throw new Error('Expected cryoTimer to tick down and apply chill slowdown in Enemy.update');
+    }
+    g5.startGame(false);
+    g5.state = 'PLAYING';
+    g5.combo = 1;
+    g5.score = 0;
+    g5.player.isClutchActive = false;
+    g5._awardPoints(100, 240, 300);
+    const nonClutchDelta = g5.score;
+    g5.combo = 1;
+    g5.score = 0;
+    g5.player.hp = Math.max(1, Math.floor(g5.player.maxHp * 0.2));
+    g5.player.isClutchActive = true;
+    g5._awardPoints(100, 240, 300);
+    if (g5.score !== Math.round(nonClutchDelta * 1.5)) {
+      throw new Error(`Expected Clutch Mode (<=30% HP) to apply 1.5x score multiplier (${Math.round(nonClutchDelta * 1.5)}), got ${g5.score}`);
+    }
+    g5.envHazards.push({ kind: 'cryo_barrel', x: 240, y: 200, vx: 0, vy: 0, radius: 21, hp: 10, maxHp: 10, warnTimer: 0 });
+    const cryoTarget = new Enemy('heavy', 260, 200, 5);
+    g5.enemies.push(cryoTarget);
+    g5._damageCrystalMeteor(g5.envHazards.length - 1, 50);
+    if ((cryoTarget.cryoTimer || 0) < 3.0) {
+      throw new Error(`Expected cryo_barrel shatter to chill nearby enemies (cryoTimer >= 3.0), got ${cryoTarget.cryoTimer}`);
+    }
+    g5.spawnMysteryCrate(480, 800);
+    if (!g5.mysteryCrate || !g5._damageMysteryCrate(999)) {
+      throw new Error('Expected Mystery Salvage Crate to spawn and pop jackpot on defeat');
+    }
+    console.log('v1.2.50 Thrill & Addiction Tier 2 checks passed');
 
-  console.log('Tactical Pause & System Settings reference design checks passed');
-  console.log('Arcade-Polished Fixes acceptance tests passed');
-}
+    console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
+    console.log('Live UI/Options Audit P0-P2 fixes checks passed');
+
+    console.log('Tactical Pause & System Settings reference design checks passed');
+    console.log('Arcade-Polished Fixes acceptance tests passed');
+  }

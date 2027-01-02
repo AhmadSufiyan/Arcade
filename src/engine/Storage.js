@@ -851,6 +851,155 @@ export class Storage {
   }
 
   static LOSS_STREAK_KEY = 'sog_loss_streak_v1';
+  static SHIP_MASTERY_KEY = 'sog_ship_mastery_v1';
+  static SECTOR_PB_KEY = 'sog_sector_pb_v1';
+  static HEROIC_MOD_KEY = 'sog_heroic_mod_v1';
+  static HEROIC_LEVELS_KEY = 'sog_heroic_levels_v1';
+
+  static getShipMasteryMap() {
+    try {
+      const raw = localStorage.getItem(Storage.SHIP_MASTERY_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  static getShipMastery(skin = 'cyan') {
+    const key = String(skin || 'cyan').toLowerCase();
+    const map = Storage.getShipMasteryMap();
+    const entry = map[key] || { xp: 0, kills: 0, bosses: 0 };
+    const xp = Math.max(0, Math.floor(Number(entry.xp) || 0));
+    const thresholds = [0, 40, 120, 280, 550];
+    let level = 1;
+    for (let i = 1; i < thresholds.length; i++) {
+      if (xp >= thresholds[i]) level = i + 1;
+    }
+    const nextThreshold = level >= 5 ? null : thresholds[level];
+    const bonusPct = (level - 1) * 3; // +3% Magnet & -3% Dash CD per tier up to +12%
+    return { skin: key, level, xp, kills: entry.kills || 0, bosses: entry.bosses || 0, nextThreshold, bonusPct };
+  }
+
+  static recordShipMastery(skin = 'cyan', killsDelta = 0, bossesDelta = 0) {
+    const key = String(skin || 'cyan').toLowerCase();
+    const before = Storage.getShipMastery(key);
+    const k = Math.max(0, Math.floor(Number(killsDelta) || 0));
+    const b = Math.max(0, Math.floor(Number(bossesDelta) || 0));
+    if (k === 0 && b === 0) return { ...before, leveledUp: false, prevLevel: before.level };
+    const map = Storage.getShipMasteryMap();
+    const cur = map[key] || { xp: 0, kills: 0, bosses: 0 };
+    cur.kills = Math.max(0, (cur.kills || 0) + k);
+    cur.bosses = Math.max(0, (cur.bosses || 0) + b);
+    cur.xp = Math.max(0, (cur.xp || 0) + k + b * 15);
+    map[key] = cur;
+    try {
+      localStorage.setItem(Storage.SHIP_MASTERY_KEY, JSON.stringify(map));
+    } catch (_) { }
+    const after = Storage.getShipMastery(key);
+    return { ...after, prevLevel: before.level, leveledUp: after.level > before.level };
+  }
+
+  static getHangarSetBonus(loadout = null, skin = null) {
+    const l = loadout || Storage.getHangarLoadout();
+    const s = skin || Storage.getShipSkin?.() || 'cyan';
+    const passives = Array.isArray(l?.passives) ? l.passives : [];
+    if (s === 'void' && (l?.dash === 'afterimage' || l?.weapon === 'rail_lance' || passives.includes('phase_blade'))) {
+      return { id: 'phantom_velocity', name: 'PHANTOM SET', desc: '+8% Power & +8% Speed', dmgMult: 1.08, scrapMult: 1.0 };
+    }
+    if (s === 'crimson' && (l?.weapon === 'heavy_cannon' || l?.dash === 'bulwark_dash' || passives.includes('reactive_armor'))) {
+      return { id: 'crimson_fortress', name: 'FORTRESS SET', desc: '+10% Power & Reinforced Plating', dmgMult: 1.10, scrapMult: 1.0 };
+    }
+    if (s === 'gold' && (l?.weapon === 'spread_shot' || l?.atomCore === 'gravity' || passives.includes('orb_magnet'))) {
+      return { id: 'baron_greed', name: 'BARON SET', desc: '+15% Scrap & +6% Power', dmgMult: 1.06, scrapMult: 1.15 };
+    }
+    return null;
+  }
+
+  static getSectorPb(wave = 1) {
+    const w = Math.max(1, Math.floor(Number(wave) || 1));
+    try {
+      const map = JSON.parse(localStorage.getItem(Storage.SECTOR_PB_KEY) || '{}');
+      return typeof map[String(w)] === 'number' && map[String(w)] > 0 ? map[String(w)] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  static recordSectorTime(wave = 1, sec = 0) {
+    const w = Math.max(1, Math.floor(Number(wave) || 1));
+    const t = Math.round(Math.max(0.1, Number(sec) || 0) * 10) / 10;
+    try {
+      const map = JSON.parse(localStorage.getItem(Storage.SECTOR_PB_KEY) || '{}');
+      const prevSec = typeof map[String(w)] === 'number' && map[String(w)] > 0 ? map[String(w)] : null;
+      const isNewPb = prevSec === null || t < prevSec;
+      if (isNewPb) {
+        map[String(w)] = t;
+        localStorage.setItem(Storage.SECTOR_PB_KEY, JSON.stringify(map));
+      }
+      return {
+        wave: w,
+        sec: t,
+        prevSec,
+        deltaSec: prevSec === null ? 0 : Math.round((t - prevSec) * 10) / 10,
+        isNewPb,
+      };
+    } catch {
+      return { wave: w, sec: t, prevSec: null, deltaSec: 0, isNewPb: false };
+    }
+  }
+
+  static getHeroicModifier() {
+    try {
+      const v = localStorage.getItem(Storage.HEROIC_MOD_KEY);
+      return v === 'glass_hull' || v === 'hyper_swarm' ? v : 'none';
+    } catch {
+      return 'none';
+    }
+  }
+
+  static setHeroicModifier(mod = 'none') {
+    const clean = mod === 'glass_hull' || mod === 'hyper_swarm' ? mod : 'none';
+    try {
+      localStorage.setItem(Storage.HEROIC_MOD_KEY, clean);
+    } catch (_) { }
+    return clean;
+  }
+
+  static cycleHeroicModifier() {
+    const order = ['none', 'glass_hull', 'hyper_swarm'];
+    const cur = Storage.getHeroicModifier();
+    return Storage.setHeroicModifier(order[(order.indexOf(cur) + 1) % order.length]);
+  }
+
+  static getHeroicLevels() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(Storage.HEROIC_LEVELS_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static recordHeroicClear(levelId) {
+    const id = Math.floor(Number(levelId) || 0);
+    if (id < 1 || id > 50) return Storage.getHeroicLevels();
+    const list = new Set(Storage.getHeroicLevels());
+    list.add(id);
+    const out = Array.from(list).sort((a, b) => a - b);
+    try {
+      localStorage.setItem(Storage.HEROIC_LEVELS_KEY, JSON.stringify(out));
+    } catch (_) { }
+    return out;
+  }
+
+  static getWeeklyRankBracket(score = 0) {
+    const s = Math.max(0, Math.floor(Number(score) || 0));
+    if (s >= 50000) return { tier: 'APEX', color: '#ff3df2', badge: '👑' };
+    if (s >= 22000) return { tier: 'GOLD', color: '#fbbf24', badge: '🥇' };
+    if (s >= 8000) return { tier: 'SILVER', color: '#e2e8f0', badge: '🥈' };
+    return { tier: 'BRONZE', color: '#f97316', badge: '🥉' };
+  }
 
   static getLossStreak() {
     try {
@@ -3456,12 +3605,14 @@ export class Storage {
     }
     const rewards = Storage.DAILY_STREAK_REWARDS;
     const streak = Math.max(1, state.streak || 1);
-    const bonusScrap = rewards[Math.min(rewards.length - 1, streak - 1)];
+    const baseScrap = rewards[Math.min(rewards.length - 1, streak - 1)];
+    const milestoneCrate = streak === 3 ? 500 : (streak > 0 && streak % 7 === 0 ? 1200 : 0);
+    const bonusScrap = baseScrap + milestoneCrate;
     try {
       localStorage.setItem(Storage.DAILY_STREAK_KEY, JSON.stringify({ lastDate: todayKey, streak }));
     } catch (_) { }
     Storage.addScrap?.(bonusScrap);
-    return { claimed: true, alreadyClaimed: false, streak, bonusScrap };
+    return { claimed: true, alreadyClaimed: false, streak, bonusScrap, milestoneCrate };
   }
 
   static DAILY_BOUNTIES_KEY = 'sog_daily_bounties_v1';

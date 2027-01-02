@@ -655,6 +655,9 @@ export class Renderer {
     if (game.goldenCourier) {
       this._renderGoldenCourier(ctx, game.goldenCourier);
     }
+    if (game.mysteryCrate) {
+      this._renderMysteryCrate(ctx, game.mysteryCrate);
+    }
     if (game.boss) {
       this._renderBoss(ctx, game.boss);
     }
@@ -1608,44 +1611,48 @@ export class Renderer {
     const hcMode = Boolean(Storage.getHighContrastShots?.());
     for (const hz of hazards) {
       ctx.save();
-      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel') {
+      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel' || hz.kind === 'cryo_barrel') {
         const isCrystal = hz.kind === 'crystal_meteor';
         const isBarrel = hz.kind === 'fuel_barrel';
+        const isCryo = hz.kind === 'cryo_barrel';
+        const isCanister = isBarrel || isCryo;
         if (hz.warnTimer > 0) {
           const pulse = 0.5 + 0.5 * Math.sin(now * 0.025);
-          ctx.strokeStyle = isBarrel
-            ? `rgba(249, 115, 22, ${0.42 + 0.45 * pulse})`
-            : isCrystal
-              ? `rgba(56, 242, 255, ${0.4 + 0.45 * pulse})`
-              : hcMode
-                ? `rgba(250, 204, 21, ${0.45 + 0.45 * pulse})`
-                : `rgba(251, 146, 60, ${0.35 + 0.45 * pulse})`;
-          ctx.lineWidth = isCrystal || isBarrel ? 2.4 : 2;
+          ctx.strokeStyle = isCryo
+            ? `rgba(125, 249, 255, ${0.42 + 0.45 * pulse})`
+            : isBarrel
+              ? `rgba(249, 115, 22, ${0.42 + 0.45 * pulse})`
+              : isCrystal
+                ? `rgba(56, 242, 255, ${0.4 + 0.45 * pulse})`
+                : hcMode
+                  ? `rgba(250, 204, 21, ${0.45 + 0.45 * pulse})`
+                  : `rgba(251, 146, 60, ${0.35 + 0.45 * pulse})`;
+          ctx.lineWidth = isCrystal || isCanister ? 2.4 : 2;
           ctx.setLineDash([8, 6]);
           ctx.beginPath();
           ctx.moveTo(0, hz.y);
           ctx.lineTo(this.width, hz.y + (hz.vy / (hz.vx || 1)) * this.width * (hz.vx > 0 ? 1 : -1));
           ctx.stroke();
           ctx.setLineDash([]);
-        } else if (isBarrel) {
+        } else if (isCanister) {
           ctx.translate(hz.x, hz.y);
           ctx.save();
           ctx.rotate(hz.angle || 0);
-          ctx.fillStyle = '#7c2d12';
-          ctx.strokeStyle = '#fb923c';
+          ctx.fillStyle = isCryo ? '#083344' : '#7c2d12';
+          ctx.strokeStyle = isCryo ? '#7df9ff' : '#fb923c';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
           this._drawRoundedRect(ctx, -hz.radius * 0.72, -hz.radius * 0.92, hz.radius * 1.44, hz.radius * 1.84, 5);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#fbbf24';
+          ctx.fillStyle = isCryo ? '#38f2ff' : '#fbbf24';
           ctx.fillRect(-hz.radius * 0.55, -3.5, hz.radius * 1.1, 7);
           ctx.restore();
           ctx.font = `900 8px ${UI_FONTS.mono}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#fef08a';
-          ctx.fillText('FUEL', 0, -hz.radius - 9);
+          ctx.fillStyle = isCryo ? '#e0f2fe' : '#fef08a';
+          ctx.fillText(isCryo ? 'CRYO' : 'FUEL', 0, -hz.radius - 9);
         } else {
           ctx.translate(hz.x, hz.y);
           ctx.save();
@@ -2077,6 +2084,25 @@ export class Renderer {
           -Math.PI / 2 + Math.PI * 2 * ready
         );
         ctx.stroke();
+      }
+
+      // Clutch Adrenaline Ring (<= 30% HP: +50% Score & +25% Scrap aura)
+      if (player.isClutchActive && player.hp > 0) {
+        const clutchNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const pulse = 0.5 + 0.5 * Math.sin(clutchNow * 0.014);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 56, 92, ${(0.38 + 0.42 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, Math.round(heroSpriteSpan * 0.54) + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = `900 7.5px ${UI_FONTS.mono}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fda4af';
+        ctx.fillText('⚡ CLUTCH +50%', player.x, player.y + Math.round(heroSpriteSpan * 0.62) + 8);
+        ctx.restore();
       }
 
       // Readable Phase Dash Invulnerability Window Halo + Trailing Ghost Silhouettes
@@ -3610,6 +3636,40 @@ export class Renderer {
     ctx.font = `800 8.5px ${UI_FONTS.mono}`;
     ctx.textAlign = 'center';
     ctx.fillText(`${Math.ceil(gc.timer)}s`, 0, gc.radius + 17);
+    ctx.restore();
+  }
+
+  _renderMysteryCrate(ctx, mc) {
+    if (!mc) return;
+    const tFrac = Math.max(0, Math.min(1, mc.timer / Math.max(0.1, mc.maxTimer || 9.5)));
+    const hpFrac = Math.max(0, Math.min(1, mc.hp / Math.max(1, mc.maxHp || 1)));
+    ctx.save();
+    ctx.translate(mc.x, mc.y);
+    ctx.strokeStyle = mc.timer < 3.0 ? '#ff385c' : '#38f2ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, mc.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tFrac);
+    ctx.stroke();
+
+    ctx.rotate(Math.sin(mc.age * 2.5) * 0.14);
+    ctx.fillStyle = mc.hitFlash > 0 ? '#ffffff' : 'rgba(15, 23, 42, 0.94)';
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, -14, -14, 28, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd700';
+    ctx.font = `900 13px ${UI_FONTS.display}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 0, 1);
+
+    ctx.rotate(-Math.sin(mc.age * 2.5) * 0.14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(-16, -mc.radius - 12, 32, 4);
+    ctx.fillStyle = '#38f2ff';
+    ctx.fillRect(-16, -mc.radius - 12, 32 * hpFrac, 4);
     ctx.restore();
   }
 
@@ -14375,7 +14435,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (always shows compact vX.Y.Z as earlier)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.50').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14755,7 +14815,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.50').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -15285,12 +15345,19 @@ export class Renderer {
       compactLabels: panelW < 440,
     });
 
-    // 3. World Subtitle & Ship Selector Strip
+    // 3. World Subtitle, Heroic Modifier & Ship Selector Strip
     const infoY = tabY + tabH + (isTinyH ? 4 : 7);
     const infoH = isTinyH ? 22 : 26;
-    const shipBtnW = Math.min(200, Math.floor(innerW * (panelW < 380 ? 0.48 : 0.36)));
-    const infoTextMaxW = Math.max(90, innerW - shipBtnW - 12);
-    const infoTitleStr = panelW >= 540
+    const activeHeroic = Storage.getHeroicModifier?.() || 'none';
+    const heroicLabel = activeHeroic === 'glass_hull'
+      ? '♦ GLASS HULL'
+      : activeHeroic === 'hyper_swarm'
+        ? '♦ HYPER SWARM'
+        : '♦ HEROIC: OFF';
+    const heroicBtnW = Math.min(116, Math.floor(innerW * (panelW < 380 ? 0.30 : 0.25)));
+    const shipBtnW = Math.min(156, Math.floor(innerW * (panelW < 380 ? 0.34 : 0.28)));
+    const infoTextMaxW = Math.max(72, innerW - shipBtnW - heroicBtnW - 14);
+    const infoTitleStr = panelW >= 580
       ? `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30  •  ${worldMeta.subtitle}`
       : `W${worldMeta.world}: ${worldMeta.name}  ★${worldStarInfo.earned}/30`;
     ctx.textAlign = 'left';
@@ -15301,11 +15368,18 @@ export class Renderer {
       innerX,
       infoY + infoH / 2,
       infoTextMaxW,
-      { weight: 800, maxSize: isTinyH || panelW < 380 ? 10.6 : 12.6, fontType: 'display' }
+      { weight: 800, maxSize: isTinyH || panelW < 380 ? 9.8 : 11.8, fontType: 'display' }
     );
-    this._drawButton(ctx, 'cycle_ship', leftX + panelW - 12 - shipBtnW, infoY, shipBtnW, infoH, `SHIP: ${shipCfg.name}`, shipCfg.accent || UI_PALETTE.cyan, {
+    const shipX = leftX + panelW - 12 - shipBtnW;
+    const heroicX = shipX - 6 - heroicBtnW;
+    this._drawButton(ctx, 'campaign_heroic_toggle', heroicX, infoY, heroicBtnW, infoH, heroicLabel, activeHeroic === 'none' ? '#94a3b8' : '#fb7185', {
+      variant: activeHeroic === 'none' ? 'secondary' : 'active',
+      fontSize: isTinyH || panelW < 380 ? 7.8 : 8.8,
+      radius: 10,
+    });
+    this._drawButton(ctx, 'cycle_ship', shipX, infoY, shipBtnW, infoH, `SHIP: ${shipCfg.name}`, shipCfg.accent || UI_PALETTE.cyan, {
       variant: 'active',
-      fontSize: isTinyH || panelW < 380 ? 8.8 : 9.8,
+      fontSize: isTinyH || panelW < 380 ? 8.2 : 9.4,
       radius: 10,
     });
 
@@ -15440,8 +15514,9 @@ export class Renderer {
         this._drawFittedText(ctx, isBoss ? '☠ PRACTICE' : 'PRACTICE', cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else if (isDone) {
         const lvlStars = Math.max(1, Math.min(3, Number(levelStars[String(lvlNum)] || 1)));
-        const starsTxt = `${'★'.repeat(lvlStars)}${'☆'.repeat(3 - lvlStars)}`;
-        ctx.fillStyle = lvlStars >= 3 ? '#fbbf24' : UI_PALETTE.emerald;
+        const heroicCleared = (Storage.getHeroicLevels?.() || []).includes(lvlNum);
+        const starsTxt = `${'★'.repeat(lvlStars)}${'☆'.repeat(3 - lvlStars)}${heroicCleared ? ' ♦' : ''}`;
+        ctx.fillStyle = heroicCleared ? '#fb7185' : lvlStars >= 3 ? '#fbbf24' : UI_PALETTE.emerald;
         this._drawFittedText(ctx, isBoss ? `☠ ${starsTxt}` : starsTxt, cx0 + cw / 2, cy0 + cellH * 0.72, cw - 6, subCellOpts);
       } else if (isBoss) {
         ctx.fillStyle = '#f472b6';
@@ -16467,9 +16542,15 @@ export class Renderer {
 
     // 1. FLEET DOCK HEADER (SHIP HANGAR + FLEET DOCK 04 + SCRAP + Audio/Settings icons)
     const headerH = panelH < 340 ? 34 : 46;
+    const hangarSkin = Storage.getShipSkin?.() || 'cyan';
+    const hangarMastery = Storage.getShipMastery?.(hangarSkin) || { level: 1 };
+    const hangarSet = Storage.getHangarSetBonus?.(Storage.getHangarLoadout?.() || {}, hangarSkin);
+    const dockBadge = hangarSet?.id
+      ? `◆ MASTERY LV.${hangarMastery.level} · ${hangarSet.name}`
+      : `◆ FLEET DOCK 04 · MASTERY LV.${hangarMastery.level}`;
     this._drawFleetDockHeader(ctx, leftX, topY, panelW, headerH, {
       title: 'SHIP HANGAR',
-      subBadge: '◆ FLEET DOCK 04',
+      subBadge: dockBadge,
       rightText: `⬡ ${scrap.toLocaleString('en-IN')} SCRAP`,
       rightAccent: UI_PALETTE.amber,
       accent: tabColor,
@@ -17716,9 +17797,11 @@ export class Renderer {
     const bossWinPct = tele.bossAttempts > 0 ? Math.round((tele.bossCompletions / tele.bossAttempts) * 100) : 0;
 
     const scrHdrH = isShort ? 34 : 44;
+    const weeklyBest = Math.max(0, ...(diffScores || []).map((s) => Number(s?.score) || 0), Storage.getBestScore?.() || 0);
+    const weeklyBracket = Storage.getWeeklyRankBracket?.(weeklyBest) || { tier: 'BRONZE', badge: '🥉' };
     this._drawFleetDockHeader(ctx, cx - panelW / 2, topY, panelW, scrHdrH, {
       title: 'PILOT RECORDS',
-      subBadge: '◆ COMBAT TELEMETRY',
+      subBadge: `◆ ${weeklyBracket.badge} ${weeklyBracket.tier} BRACKET`,
       rightText: `${rank.badge} ${rank.name}  •  W${career.highestWave}`,
       rightAccent: UI_PALETTE.emerald,
       accent: UI_PALETTE.violet,
@@ -17945,7 +18028,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.50').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

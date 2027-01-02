@@ -1,14 +1,15 @@
 {
-  "versionCode": 20,
-  "versionName": "1.2.49",
-  "webVersionCode": 52,
-  "webVersionName": "1.2.49",
+  "versionCode": 21,
+  "versionName": "1.2.50",
+  "webVersionCode": 53,
+  "webVersionName": "1.2.50",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Restored persistent Main Menu version badge display (vX.Y.Z) across all screens",
-    "Includes lazy sprite loading, FPS quality restore, Fever Surge & ATOM/TSAR Scrap Buy"
+    "Ship Mastery Lv.1-5 (+3% Magnet & -3% Dash CD per level) + Hangar Synergy Set Bonuses",
+    "Cryo-Freeze Chain Canisters, Mystery Salvage Crates, Shadow Ace Rival (+600 Scrap)",
+    "Clutch Adrenaline Mode (<=30% HP), 15s No-Hit Bounty, Heroic Campaign & Weekly Brackets"
   ]
 }

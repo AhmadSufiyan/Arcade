@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.49';
+    this.appUpdateCurrentVersion = '1.2.50';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -333,6 +333,14 @@ export class Game {
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
+    this.mysteryCrate = null;
+    this._mysteryCrateCooldown = 34;
+    this._shadowAceSpawnedThisRun = false;
+    this._corruptedBountyTimer = 0;
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    this.activeSetBonus = null;
+    this.heroicModifier = 'none';
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
@@ -474,6 +482,14 @@ export class Game {
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
+    this.mysteryCrate = null;
+    this._mysteryCrateCooldown = 34;
+    this._shadowAceSpawnedThisRun = false;
+    this._corruptedBountyTimer = 0;
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    this.activeSetBonus = null;
+    this.heroicModifier = 'none';
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
@@ -562,8 +578,13 @@ export class Game {
     const dailyBonus = Storage.claimDailyStreak?.();
     if (dailyBonus?.claimed && dailyBonus.bonusScrap > 0) {
       this.sound?.playUpgrade?.();
-      this.particles?.spawnSparks?.(this.renderer.width * 0.5, this.renderer.height * 0.25, '#ffd700', 14, 240, 2.4);
-      this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+      this.particles?.spawnSparks?.(this.renderer.width * 0.5, this.renderer.height * 0.25, '#ffd700', dailyBonus.milestoneCrate > 0 ? 28 : 14, 240, 2.4);
+      if (dailyBonus.milestoneCrate > 0) {
+        this.particles?.spawnShockwave?.(this.renderer.width * 0.5, this.renderer.height * 0.28, '#fbbf24', 180, 3.2);
+        this.showToast?.(`🎁 DAY ${dailyBonus.streak} MILESTONE CRATE! +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#42ff9e', 3.8);
+      } else {
+        this.showToast?.(`★ DAY ${dailyBonus.streak} LOGIN BONUS: +⬡ ${dailyBonus.bonusScrap} SCRAP!`, '#fbbf24', 3.4);
+      }
     } else if (
       typeof localStorage !== 'undefined' &&
       !localStorage.getItem?.(Storage.VFX_TIER_KEY) &&
@@ -600,7 +621,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.50').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -798,6 +819,14 @@ export class Game {
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
+    this.mysteryCrate = null;
+    this._mysteryCrateCooldown = 34;
+    this._shadowAceSpawnedThisRun = false;
+    this._corruptedBountyTimer = 0;
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    this.activeSetBonus = null;
+    this.heroicModifier = 'none';
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
@@ -906,6 +935,14 @@ export class Game {
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
+    this.mysteryCrate = null;
+    this._mysteryCrateCooldown = 34;
+    this._shadowAceSpawnedThisRun = false;
+    this._corruptedBountyTimer = 0;
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    this.activeSetBonus = null;
+    this.heroicModifier = 'none';
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
@@ -1012,6 +1049,40 @@ export class Game {
       this.player.powerMultiplier = Math.min(2.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
       this.player.speedMultiplier = Math.round((this.player.speedMultiplier || 1.0) * shipId.speedMult * 100) / 100;
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
+    }
+
+    const activeSkin = this.player.skin || Storage.getShipSkin?.() || 'cyan';
+    const mastery = Storage.getShipMastery?.(activeSkin) || { level: 1 };
+    const masterySteps = Math.max(0, (mastery.level || 1) - 1);
+    if (masterySteps > 0) {
+      this.player.magnetMultiplier = Math.round(((this.player.magnetMultiplier || 1.0) * (1 + masterySteps * 0.03)) * 100) / 100;
+      this.player.dashCooldownFactor = Math.round(((this.player.dashCooldownFactor || 1.0) * (1 - masterySteps * 0.03)) * 100) / 100;
+    }
+
+    const setBonus = !dailyChallengeMode ? Storage.getHangarSetBonus?.(Storage.getHangarLoadout?.() || {}, activeSkin) : null;
+    this.activeSetBonus = setBonus || null;
+    if (setBonus?.id) {
+      if ((setBonus.dmgMult || 1) > 1) {
+        this.player.powerMultiplier = Math.min(2.75, Math.round(((this.player.powerMultiplier || 1.0) * setBonus.dmgMult) * 100) / 100);
+      }
+      if (setBonus.id === 'phantom_velocity') {
+        this.player.speedMultiplier = Math.round(((this.player.speedMultiplier || 1.0) * 1.08) * 100) / 100;
+      }
+      this.showToast?.(`✦ ${setBonus.name} (${setBonus.desc})`, '#38f2ff', 2.8, { queueIfBusy: true });
+    }
+
+    if (!dailyChallengeMode && this.gameMode === 'campaign' && !this.isPracticeMode) {
+      this.heroicModifier = Storage.getHeroicModifier?.() || 'none';
+    }
+    if (!isValid && !dailyChallengeMode && this.gameMode === 'campaign' && !this.isPracticeMode && this.heroicModifier !== 'none') {
+      if (this.heroicModifier === 'glass_hull') {
+        this.player.maxHp = Math.max(15, Math.round((this.player.maxHp || 100) * 0.5));
+        this.player.hp = this.player.maxHp;
+        this.showToast?.('♦ HEROIC: GLASS HULL (-50% HP, +40% SCRAP)', '#fb7185', 2.8, { queueIfBusy: true });
+      } else if (this.heroicModifier === 'hyper_swarm') {
+        this.waveEnemySpeedMult = 1.25;
+        this.showToast?.('♦ HEROIC: HYPER SWARM (+25% SPEED, +35% SCRAP)', '#fb7185', 2.8, { queueIfBusy: true });
+      }
     }
 
     this.feverMeter = 0;
@@ -2550,9 +2621,25 @@ export class Game {
     const streakInfo = (this._alreadySettledScrap || 0) === 0
       ? (Storage.recordRunStreak?.() || { bonusPct: 0 })
       : (Storage.getRunStreak?.() || { bonusPct: 0 });
-    const totalMult = (prestigeMult + (streakInfo.bonusPct || 0) / 100) * (this.dailyChallenge?.scrapMult || 1.0);
+    const setScrapBonus = this.activeSetBonus?.scrapMult || 1.0;
+    const clutchHpRatio = this.player ? (this.player.hp || 0) / Math.max(1, this.player.maxHp || 100) : 1;
+    const clutchScrapMult = clutchHpRatio > 0 && clutchHpRatio <= 0.30 ? 1.25 : 1.0;
+    const heroicScrapMult = this.heroicModifier === 'glass_hull' ? 1.4 : this.heroicModifier === 'hyper_swarm' ? 1.35 : 1.0;
+    const totalMult = (prestigeMult + (streakInfo.bonusPct || 0) / 100) * (this.dailyChallenge?.scrapMult || 1.0) * setScrapBonus * clutchScrapMult * heroicScrapMult;
     const totalEarned = Math.max(0, Math.round((baseScrap + killSalvage + starterStipend + (this.bonusScrapEarned || 0)) * totalMult));
     const scrapEarned = Math.max(0, totalEarned - (this._alreadySettledScrap || 0));
+    if ((this._runKillCountForMastery || 0) > 0 || (this._runBossCountForMastery || 0) > 0) {
+      const mRes = Storage.recordShipMastery?.(
+        this.player?.skin || Storage.getShipSkin?.() || 'cyan',
+        this._runKillCountForMastery || 0,
+        this._runBossCountForMastery || 0
+      );
+      this._runKillCountForMastery = 0;
+      this._runBossCountForMastery = 0;
+      if (mRes?.leveledUp) {
+        this.showToast?.(`★ SHIP MASTERY LV.${mRes.level}! (+${(mRes.level - 1) * 3}% MAGNET & DASH)`, '#38f2ff', 3.0);
+      }
+    }
     if (scrapEarned > 0) {
       Storage.addScrap?.(scrapEarned);
       this._alreadySettledScrap = (this._alreadySettledScrap || 0) + scrapEarned;
@@ -2702,6 +2789,14 @@ export class Game {
     this._commsCooldownUntil = 0;
     this.goldenCourier = null;
     this._courierCooldown = 26;
+    this.mysteryCrate = null;
+    this._mysteryCrateCooldown = 34;
+    this._shadowAceSpawnedThisRun = false;
+    this._corruptedBountyTimer = 0;
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    this.activeSetBonus = null;
+    this.heroicModifier = 'none';
     this.levelExtractPortal = null;
     this.overchargePortal = null;
     this.overchargeNextWave = false;
@@ -3895,7 +3990,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.50').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4123,6 +4218,17 @@ export class Game {
       if (hitId === 'start_campaign_level') {
         this.gameMode = 'campaign';
         this.startGame(false, false, false, { useCampaignLevel: true });
+        return;
+      }
+      if (hitId === 'campaign_heroic_toggle') {
+        const nextMod = Storage.cycleHeroicModifier?.() || 'none';
+        this.sound?.playUiClick?.();
+        const modLabels = {
+          none: 'HEROIC MODIFIER: OFF (STANDARD)',
+          glass_hull: '♦ HEROIC: GLASS HULL (-50% HP, +40% SCRAP)',
+          hyper_swarm: '♦ HEROIC: HYPER SWARM (+25% SPEED, +35% SCRAP)',
+        };
+        this.showToast?.(modLabels[nextMod] || 'HEROIC MODIFIER UPDATED', nextMod === 'none' ? '#94a3b8' : '#fb7185', 2.4);
         return;
       }
       if (hitId === 'campaign_prestige') {
@@ -6837,6 +6943,21 @@ export class Game {
     if (!this.isTestFlight && !this.tsarBomba && !this.isBossBombActive()) {
       this._updateHudCompactState(dt);
       this.timeSinceLastDamage = (this.timeSinceLastDamage || 0) + dt;
+      if (this.player) {
+        const hpFracClutch = (this.player.hp || 0) / Math.max(1, this.player.maxHp || 100);
+        this.player.isClutchActive = hpFracClutch > 0 && hpFracClutch <= 0.30;
+      }
+      if (!this.isPracticeMode && this.enemies.length > 0 && (this.waveManager?.wave || 1) >= 2 && (this.bossArrivalTimer || 0) <= 0) {
+        this._corruptedBountyTimer = (this._corruptedBountyTimer || 0) + dt;
+        if (this._corruptedBountyTimer >= 15.0) {
+          this._corruptedBountyTimer = 0;
+          Storage.addScrap?.(500);
+          this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 500;
+          this.sound?.playPowerUp?.(4);
+          this.particles?.spawnShockwave?.(this.player.x, this.player.y, '#42ff9e', 110, 2.8);
+          this.particles?.spawnPopup?.(this.player.x, this.player.y - 42, '✦ NO-HIT BOUNTY +500 ⬡!', '#42ff9e', 1.3);
+        }
+      }
       if (!Array.isArray(this._recentDamageEvents)) this._recentDamageEvents = [];
       const nowSec = this.runSurvivalSeconds || 0;
       while (this._recentDamageEvents.length > 0 && nowSec - this._recentDamageEvents[0].t > 10) {
@@ -7023,6 +7144,10 @@ export class Game {
               } else if (rew.newlyUnlocked && rew.newlyUnlocked.length > 0) {
                 this.showToast(`UNLOCKED: ${clearedCfg.rewards?.milestone || rew.newlyUnlocked[0]}`, '#38f2ff', 2.4);
               }
+              if (this.heroicModifier && this.heroicModifier !== 'none') {
+                Storage.recordHeroicClear?.(clearedCfg.id);
+                this.particles.spawnPopup(this.player.x, this.player.y - 88, '♦ HEROIC CLEAR STAMPED!', '#fb7185', 1.2);
+              }
               this.spawnSplitWarpPortals(w, h);
               const bossCfgCleared = this.waveManager.currentBossConfig;
               if (clearedCfg.id >= 10 && clearedCfg.id % 10 === 0) {
@@ -7195,6 +7320,56 @@ export class Game {
         this.particles.spawnPopup(gc.x, gc.y - 16, 'COURIER WARPED OUT!', '#94a3b8', 1.0);
         this.goldenCourier = null;
       }
+    }
+
+    // Mystery Salvage Crate & Secret Shadow Ace Intruder
+    const curWaveLive = this.waveManager?.wave || 1;
+    if (
+      this.state === 'PLAYING' &&
+      !this.boss &&
+      !this.tsarBomba &&
+      !this.mysteryCrate &&
+      curWaveLive >= 3 &&
+      this.enemies.length > 0
+    ) {
+      this._mysteryCrateCooldown = (this._mysteryCrateCooldown ?? 34) - worldDt;
+      if (this._mysteryCrateCooldown <= 0) {
+        this._mysteryCrateCooldown = 36 + Math.random() * 14;
+        this.spawnMysteryCrate(w, h);
+      }
+    }
+    if (this.mysteryCrate) {
+      const mc = this.mysteryCrate;
+      mc.age += worldDt;
+      mc.timer -= worldDt;
+      if (mc.hitFlash > 0) mc.hitFlash = Math.max(0, mc.hitFlash - dt);
+      mc.y += mc.vy * worldDt;
+      mc.x = mc.baseX + Math.sin(mc.age * 2.2) * 34;
+      if (mc.timer <= 0 || mc.y > h + 40) {
+        this.particles.spawnShockwave(mc.x, mc.y, '#38f2ff', 44, 1.8);
+        this.mysteryCrate = null;
+      }
+    }
+    if (
+      this.state === 'PLAYING' &&
+      !this.isPracticeMode &&
+      !this._shadowAceSpawnedThisRun &&
+      !this.boss &&
+      !this.tsarBomba &&
+      curWaveLive >= 6 &&
+      (this.combo || 1) >= 6 &&
+      this.enemies.length > 0
+    ) {
+      this._shadowAceSpawnedThisRun = true;
+      this.enemies.push(new Enemy('sniper', w * 0.5, 92, curWaveLive, {
+        isElite: true,
+        isShadowAce: true,
+        eliteTitle: 'SHADOW ACE RIVAL',
+        eliteAffix: 'HASTE',
+      }));
+      this.particles.spawnShockwave(w * 0.5, 92, '#ff3df2', 120, 3.0);
+      this.showArcadeCallout?.('♠ SHADOW ACE INTRUDER', '#ff3df2', 'DEFEAT RIVAL FOR +600 ⬡ BOUNTY', 2.4);
+      this.sound?.playTelegraphWarning?.('sniper');
     }
 
     // Update Spawn Warning Portals (Neon slipspace rift + radial sparks)
@@ -7803,10 +7978,10 @@ export class Game {
         const worldTier = Math.min(5, Math.max(1, this.campaignLevel ? Math.ceil(this.campaignLevel / 10) : Math.ceil(wave / 6)));
         const worldPools = {
           1: ['meteor', 'crystal_meteor'],
-          2: ['crystal_meteor', 'fuel_barrel', 'meteor', 'scan_beam'],
-          3: ['scan_beam', 'fuel_barrel', 'crystal_meteor', 'gravity_pulse'],
-          4: ['scan_beam', 'gravity_pulse', 'fuel_barrel', 'crystal_meteor'],
-          5: ['gravity_pulse', 'scan_beam', 'fuel_barrel', 'crystal_meteor'],
+          2: ['crystal_meteor', 'fuel_barrel', 'cryo_barrel', 'meteor', 'scan_beam'],
+          3: ['scan_beam', 'fuel_barrel', 'cryo_barrel', 'crystal_meteor', 'gravity_pulse'],
+          4: ['scan_beam', 'gravity_pulse', 'fuel_barrel', 'cryo_barrel', 'crystal_meteor'],
+          5: ['gravity_pulse', 'scan_beam', 'fuel_barrel', 'cryo_barrel', 'crystal_meteor'],
         };
         const rawPool = lvlHazards.length > 0 ? lvlHazards : (worldPools[worldTier] || worldPools[2]);
         const picked = rawPool[Math.floor(Math.random() * rawPool.length)];
@@ -7815,32 +7990,36 @@ export class Game {
             ? 'crystal_meteor'
             : picked === 'fuel_barrel'
               ? 'fuel_barrel'
-              : picked === 'asteroid' || picked === 'meteor'
-                ? (wave >= 2 && Math.random() < 0.4 ? 'crystal_meteor' : 'meteor')
-                : picked;
-        if (kind === 'meteor' || kind === 'crystal_meteor' || kind === 'fuel_barrel') {
+              : picked === 'cryo_barrel'
+                ? 'cryo_barrel'
+                : picked === 'asteroid' || picked === 'meteor'
+                  ? (wave >= 2 && Math.random() < 0.4 ? 'crystal_meteor' : 'meteor')
+                  : picked;
+        if (kind === 'meteor' || kind === 'crystal_meteor' || kind === 'fuel_barrel' || kind === 'cryo_barrel') {
           const isCrystal = kind === 'crystal_meteor';
           const isBarrel = kind === 'fuel_barrel';
+          const isCryo = kind === 'cryo_barrel';
+          const isCanister = isBarrel || isCryo;
           const fromLeft = Math.random() < 0.5;
           const y = 70 + Math.random() * Math.max(120, h - 180);
-          const vx = (fromLeft ? 1 : -1) * ((isBarrel ? 145 : isCrystal ? 215 : 270) + Math.min(isCrystal ? 95 : 120, wave * (isCrystal ? 5 : 6)));
-          const vy = (Math.random() - 0.5) * (isBarrel ? 35 : isCrystal ? 65 : 90);
-          const maxHp = isBarrel ? Math.round(30 + wave * 4) : isCrystal ? Math.round(42 + wave * 6) : 0;
+          const vx = (fromLeft ? 1 : -1) * ((isCanister ? 145 : isCrystal ? 215 : 270) + Math.min(isCrystal ? 95 : 120, wave * (isCrystal ? 5 : 6)));
+          const vy = (Math.random() - 0.5) * (isCanister ? 35 : isCrystal ? 65 : 90);
+          const maxHp = isCanister ? Math.round(30 + wave * 4) : isCrystal ? Math.round(42 + wave * 6) : 0;
           this.envHazards.push({
             kind,
             x: fromLeft ? -28 : w + 28,
             y,
             vx,
             vy,
-            radius: isCrystal ? 25 : isBarrel ? 21 : 22,
+            radius: isCrystal ? 25 : isCanister ? 21 : 22,
             hp: maxHp,
             maxHp,
-            warnTimer: isBarrel ? 0.9 : 1.35,
-            maxWarn: isBarrel ? 0.9 : 1.35,
-            life: isBarrel ? 7.2 : isCrystal ? 5.6 : 4.5,
-            damage: isBarrel ? 14 : isCrystal ? 16 : 18,
+            warnTimer: isCanister ? 0.9 : 1.35,
+            maxWarn: isCanister ? 0.9 : 1.35,
+            life: isCanister ? 7.2 : isCrystal ? 5.6 : 4.5,
+            damage: isCanister ? 14 : isCrystal ? 16 : 18,
             angle: 0,
-            color: isBarrel ? '#f97316' : isCrystal ? '#38f2ff' : '#fb923c',
+            color: isCryo ? '#7df9ff' : isBarrel ? '#f97316' : isCrystal ? '#38f2ff' : '#fb923c',
           });
           const meteorPan = fromLeft ? -0.65 : 0.65;
           this.sound.playTelegraphWarning?.('charger');
@@ -7891,19 +8070,21 @@ export class Game {
         hz.warnTimer = Math.max(0, hz.warnTimer - dt);
         continue;
       }
-      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel') {
+      if (hz.kind === 'meteor' || hz.kind === 'crystal_meteor' || hz.kind === 'fuel_barrel' || hz.kind === 'cryo_barrel') {
         const isCrystal = hz.kind === 'crystal_meteor';
         const isBarrel = hz.kind === 'fuel_barrel';
+        const isCryo = hz.kind === 'cryo_barrel';
+        const isCanister = isBarrel || isCryo;
         hz.x += hz.vx * dt;
         hz.y += hz.vy * dt;
-        hz.angle += (isBarrel ? 1.6 : isCrystal ? 2.4 : 3.2) * dt;
+        hz.angle += (isCanister ? 1.6 : isCrystal ? 2.4 : 3.2) * dt;
         hz.life -= dt;
-        if (Math.random() < (isCrystal ? 0.35 : 0.45)) {
-          this.particles.spawnSparks(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 2, 70, 1.1);
+        if (Math.random() < (isCrystal || isCryo ? 0.35 : 0.45)) {
+          this.particles.spawnSparks(hz.x, hz.y, isCryo ? '#7df9ff' : isCrystal ? '#38f2ff' : '#fb923c', 2, 70, 1.1);
         }
         if (distSq(hz.x, hz.y, this.player.x, this.player.y) <= (hz.radius + this.player.radius - 3) ** 2) {
-          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, isBarrel ? 'VOLATILE FUEL BARREL' : isCrystal ? 'VOLATILE CRYSTAL' : 'ROGUE METEOROID');
-          this.particles.spawnExplosion(hz.x, hz.y, isCrystal ? '#38f2ff' : '#fb923c', 1.4);
+          this._damagePlayer(hz.damage || 18, this.player.x - hz.x, this.player.y - hz.y, isCryo ? 'CRYO CANISTER' : isBarrel ? 'VOLATILE FUEL BARREL' : isCrystal ? 'VOLATILE CRYSTAL' : 'ROGUE METEOROID');
+          this.particles.spawnExplosion(hz.x, hz.y, isCryo ? '#7df9ff' : isCrystal ? '#38f2ff' : '#fb923c', 1.4);
           this.envHazards.splice(i, 1);
           continue;
         }
@@ -8502,15 +8683,26 @@ export class Game {
             if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
           }
         }
-        // Volatile Crystal Meteor & Fuel Barrel Target Check (shoot to detonate blast onto nearby enemies!)
+        // Mystery Salvage Crate Target Check
+        if (!consumed && this.mysteryCrate) {
+          const mc = this.mysteryCrate;
+          if (distSq(p.x, p.y, mc.x, mc.y) <= (p.radius + mc.radius) ** 2) {
+            p.life = 0;
+            consumed = true;
+            this.particles.spawnSparks(p.x, p.y, '#38f2ff', 6, 180);
+            this._damageMysteryCrate(effectiveBossDamage);
+            if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
+          }
+        }
+        // Volatile Crystal Meteor, Fuel Barrel & Cryo Barrel Target Check
         if (!consumed && this.envHazards && this.envHazards.length > 0) {
           for (let hi = this.envHazards.length - 1; hi >= 0; hi--) {
             const hz = this.envHazards[hi];
-            if ((hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel') || hz.warnTimer > 0) continue;
+            if ((hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel' && hz.kind !== 'cryo_barrel') || hz.warnTimer > 0) continue;
             if (distSq(p.x, p.y, hz.x, hz.y) <= (p.radius + hz.radius) ** 2) {
               p.life = 0;
               consumed = true;
-              this.particles.spawnSparks(p.x, p.y, hz.kind === 'fuel_barrel' ? '#f97316' : '#38f2ff', 5, 170);
+              this.particles.spawnSparks(p.x, p.y, hz.kind === 'cryo_barrel' ? '#7df9ff' : hz.kind === 'fuel_barrel' ? '#f97316' : '#38f2ff', 5, 170);
               this._damageCrystalMeteor(hi, effectiveBossDamage);
               if (p.kind === 'missile') this._applyMissileSplash(p.x, p.y, p.damage);
               break;
@@ -9617,34 +9809,94 @@ export class Game {
     return false;
   }
 
+  spawnMysteryCrate(w, h) {
+    const wave = this.waveManager?.wave || 1;
+    const hp = Math.round(90 * (1 + Math.max(0, wave - 3) * 0.12));
+    const baseX = Math.max(70, Math.min(w - 70, w * (0.25 + Math.random() * 0.5)));
+    this.mysteryCrate = {
+      x: baseX,
+      baseX,
+      y: 78,
+      vy: 38,
+      radius: 20,
+      hp,
+      maxHp: hp,
+      timer: 9.5,
+      maxTimer: 9.5,
+      age: 0,
+      hitFlash: 0,
+    };
+    this.particles?.spawnShockwave?.(baseX, 78, '#38f2ff', 56, 2.0);
+    return this.mysteryCrate;
+  }
+
+  _damageMysteryCrate(amount) {
+    const mc = this.mysteryCrate;
+    if (!mc) return false;
+    mc.hp -= amount;
+    mc.hitFlash = 0.08;
+    this.sound.playHitTick?.();
+    if (mc.hp <= 0) {
+      const roll = Math.random();
+      let label = '🎁 MYSTERY JACKPOT: +400 ⬡!';
+      if (roll < 0.34) {
+        Storage.addScrap?.(400);
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 400;
+      } else if (roll < 0.68) {
+        Storage.addScrap?.(250);
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 250;
+        this.powerUps.push(new PowerUp(mc.x, mc.y, 'overdrive'));
+        label = '🎁 OVERDRIVE + 250 ⬡!';
+      } else {
+        Storage.addScrap?.(200);
+        this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 200;
+        if (this.player) this.player.nukeCount = Math.min(this.player.maxBombs || 5, (this.player.nukeCount || 0) + 1);
+        label = '🎁 +1 ATOM + 200 ⬡!';
+      }
+      this.particles.spawnExplosion(mc.x, mc.y, '#38f2ff', 1.5);
+      this.particles.spawnShockwave(mc.x, mc.y, '#a855f7', 110, 3.0);
+      this.particles.spawnPopup(mc.x, mc.y - 20, label, '#ffd700', 1.3);
+      this.sound.playPowerUp?.(4);
+      this._awardPoints(450, mc.x, mc.y);
+      this.mysteryCrate = null;
+      return true;
+    }
+    return false;
+  }
+
   _damageCrystalMeteor(idx, amount) {
     const hz = this.envHazards?.[idx];
-    if (!hz || (hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel')) return false;
+    if (!hz || (hz.kind !== 'crystal_meteor' && hz.kind !== 'fuel_barrel' && hz.kind !== 'cryo_barrel')) return false;
     const isBarrel = hz.kind === 'fuel_barrel';
+    const isCryo = hz.kind === 'cryo_barrel';
     hz.hp -= amount;
     this.sound.playHitTick?.();
     if (hz.hp <= 0) {
       const mx = hz.x;
       const my = hz.y;
       this.envHazards.splice(idx, 1);
-      const col = isBarrel ? '#f97316' : '#38f2ff';
-      this.particles.spawnShockwave(mx, my, col, 165, 3.2);
-      this.particles.spawnSparks(mx, my, isBarrel ? '#fde047' : '#7df9ff', 8, 240);
-      this.particles.spawnPopup(mx, my - 18, isBarrel ? '🔥 FUEL DETONATION!' : 'CRYSTAL SHATTER! +40 ⬡', col, 1.25);
+      const col = isCryo ? '#7df9ff' : isBarrel ? '#f97316' : '#38f2ff';
+      const shardRadius = isCryo ? 220 : 165;
+      this.particles.spawnShockwave(mx, my, col, shardRadius, 3.2);
+      this.particles.spawnSparks(mx, my, isCryo ? '#e0f2fe' : isBarrel ? '#fde047' : '#7df9ff', 8, 240);
+      this.particles.spawnPopup(mx, my - 18, isCryo ? '❄ CRYO FREEZE! (3.5s SLOW)' : isBarrel ? '🔥 FUEL DETONATION!' : 'CRYSTAL SHATTER! +40 ⬡', col, 1.25);
       this.sound.playExplosion?.(isBarrel ? 1.5 : 1.15);
       this.renderer.addShake?.(0, 1, isBarrel ? 8.5 : 5.5);
-      if (!isBarrel) {
+      if (!isBarrel && !isCryo) {
         this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 40;
         Storage.addScrap?.(40);
       }
-      this._awardPoints(isBarrel ? 180 : 250, mx, my);
+      this._awardPoints(isCryo ? 200 : isBarrel ? 180 : 250, mx, my);
       this.addStylePoints?.(10);
-      const shardRadius = 165;
-      const shardDmg = (isBarrel ? 105 : 65) + (this.waveManager?.wave || 1) * 8;
+      const shardDmg = (isCryo ? 35 : isBarrel ? 105 : 65) + (this.waveManager?.wave || 1) * (isCryo ? 4 : 8);
       for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
         const e = this.enemies[ei];
         if (!e) continue;
         if (distSq(mx, my, e.x, e.y) <= (shardRadius + e.radius) ** 2) {
+          if (isCryo) {
+            e.cryoTimer = Math.max(e.cryoTimer || 0, 3.5);
+            e.hitFlash = 0.12;
+          }
           const res = e.takeDamage(shardDmg);
           if (res.killed || (typeof res === 'boolean' && res)) {
             this._handleEnemyKilled(ei);
@@ -10912,6 +11164,14 @@ export class Game {
     }
 
     this.levelEnemiesKilled = (this.levelEnemiesKilled || 0) + 1;
+    this._runKillCountForMastery = (this._runKillCountForMastery || 0) + 1;
+    if (e.opts?.isShadowAce) {
+      Storage.addScrap?.(600);
+      this.bonusScrapEarned = (this.bonusScrapEarned || 0) + 600;
+      this.particles.spawnShockwave(e.x, e.y, '#ff3df2', 140, 3.2);
+      this.particles.spawnPopup(e.x, e.y - 34, '♠ SHADOW ACE DEFEATED! +600 ⬡', '#ffd700', 1.4);
+      this.sound?.playPowerUp?.(4);
+    }
     if (e.opts?.passiveBonus && this.challengingStage?.active) {
       this.challengingStage.killed = (this.challengingStage.killed || 0) + 1;
       const hitCnt = this.challengingStage.killed;
@@ -11093,6 +11353,21 @@ export class Game {
       }
     }
     this.bossKillsThisRun = (this.bossKillsThisRun || 0) + 1;
+    this._runBossCountForMastery = (this._runBossCountForMastery || 0) + 1;
+    const masteryBossRes = Storage.recordShipMastery?.(
+      this.player?.skin || Storage.getShipSkin?.() || 'cyan',
+      this._runKillCountForMastery || 0,
+      1
+    );
+    this._runKillCountForMastery = 0;
+    this._runBossCountForMastery = 0;
+    if (masteryBossRes?.leveledUp) {
+      this.showToast?.(`★ SHIP MASTERY LV.${masteryBossRes.level}! (+${(masteryBossRes.level - 1) * 3}% MAGNET & DASH)`, '#38f2ff', 3.0);
+    }
+    const pbRes = Storage.recordSectorTime?.(bossWave, this.waveManager?.waveTimer || 0);
+    if (pbRes?.isNewPb && pbRes.sec > 0) {
+      this.particles.spawnPopup(b.x, b.y - 76, `⏱ NEW W${bossWave} PB: ${pbRes.sec.toFixed(1)}s!`, '#38f2ff', 1.25);
+    }
     const careerStats = Storage.getCareerStats?.() || {};
     if ((careerStats.totalBossKills || 0) + this.bossKillsThisRun >= 5) {
       this.tryUnlockAchievement?.('boss_hunter');
@@ -11335,6 +11610,9 @@ export class Game {
     }
 
     let gained = basePoints * (this.combo + (this.scoreMultiplierBonus || 0));
+    if (this.player?.isClutchActive) {
+      gained = Math.round(gained * 1.5);
+    }
     if (this.player.scoreMultiplier && this.player.scoreMultiplier > 1) {
       gained = Math.round(gained * this.player.scoreMultiplier);
     }
@@ -11487,6 +11765,7 @@ export class Game {
     this.waveDamageTakenAmount = (this.waveDamageTakenAmount || 0) + stabilizedDamage;
     this.damageTakenThisRun = (this.damageTakenThisRun || 0) + stabilizedDamage;
     this.timeSinceLastDamage = 0;
+    this._corruptedBountyTimer = 0;
     if (!Array.isArray(this._recentDamageEvents)) this._recentDamageEvents = [];
     this._recentDamageEvents.push({ t: this.runSurvivalSeconds || 0, amount: stabilizedDamage });
 
