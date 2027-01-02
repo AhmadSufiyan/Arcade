@@ -750,13 +750,24 @@ export class InputManager {
 
     // 5. Atom / Nuke Missile Button
     if (atomBtn) {
+      let lastAtomPtrAt = 0;
       atomBtn.addEventListener('pointerdown', (e) => {
+        lastAtomPtrAt = performance.now();
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
         e.stopPropagation();
         this.bombJustTriggered = true;
         atomBtn.classList.add('active');
+        triggerPressPulse(atomBtn);
+      });
+      atomBtn.addEventListener('click', (e) => {
+        if (performance.now() - lastAtomPtrAt < 350) return;
+        this._notifyGesture();
+        wakeOverlay();
+        e.preventDefault();
+        e.stopPropagation();
+        this.bombJustTriggered = true;
         triggerPressPulse(atomBtn);
       });
       const endAtom = (e) => {
@@ -769,13 +780,24 @@ export class InputManager {
 
     // 5b. Tsar Bomba Blood-Red Nuclear Trigger Button
     if (tsarBtn) {
+      let lastTsarPtrAt = 0;
       tsarBtn.addEventListener('pointerdown', (e) => {
+        lastTsarPtrAt = performance.now();
         this._notifyGesture();
         wakeOverlay();
         e.preventDefault();
         e.stopPropagation();
         this.tsarJustTriggered = true;
         tsarBtn.classList.add('active');
+        triggerPressPulse(tsarBtn);
+      });
+      tsarBtn.addEventListener('click', (e) => {
+        if (performance.now() - lastTsarPtrAt < 350) return;
+        this._notifyGesture();
+        wakeOverlay();
+        e.preventDefault();
+        e.stopPropagation();
+        this.tsarJustTriggered = true;
         triggerPressPulse(tsarBtn);
       });
       const endTsar = (e) => {

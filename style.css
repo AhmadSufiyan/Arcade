@@ -5050,8 +5050,12 @@ body.reduced-motion .gameplay-header.is-playing-mode * {
 .gh-tsar-btn.can-buy-bomb .gh-ab-count,
 .mobile-atom-btn.can-buy-bomb .mobile-atom-badge,
 .mobile-tsar-btn.can-buy-bomb .mobile-tsar-badge {
-  color: #fde047 !important;
+  background: linear-gradient(135deg, #facc15, #f59e0b) !important;
+  color: #09111e !important;
+  border: 1px solid #fef08a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.92);
   font-weight: 900;
+  cursor: pointer;
 }
 
 .gh-dash-btn.is-ready,

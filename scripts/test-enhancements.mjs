@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.50') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.50', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.51') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.51', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
     g5.appUpdateModalOpen = false;
-    g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.50', notes: ['Auto prompt on Pause'] });
+    g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.51', notes: ['Auto prompt on Pause'] });
     if (!g5.appUpdateModalOpen) {
       throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
     }
@@ -3138,7 +3138,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     g5.renderer.autoPerfReduced = false;
     console.log('UI/UX & Performance Plan checks passed');
     // Verify Main Menu always renders version name string even when patch notes have been seen
-    Storage.setSeenPatchNotesVersion('1.2.50');
+    Storage.setSeenPatchNotesVersion('1.2.51');
     const titleVerTexts = [];
     const origFillTitleV = spyMenu46.fillText;
     spyMenu46.fillText = (txt, ...rest) => {
@@ -3149,8 +3149,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     testRenderer.buttons = [];
     testRenderer._renderTitleOverlay(spyMenu46, g5);
     spyMenu46.fillText = origFillTitleV;
-    if (!titleVerTexts.some((t) => t.includes('v1.2.50'))) {
-      throw new Error(`Expected Title overlay to always show version name v1.2.50, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
+    if (!titleVerTexts.some((t) => t.includes('v1.2.51'))) {
+      throw new Error(`Expected Title overlay to always show version name v1.2.51, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
     }
 
     // v1.2.50 Thrill & Addiction Tier 2 acceptance tests
@@ -3228,6 +3228,25 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     g5.spawnMysteryCrate(480, 800);
     if (!g5.mysteryCrate || !g5._damageMysteryCrate(999)) {
       throw new Error('Expected Mystery Salvage Crate to spawn and pop jackpot on defeat');
+    }
+    // 7. In-game click-to-buy ATOM (2000) & TSAR (3000) directly during PLAYING
+    g5.startGame(false);
+    g5.state = 'PLAYING';
+    g5.player.nukeCount = 0;
+    g5.player.tsarBombaCount = 0;
+    g5.mushroomBlast = null;
+    g5.nuclearMissile = null;
+    g5.tsarBomba = null;
+    resetScrapTo(6000);
+    const liveBuyAtom = g5.tryInGameBuyBomb('atom');
+    const liveBuyTsar = g5.tryInGameBuyBomb('tsar');
+    if (!liveBuyAtom.ok || !liveBuyTsar.ok || g5.player.nukeCount !== 1 || g5.player.tsarBombaCount !== 1 || Storage.getScrap() !== 1000) {
+      throw new Error(`Expected live in-game ATOM & TSAR click-to-buy to spend 5000 scrap and grant +1 each, got scrap=${Storage.getScrap()}`);
+    }
+    g5.player.nukeCount = 0;
+    const shortAtom = g5.tryInGameBuyBomb('atom');
+    if (shortAtom.ok || shortAtom.reason !== 'no_scrap' || Storage.getScrap() !== 1000 || g5.player.nukeCount !== 0) {
+      throw new Error(`Expected insufficient scrap to block live ATOM buy cleanly, got ${JSON.stringify(shortAtom)}`);
     }
     console.log('v1.2.50 Thrill & Addiction Tier 2 checks passed');
 

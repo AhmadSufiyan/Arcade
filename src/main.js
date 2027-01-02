@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 21;
-const LOCAL_APP_VERSION_NAME = '1.2.50';
-const LOCAL_WEB_VERSION_CODE = 53;
-const LOCAL_WEB_VERSION_NAME = '1.2.50';
+const LOCAL_APP_VERSION_CODE = 22;
+const LOCAL_APP_VERSION_NAME = '1.2.51';
+const LOCAL_WEB_VERSION_CODE = 54;
+const LOCAL_WEB_VERSION_NAME = '1.2.51';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1773,6 +1773,7 @@ function syncHudUI() {
       btnMobileAtom.classList.toggle('is-recommended', atomRecommended);
       btnMobileAtom.classList.toggle('boss-bomb-alert', atomSafeCounter);
       btnMobileAtom.classList.toggle('atom-safe-counter', atomSafeCounter);
+      btnMobileAtom.title = atomCanBuyMob ? 'Buy +1 ATOM (−2,000 Scrap)' : 'Release Atomic Bomb (Space)';
     }
     if (atomCooldownRing) {
       const dashOff = String(Math.round(175.93 * (1 - ratio) * 10) / 10);
@@ -1802,6 +1803,7 @@ function syncHudUI() {
       btnMobileTsar.classList.toggle('can-buy-bomb', tsarCanBuyMob);
       btnMobileTsar.classList.toggle('ready', tsarCount > 0);
       btnMobileTsar.classList.toggle('boss-bomb-alert', tsarCount > 0 && hasActiveBossBomb);
+      btnMobileTsar.title = tsarCanBuyMob ? 'Buy +1 TSAR (−3,000 Scrap)' : 'Release Tsar Bomba (T)';
     }
     if (tsarChargeRailFill?.style) {
       const railPct = `${tsarCount > 0 ? 100 : Math.max(4, tsarPct)}%`;
@@ -2476,6 +2478,7 @@ function syncHudUI() {
       hdrAtomBtn.classList.toggle('is-recommended', atomRecommendedHdr);
       hdrAtomBtn.classList.toggle('is-boss-alert', atomSafeHdr);
       hdrAtomBtn.classList.toggle('atom-safe-counter', atomSafeHdr);
+      hdrAtomBtn.title = atomCanBuyHdr ? 'Buy +1 ATOM (−2,000 Scrap)' : 'Launch ATOM (Space)';
     }
 
     const pulseChargeBadge = (el, type) => {
@@ -2507,6 +2510,7 @@ function syncHudUI() {
       hdrTsarBtn.classList.toggle('can-buy-bomb', tsarCanBuyHdr);
       hdrTsarBtn.classList.toggle('is-empty-locked', (game.tsarEmptyFlashTimer || 0) > 0);
       hdrTsarBtn.classList.toggle('is-boss-alert', tsarCnt > 0 && hasActiveBossBomb);
+      hdrTsarBtn.title = tsarCanBuyHdr ? 'Buy +1 TSAR (−3,000 Scrap)' : 'Launch Tsar Bomba (T)';
     }
     if (typeof _hdrHudCache.prevTsarCnt === 'number' && _hdrHudCache.prevTsarCnt !== tsarCnt) {
       const tType = tsarCnt < _hdrHudCache.prevTsarCnt ? 'spent' : 'ready';
@@ -3153,8 +3157,14 @@ const bindHdrTrigger = (btn, handler) => {
   btn.addEventListener('click', fire);
 };
 bindHdrTrigger(hdrDashBtn, () => game.input.triggerDashAction());
-bindHdrTrigger(hdrAtomBtn, () => game.detonateAtomicBomb({ confirmIfEmpty: true }));
-bindHdrTrigger(hdrTsarBtn, () => game.detonateTsarBomba({ confirmIfEmpty: true }));
+bindHdrTrigger(hdrAtomBtn, () => {
+  if ((game.player?.nukeCount || 0) <= 0) game.tryInGameBuyBomb?.('atom');
+  else game.detonateAtomicBomb({ confirmIfEmpty: true });
+});
+bindHdrTrigger(hdrTsarBtn, () => {
+  if ((game.player?.tsarBombaCount || 0) <= 0) game.tryInGameBuyBomb?.('tsar');
+  else game.detonateTsarBomba({ confirmIfEmpty: true });
+});
 bindHdrTrigger(hdrMultPill, () => game.tryRebuyMultiFire?.());
 bindHdrTrigger(hdrWeaponTypeBtn, () => game.input.triggerWeaponSwitchAction());
 bindHdrTrigger(touchWeaponSwitchBtn, () => game.input.triggerWeaponSwitchAction());
