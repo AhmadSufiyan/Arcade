@@ -3588,7 +3588,14 @@ export class Renderer {
     ctx.fillRect(-18, -gc.radius - 13, 36, 4);
     ctx.fillStyle = '#ffd700';
     ctx.fillRect(-18, -gc.radius - 13, 36 * hpFrac, 4);
-    ctx.fillStyle = '#fef08a';
+    if (gc.timer < 3.5) {
+      const urgBlink = 0.55 + 0.45 * Math.sin((typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.018);
+      ctx.fillStyle = `rgba(255, 56, 92, ${urgBlink.toFixed(2)})`;
+      ctx.font = `900 8.2px ${UI_FONTS.mono}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('URGENT!', 0, -gc.radius - 18);
+    }
+    ctx.fillStyle = gc.timer < 3.0 ? '#ff385c' : '#fef08a';
     ctx.font = `800 8.5px ${UI_FONTS.mono}`;
     ctx.textAlign = 'center';
     ctx.fillText(`${Math.ceil(gc.timer)}s`, 0, gc.radius + 17);
@@ -10930,12 +10937,15 @@ export class Renderer {
           fontType: 'body',
         });
 
-        // Optional Synergy hint
+        // Optional Synergy hint with concrete recipe effect
         if (synUnlock) {
+          const effMatch = String(synUnlock.label || '').match(/\(([^)]+)\)/);
+          const synEff = effMatch ? effMatch[1] : '';
+          const synLine = synEff ? `★ ${synUnlock.short}: ${synEff}` : `★ ${synUnlock.short || 'SYNERGY'}`;
           ctx.fillStyle = synUnlock.color || '#ffd700';
-          this._drawFittedText(ctx, `★ ${synUnlock.short || 'SYNERGY'}`, cxCard + cardW / 2, cyCard + cardH * 0.77, cardW - 10, {
+          this._drawFittedText(ctx, synLine, cxCard + cardW / 2, cyCard + cardH * 0.77, cardW - 10, {
             weight: 800,
-            maxSize: 7.8,
+            maxSize: 7.4,
             fontType: 'mono',
           });
         }
@@ -14484,7 +14494,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14862,7 +14872,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18052,7 +18062,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -19842,9 +19852,10 @@ export class Renderer {
         );
         curY += 12;
       } else if (atomDisc?.tip) {
-        const coachMsg = game.getCoachTip?.() || `⚛ ${atomDisc.label}: ${atomDisc.tip}`;
-        ctx.fillStyle = atomDisc.color || '#7dd3fc';
-        this._drawFittedText(ctx, `💡 ${coachMsg}`, cx, curY - 2, panelW - 28, { weight: 600, maxSize: 8.6, fontType: 'body' });
+        const soCloseMsg = !game.enteringInitials ? game.getSoCloseGoal?.() : null;
+        const coachMsg = soCloseMsg || game.getCoachTip?.() || `⚛ ${atomDisc.label}: ${atomDisc.tip}`;
+        ctx.fillStyle = soCloseMsg ? UI_PALETTE.amber : (atomDisc.color || '#7dd3fc');
+        this._drawFittedText(ctx, soCloseMsg ? coachMsg : `💡 ${coachMsg}`, cx, curY - 2, panelW - 28, { weight: 700, maxSize: 8.6, fontType: 'body' });
         curY += 12;
       }
     }

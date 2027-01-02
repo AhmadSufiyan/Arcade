@@ -72,6 +72,7 @@ export class Player {
     this.nanoRepairTimer = 0;
     this.overchargeTimer = 0;
     this.dashSurgeTimer = 0;
+    this.feverBoostActive = false;
     this._dashSurgeNotified = false;
     this.magnetBoostTimer = 0;
     this.speedBoostTimer = 0;
@@ -1024,6 +1025,7 @@ export class Player {
     if (input.fireHeld && this.fireTimer <= 0) {
       let fireInterval = (0.195 / (this.fireRateMult || 1.0)) * Math.pow(0.87, this.overdriveTier);
       if (this.isHyperOverdrive) fireInterval *= 0.72; // Hyper Overdrive fire-rate surge
+      if (this.feverBoostActive) fireInterval *= 0.74; // Fever Surge (+35% ROF)
       if (this.overchargeTimer > 0) fireInterval *= 0.75; // Roguelite Overcharge boost
       if ((this.dashSurgeTimer || 0) > 0) fireInterval *= 0.82; // Phase Surge (+22% ROF) after bullet cancel
       if (this.isOverheated) fireInterval *= 1.75; // Venting throttle when overheated

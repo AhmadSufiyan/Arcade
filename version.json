@@ -1,14 +1,14 @@
 {
-  "versionCode": 16,
-  "versionName": "1.2.45",
-  "webVersionCode": 48,
-  "webVersionName": "1.2.45",
+  "versionCode": 17,
+  "versionName": "1.2.46",
+  "webVersionCode": 49,
+  "webVersionName": "1.2.46",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Asphalt-Level Mobile Upgrade: 3-tier Haptic Profiles (FULL/LIGHT/OFF), balanced default combat juice, and near-miss chromatic/camera punch",
-    "Distinct weapon muzzle flashes (TYPE A/B/C/D), low-HP hull damage visuals, and zero-black-frame portrait showcase menu"
+    "Thrill & Addiction Update: 6s Fever Surge (Full Magnet +35% ROF), Dash Bullet-to-Scrap Convert (+5 scrap), and Bomb 6+ Multi-Kill Finisher",
+    "Added Live Personal Best mid-run beat, 'So Close!' post-run goals, 2-loss Comeback Shield boost, Synergy recipe previews & mega-combo chimes"
   ]
 }

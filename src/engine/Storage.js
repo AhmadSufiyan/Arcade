@@ -850,6 +850,41 @@ export class Storage {
     } catch (_) { }
   }
 
+  static LOSS_STREAK_KEY = 'sog_loss_streak_v1';
+
+  static getLossStreak() {
+    try {
+      return Math.max(0, Math.floor(Number(localStorage.getItem(Storage.LOSS_STREAK_KEY)) || 0));
+    } catch {
+      return 0;
+    }
+  }
+
+  static recordLossStreak(lost = true) {
+    try {
+      if (!lost) {
+        localStorage.setItem(Storage.LOSS_STREAK_KEY, '0');
+        return 0;
+      }
+      const next = Math.min(10, Storage.getLossStreak() + 1);
+      localStorage.setItem(Storage.LOSS_STREAK_KEY, String(next));
+      return next;
+    } catch {
+      return 0;
+    }
+  }
+
+  static consumeLossStreakBonus() {
+    try {
+      const streak = Storage.getLossStreak();
+      if (streak < 2) return false;
+      localStorage.setItem(Storage.LOSS_STREAK_KEY, '0');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   static getShipSkin() {
     try {
       return localStorage.getItem(Storage.SKIN_KEY) || 'cyan'; // 'cyan' | 'gold' | 'crimson' | 'void'

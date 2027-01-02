@@ -1041,8 +1041,8 @@ export class SoundEngine {
   playComboChime(combo = 1) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
-    const baseHz = 330 * Math.pow(1.045, Math.min(16, combo));
-    const ratios = [1, 1.25, 1.5];
+    const baseHz = 330 * Math.pow(1.045, Math.min(20, combo));
+    const ratios = combo >= 10 ? [1, 1.25, 1.5, 2.0] : [1, 1.25, 1.5];
 
     for (let i = 0; i < ratios.length; i++) {
       const start = t + i * 0.032;

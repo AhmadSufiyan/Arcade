@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.45') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.45', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.46') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.46', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.45', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.46', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3065,6 +3065,43 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected weapon muzzle specialization, low-HP hull damage overlay, #btnDsHaptics, and splash-exit pre-composite render');
   }
   console.log('Asphalt-Level Mobile Upgrade checks passed');
+
+  // Thrill & Addiction Update checks (Fever Surge, Live Record, So-Close Hook, Comeback Boost)
+  g5.startGame(false);
+  g5.feverMeter = 0;
+  g5.feverTimer = 0;
+  g5.addFever(100);
+  if (g5.feverTimer !== 6.0 || !g5.player.feverBoostActive) {
+    throw new Error(`Expected addFever(100) to activate 6s Fever Surge, got timer=${g5.feverTimer}, active=${g5.player.feverBoostActive}`);
+  }
+  g5._runStartBestScore = 2000;
+  g5._nearRecordNotified = false;
+  g5._newRecordAnnounced = false;
+  g5.score = 1850;
+  g5._checkLiveRecordProgress();
+  if (!g5._nearRecordNotified || g5._newRecordAnnounced) {
+    throw new Error('Expected 90%+ of personal best to trigger near-record notification');
+  }
+  g5.score = 2100;
+  g5._checkLiveRecordProgress();
+  if (!g5._newRecordAnnounced) {
+    throw new Error('Expected beating _runStartBestScore to announce NEW PERSONAL BEST live');
+  }
+  g5.waveManager.wave = 4;
+  if (!String(g5.getSoCloseGoal() || '').includes('W5')) {
+    throw new Error(`Expected Wave 4 So-Close goal to tease Boss W5, got ${g5.getSoCloseGoal()}`);
+  }
+  Storage.recordLossStreak(false);
+  Storage.recordLossStreak(true);
+  Storage.recordLossStreak(true);
+  g5.isPracticeMode = false;
+  g5.isTestFlight = false;
+  g5.gameMode = 'standard';
+  g5.startGame(false);
+  if (!g5._comebackBoostApplied || g5.player.maxHp < 125) {
+    throw new Error(`Expected 2-loss streak to apply +25 Comeback Shield Boost, got maxHp=${g5.player.maxHp}`);
+  }
+  console.log('Thrill & Addiction Update checks passed');
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

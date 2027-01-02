@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.45';
+    this.appUpdateCurrentVersion = '1.2.46';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -295,6 +295,12 @@ export class Game {
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
     this.flowStateTimer = 0;
+    this.feverMeter = 0;
+    this.feverTimer = 0;
+    this._runStartBestScore = 0;
+    this._nearRecordNotified = false;
+    this._newRecordAnnounced = false;
+    this._comebackBoostApplied = false;
     this._flowSparkAccum = 0;
     this.dashBulletTimeTimer = 0;
     this.atomSlowZoneTimer = 0;
@@ -590,7 +596,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -750,6 +756,12 @@ export class Game {
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
     this.flowStateTimer = 0;
+    this.feverMeter = 0;
+    this.feverTimer = 0;
+    this._runStartBestScore = 0;
+    this._nearRecordNotified = false;
+    this._newRecordAnnounced = false;
+    this._comebackBoostApplied = false;
     this._flowSparkAccum = 0;
     this.dashBulletTimeTimer = 0;
     this.atomSlowZoneTimer = 0;
@@ -996,6 +1008,19 @@ export class Game {
       this.player.powerMultiplier = Math.min(2.75, Math.round(this.player.powerMultiplier * shipId.dmgMult * 100) / 100);
       this.player.speedMultiplier = Math.round((this.player.speedMultiplier || 1.0) * shipId.speedMult * 100) / 100;
       this.player.dashCooldownFactor = Math.round((this.player.dashCooldownFactor || 1.0) * shipId.dashCdMult * 100) / 100;
+    }
+
+    this.feverMeter = 0;
+    this.feverTimer = 0;
+    this._runStartBestScore = Storage.getBestScore?.() || 0;
+    this._nearRecordNotified = false;
+    this._newRecordAnnounced = false;
+    this._comebackBoostApplied = false;
+    if (!isValid && !this.isPracticeMode && !this.isTestFlight && !dailyChallengeMode && this.gameMode !== 'boss_rush' && Storage.consumeLossStreakBonus?.()) {
+      this._comebackBoostApplied = true;
+      this.player.maxHp = Math.min(240, (this.player.maxHp || 100) + 25);
+      this.player.hp = this.player.maxHp;
+      this.showToast?.('🛡 COMEBACK BOOST: +25 BONUS SHIELD — BACK IN THE FIGHT!', '#42ff9e', 2.6, { urgent: true });
     }
 
     const careerRunsLaunch = Storage.getCareerStats?.()?.totalRuns || 0;
@@ -2528,6 +2553,13 @@ export class Game {
       this._alreadySettledScrap = (this._alreadySettledScrap || 0) + scrapEarned;
     }
     this.lastScrapEarned = scrapEarned;
+    if (!this.isPracticeMode) {
+      if ((this.waveManager?.wave || 1) <= 4 && (this.bossKillsThisRun || 0) === 0) {
+        Storage.recordLossStreak?.(true);
+      } else {
+        Storage.recordLossStreak?.(false);
+      }
+    }
     if (scrapEarned > 0) {
       Storage.recordDailyBountyProgress?.('scrap', scrapEarned);
     }
@@ -2627,6 +2659,12 @@ export class Game {
     this.comboTierPulseTimer = 0;
     this.perfectDodgeSlowMoTimer = 0;
     this.flowStateTimer = 0;
+    this.feverMeter = 0;
+    this.feverTimer = 0;
+    this._runStartBestScore = 0;
+    this._nearRecordNotified = false;
+    this._newRecordAnnounced = false;
+    this._comebackBoostApplied = false;
     this._flowSparkAccum = 0;
     this.dashBulletTimeTimer = 0;
     this.atomSlowZoneTimer = 0;
@@ -3852,7 +3890,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.45').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -5873,6 +5911,16 @@ export class Game {
     if ((this.atomSlowZoneTimer || 0) > 0) {
       this.atomSlowZoneTimer = Math.max(0, this.atomSlowZoneTimer - playerDt);
     }
+    if ((this.feverTimer || 0) > 0) {
+      this.feverTimer = Math.max(0, this.feverTimer - playerDt);
+      if (this.player) {
+        this.player.feverBoostActive = this.feverTimer > 0;
+        if (this.feverTimer === 0) this.player.feverBoostActive = false;
+      }
+    } else if (this.player?.feverBoostActive) {
+      this.player.feverBoostActive = false;
+    }
+    this._checkLiveRecordProgress?.();
     const isBulletTimeActive = Boolean(
       (this.flowStateTimer || 0) > 0 || (this.dashBulletTimeTimer || 0) > 0 || (this.atomSlowZoneTimer || 0) > 0
     );
@@ -7542,8 +7590,10 @@ export class Game {
     const rankMagBonus = Math.min(0.48, Math.max(0, ((Storage.getPilotRank?.()?.rank || 1) - 1) * 0.12));
     const vacMult = (this.salvageVacuumTimer || 0) > 0 ? 12.0 : 0;
     const weatherMagBoost = this.waveManager?.activeWeather?.id === 'ion_magnetism' ? 1.2 : 0;
+    const feverMagMult = (this.feverTimer || 0) > 0 ? 12.0 : 1.0;
     const activeMagnetMult = Math.max(
       vacMult,
+      feverMagMult,
       earlyRunMagFloor,
       (this.player.magnetMultiplier || 1.0) + rankMagBonus + ((this.player.magnetBoostTimer || 0) > 0 ? 1.85 : 0) + weatherMagBoost
     );
@@ -8529,6 +8579,11 @@ export class Game {
             p.life = 0;
             const cancelPts = 15 * Math.max(1, this.combo || 1);
             this.score += cancelPts;
+            this.coinsEarnedThisRun = (this.coinsEarnedThisRun || 0) + 5;
+            Storage.addScrap?.(5);
+            this.addFever?.(5);
+            this._dashCancelCountRun = (this._dashCancelCountRun || 0) + 1;
+            if (this._dashCancelCountRun % 4 === 0) this.addTsarChargeProgress?.(1);
             this.addStylePoints?.(4);
             pl.dashSurgeTimer = Math.max(pl.dashSurgeTimer || 0, 2.5);
             const nowCancelMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -8542,15 +8597,15 @@ export class Game {
             }
             if (!pl._dashSurgeNotified) {
               pl._dashSurgeNotified = true;
-              this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ +22% ROF', '#38f2ff', 1.05);
+              this.particles.spawnPopup(pl.x, pl.y - 34, '⚡ +22% ROF & +5⬡/BULLET', '#38f2ff', 1.05);
             } else if (nowCancelMs >= (this._dashPhaseClearBannerAt || 0)) {
               this._dashPhaseClearBannerAt = nowCancelMs + 950;
-              this.particles.spawnPopup(pl.x, pl.y - 32, '⚡ PHASE CLEAR!', '#42ff9e', 1.08);
+              this.particles.spawnPopup(pl.x, pl.y - 32, '⚡ PHASE CLEAR! +5⬡', '#42ff9e', 1.08);
             }
             this.particles.spawnSparks(p.x, p.y, '#38f2ff', 7, 180, 1.7);
             if (nowCancelMs >= (this._dashCancelPopAt || 0)) {
               this._dashCancelPopAt = nowCancelMs + 480;
-              this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts}`, '#7df9ff', 0.95, { bypassThrottle: true });
+              this.particles.spawnPopup(p.x, p.y - 16, `⚡ CANCEL +${cancelPts} (+5⬡)`, '#7df9ff', 0.95, { bypassThrottle: true });
             }
             continue;
           }
@@ -8601,6 +8656,7 @@ export class Game {
             }
             this._nearMissRewardCdUntil = nowGrazeMs + 550;
             this.nearMissCount = (this.nearMissCount || 0) + 1;
+            this.addFever?.(12);
             this.flowStateTimer = Math.max(this.flowStateTimer || 0, 3.6);
             this.particles.spawnSparks(pl.x, pl.y, '#fde047', 4, 150, 1.8);
             if (this.particles.juiceLevel === 'full') {
@@ -8941,7 +8997,9 @@ export class Game {
       this.sound.playExplosion(1.35);
       Storage.addScrap?.(35);
       Storage.recordDailyBountyProgress?.('pods', 1);
+      this.addFever?.(15);
       this._awardPoints(350, px, py);
+      this.particles.spawnPopup(px, py - 24, '⚙ HARDPOINT DESTROYED! +350', '#fbbf24', 1.18);
 
       for (const p of this.projectiles.active) {
         if (!p.isPlayer && p.life > 0 && distSq(p.x, p.y, px, py) <= 110 * 110) {
@@ -9526,6 +9584,7 @@ export class Game {
       this.sound.playExplosion?.(1.4);
       this.sound.playPowerUp?.(4);
       Storage.addScrap?.(120);
+      this.addFever?.(30);
       this._awardPoints(600, gc.x, gc.y);
       this.addStylePoints?.(20);
       this.powerUps.push(new PowerUp(gc.x - 16, gc.y, 'overdrive'));
@@ -10605,6 +10664,12 @@ export class Game {
         e.takeDamage?.(Math.max(atomRegDmg, (e.hp || 60) + 15));
         this._currentAtomKills = (this._currentAtomKills || 0) + 1;
         this.biggestBombKills = Math.max(this.biggestBombKills || 0, this._currentAtomKills);
+        if (this._currentAtomKills >= 6 && !b._finisherTriggered) {
+          b._finisherTriggered = true;
+          this.loop?.triggerHitStop?.(3);
+          this.addFever?.(25);
+          this.particles.spawnPopup(b.x, Math.max(96, b.y - 42), `⚛ ${this._currentAtomKills} WIPED! FEVER +25`, '#fde047', 1.35);
+        }
         if (this.player.atomChainReaction && Math.random() < 0.45) {
           this.score += 120;
           const chainR = 92;
@@ -10671,6 +10736,7 @@ export class Game {
     this.enemies.splice(index, 1);
     this.enemiesKilledThisRun = (this.enemiesKilledThisRun || 0) + 1;
     this.hudFirstKillSeen = true;
+    this.addFever?.(e.isElite ? 15 : 6);
     this.addTsarChargeProgress(e.isElite ? 2.5 : 1, {
       isBossSummon: Boolean(e.isBossSummon),
       isChild: Boolean(e.isChild),
@@ -11055,6 +11121,8 @@ export class Game {
     this.sound.playPrioritySfx?.(() => this.sound.playExplosion(2.8), { priority: 3, duck: 0.22 });
 
     this._awardPoints(b.score, b.x, b.y, 1.4);
+    this.addFever?.(35);
+    Storage.recordLossStreak?.(false);
 
     if (this.player.hasPerk('shield_leech')) {
       this.player.heal(25);
@@ -11637,6 +11705,13 @@ export class Game {
     }
 
     this.lastScrapEarned = scrapEarned;
+    if (!this.isPracticeMode) {
+      if ((this.waveManager?.wave || 1) <= 4 && (this.bossKillsThisRun || 0) === 0) {
+        Storage.recordLossStreak?.(true);
+      } else {
+        Storage.recordLossStreak?.(false);
+      }
+    }
     if (!this.isPracticeMode && scrapEarned > 0) {
       Storage.recordDailyBountyProgress?.('scrap', scrapEarned);
     }
@@ -11980,6 +12055,64 @@ export class Game {
     if ((this.enemiesKilledThisRun || 0) >= 75) return `💥 SWARM CRUSHER (${this.enemiesKilledThisRun} KILLS)`;
     if ((this.waveManager?.wave || 1) >= 5 && !this.damageTakenThisWave) return '🛡 UNTOUCHABLE WAVE';
     return `🚀 SECTOR WAVE ${this.waveManager?.wave || 1} SURVIVOR`;
+  }
+
+  addFever(points = 0) {
+    if (this.state !== 'PLAYING' || this.isTestFlight || !this.player || (this.feverTimer || 0) > 0) return false;
+    this.feverMeter = Math.min(100, (this.feverMeter || 0) + Math.max(0, Number(points) || 0));
+    if (this.feverMeter >= 100) {
+      this.feverMeter = 0;
+      this.feverTimer = 6.0;
+      this.player.feverBoostActive = true;
+      this.pickupEdgeGlow = { timer: 0.7, maxTimer: 0.7, color: '#ffd700' };
+      this.sound?.playHyperOverdrive?.();
+      this.triggerHaptic?.([18, 12, 26]);
+      this.flashScreen?.('#ff3df2', 0.10, 0.25);
+      this.renderer?.addTrauma?.(0.24);
+      this.particles?.spawnShockwave?.(this.player.x, this.player.y, '#ffd700', 135, 3.0);
+      this.particles?.spawnPopup?.(this.player.x, this.player.y - 44, '🔥 FEVER SURGE (6s)! FULL MAGNET +35% ROF', '#ffd700', 1.32, { priority: 'critical' });
+      this.showToast?.('🔥 FEVER SURGE (6s)! FULL MAGNET +35% ROF', '#ffd700', 2.0, { urgent: true });
+      return true;
+    }
+    return false;
+  }
+
+  _checkLiveRecordProgress() {
+    if (this.state !== 'PLAYING' || this.isPracticeMode || this.isTestFlight) return;
+    const targetBest = this._runStartBestScore || 0;
+    const sc = this.score || 0;
+    if (targetBest >= 500 && !this._newRecordAnnounced && sc > targetBest) {
+      this._newRecordAnnounced = true;
+      this._nearRecordNotified = true;
+      this.sound?.playPrioritySfx?.(() => this.sound?.playArcadeStinger?.('bonus_perfect'), { priority: 2 });
+      this.triggerHaptic?.([20, 15, 35]);
+      if (this.player) this.particles?.spawnShockwave?.(this.player.x, this.player.y, '#ffd700', 140, 3.0);
+      this.showArcadeCallout?.('🏆 NEW PERSONAL BEST!', '#ffd700', 'RECORD SHATTERED — KEEP PUSHING!', 1.8);
+      return;
+    }
+    if (targetBest >= 1500 && !this._nearRecordNotified && sc >= targetBest * 0.9 && sc < targetBest) {
+      this._nearRecordNotified = true;
+      const diff = Math.max(1, Math.round(targetBest - sc));
+      this.showToast?.(`🎯 ONLY ${diff.toLocaleString('en-IN')} PTS TO NEW RECORD!`, '#fde047', 2.0, { urgent: true });
+    }
+  }
+
+  getSoCloseGoal() {
+    const curW = this.waveManager?.wave || 1;
+    const best = Storage.getBestScore?.() || 0;
+    const sc = Math.round(this.score || 0);
+    if (best >= 1500 && sc < best && sc >= best * 0.78) {
+      return `🎯 SO CLOSE: ONLY ${(best - sc).toLocaleString('en-IN')} PTS AWAY FROM A NEW RECORD!`;
+    }
+    const nextGoal = Storage.getNextUnlockGoal?.();
+    if (nextGoal && !nextGoal.ready && (nextGoal.need || 0) > 0 && nextGoal.need <= 2500) {
+      return `⬡ SO CLOSE: JUST ${nextGoal.need.toLocaleString('en-IN')} SCRAP TO UNLOCK ${String(nextGoal.title || '').toUpperCase()}!`;
+    }
+    const nextBossW = curW < 3 ? 3 : Math.ceil(curW / 5) * 5;
+    if (nextBossW > curW && nextBossW - curW <= 2) {
+      return `⚔ SO CLOSE: JUST ${nextBossW - curW} MORE WAVE${nextBossW - curW > 1 ? 'S' : ''} TO BOSS SECTOR W${nextBossW}!`;
+    }
+    return null;
   }
 
   notifyRenderIssue(err) {
