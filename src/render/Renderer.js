@@ -14374,8 +14374,8 @@ export class Renderer {
       }
     }
 
-    // Clickable Main Menu What's New pill when unseen (version lives cleanly in Settings once viewed)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '');
+    // Clickable Main Menu Version & What's New pill (always shows compact vX.Y.Z as earlier)
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14411,6 +14411,14 @@ export class Renderer {
       ctx.fillText(verLabel, freeSpot.x + verW * 0.5, freeSpot.y + verH * 0.5);
       ctx.restore();
       this._setTooltip('open_patch_notes', `View v${verNum} release notes & gameplay clarity updates.`);
+    } else {
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 8px ${UI_FONTS.mono}`;
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
+      ctx.fillText(`v${verNum}`, 8, this.height - Math.max(9, (this._getSafeBottomInset?.(6) || 6)));
+      ctx.restore();
     }
 
     // Non-blocking First-Launch Quick-Start Strip (H1) — hidden once skipped or any tutorial completed
@@ -14747,7 +14755,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17937,7 +17945,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.49').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.48') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.48', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.49') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.49', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.48', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.49', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3137,6 +3137,21 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   testRenderer.autoPerfReduced = false;
   g5.renderer.autoPerfReduced = false;
   console.log('UI/UX & Performance Plan checks passed');
+  // Verify Main Menu always renders version name string even when patch notes have been seen
+  Storage.setSeenPatchNotesVersion('1.2.49');
+  const titleVerTexts = [];
+  const origFillTitleV = spyMenu46.fillText;
+  spyMenu46.fillText = (txt, ...rest) => {
+    titleVerTexts.push(String(txt));
+    return origFillTitleV(txt, ...rest);
+  };
+  g5.state = 'TITLE';
+  testRenderer.buttons = [];
+  testRenderer._renderTitleOverlay(spyMenu46, g5);
+  spyMenu46.fillText = origFillTitleV;
+  if (!titleVerTexts.some((t) => t.includes('v1.2.49'))) {
+    throw new Error(`Expected Title overlay to always show version name v1.2.49, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
+  }
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

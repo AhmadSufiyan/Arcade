@@ -1,14 +1,14 @@
 {
-  "versionCode": 19,
-  "versionName": "1.2.48",
-  "webVersionCode": 51,
-  "webVersionName": "1.2.48",
+  "versionCode": 20,
+  "versionName": "1.2.49",
+  "webVersionCode": 52,
+  "webVersionName": "1.2.49",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Performance & Cold-Start Upgrade: lazy-load non-active skins, elites & bosses by sector (~75% lighter boot sprite fetch & PWA install)",
-    "Added Pause 'Restore Full Quality' button on FPS auto-scale, portrait hero scale boost (+19%) & color-blind hazard diamond bomb markers"
+    "Restored persistent Main Menu version badge display (vX.Y.Z) across all screens",
+    "Includes lazy sprite loading, FPS quality restore, Fever Surge & ATOM/TSAR Scrap Buy"
   ]
 }
