@@ -1,14 +1,14 @@
 {
-  "versionCode": 17,
-  "versionName": "1.2.46",
-  "webVersionCode": 49,
-  "webVersionName": "1.2.46",
+  "versionCode": 18,
+  "versionName": "1.2.47",
+  "webVersionCode": 50,
+  "webVersionName": "1.2.47",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Thrill & Addiction Update: 6s Fever Surge (Full Magnet +35% ROF), Dash Bullet-to-Scrap Convert (+5 scrap), and Bomb 6+ Multi-Kill Finisher",
-    "Added Live Personal Best mid-run beat, 'So Close!' post-run goals, 2-loss Comeback Shield boost, Synergy recipe previews & mega-combo chimes"
+    "Remove & Simplify Release: cleaner Main Menu (no zero-score micro-stats, onboarding, or footer version clutter) and single crisp Drag-To-Steer hint",
+    "Removed SUN/AU combat nameplates, auto-hid non-boss wave banners faster, persisted Skip Tutorials forever, and collapsed Pause footer legend under Controls"
   ]
 }

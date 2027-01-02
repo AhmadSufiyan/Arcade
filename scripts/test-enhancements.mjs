@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.46') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.46', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.47') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.47', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.46', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.47', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3102,6 +3102,18 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected 2-loss streak to apply +25 Comeback Shield Boost, got maxHp=${g5.player.maxHp}`);
   }
   console.log('Thrill & Addiction Update checks passed');
+
+  // Remove & Simplify Plan checks (No SUN/AU combat nameplates by default, single Drag-To-Steer cue, persistent skip, Pause legend gating)
+  if (
+    rendPolSrc.includes("fillText('OR JOYSTICK'") ||
+    rendPolSrc.includes("fillText('DRAG BY HAND'") ||
+    !rendPolSrc.includes("fillText('DRAG TO STEER'") ||
+    !rendPolSrc.includes("else if (activeTab === 'controls')") ||
+    !mainEntrySrc.includes('btnSkipTouchTutorial?.addEventListener')
+  ) {
+    throw new Error('Expected Remove & Simplify declutter rules across Renderer.js and main.js');
+  }
+  console.log('Remove & Simplify Plan checks passed');
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

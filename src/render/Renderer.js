@@ -524,7 +524,7 @@ export class Renderer {
       ? 1.0
       : showCombatMapLabels
         ? (inActiveCombat ? 0.26 : 0.62)
-        : (inActiveCombat ? 0.0 : 0.16);
+        : 0.0;
     game.background.render(ctx, nameplateAlpha);
     this.graphics?.renderNightHdriPass?.(ctx, game.background?.currentTheme);
 
@@ -9979,17 +9979,18 @@ export class Renderer {
       }
     }
 
-    // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon
-    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && waveManager.bannerTimer > 0) {
+    // 7. Galaxy Attack–Style Wave Change Title & Threat Herald Ribbon (auto-hides fast for non-boss waves)
+    if (game.state !== 'PAUSED' && game.state !== 'GAME_OVER' && waveManager.bannerTimer > (waveManager.isBossWave ? 0 : 0.35)) {
       const maxT = waveManager.bannerMaxTimer || (waveManager.isBossWave ? 2.6 : 1.8);
       const elapsed = Math.max(0, maxT - waveManager.bannerTimer);
       const slideIn = Math.min(1, elapsed / 0.28);
       const ease = 1 - Math.pow(1 - slideIn, 3);
-      const alpha = Math.max(0, Math.min(1, slideIn * 1.4, waveManager.bannerTimer * 1.8));
+      const isBossW = Boolean(waveManager.isBossWave);
+      const rawOut = isBossW ? waveManager.bannerTimer * 1.8 : Math.max(0, waveManager.bannerTimer - 0.35) * 2.2;
+      const alpha = Math.max(0, Math.min(1, slideIn * 1.4, rawOut));
       const cx = this.width / 2;
       const by = Math.floor(this.height * 0.28);
       const hasAnomaly = Boolean(waveManager.anomaly);
-      const isBossW = Boolean(waveManager.isBossWave);
       const stageNum = waveManager.stage?.id || Math.max(1, Math.ceil((waveManager.wave || 1) / 10));
       const ribbonW = Math.min(this.width - 16, Math.floor(this.width * (0.44 + 0.52 * ease)));
       const ribbonH = hasAnomaly ? (isMobile ? 74 : 84) : (isMobile ? 58 : 66);
@@ -11532,204 +11533,73 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1) Compact non-blocking top tip strip ("Drag Ship by Hand • Or Use Joystick") strictly in safe upper-middle zone away from stick/buttons
-    const cardW = Math.min(this.width - 24, isMobile ? 320 : 380);
-    const cardH = isShortLandscape ? 36 : 40;
-    const cardX = (this.width - cardW) / 2;
+    // Single non-blocking Drag-To-Steer animated hint near player ship + 1-tap SKIP pill (no triple-stacked banners)
     const hdrBottom = Math.max(76, (game._domHeaderHeight || 68) + 8);
-    const rawCardY = (game.waveManager?.bannerTimer || 0) > 0
-      ? Math.max(hdrBottom, Math.floor(this.height * 0.34))
-      : hdrBottom;
-    const cardY = Math.min(rawCardY, Math.max(hdrBottom, this.height - 196));
-
-    ctx.fillStyle = 'rgba(7, 15, 34, 0.92)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.78)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    this._drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    // Subtle docked "SKIP ✕" dismiss pill (>= 44px touch target via hitPad)
     const hideW = isMobile ? 74 : 84;
     const hideH = 22;
-    const hideX = cardX + cardW - hideW - 6;
-    const hideY = Math.max(4, cardY - hideH + 4);
-    this._drawButton(ctx, 'dismiss_move_gesture', hideX, hideY, hideW, hideH, 'SKIP ✕', '#94a3b8', {
+    const anchorX = player
+      ? (isShortLandscape
+        ? Math.min(this.width - 84, Math.max(84, player.x + 92))
+        : Math.max(58, Math.min(this.width - 58, player.x)))
+      : Math.floor(this.width * 0.5);
+    const anchorY = player
+      ? (isShortLandscape
+        ? Math.max(hdrBottom + 22, Math.min(this.height - 96, player.y - 6))
+        : Math.min(this.height - (isTouchEnv ? 168 : 96), Math.max(hdrBottom + 28, player.y + 32)))
+      : Math.floor(this.height * 0.62);
+    const dragSpan = isMobile ? 36 : 44;
+    const tipX = anchorX + swayX * dragSpan;
+    const tipY = anchorY + swayY * 9;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(anchorX - dragSpan, anchorY);
+    ctx.quadraticCurveTo(anchorX, anchorY - 12, anchorX + dragSpan, anchorY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const rippleCycle = (nowSec * 1.4) % 1;
+    const rippleR = 7 + rippleCycle * 15;
+    ctx.strokeStyle = `rgba(56, 242, 255, ${(0.88 * (1 - rippleCycle)).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, rippleR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.95)';
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    this._drawHandGestureIcon(ctx, tipX, tipY + 2, isMobile ? 0.95 : 1.04, swayX * 0.12 - 0.14);
+
+    // Single concise pill + docked SKIP button
+    const pillW = 104;
+    const pillX = anchorX - pillW * 0.5;
+    const pillY = anchorY + 37;
+    ctx.fillStyle = 'rgba(7, 15, 34, 0.92)';
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    this._drawRoundedRect(ctx, pillX, pillY, pillW, 18, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+    ctx.fillText('DRAG TO STEER', anchorX, pillY + 9);
+    ctx.restore();
+
+    this._drawButton(ctx, 'dismiss_move_gesture', Math.min(this.width - hideW - 10, Math.max(10, pillX + pillW + 6)), pillY - 2, hideW, hideH, 'SKIP ✕', '#94a3b8', {
       variant: 'secondary',
       fontSize: 8.5,
       radius: 9,
       hitPad: 14,
     });
-
-    // Left mini animated virtual joystick emblem
-    const joyX = cardX + 26;
-    const joyY = cardY + cardH / 2;
-    const knobOffX = Math.cos(wavePhase) * 6.5;
-    const knobOffY = Math.sin(wavePhase) * 4.5;
-    ctx.fillStyle = 'rgba(15, 30, 62, 0.95)';
-    ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(joyX, joyY, 14.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#38f2ff';
-    ctx.beginPath();
-    ctx.arc(joyX + knobOffX, joyY + knobOffY, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Right mini animated hand-swipe emblem
-    const handIconX = cardX + cardW - 26 + swayX * 6;
-    const handIconY = cardY + Math.max(8, cardH * 0.22);
-    ctx.strokeStyle = 'rgba(255, 190, 77, 0.68)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cardX + cardW - 38, handIconY + 2);
-    ctx.lineTo(cardX + cardW - 14, handIconY + 2);
-    ctx.stroke();
-    this._drawHandGestureIcon(ctx, handIconX, handIconY + 2, 0.66, swayX * 0.14 - 0.16);
-
-    // Center crisp copy
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    this._drawFittedText(ctx, 'DRAG SHIP BY HAND  •  OR JOYSTICK', this.width / 2, cardY + cardH * 0.36, cardW - 104, {
-      weight: 900,
-      maxSize: isMobile ? 10 : 11.4,
-      fontType: 'display',
-    });
-    ctx.fillStyle = '#7dd3fc';
-    this._drawFittedText(
-      ctx,
-      isTouchEnv ? 'TOUCH ANYWHERE ON SCREEN TO PILOT' : 'USE TOUCH / MOUSE DRAG OR THUMB STICK',
-      this.width / 2,
-      cardY + cardH * 0.70,
-      cardW - 104,
-      {
-        weight: 700,
-        maxSize: isMobile ? 8.2 : 9.2,
-        fontType: 'mono',
-      }
-    );
-
-    // 2) Direct "Move by Hand" animated hand gesture beside (short landscape) or directly under the ship
-    if (player) {
-      const anchorX = isShortLandscape
-        ? Math.min(this.width - 84, Math.max(84, player.x + 92))
-        : Math.max(58, Math.min(this.width - 58, player.x));
-      const anchorY = isShortLandscape
-        ? Math.max(cardY + cardH + 22, Math.min(this.height - 96, player.y - 6))
-        : Math.min(this.height - (isTouchEnv ? 168 : 96), Math.max(cardY + cardH + 28, player.y + 32));
-      const dragSpan = isMobile ? 36 : 44;
-      const tipX = anchorX + swayX * dragSpan;
-      const tipY = anchorY + swayY * 9;
-
-      // Sweeping arc guide rail behind fingertip
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
-      ctx.lineWidth = 2.4;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(anchorX - dragSpan, anchorY);
-      ctx.quadraticCurveTo(anchorX, anchorY - 12, anchorX + dragSpan, anchorY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Trailing glow dot along path
-      const trailX = anchorX + Math.sin(wavePhase - 0.55) * dragSpan;
-      const trailY = anchorY + Math.sin((wavePhase - 0.55) * 2) * 3.5;
-      ctx.fillStyle = 'rgba(56, 242, 255, 0.52)';
-      ctx.beginPath();
-      ctx.arc(trailX, trailY, 5.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Expanding touch ripple at current fingertip contact
-      const rippleCycle = (nowSec * 1.4) % 1;
-      const rippleR = 7 + rippleCycle * 15;
-      ctx.strokeStyle = `rgba(56, 242, 255, ${(0.88 * (1 - rippleCycle)).toFixed(2)})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, rippleR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(56, 242, 255, 0.95)';
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      this._drawHandGestureIcon(ctx, tipX, tipY + 2, isMobile ? 0.95 : 1.04, swayX * 0.12 - 0.14);
-
-      // Crisp pill beneath hand icon
-      ctx.fillStyle = 'rgba(7, 15, 34, 0.92)';
-      ctx.strokeStyle = 'rgba(56, 242, 255, 0.65)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, anchorX - 48, anchorY + 37, 96, 17, 8.5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `800 8.5px ${UI_FONTS.mono}`;
-      ctx.fillText('DRAG BY HAND', anchorX, anchorY + 45.5);
-      ctx.restore();
-    }
-
-    // 3) On touch/mobile, draw a clear JOYSTICK callout + animated hand CLEAR ABOVE the DOM #virtualJoystick element
-    if (isTouchEnv) {
-      const mirrored = Storage.getHandedness?.() === 'mirrored';
-      let joyCornerX = mirrored ? this.width - 75 : 75;
-      let joyTopY = this.height - 144;
-      const nowJoyMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (this._joyHintRect && nowJoyMs - (this._joyHintRectAt || 0) < 400) {
-        joyCornerX = this._joyHintRect.x;
-        joyTopY = this._joyHintRect.y;
-      } else if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
-        const joyEl = document.getElementById('virtualJoystick');
-        const cvEl = this.canvas;
-        if (joyEl && cvEl && typeof joyEl.getBoundingClientRect === 'function' && typeof cvEl.getBoundingClientRect === 'function') {
-          const jRect = joyEl.getBoundingClientRect();
-          const cRect = cvEl.getBoundingClientRect();
-          if (jRect.width > 0 && jRect.height > 0) {
-            joyCornerX = Math.max(52, Math.min(this.width - 52, jRect.left - cRect.left + jRect.width / 2));
-            joyTopY = Math.max(100, jRect.top - cRect.top);
-            this._joyHintRect = { x: joyCornerX, y: joyTopY };
-            this._joyHintRectAt = nowJoyMs;
-          }
-        }
-      }
-      const cornerPulse = 0.55 + 0.45 * Math.sin(nowSec * 5.2);
-      const bobY = Math.sin(nowSec * 5.5) * 4;
-      const badgeY = Math.max(90, joyTopY - 36 + bobY * 0.4);
-
-      ctx.save();
-      // Pill cleanly above the DOM joystick
-      ctx.fillStyle = 'rgba(7, 15, 34, 0.94)';
-      ctx.strokeStyle = `rgba(56, 242, 255, ${(0.72 + 0.25 * cornerPulse).toFixed(2)})`;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      this._drawRoundedRect(ctx, joyCornerX - 44, badgeY - 12, 88, 22, 11);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#38f2ff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `900 8.5px ${UI_FONTS.mono}`;
-      ctx.fillText('OR JOYSTICK', joyCornerX, badgeY - 1);
-
-      // Glowing downward pointer arrow pointing directly at the live #virtualJoystick center
-      const arrowTipY = badgeY + 21 + bobY * 0.6;
-      ctx.fillStyle = '#38f2ff';
-      ctx.beginPath();
-      ctx.moveTo(joyCornerX - 7, badgeY + 13);
-      ctx.lineTo(joyCornerX + 7, badgeY + 13);
-      ctx.lineTo(joyCornerX, arrowTipY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
 
     ctx.restore();
   }
@@ -11783,14 +11653,14 @@ export class Renderer {
     if (perfMode || Storage.getReducedMotion?.()) return;
     const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     ctx.save();
-    // Subtle drifting starfield parallax motes
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
-    for (let s = 0; s < 12; s++) {
+    // Subtle drifting starfield parallax motes (reduced density for clean card legibility)
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
+    for (let s = 0; s < 6; s++) {
       const sp = 14 + (s % 4) * 9;
       const sx = ((s * 97.3 + nowSec * sp) % (w + 20)) - 10;
       const sy = ((s * 67.1) % Math.max(40, h * 0.88));
-      const sz = s % 3 === 0 ? 2 : 1.3;
-      ctx.globalAlpha = 0.25 + 0.3 * Math.sin(nowSec * 1.8 + s);
+      const sz = s % 3 === 0 ? 1.8 : 1.2;
+      ctx.globalAlpha = 0.16 + 0.22 * Math.sin(nowSec * 1.8 + s);
       ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
     }
     // Gentle distant interceptor fly-by across upper nebula
@@ -14007,23 +13877,25 @@ export class Renderer {
         drawPlayCta('start', leftX, playY, menuW, playH, primaryPlayLabel, UI_PALETTE.cyan);
       }
 
-      // Compact Score Chase Strip + Subtle Ship / Loadout Prompt below PLAY (P3 & M7)
+      // Hide zero-score micro-stats noise until player earns a meaningful score (>= 500)
       const titleBest = Storage.getBestScore?.() || 0;
-      const titleDaily = Storage.getDailyRankInfo?.(titleBest) || { rankPos: 0 };
-      const titleGrade = titleBest >= 25000 ? 'S' : titleBest >= 12000 ? 'A' : titleBest >= 5000 ? 'B' : titleBest >= 1500 ? 'C' : 'D';
-      const todayRankStr = titleDaily.rankPos > 0 && titleBest > 0 ? `#${titleDaily.rankPos} TODAY` : '#— TODAY';
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = titleBest > 0 ? '#7df9ff' : 'rgba(148, 163, 184, 0.85)';
-      this._drawFittedText(
-        ctx,
-        `BEST: ${titleBest.toLocaleString('en-IN')}  •  RANK ${titleGrade}  •  ${todayRankStr}`,
-        leftX + menuW * 0.5,
-        playY + playH + 7,
-        menuW - 4,
-        { weight: 700, maxSize: 7.5, fontType: 'mono' }
-      );
-      ctx.restore();
+      if (titleBest >= 500) {
+        const titleDaily = Storage.getDailyRankInfo?.(titleBest) || { rankPos: 0 };
+        const titleGrade = titleBest >= 25000 ? 'S' : titleBest >= 12000 ? 'A' : titleBest >= 5000 ? 'B' : titleBest >= 1500 ? 'C' : 'D';
+        const todayRankStr = titleDaily.rankPos > 0 ? `  •  #${titleDaily.rankPos} TODAY` : '';
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#7df9ff';
+        this._drawFittedText(
+          ctx,
+          `BEST: ${titleBest.toLocaleString('en-IN')}  •  RANK ${titleGrade}${todayRankStr}`,
+          leftX + menuW * 0.5,
+          playY + playH + 7,
+          menuW - 4,
+          { weight: 700, maxSize: 7.5, fontType: 'mono' }
+        );
+        ctx.restore();
+      }
 
       // Stacked 4 Dark-Glass Command Items: Progression (HANGAR | MISSIONS | UPGRADES) + System (SETTINGS)
       const stackTop = playY + playH + 18;
@@ -14053,22 +13925,16 @@ export class Renderer {
       this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
       this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#94a3b8', this.hoveredButtonId === 'open_settings', 'SYSTEM · CONTROLS & VFX');
 
-      // Bottom-left tagline: --- DEFEND THE GALAXY ---
-      const tagY = Math.min(this.height - 16, stackTop + (itemH + itemGap) * 4 + 10);
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = `italic 700 10.5px ${UI_FONTS.display}`;
-      ctx.fillText('DEFEND THE GALAXY', leftX + menuW * 0.5, tagY);
-      ctx.strokeStyle = 'rgba(56, 232, 255, 0.55)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(leftX + 4, tagY);
-      ctx.lineTo(leftX + menuW * 0.5 - 78, tagY);
-      ctx.moveTo(leftX + menuW * 0.5 + 78, tagY);
-      ctx.lineTo(leftX + menuW - 4, tagY);
-      ctx.stroke();
-      ctx.restore();
+      // Bottom-left tagline shown only on first launch so returning menus stay crisp
+      if ((career.totalRuns || 0) === 0) {
+        const tagY = Math.min(this.height - 16, stackTop + (itemH + itemGap) * 4 + 10);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `italic 700 10.5px ${UI_FONTS.display}`;
+        ctx.fillText('DEFEND THE GALAXY', leftX + menuW * 0.5, tagY);
+        ctx.restore();
+      }
 
       if (!this._isTouchPlatform()) {
         // High-contrast Controls Legend pill + [? GUIDE] shortcut chip (H4)
@@ -14139,7 +14005,7 @@ export class Renderer {
           ctx.fillStyle = UI_PALETTE.textSub;
           this._drawFittedText(
             ctx,
-            `${shipIdentity.tradeoff}  •  [H] HANGAR  [G] MISSIONS`,
+            shipIdentity.tradeoff,
             stageCx,
             chipYPos + 28,
             Math.min(280, stageW - 12),
@@ -14408,17 +14274,19 @@ export class Renderer {
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
-      ctx.save();
-      ctx.textAlign = 'center';
       const pBest = Storage.getBestScore?.() || 0;
-      const pDaily = Storage.getDailyRankInfo?.(pBest) || { rankPos: 0 };
-      const pGrade = pBest >= 25000 ? 'S' : pBest >= 12000 ? 'A' : pBest >= 5000 ? 'B' : pBest >= 1500 ? 'C' : 'D';
-      const pTodayStr = pDaily.rankPos > 0 && pBest > 0 ? `#${pDaily.rankPos} TODAY` : '#— TODAY';
-      const streakSt = Storage.getDailyStreak?.();
-      const streakTag = streakSt?.streak >= 1 ? ` • 🔥D${streakSt.streak}` : '';
-      ctx.fillStyle = pBest > 0 ? '#7df9ff' : 'rgba(148, 163, 184, 0.85)';
-      this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade} • ${pTodayStr}${streakTag}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.6, fontType: 'mono' });
-      ctx.restore();
+      if (pBest >= 500) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        const pDaily = Storage.getDailyRankInfo?.(pBest) || { rankPos: 0 };
+        const pGrade = pBest >= 25000 ? 'S' : pBest >= 12000 ? 'A' : pBest >= 5000 ? 'B' : pBest >= 1500 ? 'C' : 'D';
+        const pTodayStr = pDaily.rankPos > 0 ? ` • #${pDaily.rankPos} TODAY` : '';
+        const streakSt = Storage.getDailyStreak?.();
+        const streakTag = streakSt?.streak >= 1 ? ` • 🔥D${streakSt.streak}` : '';
+        ctx.fillStyle = '#7df9ff';
+        this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade}${pTodayStr}${streakTag}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.6, fontType: 'mono' });
+        ctx.restore();
+      }
 
       // Main Navigation Grid across ALL Portrait Phones: 1 Full-Width HANGAR + 3-Col MISSIONS / UPGRADES / SETTINGS
       const gTop = mpY + mpH + (compact ? 16 : 20);
@@ -14463,38 +14331,29 @@ export class Renderer {
       if (claimableBounties > 0) drawAlertPip(colX + utilSubW - 4, utilY + 4, claimableBounties, '#ff385c');
       this._drawDeckMenuButton(ctx, 'open_howto', colX + utilSubW + gGap, utilY, colW - utilSubW - gGap, utilH, '? HOW TO PLAY ›', UI_PALETTE.emerald, true);
 
-      // Ability Hex Row (ATOM | TSAR | DASH) with explicit safe-area-bottom padding
+      // Ability Hex Row only when user enables Menu Ability Preview; hide footer tagline clutter after run 1
       const abTop = utilY + utilH + (compact ? 14 : 20);
       const hexR = compact ? 20 : 23;
       const footY = this.height - Math.max(14, safeBottomP + 4);
-      if (abTop + hexR * 2 + 22 <= footY - 14) {
+      if (Storage.getShowMenuAbilityPreview?.(false) && abTop + hexR * 2 + 22 <= footY - 14) {
         this._drawAbilityShowcaseRow(ctx, game, cx, abTop + hexR, hexR);
       }
 
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e2e8f0';
-      this._drawFittedText(ctx, 'DEFEND THE GALAXY', cx, footY, Math.min(130, colW * 0.52), {
-        weight: 700,
-        maxSize: 9.5,
-        fontType: 'display',
-      });
-      const lineGapHalf = Math.min(72, Math.floor(colW * 0.25));
-      ctx.strokeStyle = 'rgba(56, 232, 255, 0.52)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      if (colX < cx - lineGapHalf - 4) {
-        ctx.moveTo(colX, footY);
-        ctx.lineTo(cx - lineGapHalf, footY);
-        ctx.moveTo(cx + lineGapHalf, footY);
-        ctx.lineTo(colX + colW, footY);
+      if ((career.totalRuns || 0) === 0) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        this._drawFittedText(ctx, 'DEFEND THE GALAXY', cx, footY, Math.min(130, colW * 0.52), {
+          weight: 700,
+          maxSize: 9.0,
+          fontType: 'display',
+        });
+        ctx.restore();
       }
-      ctx.stroke();
-      ctx.restore();
     }
 
-    // Clickable Main Menu Version & What's New pill (auto-minimizes to compact version once viewed - L6)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
+    // Clickable Main Menu What's New pill when unseen (version lives cleanly in Settings once viewed)
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14530,23 +14389,17 @@ export class Renderer {
       ctx.fillText(verLabel, freeSpot.x + verW * 0.5, freeSpot.y + verH * 0.5);
       ctx.restore();
       this._setTooltip('open_patch_notes', `View v${verNum} release notes & gameplay clarity updates.`);
-    } else {
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = `700 8px ${UI_FONTS.mono}`;
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.52)';
-      ctx.fillText(`v${verNum}`, 8, this.height - 9);
-      ctx.restore();
     }
 
-    // Non-blocking First-Launch Quick-Start Strip (H1)
+    // Non-blocking First-Launch Quick-Start Strip (H1) — hidden once skipped or any tutorial completed
     if (
       !game.titleSubscreen &&
       !game.titleQuickLoadoutOpen &&
       !game.titleModeSelectOpen &&
       !game.titleAbilityInfo &&
       !game._titleOnboardingDismissed &&
+      !Storage.isTutorialCompleted?.() &&
+      !Storage.getHideMoveGesture?.() &&
       !Storage.hasSeenTouchOverlay?.() &&
       (career.totalRuns || 0) === 0 &&
       this.height >= 420
@@ -14872,7 +14725,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18062,7 +17915,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -19000,7 +18853,7 @@ export class Renderer {
           footerBtnW - 8,
           { weight: 800, maxSize: 9.2, fontType: 'display' }
         );
-      } else {
+      } else if (activeTab === 'controls') {
         ctx.fillStyle = UI_PALETTE.textMuted;
         const hintLine = (!isTouchEnv && this.width >= 640) || game.input?.keyboardSessionDetected
           ? 'WASD: Move • Shift: Dash • Space: Atom • T: Tsar • Q/E: Gun • ?: Help'

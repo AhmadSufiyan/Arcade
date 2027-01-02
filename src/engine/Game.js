@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.46';
+    this.appUpdateCurrentVersion = '1.2.47';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -596,7 +596,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -963,7 +963,7 @@ export class Game {
     this.activeCombatTip = null;
     this.lowHpAlarmTimer = 0;
     this.desktopControlsTimer = isValid ? 0 : ((Storage.getCareerStats?.()?.totalRuns || 0) >= 2 ? 6.0 : 12.0);
-    const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.()) || this.input?.lastInputType === 'keyboard';
+    const hideGestureGuide = Boolean(Storage.getHideMoveGesture?.() || Storage.isTutorialCompleted?.()) || this.input?.lastInputType === 'keyboard';
     const isFirstCareerRun = (Storage.getCareerStats?.()?.totalRuns || 0) === 0;
     this.moveGestureHintTimer = (!isFirstCareerRun || hideGestureGuide || (isValid && (saved?.wave || 1) > 1)) ? 0 : 6.5;
     this.moveGestureMaxTimer = 6.5;
@@ -3890,7 +3890,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.46').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }

@@ -4677,8 +4677,8 @@ if (!mainJsSrc.includes("btnMobileFire.classList.toggle('hidden', isAutoFireOn)"
     } finally {
       mockCtx.fillText = origFillText;
     }
-    if (!drawnGestureTexts.some((t) => t.includes('DRAG BY HAND')) || !drawnGestureTexts.some((t) => t.includes('JOYSTICK'))) {
-      throw new Error(`Expected onboarding gesture HUD text on ${vp.w}x${vp.h}, got: ${JSON.stringify(drawnGestureTexts)}`);
+    if (!drawnGestureTexts.some((t) => t.includes('DRAG TO STEER')) || drawnGestureTexts.some((t) => t.includes('OR JOYSTICK'))) {
+      throw new Error(`Expected simplified single DRAG TO STEER onboarding HUD text (no stacked OR JOYSTICK) on ${vp.w}x${vp.h}, got: ${JSON.stringify(drawnGestureTexts)}`);
     }
   }
   // Grace window check (<1.8s elapsed) + accelerated decay after 1.8s when dragging

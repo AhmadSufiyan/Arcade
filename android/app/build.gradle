@@ -7,8 +7,8 @@ android {
         applicationId "com.soldierofgalaxy.sog"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 17
-        versionName "1.2.46"
+        versionCode 18
+        versionName "1.2.47"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a", "x86_64", "x86"

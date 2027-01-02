@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 17;
-const LOCAL_APP_VERSION_NAME = '1.2.46';
-const LOCAL_WEB_VERSION_CODE = 49;
-const LOCAL_WEB_VERSION_NAME = '1.2.46';
+const LOCAL_APP_VERSION_CODE = 18;
+const LOCAL_APP_VERSION_NAME = '1.2.47';
+const LOCAL_WEB_VERSION_CODE = 50;
+const LOCAL_WEB_VERSION_NAME = '1.2.47';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -1516,7 +1516,16 @@ if (btnDismissTouchTutorial && touchTutorialModal) {
       game?.startGame?.(false, game.gameMode === 'daily', false, { useCampaignLevel: game.gameMode === 'campaign' });
     }
   });
-  btnSkipTouchTutorial?.addEventListener('click', dismissTutorial);
+  btnSkipTouchTutorial?.addEventListener('click', () => {
+    Storage.setSeenTouchOverlay?.(true);
+    Storage.setHideMoveGesture?.(true);
+    Storage.setTutorialCompleted?.(true);
+    if (game) {
+      game.tutorialCompleted = true;
+      game.moveGestureHintTimer = 0;
+    }
+    dismissTutorial();
+  });
   btnHowToExpandGuide?.addEventListener('click', () => {
     sound.unlock();
     sound.playUiClick?.();
