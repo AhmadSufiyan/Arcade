@@ -2049,7 +2049,7 @@ export class Renderer {
     const isLandscapeMobile = w >= 560 && h <= 520;
     const scaled = baseSpan * visualScale;
     if (isPortraitMobile) {
-      return Math.round(Math.max(60, Math.min(scaled, w * 0.176 * (baseSpan / 62))));
+      return Math.round(Math.max(66, Math.min(92, w * 0.198 * (baseSpan / 62))));
     }
     if (isLandscapeMobile) {
       return Math.round(Math.max(scaled, Math.min(102, w * 0.115 * (baseSpan / 62))));
@@ -4091,10 +4091,12 @@ export class Renderer {
         burner: { key: 'enemy-bomber', size: e.isElite ? 62 : 52 },
         mine_layer: { key: 'enemy-bomber', size: e.isElite ? 62 : 52 },
       };
-      const eSpec =
+      const eSpecRaw =
         e.type === 'carrier' && !e.detonatesOnDeath
           ? { key: 'boss-carrier', size: e.isElite ? 82 : 70 }
           : enemySpriteMap[e.type];
+      const portraitEnemyScale = (this.height > this.width && this.width < 560) ? 1.16 : 1.0;
+      const eSpec = eSpecRaw ? { ...eSpecRaw, size: Math.round(eSpecRaw.size * portraitEnemyScale) } : null;
       const drewEnemySprite =
         eSpec &&
         this._drawCombatSprite(
@@ -7654,10 +7656,11 @@ export class Renderer {
 
     const vwCull = this.width + 40;
     const vhCull = this.height + 40;
+    const portraitShotBoost = (this.height > this.width && this.width < 560) ? 1.14 : 1.0;
     for (const p of projectiles) {
       if (p.x < -40 || p.x > vwCull || p.y < -40 || p.y > vhCull) continue;
       const eBoost = !p.isPlayer && highContrastShots ? 1.5 : 0;
-      const drawR = (p.radius || 5) + eBoost;
+      const drawR = ((p.radius || 5) + eBoost) * portraitShotBoost;
       if (!p.isPlayer && ((p.trailStrength || 0) > 0.08 || highContrastShots || !this.performanceMode) && !this.performanceMode) {
         const ts = highContrastShots ? Math.max(0.65, p.trailStrength || 0.5) : Math.max(0.42, p.trailStrength || 0.42);
         const isFastZone = (p.timeScale || 1) > 1.15;
@@ -14003,7 +14006,7 @@ export class Renderer {
         drawAlertPip(itemX + itemW - 6, stackTop + 6, '!', UI_PALETTE.emerald);
       }
       const missionsDeskSub = totalCampaignStars > 0 ? `50 SECTORS • ★${totalCampaignStars}` : '50 SECTORS';
-      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'MISSIONS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', missionsDeskSub);
+      this._drawCommandMenuItem(ctx, 'open_campaign', itemX, stackTop + (itemH + itemGap), itemW, itemH, 'SECTORS', 'missions', '#38e8ff', (game.menuSelectedIndex || 0) === 1 || this.hoveredButtonId === 'open_campaign', missionsDeskSub);
       this._drawCommandMenuItem(ctx, 'open_upgrades', itemX, stackTop + (itemH + itemGap) * 2, itemW, itemH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
       this._drawCommandMenuItem(ctx, 'open_settings', itemX, stackTop + (itemH + itemGap) * 3, itemW, itemH, 'SETTINGS', 'settings', '#94a3b8', this.hoveredButtonId === 'open_settings', 'SYSTEM · CONTROLS & VFX');
 
@@ -14234,7 +14237,7 @@ export class Renderer {
       const gBtnH = Math.min(44, Math.max(28, Math.floor((this.height - gridTop - safeBottomL - 10) / 2)));
       this._drawCommandMenuItem(ctx, 'open_hangar', colX, gridTop, gBtnW, gBtnH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', 'SKINS & WEAPONS');
       if (affordableCount > 0) drawAlertPip(colX + gBtnW - 4, gridTop + 4, '!', UI_PALETTE.emerald);
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX + gBtnW + gGap, gridTop, gBtnW, gBtnH, 'SECTORS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', '50 SECTORS');
       this._drawCommandMenuItem(ctx, 'open_upgrades', colX, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS & CORES');
       this._drawCommandMenuItem(ctx, 'open_settings', colX + gBtnW + gGap, gridTop + gBtnH + gGap, gBtnW, gBtnH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'CONTROLS & VFX');
 
@@ -14320,66 +14323,66 @@ export class Renderer {
         this._setTooltip('install_pwa', 'Install App for offline fullscreen play.');
       }
 
-      // Primary Hero CTA Bar (52px tall + 18px pad; separated from difficulty/loadout band below)
-      const playY = logoTop + logoH + (compact ? 6 : 10);
+      // Primary Hero CTA Bar (Full-width 52px obvious Play/Continue) + calm outline Secondary below
+      const playY = logoTop + logoH + (compact ? 6 : 8);
       const playH = 52;
+      const secH = compact ? 32 : 34;
+      const secY = playY + playH + 6;
       const campHighestP = Storage.getCampaignProgress?.().highestUnlockedLevel || 1;
-      const mobPlayLbl = curMode === 'standard' ? 'ARCADE' : curMode === 'campaign' ? 'CAMPAIGN' : 'PLAY';
+      const sectorLvl = game.campaignLevel || campHighestP;
       if (hasResume) {
-        const rHalf = Math.floor((colW - 6) * 0.50);
-        drawPlayCta('resume_suspended', colX, playY, rHalf, playH, `RESUME W${resumeWave}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, mobPlayLbl, UI_PALETTE.cyan, { isSecondary: true });
-      } else if (campHighestP > 1 && curMode === 'campaign') {
-        const rHalf = Math.floor((colW - 6) * 0.54);
-        drawPlayCta('start_campaign_level', colX, playY, rHalf, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
+        drawPlayCta('resume_suspended', colX, playY, colW, playH, `CONTINUE W${resumeWave}`, UI_PALETTE.emerald);
+        drawPlayCta('start', colX, secY, colW, secH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else if (campHighestP > 1) {
-        const rHalf = Math.floor((colW - 6) * 0.52);
-        drawPlayCta('start', colX, playY, rHalf, playH, mobPlayLbl, UI_PALETTE.cyan);
-        drawPlayCta('start_campaign_level', colX + rHalf + 6, playY, colW - rHalf - 6, playH, `CONTINUE S${game.campaignLevel || campHighestP}`, UI_PALETTE.emerald, { isSecondary: true });
+        drawPlayCta('start_campaign_level', colX, playY, colW, playH, `CONTINUE S${sectorLvl}`, UI_PALETTE.emerald);
+        drawPlayCta('start', colX, secY, colW, secH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else if ((career.totalRuns || 0) === 0) {
-        const rHalf = Math.floor((colW - 6) * 0.52);
-        drawPlayCta('quick_start_campaign', colX, playY, rHalf, playH, 'QUICK PLAY', UI_PALETTE.emerald);
-        drawPlayCta('start', colX + rHalf + 6, playY, colW - rHalf - 6, playH, 'ARCADE', UI_PALETTE.cyan, { isSecondary: true });
+        drawPlayCta('quick_start_campaign', colX, playY, colW, playH, 'QUICK PLAY', UI_PALETTE.emerald);
+        drawPlayCta('start', colX, secY, colW, secH, 'ARCADE RUN', UI_PALETTE.cyan, { isSecondary: true });
       } else {
-        drawPlayCta('start', colX, playY, colW, playH, mobPlayLbl, UI_PALETTE.cyan);
+        const soloLbl = curMode === 'standard' ? 'ARCADE RUN' : curMode === 'campaign' ? 'CAMPAIGN' : 'PLAY';
+        drawPlayCta('start', colX, playY, colW, playH, soloLbl, UI_PALETTE.cyan);
       }
 
-      // Secondary row below PLAY: explicit 12-14px separation so difficulty/loadout never steal taps from Play
+      // Demoted Mode / Difficulty / Loadout strip below Play (10px clear separation)
+      const hasSecRow = hasResume || campHighestP > 1 || (career.totalRuns || 0) === 0;
       const mpGap = 6;
       const mpW = Math.floor((colW - mpGap * 2) / 3);
-      const mpH = compact ? 38 : 40;
-      const mpY = playY + playH + (compact ? 12 : 14);
-      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 9.2, radius: 7, hitPad: 16 });
-      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `● ${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'gold', fontSize: 9.0, radius: 7, hitPad: 16 });
-      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1} ▾`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'active', fontSize: 8.2, radius: 7, hitPad: 16 });
+      const mpH = compact ? 32 : 34;
+      const mpY = playY + playH + (hasSecRow ? secH + (compact ? 14 : 16) : (compact ? 10 : 12));
+      this._drawButton(ctx, 'open_mode_select', colX, mpY, mpW, mpH, `${modeLabel.replace('MODE: ', '')} ▾`, UI_PALETTE.cyan, { variant: 'active', fontSize: 8.6, radius: 7, hitPad: 14 });
+      this._drawButton(ctx, 'cycle_difficulty', colX + mpW + mpGap, mpY, mpW, mpH, `${diffLabel.replace('DIFF: ', '')}`, diffCol, { variant: 'secondary', fontSize: 8.4, radius: 7, hitPad: 14 });
+      this._drawButton(ctx, 'toggle_quick_loadout', colX + (mpW + mpGap) * 2, mpY, colW - (mpW + mpGap) * 2, mpH, `LOADOUT ${(Storage.getActiveLoadoutSlot?.() ?? 0) + 1}`, UI_PALETTE.amber, { variant: game.titleQuickLoadoutOpen ? 'gold' : 'secondary', fontSize: 7.8, radius: 7, hitPad: 14 });
       this._setTooltip('open_mode_select', 'Game Mode: choose Arcade, Campaign, Survival, Endless, Boss Rush, or Daily.');
       this._setTooltip('cycle_difficulty', 'Threat Level: Cadet -> Easy -> Normal -> Hard -> Nightmare.');
       this._setTooltip('toggle_quick_loadout', 'Loadout Profile: switch ship class, weapon preset & slot.');
       const pBest = Storage.getBestScore?.() || 0;
+      ctx.save();
+      ctx.textAlign = 'center';
       if (pBest >= 500) {
-        ctx.save();
-        ctx.textAlign = 'center';
         const pDaily = Storage.getDailyRankInfo?.(pBest) || { rankPos: 0 };
         const pGrade = pBest >= 25000 ? 'S' : pBest >= 12000 ? 'A' : pBest >= 5000 ? 'B' : pBest >= 1500 ? 'C' : 'D';
         const pTodayStr = pDaily.rankPos > 0 ? ` • #${pDaily.rankPos} TODAY` : '';
         const streakSt = Storage.getDailyStreak?.();
         const streakTag = streakSt?.streak >= 1 ? ` • 🔥D${streakSt.streak}` : '';
         ctx.fillStyle = '#7df9ff';
-        this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade}${pTodayStr}${streakTag}`, cx, mpY + mpH + 9, colW - 12, { weight: 700, maxSize: 7.6, fontType: 'mono' });
-        ctx.restore();
+        this._drawFittedText(ctx, `BEST: ${pBest.toLocaleString('en-IN')} • RANK ${pGrade}${pTodayStr}${streakTag}`, cx, mpY + mpH + 8, colW - 12, { weight: 700, maxSize: 7.5, fontType: 'mono' });
+      } else {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+        this._drawFittedText(ctx, 'PLAY TO SET YOUR FIRST BEST', cx, mpY + mpH + 8, colW - 12, { weight: 700, maxSize: 7.4, fontType: 'mono' });
       }
+      ctx.restore();
 
-      // Main Navigation Grid across ALL Portrait Phones: 1 Full-Width HANGAR + 3-Col MISSIONS / UPGRADES / SETTINGS
-      const gTop = mpY + mpH + (compact ? 16 : 20);
-      const gGap = compact ? 6 : 8;
-      const heroCardH = compact ? 44 : 48;
+      // Main Navigation Grid across Portrait Phones: Hangar + Sectors / Upgrades / Settings
+      const gTop = mpY + mpH + (compact ? 14 : 18);
+      const gGap = compact ? 5 : 7;
+      const heroCardH = compact ? 42 : 44;
       const triW = Math.floor((colW - gGap * 2) / 3);
-      const triH = compact ? 44 : 48;
+      const triH = compact ? 40 : 42;
       const titleNextGoalMob = Storage.getNextUnlockGoal?.();
       const hangarMobSub = titleNextGoalMob
         ? `NEXT: ${String(titleNextGoalMob.title || '').toUpperCase()} (${Math.round(Math.max(0, Math.min(1, titleNextGoalMob.pct || 0)) * 100)}%)`
-        : ((career.totalRuns || 0) === 0 ? 'EXPLORE HANGAR · SKINS & GUNS' : 'WEAPONS · SKINS · CORES');
+        : ((career.totalRuns || 0) === 0 ? 'SHIPS · WEAPONS · PERKS' : 'WEAPONS · SKINS · CORES');
       this._drawCommandMenuItem(ctx, 'open_hangar', colX, gTop, colW, heroCardH, 'HANGAR', 'hangar', '#42ff9e', this.hoveredButtonId === 'open_hangar', hangarMobSub);
       if (titleNextGoalMob) {
         const mp = Math.max(0.04, Math.min(1, titleNextGoalMob.pct || 0));
@@ -14391,13 +14394,13 @@ export class Renderer {
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
       const portStars = Storage.getTotalCampaignStars?.() || 0;
-      this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'MISSIONS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', portStars > 0 ? `50 SEC • ★${portStars}` : '50 SECTORS');
+      this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'SECTORS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', portStars > 0 ? `50 SEC • ★${portStars}` : '50 SECTORS');
       this._drawCommandMenuItem(ctx, 'open_upgrades', colX + triW + gGap, row2Y, triW, triH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS');
       this._drawCommandMenuItem(ctx, 'open_settings', colX + (triW + gGap) * 2, row2Y, colW - (triW + gGap) * 2, triH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'VFX & HUD');
       const cardsBottomY = row2Y + triH;
 
-      const utilY = cardsBottomY + (compact ? 7 : 9);
-      const utilH = compact ? 42 : 44;
+      const utilY = cardsBottomY + (compact ? 6 : 8);
+      const utilH = 44;
       const utilSubW = Math.floor((colW - gGap) / 2);
       this._drawDeckMenuButton(
         ctx,
@@ -14406,16 +14409,16 @@ export class Renderer {
         utilY,
         utilSubW,
         utilH,
-        claimableBounties > 0 ? `BOUNTIES (${claimableBounties}★) ›` : 'BOUNTIES ›',
+        claimableBounties > 0 ? `DAILY (${claimableBounties}★) ›` : 'DAILY ›',
         claimableBounties > 0 ? UI_PALETTE.emerald : UI_PALETTE.amber,
         claimableBounties > 0 || this.hoveredButtonId === 'open_bounties'
       );
       if (claimableBounties > 0) drawAlertPip(colX + utilSubW - 4, utilY + 4, claimableBounties, '#ff385c');
       this._drawDeckMenuButton(ctx, 'open_howto', colX + utilSubW + gGap, utilY, colW - utilSubW - gGap, utilH, '? HOW TO PLAY ›', UI_PALETTE.emerald, true);
 
-      // Ability Hex Row only when user enables Menu Ability Preview; hide footer tagline clutter after run 1
-      const abTop = utilY + utilH + (compact ? 14 : 20);
-      const hexR = compact ? 20 : 23;
+      // Keep first-launch footer quiet (single concise tagline only when space cleanly permits)
+      const abTop = utilY + utilH + (compact ? 14 : 18);
+      const hexR = compact ? 20 : 22;
       const footY = this.height - Math.max(14, safeBottomP + 4);
       if (Storage.getShowMenuAbilityPreview?.(false) && abTop + hexR * 2 + 22 <= footY - 14) {
         this._drawAbilityShowcaseRow(ctx, game, cx, abTop + hexR, hexR);
@@ -14435,7 +14438,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (always shows compact vX.Y.Z as earlier)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.51').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14815,7 +14818,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.51').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18028,7 +18031,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.51').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

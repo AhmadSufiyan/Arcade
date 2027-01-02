@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.51';
+    this.appUpdateCurrentVersion = '1.2.52';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -621,7 +621,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.51').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -2744,9 +2744,6 @@ export class Game {
     this.hudCompactState = 'FULL';
     if (!Storage.hasSeenTitlePillTip?.()) {
       Storage.markTitlePillTipSeen?.();
-      if (!this.toast) {
-        this.showToast?.('★ DECK BAR: Rank [Left] • Hangar [Coin] • 50 Sectors [Trophy] • Best [Crown]', '#7dd3fc', 3.2);
-      }
     }
     this.sound?.stopHaptics?.();
     this.enemies.length = 0;
@@ -4034,7 +4031,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.51').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -10565,6 +10562,9 @@ export class Game {
     this.player._bombBayOpen = true;
     this.player._tsarLaunchFlash = 0.50;
     this.tsarImpactBannerTimer = Math.max(this.tsarImpactBannerTimer || 0, 1.9);
+    this.flashScreen('#ff385c', 0.22, 0.34);
+    this.renderer.addShake(0, 1, 16);
+    this.triggerHaptic?.([40, 25, 65]);
     this.sound.duckMusic?.(1.85, 0.18);
     this.sound.playTsarCharge?.();
     this.sound.playTsarRelease?.();
@@ -11169,7 +11169,8 @@ export class Game {
       } else if (e.type === 'repair_drone' || e.type === 'commander') {
         this.particles.spawnSparks(e.x, e.y, deathColor, 8, 175, 1.6);
       }
-      const shakeIntensity = e.isElite ? 14 : (4.5 * scale);
+      const isWeightyFoe = e.type === 'heavy' || e.type === 'carrier' || e.type === 'artillery';
+      const shakeIntensity = e.isElite ? 14 : (isWeightyFoe ? 5.6 * scale : 4.5 * scale);
       this.renderer.addShake(e.x - this.player.x, e.y - this.player.y, shakeIntensity);
     }
     if (e._wasShielded && !compactVfx) {
@@ -11181,6 +11182,8 @@ export class Game {
     }
     if (e.isElite && allowDrop) {
       this.loop.triggerHitStop(3);
+    } else if (!compactVfx && allowDrop && (e.type === 'heavy' || e.type === 'carrier' || e.type === 'artillery') && !Storage.getReducedMotion?.()) {
+      this.loop?.triggerHitStop?.(1);
     }
     if (allowDrop) {
       this.sound.playPrioritySfx?.(

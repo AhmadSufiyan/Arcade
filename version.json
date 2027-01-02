@@ -1,15 +1,15 @@
 {
-  "versionCode": 22,
-  "versionName": "1.2.51",
-  "webVersionCode": 54,
-  "webVersionName": "1.2.51",
+  "versionCode": 23,
+  "versionName": "1.2.52",
+  "webVersionCode": 55,
+  "webVersionName": "1.2.52",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Direct in-game ATOM (2000 Scrap) and TSAR (3000 Scrap) click-to-buy on BUY badges",
-    "Gold high-contrast BUY·2K / BUY·3K pill above empty ATOM & TSAR triggers",
-    "Includes Ship Mastery Lv.1-5, Hangar Sets, Cryo Barrels & Clutch Mode"
+    "Full-width mobile Play/Continue primary CTA + quieter portrait home screen",
+    "Boosted portrait player ship, enemy & shot scale for tall phone readability",
+    "Sharper TSAR vs ATOM impact reactions, heavy-kill hitstop & faster wave banners"
   ]
 }
