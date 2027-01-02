@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.52') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.52', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.53') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.53', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.52', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.53', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3138,7 +3138,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   g5.renderer.autoPerfReduced = false;
   console.log('UI/UX & Performance Plan checks passed');
   // Verify Main Menu always renders version name string even when patch notes have been seen
-  Storage.setSeenPatchNotesVersion('1.2.52');
+  Storage.setSeenPatchNotesVersion('1.2.53');
   const titleVerTexts = [];
   const origFillTitleV = spyMenu46.fillText;
   spyMenu46.fillText = (txt, ...rest) => {
@@ -3149,8 +3149,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   testRenderer.buttons = [];
   testRenderer._renderTitleOverlay(spyMenu46, g5);
   spyMenu46.fillText = origFillTitleV;
-  if (!titleVerTexts.some((t) => t.includes('v1.2.52'))) {
-    throw new Error(`Expected Title overlay to always show version name v1.2.52, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
+  if (!titleVerTexts.some((t) => t.includes('v1.2.53'))) {
+    throw new Error(`Expected Title overlay to always show version name v1.2.53, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
   }
 
   // v1.2.50 Thrill & Addiction Tier 2 acceptance tests
@@ -3266,6 +3266,18 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error(`Expected boosted portrait hero span >= 70px on 390px phone, got ${portraitHeroSpan}`);
   }
   console.log('v1.2.52 Mobile Assessment Plan checks passed');
+
+  // v1.2.53 Full Improvement Plan check: readable COMBO RESET feedback on high-combo expiry
+  g5.startGame(false);
+  g5.state = 'PLAYING';
+  g5.combo = 5;
+  g5.comboTimer = 0.01;
+  g5.particles.clear();
+  g5._fixedUpdate(0.05);
+  if (g5.combo !== 1 || !g5.particles.popups.active.some((p) => String(p.text).includes('COMBO RESET'))) {
+    throw new Error('Expected high combo decay (combo >= 3) to spawn COMBO RESET feedback');
+  }
+  console.log('v1.2.53 Full Improvement Plan checks passed');
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

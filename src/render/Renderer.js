@@ -14394,6 +14394,11 @@ export class Renderer {
       if (affordableCount > 0) drawAlertPip(colX + colW - 6, gTop + 6, '!', UI_PALETTE.emerald);
       const row2Y = gTop + heroCardH + gGap;
       const portStars = Storage.getTotalCampaignStars?.() || 0;
+      const isCadetCalmHome = (career.totalRuns || 0) === 0;
+      if (isCadetCalmHome) {
+        ctx.save();
+        ctx.globalAlpha = 0.84;
+      }
       this._drawCommandMenuItem(ctx, 'open_campaign', colX, row2Y, triW, triH, 'SECTORS', 'missions', '#38e8ff', this.hoveredButtonId === 'open_campaign', portStars > 0 ? `50 SEC • ★${portStars}` : '50 SECTORS');
       this._drawCommandMenuItem(ctx, 'open_upgrades', colX + triW + gGap, row2Y, triW, triH, 'UPGRADES', 'upgrades', '#38e8ff', this.hoveredButtonId === 'open_upgrades', 'PERKS');
       this._drawCommandMenuItem(ctx, 'open_settings', colX + (triW + gGap) * 2, row2Y, colW - (triW + gGap) * 2, triH, 'SETTINGS', 'settings', '#38e8ff', this.hoveredButtonId === 'open_settings', 'VFX & HUD');
@@ -14415,6 +14420,9 @@ export class Renderer {
       );
       if (claimableBounties > 0) drawAlertPip(colX + utilSubW - 4, utilY + 4, claimableBounties, '#ff385c');
       this._drawDeckMenuButton(ctx, 'open_howto', colX + utilSubW + gGap, utilY, colW - utilSubW - gGap, utilH, '? HOW TO PLAY ›', UI_PALETTE.emerald, true);
+      if (isCadetCalmHome) {
+        ctx.restore();
+      }
 
       // Keep first-launch footer quiet (single concise tagline only when space cleanly permits)
       const abTop = utilY + utilH + (compact ? 14 : 18);
@@ -14438,7 +14446,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (always shows compact vX.Y.Z as earlier)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14818,7 +14826,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18031,7 +18039,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,

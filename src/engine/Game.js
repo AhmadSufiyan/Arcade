@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.52';
+    this.appUpdateCurrentVersion = '1.2.53';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -621,7 +621,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -4031,7 +4031,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.52').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -6136,8 +6136,13 @@ export class Game {
     if (this.combo > 1) {
       this.comboTimer -= worldDt * (this.player.comboDecayMult || 1.0);
       if (this.comboTimer <= 0) {
+        const lostCombo = this.combo;
         this.combo = 1;
         this.comboTimer = 0;
+        if (lostCombo >= 3 && this.player) {
+          this.particles?.spawnPopup?.(this.player.x, this.player.y - 38, 'COMBO RESET', '#94a3b8', 0.9, { priority: 'medium' });
+          this.sound?.playEmptyClick?.();
+        }
         this._syncAudioState();
       }
     }
@@ -11467,7 +11472,7 @@ export class Game {
     this.particles.spawnExplosion(b.x + 16, b.y - 12, '#ff385c', 2.2);
     this.particles.spawnExplosion(b.x - 16, b.y + 10, '#ffd700', 2.0);
     this.particles.spawnShockwave(b.x, b.y, '#ff3df2', 220, 4.0);
-    this.flashScreen('#ffffff', 0.16, 0.36);
+    this.flashScreen('#7df9ff', 0.13, 0.34);
     this.renderer.addShake(0, 1, 24);
     this.loop.triggerHitStop(7);
     this.triggerHaptic([32, 20, 48]);
