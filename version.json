@@ -1,15 +1,15 @@
 {
-  "versionCode": 24,
-  "versionName": "1.2.53",
-  "webVersionCode": 56,
-  "webVersionName": "1.2.53",
+  "versionCode": 25,
+  "versionName": "1.2.54",
+  "webVersionCode": 57,
+  "webVersionName": "1.2.54",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Readable COMBO RESET feedback when high combo decays",
-    "OLED-safe neon cyan boss defeat flash + calmer Cadet home tile hierarchy",
-    "Includes full-width mobile CTA, portrait ship/enemy scaling & click-to-buy ATOM/TSAR"
+    "Uniform Spatial Grid collision broad-phase & steady combat DPR resolution",
+    "GameLoop frame-time + long-frame (>50ms) instrumentation & ResizeObserver layout sync",
+    "Virtual stick lostpointercapture protection to prevent stuck mobile steering"
   ]
 }

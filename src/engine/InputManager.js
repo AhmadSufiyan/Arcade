@@ -615,6 +615,11 @@ export class InputManager {
         e.stopPropagation();
         resetMoveStick();
       });
+      moveZone.addEventListener('lostpointercapture', (e) => {
+        if (e.pointerId === movePointerId) {
+          resetMoveStick();
+        }
+      });
     }
 
     // 2. Aim & Fire Joystick (Optional / Twin-stick)
@@ -697,6 +702,11 @@ export class InputManager {
       aimZone.addEventListener('pointercancel', (e) => {
         e.stopPropagation();
         resetAimStick();
+      });
+      aimZone.addEventListener('lostpointercapture', (e) => {
+        if (e.pointerId === aimPointerId) {
+          resetAimStick();
+        }
       });
     }
 

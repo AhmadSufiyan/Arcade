@@ -25,6 +25,8 @@ export class GameLoop {
     this._fpsTimer = 0;
     this.fps = 60;
     this.targetFps = 60;
+    this.frameMs = 16.7;
+    this.longFrames = 0;
     this._lowFpsStreak = 0;
     this._highFpsStreak = 0;
     this.autoPerfActive = false;
@@ -143,6 +145,12 @@ export class GameLoop {
       return;
     }
     this._lastTime = now;
+    if (rawDt > 0 && rawDt <= 0.25) {
+      this.frameMs = Math.round(rawDt * 10000) / 10;
+      if (rawDt > 0.05) {
+        this.longFrames += 1;
+      }
+    }
     // Reset stale timing & FPS windows cleanly after phone calls or background pauses
     if (rawDt > 0.25) {
       this._accumulator = 0;

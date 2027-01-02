@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 24;
-const LOCAL_APP_VERSION_NAME = '1.2.53';
-const LOCAL_WEB_VERSION_CODE = 56;
-const LOCAL_WEB_VERSION_NAME = '1.2.53';
+const LOCAL_APP_VERSION_CODE = 25;
+const LOCAL_APP_VERSION_NAME = '1.2.54';
+const LOCAL_WEB_VERSION_CODE = 57;
+const LOCAL_WEB_VERSION_NAME = '1.2.54';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -3245,6 +3245,10 @@ window.addEventListener('orientationchange', () => {
   setTimeout(scheduleViewportResize, 120);
 });
 window.visualViewport?.addEventListener?.('resize', scheduleViewportResize);
+if (typeof ResizeObserver === 'function' && canvas) {
+  const resizeObs = new ResizeObserver(() => scheduleViewportResize());
+  resizeObs.observe(canvas.parentElement || canvas);
+}
 
 // Wire keyboard & screen-reader accessible DOM quick-nav dock (H2 & M2)
 if (typeof document !== 'undefined') {

@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.53';
+    this.appUpdateCurrentVersion = '1.2.54';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -621,7 +621,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.54').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -4031,7 +4031,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.54').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -8564,6 +8564,27 @@ export class Game {
 
   _resolveCollisions() {
     const pl = this.player;
+    const useSpatialGrid = this.enemies.length >= 8 && this.projectiles.active.length >= 8;
+    const gridCellSize = 96;
+    const spatialCells = this._enemySpatialCells || (this._enemySpatialCells = new Map());
+    if (useSpatialGrid) {
+      for (const bucket of spatialCells.values()) {
+        bucket.length = 0;
+      }
+      for (let ei = 0; ei < this.enemies.length; ei++) {
+        const enemy = this.enemies[ei];
+        if (!enemy || enemy.hp <= 0) continue;
+        const cx = (enemy.x / gridCellSize) | 0;
+        const cy = (enemy.y / gridCellSize) | 0;
+        const cellKey = ((cx + 512) & 0x3ff) | (((cy + 512) & 0x3ff) << 10);
+        let bucket = spatialCells.get(cellKey);
+        if (!bucket) {
+          bucket = [];
+          spatialCells.set(cellKey, bucket);
+        }
+        bucket.push(enemy);
+      }
+    }
 
     // 1. Projectiles vs Entities
     for (const p of this.projectiles.active) {
@@ -8765,63 +8786,92 @@ export class Game {
         }
         if (consumed) continue;
 
-        // Check Regular Enemies
-        for (let i = this.enemies.length - 1; i >= 0; i--) {
-          const e = this.enemies[i];
-          if (!e) continue;
-          if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius + 2) ** 2) {
-            if (p.pierce && p.pierce > 0) {
-              p.pierce -= 1;
-            } else {
-              p.life = 0;
+        // Check Regular Enemies (Uniform Spatial Grid broad-phase when busy, direct scan when sparse)
+        const applyRegularEnemyHit = (e, enemyIndexHint = -1) => {
+          if (p.pierce && p.pierce > 0) {
+            p.pierce -= 1;
+          } else {
+            p.life = 0;
+          }
+          if (p.isCrit) {
+            this.particles.spawnSparks(p.x, p.y, '#ffd700', 10, 240, 2.3);
+            this.particles.spawnShockwave(e.x, e.y, '#ffd700', 28, 1.8);
+          }
+          if (p.kind === 'missile') {
+            this.onEnemyHit(e, p);
+            this._applyMissileSplash(p.x, p.y, p.damage);
+          } else {
+            const hitAngle = Math.atan2(p.vy, p.vx);
+            let effDmg = p.damage;
+            if (this.waveManager?.activeWeather?.id === 'solar_overcharge') {
+              effDmg = Math.round(effDmg * 1.2);
             }
-            if (p.isCrit) {
-              this.particles.spawnSparks(p.x, p.y, '#ffd700', 10, 240, 2.3);
-              this.particles.spawnShockwave(e.x, e.y, '#ffd700', 28, 1.8);
-            }
-            if (p.kind === 'missile') {
-              this.onEnemyHit(e, p);
-              this._applyMissileSplash(p.x, p.y, p.damage);
-            } else {
-              const hitAngle = Math.atan2(p.vy, p.vx);
-              let effDmg = p.damage;
-              // Tactical Weapon Synergies: Arc Rail +50% shield-break; Plasma Flak +25% swarm shred + knockback
-              if (this.waveManager?.activeWeather?.id === 'solar_overcharge') {
-                effDmg = Math.round(effDmg * 1.2);
+            if (p.kind === 'laser' && e.shieldHp > 0) {
+              effDmg = Math.round(p.damage * 1.5);
+            } else if (p.kind === 'shotgun') {
+              if (e.type === 'swarmer' || e.type === 'splitter' || e.type === 'mine_layer') {
+                effDmg = Math.round(p.damage * 1.25);
               }
-              if (p.kind === 'laser' && e.shieldHp > 0) {
-                effDmg = Math.round(p.damage * 1.5);
-              } else if (p.kind === 'shotgun') {
-                if (e.type === 'swarmer' || e.type === 'splitter' || e.type === 'mine_layer') {
-                  effDmg = Math.round(p.damage * 1.25);
+              e.y -= 8;
+            }
+            const res = e.takeDamage(effDmg, hitAngle);
+            this.onEnemyHit(e, p, { ...res, effectiveDamage: effDmg });
+            if (res.killed || (typeof res === 'boolean' && res)) {
+              const killIdx = enemyIndexHint >= 0 && this.enemies[enemyIndexHint] === e
+                ? enemyIndexHint
+                : this.enemies.indexOf(e);
+              if (killIdx !== -1) this._handleEnemyKilled(killIdx);
+            }
+            if (!p._isRefracted && this.activeSynergies?.has('PRISM_REFRACTOR')) {
+              const refA = hitAngle + (Math.random() < 0.5 ? 0.42 : -0.42);
+              const refP = this.projectiles.acquire();
+              initProjectile(refP, {
+                x: p.x,
+                y: p.y,
+                vx: Math.cos(refA) * 640,
+                vy: Math.sin(refA) * 640,
+                angle: refA,
+                damage: Math.max(6, Math.round(effDmg * 0.45)),
+                isPlayer: true,
+                kind: 'laser',
+                color: '#38f2ff',
+                pierce: 0,
+                _isRefracted: true,
+              });
+            }
+          }
+        };
+
+        if (useSpatialGrid) {
+          const pcx = (p.x / gridCellSize) | 0;
+          const pcy = (p.y / gridCellSize) | 0;
+          const queryId = (this._enemyGridQueryId = ((this._enemyGridQueryId || 0) + 1) | 0);
+          let hitStopDone = false;
+          for (let dx = -1; dx <= 1 && !hitStopDone; dx++) {
+            for (let dy = -1; dy <= 1 && !hitStopDone; dy++) {
+              const cellKey = ((pcx + dx + 512) & 0x3ff) | (((pcy + dy + 512) & 0x3ff) << 10);
+              const bucket = spatialCells.get(cellKey);
+              if (!bucket || bucket.length === 0) continue;
+              for (let bi = 0; bi < bucket.length; bi++) {
+                const e = bucket[bi];
+                if (!e || e.hp <= 0 || e._gridQueryId === queryId) continue;
+                e._gridQueryId = queryId;
+                if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius + 2) ** 2) {
+                  applyRegularEnemyHit(e, -1);
+                  hitStopDone = true;
+                  break;
                 }
-                e.y -= 8;
-              }
-              const res = e.takeDamage(effDmg, hitAngle);
-              this.onEnemyHit(e, p, { ...res, effectiveDamage: effDmg });
-              if (res.killed || (typeof res === 'boolean' && res)) {
-                this._handleEnemyKilled(i);
-              }
-              // PRISM_REFRACTOR: refract 1 secondary shard perpendicularly on direct hit
-              if (!p._isRefracted && this.activeSynergies?.has('PRISM_REFRACTOR')) {
-                const refA = hitAngle + (Math.random() < 0.5 ? 0.42 : -0.42);
-                const refP = this.projectiles.acquire();
-                initProjectile(refP, {
-                  x: p.x,
-                  y: p.y,
-                  vx: Math.cos(refA) * 640,
-                  vy: Math.sin(refA) * 640,
-                  angle: refA,
-                  damage: Math.max(6, Math.round(effDmg * 0.45)),
-                  isPlayer: true,
-                  kind: 'laser',
-                  color: '#38f2ff',
-                  pierce: 0,
-                  _isRefracted: true,
-                });
               }
             }
-            break;
+          }
+        } else {
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            if (!e) continue;
+            if (distSq(p.x, p.y, e.x, e.y) <= (p.radius + e.radius + 2) ** 2) {
+              applyRegularEnemyHit(e, i);
+              break;
+            }
           }
         }
       } else {

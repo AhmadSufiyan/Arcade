@@ -2374,12 +2374,12 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   }
 
   // 4. App Update Manifest & Version Display Consistency Checks
-  if (g5.appUpdateCurrentVersion !== '1.2.53') {
-    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.53', got '${g5.appUpdateCurrentVersion}'`);
+  if (g5.appUpdateCurrentVersion !== '1.2.54') {
+    throw new Error(`Expected default Game.appUpdateCurrentVersion to be '1.2.54', got '${g5.appUpdateCurrentVersion}'`);
   }
   g5.state = 'PAUSED';
   g5.appUpdateModalOpen = false;
-  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.53', notes: ['Auto prompt on Pause'] });
+  g5.setAppUpdateAvailable(true, '1.2.99', { currentVersion: '1.2.54', notes: ['Auto prompt on Pause'] });
   if (!g5.appUpdateModalOpen) {
     throw new Error('Expected setAppUpdateAvailable() on PAUSED to auto-open update modal');
   }
@@ -3138,7 +3138,7 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   g5.renderer.autoPerfReduced = false;
   console.log('UI/UX & Performance Plan checks passed');
   // Verify Main Menu always renders version name string even when patch notes have been seen
-  Storage.setSeenPatchNotesVersion('1.2.53');
+  Storage.setSeenPatchNotesVersion('1.2.54');
   const titleVerTexts = [];
   const origFillTitleV = spyMenu46.fillText;
   spyMenu46.fillText = (txt, ...rest) => {
@@ -3149,8 +3149,8 @@ console.log('ENHANCEMENT SUITE PASSED:', {
   testRenderer.buttons = [];
   testRenderer._renderTitleOverlay(spyMenu46, g5);
   spyMenu46.fillText = origFillTitleV;
-  if (!titleVerTexts.some((t) => t.includes('v1.2.53'))) {
-    throw new Error(`Expected Title overlay to always show version name v1.2.53, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
+  if (!titleVerTexts.some((t) => t.includes('v1.2.54'))) {
+    throw new Error(`Expected Title overlay to always show version name v1.2.54, got ${JSON.stringify(titleVerTexts.slice(-6))}`);
   }
 
   // v1.2.50 Thrill & Addiction Tier 2 acceptance tests
@@ -3278,6 +3278,28 @@ console.log('ENHANCEMENT SUITE PASSED:', {
     throw new Error('Expected high combo decay (combo >= 3) to spawn COMBO RESET feedback');
   }
   console.log('v1.2.53 Full Improvement Plan checks passed');
+
+  // v1.2.54 Mobile Optimization Guide checks (SpatialGrid >= 8 enemies, GameLoop frameMs/longFrames, lostpointercapture, steady combat DPR)
+  g5.startGame(false);
+  g5.state = 'PLAYING';
+  g5.enemies = [];
+  for (let gi = 0; gi < 10; gi++) {
+    g5.enemies.push(new Enemy('scout', 100 + gi * 32, 160, 2));
+  }
+  const gpHit = g5.projectiles.acquire();
+  Object.assign(gpHit, { x: g5.enemies[4].x, y: g5.enemies[4].y, vx: 0, vy: -500, damage: 999, life: 2, maxLife: 2, radius: 5, isPlayer: true, kind: 'bullet', pierce: 0 });
+  g5._resolveCollisions();
+  if (g5.enemies.length >= 10 || gpHit.life !== 0) {
+    throw new Error(`Expected SpatialGrid broad-phase collision to hit target enemy inside >=8 enemy swarm, got len=${g5.enemies.length}`);
+  }
+  g5.loop._tick(g5.loop._lastTime + 70);
+  if ((g5.loop.longFrames || 0) < 1 || !Number.isFinite(g5.loop.frameMs)) {
+    throw new Error(`Expected GameLoop telemetry to track >50ms longFrames and frameMs, got ${g5.loop.longFrames} / ${g5.loop.frameMs}`);
+  }
+  if (!uxInputSrc.includes('lostpointercapture') || !uxMainJsSrc.includes('ResizeObserver')) {
+    throw new Error('Expected lostpointercapture stick guard and ResizeObserver container reflow');
+  }
+  console.log('v1.2.54 Mobile Optimization Guide checks passed');
 
   console.log('Design System Audit (8pt Grid / 4-Role Type / 3-Tier Glass / Hierarchy) checks passed');
   console.log('Live UI/Options Audit P0-P2 fixes checks passed');

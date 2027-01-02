@@ -300,6 +300,10 @@ export class Renderer {
   }
 
   syncRenderDpr(isCombat = false, forceBufferUpdate = false) {
+    // Hold canvas pixel buffer steady during continuous active combat; only resize at safe points (transition / pause / menu / forced)
+    if (isCombat && !forceBufferUpdate && this._lastDprCombat === true) {
+      return;
+    }
     const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const isMobileDevice = this.width <= 860 || this._isTouchPlatform();
     if (typeof this._dynamicDprMult !== 'number') this._dynamicDprMult = 1.0;
@@ -9021,12 +9025,14 @@ export class Renderer {
     if (game.state === 'PLAYING' && Storage.getShowFps?.()) {
       ctx.save();
       const fpsVal = this.lastFps ?? 60;
+      const frameMsVal = game.loop?.frameMs != null ? game.loop.frameMs : Math.round((1000 / Math.max(1, fpsVal)) * 10) / 10;
+      const longFramesVal = game.loop?.longFrames || 0;
       const tierLbl = Storage.getVfxTier?.() || 'MED';
       const pLive = game.particles?.particles?.activeCount ?? (game.particles?.particles?.active?.length || 0);
       const pCap = Math.round((game.particles?.particles?.maxSize || 480) * (game.particles?.vfxBudgetScale || 1));
       const eCnt = game.enemies?.length || 0;
       const bCnt = game.projectiles?.active?.length || 0;
-      const dbgW = isMobile ? 148 : 178;
+      const dbgW = isMobile ? 156 : 188;
       const dbgH = 40;
       const fpsX = isMobile ? this.width - dbgW - 8 : tlX;
       const fpsY = isMobile ? tlY + tlH + 24 : tlY + tlH + 6;
@@ -9039,12 +9045,12 @@ export class Renderer {
       ctx.stroke();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 8.5px ${UI_FONTS.mono}`;
+      ctx.font = `800 8.2px ${UI_FONTS.mono}`;
       ctx.fillStyle = fpsVal >= 50 ? '#42ff9e' : '#ffbe4d';
-      ctx.fillText(`${fpsVal} FPS  •  P ${pLive}/${pCap}`, fpsX + 7, fpsY + 10);
+      ctx.fillText(`${fpsVal} FPS · ${frameMsVal.toFixed(1)}ms · P ${pLive}/${pCap}`, fpsX + 7, fpsY + 10);
       ctx.fillStyle = '#93c5fd';
-      ctx.font = `700 7.6px ${UI_FONTS.mono}`;
-      ctx.fillText(`${eCnt}E ${bCnt}B  •  ${this.width}x${this.height}@${(this.dpr || 1).toFixed(1)} ${tierLbl}`, fpsX + 7, fpsY + 27);
+      ctx.font = `700 7.4px ${UI_FONTS.mono}`;
+      ctx.fillText(`${eCnt}E ${bCnt}B · ${longFramesVal}LF · ${this.width}x${this.height}@${(this.dpr || 1).toFixed(1)} ${tierLbl}`, fpsX + 7, fpsY + 27);
       ctx.restore();
     }
 
@@ -14446,7 +14452,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu Version & What's New pill (always shows compact vX.Y.Z as earlier)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.54').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14826,7 +14832,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.54').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -18039,7 +18045,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.53').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.54').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
