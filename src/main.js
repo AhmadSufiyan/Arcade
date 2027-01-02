@@ -84,10 +84,10 @@ const btnApk = document.getElementById('btnApk');
 const volumeSlider = document.getElementById('volumeSlider');
 const touchControls = document.getElementById('touchControls');
 
-const LOCAL_APP_VERSION_CODE = 18;
-const LOCAL_APP_VERSION_NAME = '1.2.47';
-const LOCAL_WEB_VERSION_CODE = 50;
-const LOCAL_WEB_VERSION_NAME = '1.2.47';
+const LOCAL_APP_VERSION_CODE = 19;
+const LOCAL_APP_VERSION_NAME = '1.2.48';
+const LOCAL_WEB_VERSION_CODE = 51;
+const LOCAL_WEB_VERSION_NAME = '1.2.48';
 const REMOTE_MANIFEST_URLS = [
   'https://soldier-of-galaxy.onrender.com/version.json',
   'https://raw.githubusercontent.com/AhmadSufiyan/Arcade/main/version.json',
@@ -3528,8 +3528,8 @@ if (typeof setTimeout === 'function') {
               pct >= 98
                 ? 'SYSTEMS ONLINE • READY FOR LAUNCH'
                 : pct >= 55
-                  ? `CALIBRATING WEAPONS & SHIELDS • ${pct}%`
-                  : `INITIALIZING GALACTIC FLIGHT SYSTEMS • ${pct}%`;
+                  ? `PREWARMING ACTIVE FLEET & COMBAT CORE • ${pct}%`
+                  : `LOADING MENU & CORE SYSTEMS • ${pct}%`;
           }
         },
         onComplete: () => dismissSplash(false),

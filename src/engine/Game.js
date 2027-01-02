@@ -139,7 +139,7 @@ export class Game {
     this.pwaInstallAvailable = false;
     this.appUpdateAvailable = false;
     this.appUpdateVersion = '';
-    this.appUpdateCurrentVersion = '1.2.47';
+    this.appUpdateCurrentVersion = '1.2.48';
     this.appUpdateNotes = [];
     this.appUpdateMandatory = false;
     this.appUpdateStage = 'idle';
@@ -544,6 +544,10 @@ export class Game {
         autoPerfReduced: Boolean(reduced),
         vfxTier: this.renderer?.vfxTier || 'HIGH',
       });
+      if (reduced && !userLow && !this._autoPerfToastShown) {
+        this._autoPerfToastShown = true;
+        this.showToast?.('⚙ VFX AUTO-SCALED FOR 60 FPS (RESTORE IN PAUSE)', '#fbbf24', 2.2);
+      }
     };
   }
 
@@ -596,7 +600,7 @@ export class Game {
       this.onHudSync?.();
       // Auto-open What's New once per version bump for returning pilots (M6)
       const careerRuns = Storage.getCareerStats?.()?.totalRuns || 0;
-      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
+      const curVerBoot = String(this.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '');
       if (careerRuns >= 1 && Storage.getSeenPatchNotesVersion?.() !== curVerBoot) {
         this.titlePatchNotesOpen = true;
       }
@@ -1206,6 +1210,7 @@ export class Game {
     this.waveManager.setRunConfig?.(this.difficultyMode, this.gameMode);
     this.waveManager.reset();
     this.waveManager.startWave(startWave);
+    this.renderer?.prewarmSectorSprites?.(startWave);
     if (!isValid && this.waveManager.directorEval?.atomCooldownMult) {
       this.player.atomDifficultyCooldownMult = this.waveManager.directorEval.atomCooldownMult;
     }
@@ -3890,7 +3895,7 @@ export class Game {
       }
       if (hitId === 'close_patch_notes') {
         this.titlePatchNotesOpen = false;
-        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, ''));
+        Storage.setSeenPatchNotesVersion?.(String(this.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, ''));
         this.sound.playUiClick?.();
         return;
       }
@@ -4657,7 +4662,7 @@ export class Game {
         this.input.setOneThumbMode?.(false);
         if (this.loop) this.loop.reducedMotion = false;
         this.renderer?.setVfxTier?.('MED');
-        this.particles?.setJuiceLevel?.('minimal');
+        this.particles?.setJuiceLevel?.('balanced');
         this.particles?.setCleanUiMode?.(false);
         this.sound.playUiClick?.();
         this.showToast('↺ ALL SETTINGS RESET TO DEFAULT', '#42ff9e', 2.2);
@@ -4684,6 +4689,22 @@ export class Game {
         const lbl = nextHap.toUpperCase();
         this.showToast(`HAPTICS: ${lbl}`, nextHap === 'off' ? '#94a3b8' : '#42ff9e');
         if (nextHap !== 'off') this.triggerHaptic(nextHap === 'light' ? 14 : 22);
+        this.onHudSync?.();
+        return;
+      }
+
+      if (hitId === 'restore_auto_perf') {
+        if (this.loop) {
+          this.loop.autoPerfActive = false;
+          this.loop._lowFpsStreak = 0;
+        }
+        const userLow = (Storage.getVfxTier?.() || 'MED') === 'LOW';
+        if (this.renderer) this.renderer.autoPerfReduced = false;
+        this.background?.setPerformanceMode?.(userLow);
+        this.particles?.setPerformanceMode?.(userLow);
+        this.envFx?.setPerformanceMode?.(userLow);
+        this.sound?.playUiClick?.();
+        this.showToast?.('⚡ FULL GRAPHICS QUALITY RESTORED', '#42ff9e', 2.0);
         this.onHudSync?.();
         return;
       }
@@ -7057,6 +7078,7 @@ export class Game {
             tsarWaveGranted: this.player.tsarWaveGranted || 0,
             bossPhaseReached: this.boss?.phase || 0,
           });
+          this.renderer?.prewarmSectorSprites?.(nextWave);
           const dirEval = this.waveManager.directorEval || {};
           this.player.resetWaveOrdnance?.(nextWave, {
             atomCooldownMult: dirEval.atomCooldownMult,
@@ -11841,6 +11863,7 @@ export class Game {
 
     this.startGame(false, false, false, { bossPractice: true });
     this.waveManager.startWave(waveNum);
+    this.renderer?.prewarmSectorSprites?.(waveNum);
     this.waveManager._spawnQueue = [];
     this.waveManager._bossSpawned = true;
     this.enemies.length = 0;

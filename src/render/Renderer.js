@@ -138,30 +138,41 @@ export class Renderer {
     this._titleDioramaKey = '';
     this._hudControlsRect = null;
     this._hudControlsRectAt = 0;
+    const activeSkin = Storage.getShipSkin?.() || 'cyan';
+    const allHeroSkins = ['hero-cyan', 'hero-crimson', 'hero-gold', 'hero-void'];
+    const activeHeroKey = allHeroSkins.includes(`hero-${activeSkin}`) ? `hero-${activeSkin}` : 'hero-cyan';
+    // Critical path: load only currently equipped hero skin + core Wave 1-2 enemies (~75% lighter cold boot)
     const immediateKeys = [
-      'hero-cyan', 'hero-crimson', 'hero-gold', 'hero-void',
-      'enemy-scout', 'enemy-swarmer', 'enemy-heavy', 'enemy-crystal', 'enemy-bomber',
+      activeHeroKey,
+      'enemy-scout', 'enemy-swarmer', 'enemy-heavy',
     ];
-    const deferredKeys = [
+    const onDemandKeys = [
+      ...allHeroSkins.filter((k) => k !== activeHeroKey),
+      'enemy-crystal', 'enemy-bomber',
       'elite-shield', 'elite-blade', 'elite-sniper',
       'boss-dreadnought', 'boss-leviathan', 'boss-carrier', 'boss-apex',
     ];
-    for (const key of [...immediateKeys, ...deferredKeys]) {
+    for (const key of [...immediateKeys, ...onDemandKeys]) {
       this._combatSprites[key] = { img: null, loaded: false };
     }
     if (typeof Image === 'undefined') return;
     for (const key of immediateKeys) {
       this._loadCombatSpriteKey(key);
     }
-    const loadDeferred = () => {
-      for (const key of deferredKeys) {
-        this._loadCombatSpriteKey(key);
-      }
-    };
-    if (typeof requestIdleCallback === 'function') {
-      requestIdleCallback(loadDeferred, { timeout: 1200 });
-    } else if (typeof setTimeout === 'function') {
-      setTimeout(loadDeferred, 80);
+  }
+
+  prewarmSectorSprites(wave = 1) {
+    if (typeof Image === 'undefined') return;
+    const w = Math.max(1, Number(wave) || 1);
+    const toWarm = [];
+    if (w >= 2) {
+      toWarm.push('enemy-crystal', 'enemy-bomber', 'elite-shield', 'elite-blade', 'elite-sniper', 'boss-dreadnought');
+    }
+    if (w >= 8) toWarm.push('boss-leviathan');
+    if (w >= 13) toWarm.push('boss-carrier');
+    if (w >= 18) toWarm.push('boss-apex');
+    for (const key of toWarm) {
+      this._loadCombatSpriteKey(key);
     }
   }
 
@@ -2031,7 +2042,7 @@ export class Renderer {
     const isLandscapeMobile = w >= 560 && h <= 520;
     const scaled = baseSpan * visualScale;
     if (isPortraitMobile) {
-      return Math.round(Math.max(56, Math.min(scaled, w * 0.148 * (baseSpan / 62))));
+      return Math.round(Math.max(60, Math.min(scaled, w * 0.176 * (baseSpan / 62))));
     }
     if (isLandscapeMobile) {
       return Math.round(Math.max(scaled, Math.min(102, w * 0.115 * (baseSpan / 62))));
@@ -5430,6 +5441,17 @@ export class Renderer {
       ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      // Color-blind safe hazard diamond shape marker on bomb perimeter
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.4;
+      const dr = r + 10;
+      ctx.beginPath();
+      ctx.moveTo(0, -dr - 4);
+      ctx.lineTo(dr + 4, 0);
+      ctx.lineTo(0, dr + 4);
+      ctx.lineTo(-dr - 4, 0);
+      ctx.closePath();
+      ctx.stroke();
       ctx.restore();
 
       // 2. Spinning Classic Fruit Ninja Iron Bomb Body + Rope Fuse
@@ -14353,7 +14375,7 @@ export class Renderer {
     }
 
     // Clickable Main Menu What's New pill when unseen (version lives cleanly in Settings once viewed)
-    const verNum = String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
+    const verNum = String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '');
     const seenVerNotes = Storage.getSeenPatchNotesVersion?.() === verNum;
     const verLabel = `v${verNum} • WHAT'S NEW`;
     const verW = 104;
@@ -14725,7 +14747,7 @@ export class Renderer {
     const pY = Math.floor((this.height - pH) * 0.5);
     this._drawGlassPanel(ctx, pX, pY, pW, pH, UI_PALETTE.cyan);
 
-    const curVer = String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '');
+    const curVer = String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '');
     this._drawFleetDockHeader(ctx, pX, pY, pW, 42, {
       title: `★ WHAT'S NEW (v${curVer})`,
       subBadge: '◆ QA & COMBAT CLARITY RELEASE',
@@ -17915,7 +17937,7 @@ export class Renderer {
 
     // Clean Integrated Chamfer Cockpit Header matching artwork
     const showTouchPauseCopy = isTouchEnv || this.width < 640;
-    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.47').replace(/^v/i, '')}`;
+    const curVerTxt = `v${String(game.appUpdateCurrentVersion || '1.2.48').replace(/^v/i, '')}`;
     const marqBottomY = this._drawCockpitCrownHeader(
       ctx,
       panelX,
@@ -18719,6 +18741,9 @@ export class Renderer {
 
       const advOpen = Boolean(game.pauseAdvancedOpen);
       const quickAvItems = [
+        ...(this.autoPerfReduced
+          ? [{ id: 'restore_auto_perf', label: '↻ RESTORE FULL QUALITY', color: UI_PALETTE.amber, variant: 'gold' }]
+          : []),
         { id: 'toggle_sfx', label: sfxText, color: sfxOn ? UI_PALETTE.cyan : '#64748b', variant: sfxOn ? 'active' : 'off' },
         { id: 'cycle_sfx_vol', label: sfxVolText, color: sfxPct > 0 ? UI_PALETTE.emerald : '#64748b', variant: 'active' },
         { id: 'cycle_music_vol', label: musicText, color: musicPct > 0 ? UI_PALETTE.cyan : '#64748b', variant: musicPct > 0 ? 'active' : 'off' },

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aether-drift-v288';
+const CACHE_NAME = 'aether-drift-v289';
 const ASSETS = [
   './',
   './index.html',
@@ -12,21 +12,9 @@ const ASSETS = [
   './assets/icon-512.png',
   './assets/logo.jpg?v=20261206h',
   './assets/sprites/hero-cyan.png?v=20261225-combat-art-01',
-  './assets/sprites/hero-crimson.png?v=20261225-combat-art-01',
-  './assets/sprites/hero-gold.png?v=20261225-combat-art-01',
-  './assets/sprites/hero-void.png?v=20261225-combat-art-01',
   './assets/sprites/enemy-scout.png?v=20261225-combat-art-01',
   './assets/sprites/enemy-swarmer.png?v=20261225-combat-art-01',
   './assets/sprites/enemy-heavy.png?v=20261225-combat-art-01',
-  './assets/sprites/enemy-crystal.png?v=20261225-combat-art-01',
-  './assets/sprites/enemy-bomber.png?v=20261225-combat-art-01',
-  './assets/sprites/elite-shield.png?v=20261225-combat-art-01',
-  './assets/sprites/elite-blade.png?v=20261225-combat-art-01',
-  './assets/sprites/elite-sniper.png?v=20261225-combat-art-01',
-  './assets/sprites/boss-dreadnought.png?v=20261225-combat-art-01',
-  './assets/sprites/boss-leviathan.png?v=20261225-combat-art-01',
-  './assets/sprites/boss-carrier.png?v=20261225-combat-art-01',
-  './assets/sprites/boss-apex.png?v=20261225-combat-art-01',
   './src/render/SplashAnimator.js',
   './src/error-handler.js',
   './src/main.js',

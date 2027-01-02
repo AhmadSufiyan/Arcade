@@ -1,14 +1,14 @@
 {
-  "versionCode": 18,
-  "versionName": "1.2.47",
-  "webVersionCode": 50,
-  "webVersionName": "1.2.47",
+  "versionCode": 19,
+  "versionName": "1.2.48",
+  "webVersionCode": 51,
+  "webVersionName": "1.2.48",
   "minSupportedVersionCode": 1,
   "otaUrl": "https://soldier-of-galaxy.onrender.com/ota-bundle.zip",
   "otaMirrorUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/ota-bundle.zip",
   "apkUrl": "https://github.com/AhmadSufiyan/Arcade/releases/download/latest/aether-drift.apk",
   "notes": [
-    "Remove & Simplify Release: cleaner Main Menu (no zero-score micro-stats, onboarding, or footer version clutter) and single crisp Drag-To-Steer hint",
-    "Removed SUN/AU combat nameplates, auto-hid non-boss wave banners faster, persisted Skip Tutorials forever, and collapsed Pause footer legend under Controls"
+    "Performance & Cold-Start Upgrade: lazy-load non-active skins, elites & bosses by sector (~75% lighter boot sprite fetch & PWA install)",
+    "Added Pause 'Restore Full Quality' button on FPS auto-scale, portrait hero scale boost (+19%) & color-blind hazard diamond bomb markers"
   ]
 }
